@@ -95,6 +95,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Service status',
     description: 'Is juicewrldapi.com up? Live status of the API, catalogue, files, streaming and 999 FM.',
   },
+  party: {
+    path: '/party',
+    title: 'Listening party',
+    description: 'Listen to Juice WRLD with friends: everyone in the party hears the same song at the same moment.',
+  },
 
   // Personal or unstable surfaces: crawlable in principle, worthless in an
   // index, and in several cases they render empty for a signed-out crawler.

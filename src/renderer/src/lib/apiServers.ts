@@ -41,6 +41,7 @@ export const KNOWN_ROUTE_PREFIXES: { prefix: string; label: string }[] = [
   { prefix: '/library', label: 'Playlists, favorites & tier lists' },
   { prefix: '/library/tierlists', label: 'Tier lists' },
   { prefix: '/news', label: 'News' },
+  { prefix: '/party', label: 'Listening parties' },
   { prefix: '/radio', label: 'Radio' },
   { prefix: '/recognition', label: 'Song recognition' },
   { prefix: '/reports', label: 'Reports' },

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio } from 'lucide-react'
+import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
@@ -8,6 +8,8 @@ import { useMobileNavSplit } from '../hooks/useMobileNavTabs'
 import { useHomeData, HOME_ALBUMS_SHOWN } from '../hooks/useHomeData'
 import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
 import { hasChatAccess } from '../lib/chatAccess'
+import { usePartyStore } from '../store/partyStore'
+import { formatPartyCode } from '../lib/partyApi'
 import OnThisDayTile from './OnThisDayTile'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
@@ -28,6 +30,21 @@ const RED = '#ff3b30'
 const PINK = '#ff2d55'
 const PURPLE = '#af52de'
 const BLUE = '#007aff'
+
+// Its own component so the party's member count re-renders this row, not Home.
+function PartyToolRow(): JSX.Element {
+  const party = usePartyStore((s) => s.party)
+  const listening = party ? party.members.filter((m) => !m.away).length : 0
+  return (
+    <GroupedRow
+      icon={Users}
+      iconColor={PURPLE}
+      label="Listening Party"
+      sub={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
+      onClick={() => useStore.getState().setActiveView('party')}
+    />
+  )
+}
 
 /** A rail's tile width: about two and a half tiles to a phone screen, so the
  *  rail reads as scrollable. */
@@ -345,6 +362,7 @@ export default function HomeViewMobile(): JSX.Element {
               )}
               {showTools && (
                 <>
+                <PartyToolRow />
                 <GroupedRow
                   icon={MicVocal}
                   iconColor={PURPLE}

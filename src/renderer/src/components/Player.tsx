@@ -52,6 +52,7 @@ import { isSessionEditPlaceholder } from '../lib/sessionEditLinksMirror'
 import { SessionEditNotFoundError, peekSessionEditFile } from '../lib/sessionEditsApi'
 import { showPlaybackNotice } from '../lib/playbackNotice'
 import { showQueueEndedToast } from '../lib/queueEndedToast'
+import PartyBarButton from './PartyBarButton'
 import PlaybackNotice from './PlaybackNotice'
 import { ensureDonorCover } from '../lib/donorCoverArt'
 import { showAppToast } from '../lib/appToast'
@@ -3146,6 +3147,8 @@ export default function Player(): JSX.Element {
 
         {/* Right: equalizer + queue + NP + volume */}
         <div className="flex items-center gap-2 xl:gap-3 shrink-0 justify-end">
+          <PartyBarButton />
+
           {/* Equalizer (EQ, balance, mono, skip silence, playback speed).
               Stays visible during FM - the effects chain applies to the live
               stream too; only the speed row hides inside the panel. */}

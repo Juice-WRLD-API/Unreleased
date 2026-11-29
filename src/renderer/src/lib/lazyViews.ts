@@ -45,6 +45,7 @@ export const NewsView = lazyView(() => import('../components/NewsView'))
 export const DownloadAppView = lazyView(() => import('../components/DownloadAppView'))
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
+export const PartyView = lazyView(() => import('../components/PartyView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
@@ -84,6 +85,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   download: () => import('../components/DownloadAppView'),
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
+  party: () => import('../components/PartyView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),

@@ -1,0 +1,76 @@
+import { create } from 'zustand'
+import type { PartyIdentity, PartyMember, PartyMessage, PartyState } from '../lib/partyApi'
+
+// The listening party this window is in, as the party socket last described
+// it. Written only by lib/partySocket.ts (and partySync.ts for `following`).
+
+export interface PartyPending {
+  nonce: string
+  text: string
+  error?: string
+}
+
+export interface PartyInfo {
+  code: string
+  hostId: number
+  members: PartyMember[]
+  everyoneControls: boolean
+  locked: boolean
+  createdAt: number
+}
+
+interface PartyStore {
+  status: 'idle' | 'connecting' | 'open' | 'closed'
+  me: PartyIdentity | null
+  /** null while not in a party (or still joining one). */
+  party: PartyInfo | null
+  /** The last playback state the party agreed on. */
+  state: PartyState | null
+  messages: PartyMessage[]
+  pending: PartyPending[]
+  /** A create or join is on its way. */
+  busy: 'create' | 'join' | null
+  /** The last refusal (wrong code, locked…), for the join form. */
+  error: string
+  /** Off once a member plays or pauses something themselves: the party stops
+   *  driving their player until they sync again. */
+  following: boolean
+  /** Held back because the browser won't play sound until the page is tapped. */
+  awaitingTap: boolean
+  /** Lines that arrived while the party page wasn't on screen. */
+  unread: number
+}
+
+export const usePartyStore = create<PartyStore>(() => ({
+  status: 'idle',
+  me: null,
+  party: null,
+  state: null,
+  messages: [],
+  pending: [],
+  busy: null,
+  error: '',
+  following: true,
+  awaitingTap: false,
+  unread: 0,
+}))
+
+export const MAX_PARTY_LINES = 200
+
+export function mergePartyLines(current: PartyMessage[], incoming: PartyMessage[]): PartyMessage[] {
+  if (!incoming.length) return current
+  const seen = new Set(current.map((m) => m.id))
+  const fresh = incoming.filter((m) => !seen.has(m.id))
+  if (!fresh.length) return current
+  const next = [...current, ...fresh].sort((a, b) => a.id - b.id)
+  return next.length > MAX_PARTY_LINES ? next.slice(next.length - MAX_PARTY_LINES) : next
+}
+
+/** Can this listener change what the party hears? */
+export function canControlParty(s: Pick<PartyStore, 'party' | 'me'>): boolean {
+  return !!s.party && !!s.me && (s.party.hostId === s.me.id || s.party.everyoneControls)
+}
+
+export function isPartyHost(s: Pick<PartyStore, 'party' | 'me'>): boolean {
+  return !!s.party && !!s.me && s.party.hostId === s.me.id
+}
