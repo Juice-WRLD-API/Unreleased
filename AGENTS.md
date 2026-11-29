@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.95** · updated 2026-11-28. Bump the version and date whenever you
+**Version 1.97** · updated 2026-11-29. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -380,6 +380,25 @@ or gateway errors (502/503/504, 52x) within a minute are confirmed with
 polled (15 s, 30 s, then every 60 s). A raw `fetch` outside `apiClient`
 doesn't feed it.
 
+**Listening parties.** The `party` view (`/party`, `/party/<code>` from an
+invite; `PartyView.tsx`, terminal `party`, Tools menu, Home → Tools, a
+player-bar button while in one; backend `docs/25-listening-parties.md`).
+Members stream on their own; the server only relays who is in, chat and the
+controller's `{track, playing, position}` stamped with server time. Socket and
+state: `lib/partySocket.ts` + `store/partyStore.ts`; the player follow and
+broadcast: `lib/partySync.ts`, main window only. A follower who plays or
+pauses on their own stops following until Sync, instead of being snapped
+back; store changes the sync makes itself are marked with `ours()` so they
+don't read as the listener's. Only songs and comp files can be shared
+(`partyTrackOf`); local and donor files go out as `track: null`. Parties
+live in Daphne's memory, so they need realtime to stay one process; the host
+recreates the party under its code after a restart. `web` differs because it
+is a browser: a follower on a page nobody has tapped waits for the first tap
+(`soundBlocked`, or the player's recovery would skip songs), an invite code is
+dropped from the address once used (or Leave would rejoin) and kept in
+`sessionStorage` across Discord sign-in, and a new tab doesn't take the party
+from the tab that is in it. Phones get in from Home → Tools only.
+
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
@@ -653,6 +672,11 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-11-29: `git apply` run from a subdirectory skips every file outside it
+  and still exits 0, so `--check` said a forked file applied cleanly when it
+  wasn't looked at. When relaying a patch, run it as
+  `git -C <other checkout root> apply`.
 
 - 2026-11-22: The main machine's `Chicken-Dinner/` checkout has no
   `juicewrldapi/settings.py` (per server, not in git) and no venv, so

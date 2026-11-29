@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, ImagePlus, FileAudio } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, ImagePlus, FileAudio, Users } from 'lucide-react'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { FallbackImg, ProgressiveCover } from './ProgressiveCover'
 import { Tile } from './Tile'
@@ -19,6 +19,8 @@ import type { Track } from '../types'
 import { hasChatAccess } from '../lib/chatAccess'
 import { IS_ELECTRON } from '../lib/platform'
 import { useCatalogSync, catalogSyncSummary } from '../store/catalogSyncStore'
+import { usePartyStore } from '../store/partyStore'
+import { formatPartyCode } from '../lib/partyApi'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
 
@@ -467,6 +469,20 @@ function SyncToolCard(): JSX.Element {
   )
 }
 
+// Its own component so the party's member count re-renders this card, not Home.
+function PartyToolCard(): JSX.Element {
+  const party = usePartyStore((s) => s.party)
+  const listening = party ? party.members.filter((m) => !m.away).length : 0
+  return (
+    <ShortcutCard
+      icon={<Users size={18} className="text-accent" />}
+      title="Listening party"
+      subtitle={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
+      onClick={() => useStore.getState().setActiveView('party')}
+    />
+  )
+}
+
 export default function HomeView(): JSX.Element {
   const {
     account, likedTrackIds, radioFmIsLive, radioFmNowPlaying, setActiveView,
@@ -558,6 +574,7 @@ export default function HomeView(): JSX.Element {
                 {showTools && (
                   <ToolsTile span={spans.tools ?? 'col-span-12'}>
                     {IS_ELECTRON && <SyncToolCard />}
+                    <PartyToolCard />
                     <ShortcutCard
                       icon={<MicVocal size={18} className="text-accent" />}
                       title="Synced lyrics"
