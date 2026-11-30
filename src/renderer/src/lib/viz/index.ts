@@ -38,6 +38,7 @@ export const VISUALIZERS: VisualizerOption[] = [
   { id: "ripples", name: "Ripples", group: "shader", engine: "gl" },
   { id: "lightning", name: "Lightning", group: "shader", engine: "gl" },
   { id: "rain", name: "Rain", group: "shader", engine: "gl" },
+  { id: "storm", name: "Storm", group: "shader", engine: "gl" },
   { id: "fireworks", name: "Fireworks", group: "shader", engine: "gl" },
   { id: "sonar", name: "Sonar", group: "shader", engine: "gl" },
   { id: "embers", name: "Embers", group: "shader", engine: "gl" },
@@ -364,7 +365,7 @@ export class Visualizer {
   };
 
   /**
-   * Remembers recent beats for Ripples, Lightning, Fireworks and Sonar, which only see
+   * Remembers recent beats for Ripples, Lightning, Storm, Fireworks and Sonar, which only see
    * the current frame. Each onset drops a ring at a random spot around the focus; spots are
    * kept relative to it (angle, distance in focus radii) so rings follow the
    * layout if it moves.
