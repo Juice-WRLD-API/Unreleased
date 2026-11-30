@@ -1,4 +1,4 @@
-import { useState, memo, useEffect, useMemo, useRef } from 'react'
+import { useState, memo, useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   ChevronLeft, Users, Clock, CheckCircle, XCircle, ShieldCheck, BarChart2,
   Loader2, RefreshCw, FileEdit, KeyRound, Check, AlertCircle, RotateCcw,
@@ -13,7 +13,7 @@ import { displayName } from '../store/chatStore'
 import { discordHandle, errorMessage } from '../lib/format'
 import * as userApi from '../lib/userApi'
 import type { EditorApplication, SongEditProposal, AdminUser, ProposalStatus } from '../lib/userApi'
-import { relativeTime, shortDate, STATUS_STYLE, StatusChip, Avatar, Empty, AppSection, QueueSearch, ProposalDiff } from './adminShared'
+import { matchesQuery, relativeTime, shortDate, STATUS_STYLE, StatusChip, Avatar, Empty, AppSection, QueueSearch, ProposalDiff } from './adminShared'
 import ReportsTab from './ReportsTab'
 import FeedbackTab from './FeedbackTab'
 import CompProposalsTab from './CompProposalsTab'
@@ -29,6 +29,13 @@ import BetaTab from './BetaTab'
 import LogsTab from './LogsTab'
 import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
+import WrldFootageAdminTab from './WrldFootageAdminTab'
+import AdminSidebar from './AdminSidebar'
+import {
+  BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
+  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, StatusDot, useQueueKeys, useQueueOpen,
+} from './adminQueue'
+import { FilePen } from 'lucide-react'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
 import { useAdminQueue, type AdminTab } from '../hooks/useAdminQueue'
@@ -46,6 +53,10 @@ import ThemedCheckbox from './ThemedCheckbox'
 import { useContentMotion } from '../hooks/useContentMotion'
 
 type Tab = AdminTab
+
+// Sections that draw their own page header (the review queues and Replace comp).
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback'])
+const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
 
@@ -75,7 +86,8 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
   // a channel they don't actually manage. See useChannelRoles for the same
   // pattern used elsewhere.
   const { isAdmin: isFullAdmin, canReviewStaff: canAccessStaff } = useStaffRoles(account, activeChannel, channels)
-  // Cover art isn't per channel: the server asks for a primary-channel manager.
+  // Cover art is the exception: songs aren't per channel, so the server asks
+  // for a primary-channel manager (or admin) whichever channel is active.
   const canReviewCoverArt = useCanManage()
   const otpEnabled = !!account?.otp_enabled
 
@@ -117,7 +129,6 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     setTab(t)
     if (!embedded) setActiveAdminTab(t)
   }
-
   // Each tab's content, once mounted, stays mounted (just hidden) instead of
   // being torn down and rebuilt every time you switch away and back - an
   // unmount/remount was re-triggering every <img> in the tab (avatars, song
@@ -150,68 +161,52 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     </div>
   )
 
-  return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden">
-      {/* Header */}
-      <div className={`shrink-0 flex items-center gap-3 py-1.5 ${embedded ? 'px-4' : 'px-6'}`}>
-        {embedded && onExit ? (
-          <button onClick={onExit}
-            className="flex items-center gap-1.5 p-1.5 -ml-1.5 rounded-lg hover:bg-surface-overlay transition-colors text-text-muted hover:text-text-primary text-xs font-semibold">
-            <ChevronLeft size={16} /> Dashboard
-          </button>
-        ) : !embedded ? (
-          <button onClick={() => go('api-tracker')}
-            className="p-1.5 rounded-lg hover:bg-surface-overlay transition-colors text-text-muted hover:text-text-primary">
-            <ChevronLeft size={16} />
-          </button>
-        ) : null}
-        <div className="min-w-0 flex-1 truncate">
-          <span className="text-text-primary font-bold text-sm">{activeNavItem?.label ?? (isFullAdmin ? 'Admin' : 'Manager')}</span>
-          {!embedded && account?.discord_username && (
-            <span className="text-text-muted text-xs ml-2">{account.discord_username}</span>
-          )}
-        </div>
-        {/* A tab's data loads once per visit (see the sig comment in
-            useAdminQueue) rather than refetching every time it's reselected -
-            this is the explicit way back to fresh data instead. */}
-        {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'comp-replace' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'beta' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'logs' && (
-          <button onClick={() => refresh()} disabled={loading} title="Refresh"
-            className="shrink-0 p-1.5 rounded-lg text-accent hover:bg-surface-overlay transition-colors disabled:opacity-40">
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          </button>
-        )}
-      </div>
+  // Queues and tools that draw their own page title; every other section
+  // gets the plain title row below.
+  const ownsHeader = OWN_HEADER_TABS.has(tab)
+  // Fed by useAdminQueue and drawn as before, so refreshed from here and
+  // covered while they load. The queues show their own loading state.
+  const shellFed = tab === 'users' || tab === 'stats'
+  const consoleTitle = isFullAdmin ? 'Admin' : 'Manager'
 
+  const backControl = embedded && onExit ? (
+    <button onClick={onExit} title="Back to the dashboard" className={ICON_BTN}><ChevronLeft size={16} /></button>
+  ) : !embedded ? (
+    <button onClick={() => go('api-tracker')} title="Back" className={ICON_BTN}><ChevronLeft size={16} /></button>
+  ) : null
+
+  return (
+    <div className="flex-1 flex h-full overflow-hidden">
       {nav.length > 1 && (
-        <div className={`shrink-0 flex items-center gap-1 overflow-x-auto scrollbar-none ${embedded ? 'px-4' : 'px-6'}`}>
-          {nav.map(item => (
-            <button key={item.id} onClick={() => switchTab(item.id)}
-              className={`shrink-0 flex items-center gap-1.5 px-2 py-1 my-0.5 rounded-lg text-[11px] font-semibold transition-colors ${
-                tab === item.id ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
-              }`}>
-              {item.label}
-              {!!item.badge && (
-                <span className="text-[9px] font-bold px-1 min-w-[14px] text-center rounded-full bg-accent/20 text-accent">{item.badge}</span>
-              )}
-            </button>
-          ))}
+        <AdminSidebar nav={nav} tab={tab} onSelect={switchTab} title={consoleTitle}
+          subtitle={embedded ? null : account?.discord_username} leading={backControl} />
+      )}
+      <main className="flex-1 min-w-0 flex flex-col overflow-hidden">
+      {nav.length <= 1 && backControl && (
+        <div className="shrink-0 flex items-center gap-1 px-4 pt-3">{backControl}</div>
+      )}
+      {!ownsHeader && (
+        <div className="shrink-0 flex items-center gap-3 px-5 md:px-8 pt-6 pb-3">
+          <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight text-text-primary leading-tight">{activeNavItem?.label ?? consoleTitle}</h1>
+          {/* A tab's data loads once per visit (see the sig comment in
+              useAdminQueue) rather than on every reselect; this is the way
+              back to fresh data. */}
+          {shellFed && <RefreshButton onClick={() => refresh()} loading={loading} />}
         </div>
       )}
 
       {error && (
-        <div className="mx-6 mt-3 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs shrink-0">
+        <div className="mx-5 md:mx-8 mt-3 flex items-start gap-2 px-4 py-3 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs shrink-0">
           <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
         </div>
       )}
 
-      {/* The tab body stays mounted through a reload (switching the reports/
-          proposals status filter, hitting refresh, etc.) instead of being
-          replaced by a spinner - that was unmounting things like the status
-          filter chips and each tab's local state (selection, draft notes,
-          cached song lookups) on every refetch. A translucent overlay signals
-          the load without tearing the UI down. */}
+      {/* The tab body stays mounted through a reload (switching a status
+          filter, hitting refresh, etc.) instead of being replaced by a
+          spinner - that was unmounting each tab's local state (selection,
+          draft notes, cached song lookups) on every refetch. */}
       <div ref={contentRef} className="flex-1 overflow-hidden relative">
-        {loading && (
+        {loading && shellFed && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/60 backdrop-blur-[1px]">
             <Loader2 size={20} className="animate-spin text-text-muted" />
           </div>
@@ -228,17 +223,19 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
                 return propStatus && updated.status !== propStatus ? next.filter(p => p.id !== updated.id) : next
               })}
               channel={activeChannel}
+              loading={loading}
+              onRefresh={() => refresh()}
             />
-          </div>
-        )}
-        {visited.has('community-edits') && canReviewCoverArt && (
-          <div className={tab === 'community-edits' ? 'h-full' : 'hidden'}>
-            <CommunityEditsTab onCountsChanged={refreshCommunityEditCount} />
           </div>
         )}
         {visited.has('cover-art') && canReviewCoverArt && (
           <div className={tab === 'cover-art' ? 'h-full' : 'hidden'}>
             <CoverArtTab onCountsChanged={refreshCoverArtCount} />
+          </div>
+        )}
+        {visited.has('community-edits') && canReviewCoverArt && (
+          <div className={tab === 'community-edits' ? 'h-full' : 'hidden'}>
+            <CommunityEditsTab onCountsChanged={refreshCommunityEditCount} />
           </div>
         )}
         {visited.has('comp-proposals') && (
@@ -256,17 +253,19 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <ApplicationsTab
               applications={applications}
               onReviewed={(updated) => setApplications(prev => prev.map(a => a.id === updated.id ? updated : a))}
+              loading={loading}
+              onRefresh={() => refresh()}
             />
           </div>
         )}
         {visited.has('reports') && (
           <div className={tab === 'reports' ? 'h-full' : 'hidden'}>
-            <ReportsTab reports={reports} status={reportStatus} setStatus={setReportStatus} onChanged={() => refresh()} />
+            <ReportsTab reports={reports} status={reportStatus} setStatus={setReportStatus} onChanged={() => refresh()} loading={loading} onRefresh={() => refresh()} />
           </div>
         )}
         {visited.has('feedback') && (
           <div className={tab === 'feedback' ? 'h-full' : 'hidden'}>
-            <FeedbackTab feedback={feedback} filter={feedbackFilter} setFilter={setFeedbackFilter} />
+            <FeedbackTab feedback={feedback} filter={feedbackFilter} setFilter={setFeedbackFilter} loading={loading} onRefresh={() => refresh()} />
           </div>
         )}
         {visited.has('users') && (
@@ -314,12 +313,18 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <ThanksAdminTab />
           </div>
         )}
+        {visited.has('wrld-footage') && (
+          <div className={tab === 'wrld-footage' ? 'h-full' : 'hidden'}>
+            <WrldFootageAdminTab />
+          </div>
+        )}
         {visited.has('logs') && (
           <div className={tab === 'logs' ? 'h-full' : 'hidden'}>
             <LogsTab active={tab === 'logs'} />
           </div>
         )}
       </div>
+      </main>
     </div>
   )
 }
@@ -339,7 +344,7 @@ function RevisePanel({ proposal, onClose, onDone, channel }: {
   } = useReviseProposalForm(proposal, channel, onDone)
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden border-l-2 border-accent/30 bg-[var(--surface)]">
+    <div className="flex flex-col rounded-xl overflow-hidden border border-accent/30 bg-[var(--fill)]">
       {/* Panel header */}
       <div className="shrink-0 flex items-center gap-2 px-4 py-3 bg-[var(--surface-raised)]">
         <Pencil size={13} className="text-accent" />
@@ -349,7 +354,7 @@ function RevisePanel({ proposal, onClose, onDone, channel }: {
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 space-y-3">
+      <div className="p-4 space-y-3">
         {/* Field editors */}
         {Object.entries(fields).map(([key, val]) => (
           <div key={key} className="rounded-xl border border-[var(--border)] overflow-hidden">
@@ -445,101 +450,101 @@ function RevisePanel({ proposal, onClose, onDone, channel }: {
   )
 }
 
-// ── Proposals (master-detail) ─────────────────────────────────────────────────
+// ── Song edits (card feed) ────────────────────────────────────────────────────
 
-// Memoized because the list isn't windowed: with the status filter on "All"
-// it holds the whole proposal archive, and without this every keystroke in the
-// search box re-rendered every row that survived the filter. `onSelect` is
-// setSelected straight from useState, so its identity is stable and the memo
-// actually holds.
-const ProposalRow = memo(function ProposalRow({ item, active, showUserHeader, pendingCount, accepting, onSelect, onAcceptAll, onRejectAll }: {
-  item: SongEditProposal
-  active: boolean
-  showUserHeader: boolean
-  /** Pending proposals by this user, across the whole (unfiltered-by-search)
-   *  list - drives whether the group header offers "Accept all". */
-  pendingCount: number
-  accepting: boolean
-  onSelect: (p: SongEditProposal) => void
-  onAcceptAll: (editorId: number) => void
-  onRejectAll: (editorId: number) => void
-}): JSX.Element {
-  const ss = STATUS_STYLE[item.status] ?? { border: 'border-l-transparent', text: 'text-text-muted', bg: '', dot: '' }
+// Cards per "Show more". The feed draws a card per proposal, so it pages
+// smaller than the old list did.
+const FEED_PAGE = 60
+
+function FieldChips({ fields }: { fields: string[] }): JSX.Element | null {
+  if (!fields.length) return null
+  const shown = fields.slice(0, 6)
   return (
-    <div>
-      {showUserHeader && (
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-surface-overlay sticky top-0 z-[1]">
-          <span className="flex-1 min-w-0 truncate text-[10px] font-bold uppercase tracking-wider text-text-muted">
-            {item.editor_username}
-          </span>
-          {pendingCount > 1 && (
-            <>
-            <button onClick={(e) => { e.stopPropagation(); onAcceptAll(item.editor_id) }} disabled={accepting}
-              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors disabled:opacity-40">
-              {accepting ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle size={10} />}
-              Accept all ({pendingCount})
-            </button>
-            <button onClick={(e) => { e.stopPropagation(); onRejectAll(item.editor_id) }} disabled={accepting}
-              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors disabled:opacity-40">
-              <XCircle size={10} />
-              Deny all ({pendingCount})
-            </button>
-            </>
-          )}
-        </div>
-      )}
-      <button onClick={() => onSelect(item)}
-        className={`w-full text-left px-3 py-3 border-l-2 ${ss.border} transition-colors ${
-          active ? 'bg-accent/10' : 'hover:bg-surface-raised'
-        }`}>
-        <div className="flex items-center gap-1.5 mb-1">
-          <StatusChip status={item.status} />
-          <span className="text-[9px] text-text-muted bg-surface-raised px-1.5 py-0.5 rounded font-medium">
-            {item.change_type}
-          </span>
-          {item.song_public_id != null && (
-            <span className="text-[9px] text-text-muted ml-auto flex items-center gap-0.5">
-              <Hash size={8} />{item.song_public_id}
-            </span>
-          )}
-        </div>
-        <p className="text-[12px] font-semibold truncate leading-snug mb-0.5 text-text-primary">
-          {item.title || `Proposal #${item.id}`}
-        </p>
-        <p className="text-[10px] text-text-muted truncate">
-          {item.editor_username} · {relativeTime(item.created_at)}
-        </p>
-      </button>
-    </div>
+    <span className="flex items-center gap-1 flex-wrap">
+      {shown.map(f => (
+        <span key={f} className="px-1.5 py-0.5 rounded-md bg-[var(--fill)] text-[10px] text-text-secondary font-mono">{f.replace(/_/g, ' ')}</span>
+      ))}
+      {fields.length > shown.length && <span className="text-[10px]">+{fields.length - shown.length}</span>}
+    </span>
+  )
+}
+
+// Memoized because the "All" filter holds the whole proposal archive: a closed
+// card's props don't change while the reviewer types in the search box or in
+// the open card's note. `onToggle` is stable; only the open card gets children.
+const ProposalCard = memo(function ProposalCard({ item, open, showStatus, onToggle, children }: {
+  item: SongEditProposal
+  open: boolean
+  showStatus: boolean
+  onToggle: (id: number) => void
+  children?: React.ReactNode
+}): JSX.Element {
+  return (
+    <QueueCard
+      id={item.id}
+      open={open}
+      onToggle={() => onToggle(item.id)}
+      status={item.status}
+      showStatus={showStatus}
+      muted={item.status !== 'pending'}
+      leading={<CardThumb><FilePen size={18} /></CardThumb>}
+      eyebrow={<>
+        <span className="font-medium text-text-secondary capitalize">{item.change_type}</span>
+        {item.song_public_id != null && <span className="flex items-center gap-0.5"><Hash size={9} />{item.song_public_id}</span>}
+        <span>{item.editor_username}</span>
+        <span>{relativeTime(item.created_at)}</span>
+      </>}
+      title={item.title || `Proposal #${item.id}`}
+      meta={<FieldChips fields={Object.keys(item.proposed_data || {})} />}
+    >
+      {children}
+    </QueueCard>
   )
 })
 
-function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, channel }: {
+function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, channel, loading, onRefresh }: {
   proposals: SongEditProposal[]
   status: ProposalStatus | ''
   setStatus: (s: ProposalStatus | '') => void
   onChanged: () => void
   onReviewed: (updated: SongEditProposal) => void
   channel?: string
+  loading: boolean
+  onRefresh: () => void
 }): JSX.Element {
   const [actionId,    setActionId]    = useState<number | null>(null)
   const [notes,       setNotes]       = useState<Record<number, string>>({})
-  const [selected,    setSelected]    = useState<SongEditProposal | null>(null)
   const [revising,    setRevising]    = useState(false)
   const [acceptingAllUser, setAcceptingAllUser] = useState<number | null>(null)
+  const [shown, setShownCards] = useState(FEED_PAGE)
+  const pageRef = useRef<HTMLDivElement>(null)
 
+  // The open card is `selected` for the data hook (history, play state), so
+  // the hook's sorted list drives it; the hook takes the selection back as
+  // an object.
+  const [openId, setOpenId] = useState<number | null>(null)
+  const selected = useMemo(() => proposals.find(p => p.id === openId) ?? null, [proposals, openId])
   const {
-    sortBy, setSortBy, query, setQuery, sortedProposals, pageOf, remaining, setShown,
+    sortBy, setSortBy, query, setQuery, sortedProposals,
     dropCache, setArchive, archive, archiveLoading, archiveError,
     historyOpen, openHistory, expandedPast, setExpandedPast,
     history, pastCount, loadingSongId, setLoadingSongId, playError, setPlayError,
   } = useProposalsTabData(proposals, channel, selected)
+  const [queueOpen, setQueueOpen] = useQueueOpen(sortedProposals, p => p.id)
+  useEffect(() => { setOpenId(queueOpen) }, [queueOpen])
+  const openRef = useRef(queueOpen)
+  openRef.current = queueOpen
+  const toggle = useCallback((id: number) => setQueueOpen(openRef.current === id ? null : id), [setQueueOpen])
+
+  const cards = useMemo(() => sortedProposals.slice(0, shown), [sortedProposals, shown])
+  useQueueKeys(useMemo(() => cards.map(p => p.id), [cards]), queueOpen, setQueueOpen, pageRef)
+  useEffect(() => { setShownCards(FEED_PAGE) }, [status, sortBy])
+
   const { playTrack } = useStorePick('playTrack')
 
   // Plays the song a proposal targets, so a reviewer can hear what they're
   // approving without leaving the queue. Fetched per click rather than per
-  // selection - flipping through the list would otherwise fire a request for
-  // every row passed over.
+  // card opened.
   const playProposalSong = async (songId: number): Promise<void> => {
     setPlayError(null)
     setLoadingSongId(songId)
@@ -557,19 +562,10 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     }
   }
 
-  // Auto-select first item, and keep the selection inside the visible list -
-  // searching can otherwise filter out the proposal the detail pane's
-  // Approve/Reject buttons are pointed at. Takes the row from the list rather
-  // than keeping `prev`, so a reviewed row that stays listed (the "All"
-  // filter) shows its new status instead of live Approve/Reject buttons.
-  useEffect(() => {
-    setSelected(prev => (prev && sortedProposals.find(p => p.id === prev.id)) ?? sortedProposals[0] ?? null)
-  }, [sortedProposals])
-
   // A refetch replaces the rows wholesale, so a half-written revision no
   // longer lines up with what's on screen. Typing in the search box must not
   // trip this - that's why it keys off the raw list, not the filtered one.
-  useEffect(() => { setRevising(false) }, [proposals])
+  useEffect(() => { setRevising(false) }, [proposals, queueOpen])
 
   const doReview = async (id: number, action: 'approve' | 'reject') => {
     setActionId(id)
@@ -577,8 +573,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
       const updated = await userApi.adminReviewProposal(id, { action, review_notes: notes[id] || '', channel })
       dropCache(id); setArchive(null)
       // The endpoint hands back the updated row, so apply it in place instead
-      // of refetching the whole queue (which also covered the list with the
-      // loading overlay and collapsed "Show more"). Refresh is still there.
+      // of refetching the whole queue. Refresh is still there.
       onReviewed(updated)
     }
     catch (e) { showAppToast(errorMessage(e, `Couldn't ${action} the proposal`)) } finally { setActionId(null) }
@@ -596,8 +591,8 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
   }
 
   // Keyed off the full (unfiltered-by-search) list so the group header's
-  // count and the "Accept all" button reflect what's actually pending, not
-  // just what the search box happens to be showing.
+  // count and "Accept all" reflect what's actually pending, not just what
+  // the search box happens to be showing.
   const pendingByUser = useMemo(() => {
     const m = new Map<number, number>()
     for (const x of proposals) {
@@ -631,276 +626,191 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     }
   }
 
-  const FILTERS = PROPOSAL_FILTERS
-  const SORTS = PROPOSAL_SORTS
+  const busy = acceptingAllUser !== null || actionId !== null
 
-  const p = selected
-
-  return (
-    <div className="flex h-full overflow-hidden">
-      {/* Left: list */}
-      <div className="w-80 shrink-0 border-r border-[var(--border)] flex flex-col overflow-hidden">
-        {/* Filter bar */}
-        <div className="shrink-0 px-3 py-2.5 bg-surface-raised">
-          <div className="flex gap-1 flex-wrap items-center">
-            {FILTERS.map(f => (
-              <button key={f.id || 'all'} onClick={() => setStatus(f.id)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                  status === f.id
-                    ? 'bg-accent/15 text-accent'
-                    : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
-                }`}>{f.label}
-              </button>
-            ))}
-            <div className="ml-auto flex gap-1 shrink-0">
-              {SORTS.map(s => (
-                <button key={s.id} onClick={() => setSortBy(s.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                    sortBy === s.id
-                      ? 'bg-accent/15 text-accent'
-                      : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
-                  }`}>{s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="mt-2">
-            <QueueSearch value={query} onChange={setQuery} placeholder="Search title, editor, #id…"
-              matches={sortedProposals.length} total={proposals.length} />
-          </div>
-        </div>
-
-        {/* List */}
-        <div className="flex-1 overflow-y-auto">
-          {proposals.length === 0 && <Empty label="No proposals" />}
-          {proposals.length > 0 && sortedProposals.length === 0 && <Empty label="No matches" />}
-          {pageOf.map((item, idx) => (
-            <ProposalRow
-              key={item.id}
-              item={item}
-              active={selected?.id === item.id}
-              showUserHeader={sortBy === 'user' && (idx === 0 || pageOf[idx - 1].editor_id !== item.editor_id)}
-              pendingCount={pendingByUser.get(item.editor_id) ?? 0}
-              accepting={acceptingAllUser !== null || actionId !== null}
-              onSelect={setSelected}
-              onAcceptAll={(id) => doReviewAllForUser(id, 'approve')}
-              onRejectAll={(id) => doReviewAllForUser(id, 'reject')}
-            />
-          ))}
-          {remaining > 0 && (
-            <button onClick={() => setShown(s => s + PROPOSAL_PAGE)}
-              className="w-full px-3 py-3 text-[11px] font-semibold text-accent hover:bg-surface-raised transition-colors">
-              Show {Math.min(remaining, PROPOSAL_PAGE)} more · {remaining} left
-            </button>
+  const body = (p: SongEditProposal): JSX.Element => revising ? (
+    <RevisePanel
+      proposal={p}
+      onClose={() => setRevising(false)}
+      onDone={() => { setRevising(false); onChanged() }}
+      channel={channel}
+    />
+  ) : (
+    <>
+      {(p.song != null || p.status === 'pending') && (
+        <div className="flex flex-wrap gap-2">
+          {p.song != null && (
+            <CardChip onClick={() => playProposalSong(p.song as number)} disabled={loadingSongId != null} title="Play this song">
+              {loadingSongId === p.song ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} Play song
+            </CardChip>
+          )}
+          {p.song != null && (
+            <CardChip onClick={openHistory} active={historyOpen}>
+              <History size={12} />
+              {/* The count is unknown until the archive loads, so the label
+                  stays generic rather than promising a number. */}
+              {archive ? (pastCount === 0 ? 'No earlier proposals' : `${pastCount} earlier proposal${pastCount === 1 ? '' : 's'}`) : 'Song history'}
+              {historyOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+            </CardChip>
+          )}
+          {p.status === 'pending' && (
+            <CardChip onClick={() => setRevising(true)} disabled={busy}><Pencil size={12} /> Revise</CardChip>
           )}
         </div>
-      </div>
+      )}
+      {playError && <p className="flex items-center gap-1.5 text-[11px] text-amber-400"><AlertCircle size={11} /> {playError}</p>}
 
-      {/* Right: detail */}
-      <div className="flex-1 flex overflow-hidden">
-        {!p ? (
-          <Empty label="Select a proposal" />
-        ) : revising ? (
-          <RevisePanel
-            proposal={p}
-            onClose={() => setRevising(false)}
-            onDone={() => { setRevising(false); onChanged() }}
-            channel={channel}
-          />
-        ) : (
-          <div className="flex-1 flex flex-col overflow-hidden">
-            {/* Detail header */}
-            <div className="shrink-0 px-6 py-4 bg-surface-raised">
-              <div className="flex items-start gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                    <StatusChip status={p.status} />
-                    <span className="text-[10px] text-text-muted bg-surface-raised px-2 py-0.5 rounded font-medium">{p.change_type}</span>
-                    {p.song_public_id != null && (
-                      <span className="flex items-center gap-0.5 text-[10px] text-text-muted">
-                        <Hash size={9} />{p.song_public_id}
-                      </span>
+      {/* Song history - every proposal ever filed against this song, so a
+          reviewer can see whether a field has been fought over before, or
+          whether this editor is re-submitting something already rejected.
+          Expanding a row shows its diff in place. */}
+      {historyOpen && p.song != null && (
+        <div className="rounded-xl bg-[var(--fill)] max-h-72 overflow-y-auto">
+          {archiveLoading && <div className="flex justify-center py-4"><Loader2 size={14} className="animate-spin text-text-muted" /></div>}
+          {archiveError && (
+            <p className="flex items-center gap-1.5 px-4 py-3 text-[11px] text-amber-400"><AlertCircle size={11} /> Could not load this song&apos;s history</p>
+          )}
+          {archive && history.length <= 1 && (
+            <p className="px-4 py-3 text-[11px] text-text-muted">No other proposals have been filed for this song.</p>
+          )}
+          {archive && history.length > 1 && history.map(row => {
+            const isViewing = row.id === p.id
+            const rowOpen = expandedPast === row.id
+            return (
+              <div key={row.id}>
+                <button onClick={() => setExpandedPast(rowOpen ? null : row.id)}
+                  className={`w-full flex items-center gap-2 px-3.5 py-2 text-left transition-colors ${isViewing ? 'bg-accent/10' : 'hover:bg-[var(--fill-strong)]'}`}>
+                  <StatusDot status={row.status} />
+                  <span className="text-[11px] text-text-primary truncate flex-1 min-w-0">{row.title || `Proposal #${row.id}`}</span>
+                  {isViewing && <span className="text-[9px] text-accent font-semibold shrink-0">this one</span>}
+                  <span className="text-[10px] text-text-muted shrink-0">{row.editor_username}</span>
+                  <span className="text-[10px] text-text-muted shrink-0">{shortDate(row.created_at)}</span>
+                  {rowOpen ? <ChevronUp size={11} className="text-text-muted shrink-0" /> : <ChevronDown size={11} className="text-text-muted shrink-0" />}
+                </button>
+                {rowOpen && (
+                  <div className="px-3.5 pb-3">
+                    {row.review_notes && (
+                      <p className="pt-1 pb-2 text-[11px] text-text-muted italic">{row.reviewer_username ? `${row.reviewer_username}: ` : ''}{row.review_notes}</p>
                     )}
+                    <ProposalDiff proposal={row} className="space-y-2" />
                   </div>
-                  <h2 className="text-text-primary font-bold text-base leading-snug">{p.title || `Proposal #${p.id}`}</h2>
-                  <div className="flex items-center gap-4 mt-1.5 text-[11px] text-text-muted flex-wrap">
-                    <span>by <span className="text-text-muted font-medium">{p.editor_username}</span></span>
-                    <span className="flex items-center gap-1"><Calendar size={10} />{shortDate(p.created_at)}</span>
-                    {p.reviewer_username && <span>reviewed by <span className="text-text-muted">{p.reviewer_username}</span></span>}
-                    {p.edit_count > 0 && <span>{p.edit_count} edit{p.edit_count !== 1 ? 's' : ''}</span>}
-                    {p.song != null && (
-                      <button onClick={openHistory}
-                        className={`flex items-center gap-1 transition-colors ${historyOpen ? 'text-accent' : 'hover:text-text-primary'}`}>
-                        <History size={10} />
-                        {/* The count is unknown until the archive loads, so the
-                            label stays generic rather than promising a number
-                            it might have to take back. */}
-                        {archive ? (pastCount === 0 ? 'no earlier proposals' : `${pastCount} earlier proposal${pastCount === 1 ? '' : 's'}`) : 'history'}
-                        {historyOpen ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* Play - outside the pending-only block below: hearing the
-                    song is just as useful when auditing something already
-                    approved or reversed. */}
-                {p.song != null && (
-                  <button onClick={() => playProposalSong(p.song as number)} disabled={loadingSongId != null}
-                    title="Play this song"
-                    className="shrink-0 px-3 py-1.5 rounded-lg bg-[var(--surface-overlay)] hover:bg-[var(--surface-raised)] text-text-secondary text-xs font-semibold transition-colors flex items-center gap-1.5 border border-[var(--border)] disabled:opacity-40">
-                    {loadingSongId === p.song
-                      ? <Loader2 size={13} className="animate-spin" />
-                      : <Play size={13} />}
-                    Play
-                  </button>
-                )}
-
-                {/* Actions */}
-                {p.status === 'pending' && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    {actionId !== null || acceptingAllUser !== null ? <Loader2 size={14} className="animate-spin text-text-muted" /> : (
-                      <>
-                        <button onClick={() => setRevising(true)}
-                          className="px-3 py-1.5 rounded-lg bg-[var(--surface-overlay)] hover:bg-[var(--surface-raised)] text-text-secondary text-xs font-semibold transition-colors flex items-center gap-1.5 border border-[var(--border)]">
-                          <Pencil size={13} /> Revise
-                        </button>
-                        <button onClick={() => doReview(p.id, 'reject')}
-                          className="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                          <XCircle size={13} /> Reject
-                        </button>
-                        <button onClick={() => doReview(p.id, 'approve')}
-                          className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                          <CheckCircle size={13} /> Approve
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {p.status === 'approved' && (
-                  <button onClick={() => doReverse(p.id)} disabled={actionId !== null || acceptingAllUser !== null}
-                    className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-amber-400 hover:bg-amber-500/10 transition-colors flex items-center gap-1.5 disabled:opacity-40">
-                    {actionId === p.id ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Reverse
-                  </button>
                 )}
               </div>
+            )
+          })}
+        </div>
+      )}
 
-              {playError && (
-                <p className="flex items-center gap-1.5 mt-2 text-[11px] text-amber-400">
-                  <AlertCircle size={11} /> {playError}
-                </p>
+      <ProposalDiff proposal={p} className="space-y-2" />
+
+      {p.editor_notes && <NoteQuote who={`${p.editor_username} wrote`}>{p.editor_notes}</NoteQuote>}
+      {p.review_notes && <NoteQuote who={`Review note${p.reviewer_username ? ` from ${p.reviewer_username}` : ''}`}>{p.review_notes}</NoteQuote>}
+
+      {p.status === 'pending' ? (
+        <ReviewBar
+          note={notes[p.id] || ''}
+          onNote={v => setNotes(n => ({ ...n, [p.id]: v }))}
+          busy={busy}
+          onReject={() => doReview(p.id, 'reject')}
+          onApprove={() => doReview(p.id, 'approve')}
+        />
+      ) : (
+        <div className="flex items-center gap-3">
+          <div className="flex-1"><ReviewedLine reviewer={p.reviewer_username} /></div>
+          {p.status === 'approved' && <ReverseButton onClick={() => doReverse(p.id)} busy={busy} />}
+        </div>
+      )}
+    </>
+  )
+
+  const pendingCount = proposals.filter(p => p.status === 'pending').length
+
+  return (
+    <QueuePage
+      scrollRef={pageRef}
+      wide
+      title="Song edits"
+      description="Changes editors proposed to song data. Approving writes them to the song."
+      actions={<RefreshButton onClick={onRefresh} loading={loading} />}
+      toolbar={<>
+        <QueueFilter
+          options={PROPOSAL_FILTERS.map(f => ({ ...f, count: f.id === status ? (status === 'pending' ? pendingCount : proposals.length) : undefined }))}
+          value={status} onChange={setStatus} />
+        <QueueFilter options={PROPOSAL_SORTS} value={sortBy} onChange={setSortBy} />
+        <QueueSearchField value={query} onChange={setQuery} placeholder="Search title, editor, #id"
+          matches={sortedProposals.length} total={proposals.length} />
+      </>}
+    >
+      {proposals.length === 0 && (
+        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing to review' : 'No proposals here'}
+          hint={status === 'pending' ? 'Song edits from editors show up here.' : undefined} />
+      )}
+      {proposals.length > 0 && sortedProposals.length === 0 && <QueueEmpty title="No matches" hint="Nothing loaded matches that search." />}
+
+      <QueueList loading={loading && proposals.length > 0}>
+        {cards.flatMap((item, idx) => {
+          const card = (
+            <ProposalCard key={item.id} item={item} open={queueOpen === item.id} showStatus={status === ''} onToggle={toggle}>
+              {queueOpen === item.id ? body(item) : undefined}
+            </ProposalCard>
+          )
+          if (sortBy !== 'user' || (idx > 0 && cards[idx - 1].editor_id === item.editor_id)) return [card]
+          const pendingN = pendingByUser.get(item.editor_id) ?? 0
+          return [
+            <QueueGroupHeader key={`u${item.editor_id}`} flipKey={`u${item.editor_id}`} label={item.editor_username}>
+              {pendingN > 1 && (
+                <>
+                  <BulkButton tone="approve" onClick={() => doReviewAllForUser(item.editor_id, 'approve')}>
+                    {acceptingAllUser === item.editor_id ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle size={12} />} Accept all ({pendingN})
+                  </BulkButton>
+                  <BulkButton tone="reject" onClick={() => doReviewAllForUser(item.editor_id, 'reject')}>
+                    <XCircle size={12} /> Deny all ({pendingN})
+                  </BulkButton>
+                </>
               )}
+            </QueueGroupHeader>,
+            card,
+          ]
+        })}
+      </QueueList>
 
-              {/* Notes */}
-              {(p.editor_notes || p.review_notes) && (
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {p.editor_notes && (
-                    <div className="flex items-start gap-1.5 px-3 py-2 bg-surface-overlay rounded-lg text-xs text-text-muted italic border border-[var(--border)] max-w-sm">
-                      <MessageSquare size={11} className="text-text-muted shrink-0 mt-0.5" />
-                      {p.editor_notes}
-                    </div>
-                  )}
-                  {p.review_notes && (
-                    <div className="flex items-start gap-1.5 px-3 py-2 bg-surface-overlay rounded-lg text-xs text-text-muted italic border border-[var(--border)] max-w-sm">
-                      <Check size={11} className="text-text-muted shrink-0 mt-0.5" />
-                      {p.review_notes}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Review notes input for pending */}
-              {p.status === 'pending' && (
-                <div className="mt-3">
-                  <input
-                    type="text"
-                    value={notes[p.id] || ''}
-                    onChange={e => setNotes(n => ({ ...n, [p.id]: e.target.value }))}
-                    placeholder="Add review note (optional)…"
-                    className="w-full bg-surface-overlay border border-[var(--border)] rounded-lg px-3 py-2 text-text-primary text-xs focus:outline-none focus:border-accent/40"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Song history - every proposal ever filed against this song, so a
-                reviewer can see whether a field has been fought over before,
-                or whether this editor is re-submitting something already
-                rejected. Read-only: expanding a row shows its diff in place
-                rather than moving the selection, which would fight the status
-                filter (a rejected proposal isn't in a Pending list). */}
-            {historyOpen && p.song != null && (
-              <div className="shrink-0 max-h-64 overflow-y-auto border-b border-[var(--border)] bg-[var(--surface)]">
-                {archiveLoading && (
-                  <div className="flex justify-center py-4"><Loader2 size={14} className="animate-spin text-text-muted" /></div>
-                )}
-                {archiveError && (
-                  <p className="flex items-center gap-1.5 px-4 py-3 text-[11px] text-amber-400">
-                    <AlertCircle size={11} /> Could not load this song&apos;s history
-                  </p>
-                )}
-                {archive && history.length <= 1 && (
-                  <p className="px-4 py-3 text-[11px] text-text-muted italic">
-                    No other proposals have been filed for this song.
-                  </p>
-                )}
-                {archive && history.length > 1 && history.map(row => {
-                  const isViewing = row.id === p.id
-                  const open = expandedPast === row.id
-                  return (
-                    <div key={row.id}>
-                      <button onClick={() => setExpandedPast(open ? null : row.id)}
-                        className={`w-full flex items-center gap-2 px-4 py-2 text-left transition-colors ${isViewing ? 'bg-accent/5' : 'hover:bg-surface-raised'}`}>
-                        <StatusChip status={row.status} />
-                        <span className="text-[11px] text-text-primary truncate flex-1 min-w-0">
-                          {row.title || `Proposal #${row.id}`}
-                        </span>
-                        {isViewing && <span className="text-[9px] text-accent font-semibold shrink-0">viewing</span>}
-                        <span className="text-[10px] text-text-muted shrink-0">{row.editor_username}</span>
-                        <span className="text-[10px] text-text-muted shrink-0">{shortDate(row.created_at)}</span>
-                        {open ? <ChevronUp size={11} className="text-text-muted shrink-0" /> : <ChevronDown size={11} className="text-text-muted shrink-0" />}
-                      </button>
-                      {open && (
-                        <div className="bg-[var(--surface-raised)]">
-                          {row.review_notes && (
-                            <p className="px-4 pt-3 text-[11px] text-text-muted italic">
-                              {row.reviewer_username ? `${row.reviewer_username}: ` : ''}{row.review_notes}
-                            </p>
-                          )}
-                          <ProposalDiff proposal={row} />
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-
-            {/* Diff body */}
-            <div className="flex-1 overflow-y-auto">
-              <ProposalDiff proposal={p} />
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+      <LoadMore left={sortedProposals.length - cards.length} step={FEED_PAGE} onClick={() => setShownCards(s => s + FEED_PAGE)} />
+    </QueuePage>
   )
 }
 
-// ── Applications (master-detail) ──────────────────────────────────────────────
+// ── Applications (card feed) ──────────────────────────────────────────────────
 
-function ApplicationsTab({ applications, onReviewed }: { applications: EditorApplication[]; onReviewed: (updated: EditorApplication) => void }): JSX.Element {
+type AppFilter = 'pending' | 'reviewed' | ''
+const APP_FILTERS: { id: AppFilter; label: string }[] = [
+  { id: 'pending', label: 'Pending' },
+  { id: 'reviewed', label: 'Reviewed' },
+  { id: '', label: 'All' },
+]
+
+function ApplicationsTab({ applications, onReviewed, loading, onRefresh }: {
+  applications: EditorApplication[]
+  onReviewed: (updated: EditorApplication) => void
+  loading: boolean
+  onRefresh: () => void
+}): JSX.Element {
   const [actionId, setActionId] = useState<number | null>(null)
   const [notes,    setNotes]    = useState<Record<number, string>>({})
   // Artist applications: the folder to give, when not the one they asked for.
   const [folders,  setFolders]  = useState<Record<number, string>>({})
-  const [selected, setSelected] = useState<EditorApplication | null>(null)
+  const [filter,   setFilter]   = useState<AppFilter>('pending')
+  const [query,    setQuery]    = useState('')
+  const pageRef = useRef<HTMLDivElement>(null)
 
-  // Keep the open application (as its updated row) across a review or a
-  // refresh instead of jumping back to the first one.
-  useEffect(() => {
-    setSelected(prev => (prev && applications.find(a => a.id === prev.id)) ?? applications[0] ?? null)
-  }, [applications])
+  // Every application comes down in one list, so the filter and search are
+  // both client-side.
+  const inFilter = useMemo(() => applications.filter(a =>
+    filter === '' ? true : filter === 'pending' ? a.status === 'pending' : a.status !== 'pending'), [applications, filter])
+  const visible = useMemo(() => inFilter.filter(a =>
+    matchesQuery(query, displayName(a), a.discord_username, a.application_type, a.contact, `#${a.id}`)), [inFilter, query])
+  const [openId, setOpen] = useQueueOpen(visible, a => a.id)
+  useQueueKeys(useMemo(() => visible.map(a => a.id), [visible]), openId, setOpen, pageRef)
+  const pendingCount = applications.filter(a => a.status === 'pending').length
 
   const doReview = async (id: number, action: 'approve' | 'reject') => {
     setActionId(id)
@@ -913,133 +823,90 @@ function ApplicationsTab({ applications, onReviewed }: { applications: EditorApp
     catch (e) { showAppToast(errorMessage(e, `Couldn't ${action} the application`)) } finally { setActionId(null) }
   }
 
-  const pending  = applications.filter(a => a.status === 'pending')
-  const reviewed = applications.filter(a => a.status !== 'pending')
-  const a = selected
-
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* Left list */}
-      <div className="w-72 shrink-0 border-r border-[var(--border)] flex flex-col overflow-hidden">
-        {pending.length > 0 && (
-          <div className="shrink-0 px-3 pt-3 pb-1">
-            <p className="text-[9px] font-bold uppercase tracking-widest text-text-muted">Pending · {pending.length}</p>
-          </div>
-        )}
-        <div className="flex-1 overflow-y-auto">
-          {applications.length === 0 && <Empty label="No applications" />}
-          {pending.map(item => (
-            <button key={item.id} onClick={() => setSelected(item)}
-              className={`w-full text-left px-3 py-3 border-l-2 border-l-amber-500/60 transition-colors text-text-primary ${selected?.id === item.id ? 'bg-accent/10' : 'hover:bg-surface-raised'}`}>
-              <div className="flex items-center gap-2.5">
-                <Avatar src={item.discord_avatar} name={displayName(item)} size={8} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-text-primary text-xs font-semibold truncate">{displayName(item)}</p>
-                  <p className="text-text-muted text-[10px] truncate">{item.application_type} · {item.discord_username} · {relativeTime(item.created_at)}</p>
-                </div>
-              </div>
-            </button>
-          ))}
+    <QueuePage
+      scrollRef={pageRef}
+      title="Applications"
+      description="People asking to become editors, contributors or artists."
+      actions={<RefreshButton onClick={onRefresh} loading={loading} />}
+      toolbar={<>
+        <QueueFilter
+          options={APP_FILTERS.map(f => ({ ...f, count: f.id === 'pending' ? pendingCount : f.id === filter ? inFilter.length : undefined }))}
+          value={filter} onChange={setFilter} />
+        <QueueSearchField value={query} onChange={setQuery} placeholder="Search name, type, contact"
+          matches={visible.length} total={inFilter.length} />
+      </>}
+    >
+      {inFilter.length === 0 && (
+        <QueueEmpty loading={loading} title={filter === 'pending' ? 'No applications waiting' : 'No applications here'} />
+      )}
+      {inFilter.length > 0 && visible.length === 0 && <QueueEmpty title="No matches" hint="Nothing matches that search." />}
 
-          {reviewed.length > 0 && (
-            <div className="px-3 pt-3 pb-1">
-              <p className="text-[9px] font-bold uppercase tracking-widest text-text-muted">Reviewed</p>
-            </div>
-          )}
-          {reviewed.map(item => (
-            <button key={item.id} onClick={() => setSelected(item)}
-              className={`w-full text-left px-3 py-3 border-l-2 ${STATUS_STYLE[item.status]?.border ?? 'border-l-transparent'} transition-colors text-text-primary opacity-60 ${selected?.id === item.id ? 'bg-accent/10 opacity-100' : 'hover:bg-surface-raised'}`}>
-              <div className="flex items-center gap-2.5">
-                <Avatar src={item.discord_avatar} name={displayName(item)} size={7} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-text-primary text-xs font-medium truncate">{displayName(item)}</p>
-                  <p className="text-text-muted text-[10px]">{item.status} · {shortDate(item.reviewed_at)}</p>
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* Right detail */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {!a ? <Empty label="Select an application" /> : (
-          <div className="flex-1 overflow-y-auto p-6 space-y-5">
-            {/* User info */}
-            <div className="flex items-start gap-4">
-              <Avatar src={a.discord_avatar} name={displayName(a)} size={14} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-3 flex-wrap mb-1">
-                  <h2 className="text-text-primary text-lg font-bold">{displayName(a)}</h2>
-                  <StatusChip status={a.status} />
-                </div>
-                <div className="flex items-center gap-4 text-xs text-text-muted flex-wrap">
-                  {a.discord_username && <span>{a.discord_username}</span>}
-                  {a.contact && <span>{a.contact}</span>}
-                  <span className="flex items-center gap-1"><Calendar size={10} />{shortDate(a.created_at)}</span>
-                  {a.reviewer_username && <span>Reviewed by {a.reviewer_username}</span>}
-                </div>
+      <QueueList loading={loading && applications.length > 0}>
+        {visible.map(a => {
+          const open = openId === a.id
+          return (
+            <QueueCard
+              key={a.id}
+              id={a.id}
+              open={open}
+              onToggle={() => setOpen(open ? null : a.id)}
+              status={a.status}
+              showStatus={filter !== 'pending'}
+              muted={a.status !== 'pending'}
+              leading={<Avatar src={a.discord_avatar} name={displayName(a)} size={12} />}
+              eyebrow={<>
+                <span className="font-medium text-text-secondary capitalize">{a.application_type}</span>
+                {a.discord_username && <span>{a.discord_username}</span>}
+                <span>{relativeTime(a.created_at)}</span>
+              </>}
+              title={displayName(a)}
+              meta={a.contact ? <span>{a.contact}</span> : undefined}
+              summary={(a.motivation || a.areas) ? <p className="text-xs text-text-secondary line-clamp-2">{a.motivation || a.areas}</p> : undefined}
+            >
+              <div className="space-y-4">
+                {a.areas && <AppSection label="Areas of interest" value={a.areas} />}
+                {a.experience && <AppSection label="Experience" value={a.experience} />}
+                {a.motivation && <AppSection label="Motivation" value={a.motivation} />}
+                {a.portfolio && <AppSection label="Their work" value={a.portfolio} />}
+                {a.application_type === 'artist' && a.status !== 'pending' && a.artist_folder && <AppSection label="Folder" value={a.artist_folder} />}
               </div>
 
-              {a.status === 'pending' && (
-                <div className="flex items-center gap-2 shrink-0">
-                  {actionId === a.id ? <Loader2 size={14} className="animate-spin text-text-muted" /> : (
-                    <>
-                      <button onClick={() => doReview(a.id, 'reject')}
-                        className="px-3 py-2 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                        <XCircle size={13} /> Reject
-                      </button>
-                      <button onClick={() => doReview(a.id, 'approve')}
-                        className="px-3 py-2 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                        <CheckCircle size={13} /> Approve
-                      </button>
-                    </>
-                  )}
-                </div>
+              {a.application_type === 'artist' && a.status === 'pending' && (
+                <label className="block">
+                  <CardLabel>Folder under Cover Arts</CardLabel>
+                  <input
+                    value={folders[a.id] ?? a.artist_folder ?? ''}
+                    onChange={e => setFolders(f => ({ ...f, [a.id]: e.target.value }))}
+                    placeholder="Leave empty to name it after them"
+                    maxLength={120}
+                    className="w-full h-9 rounded-xl bg-[var(--fill)] px-3.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent/40"
+                  />
+                </label>
               )}
-            </div>
 
-            <hr className="border-[var(--border)]" />
+              {a.review_notes && a.status !== 'pending' && (
+                <NoteQuote who={`Review note${a.reviewer_username ? ` from ${a.reviewer_username}` : ''}`}>{a.review_notes}</NoteQuote>
+              )}
 
-            {/* Application fields */}
-            <div className="space-y-4">
-              {a.areas && <AppSection label="Areas of interest" value={a.areas} />}
-              {a.experience && <AppSection label="Experience" value={a.experience} />}
-              {a.motivation && <AppSection label="Motivation" value={a.motivation} />}
-              {a.portfolio && <AppSection label="Their work" value={a.portfolio} />}
-              {a.application_type === 'artist' && a.status !== 'pending' && a.artist_folder && <AppSection label="Folder" value={a.artist_folder} />}
-            </div>
-
-            {a.application_type === 'artist' && a.status === 'pending' && (
-              <label className="space-y-2 block">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Folder under Cover Arts</span>
-                <input
-                  value={folders[a.id] ?? a.artist_folder ?? ''}
-                  onChange={e => setFolders(f => ({ ...f, [a.id]: e.target.value }))}
-                  placeholder="Leave empty to name it after them"
-                  maxLength={120}
-                  className="w-full bg-surface-overlay border border-[var(--border)] rounded-xl px-3 py-2.5 text-text-primary text-sm focus:outline-none focus:border-accent/40"
+              {a.status === 'pending' ? (
+                <ReviewBar
+                  multiline
+                  note={notes[a.id] || ''}
+                  onNote={v => setNotes(n => ({ ...n, [a.id]: v }))}
+                  notePlaceholder="Note for the applicant (optional)"
+                  busy={actionId === a.id}
+                  onReject={() => doReview(a.id, 'reject')}
+                  onApprove={() => doReview(a.id, 'approve')}
                 />
-              </label>
-            )}
-
-            {/* Review notes */}
-            {a.status === 'pending' && (
-              <label className="space-y-2 block">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Review note</span>
-                <textarea
-                  value={notes[a.id] || ''}
-                  onChange={e => setNotes(n => ({ ...n, [a.id]: e.target.value }))}
-                  placeholder="Optional note for the applicant…"
-                  rows={3}
-                  className="w-full bg-surface-overlay border border-[var(--border)] rounded-xl px-3 py-2.5 text-text-primary text-sm resize-none focus:outline-none focus:border-accent/40"
-                />
-              </label>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
+              ) : (
+                <ReviewedLine reviewer={a.reviewer_username} when={a.reviewed_at ? shortDate(a.reviewed_at) : null} />
+              )}
+            </QueueCard>
+          )
+        })}
+      </QueueList>
+    </QueuePage>
   )
 }
 

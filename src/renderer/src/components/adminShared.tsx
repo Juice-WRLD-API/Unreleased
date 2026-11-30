@@ -70,6 +70,14 @@ export function Avatar({ src, name, size = 8 }: { src?: string; name: string; si
       </div>
 }
 
+/** Width cap for the content of an admin detail pane. The pane itself (and a
+ *  header band's background) still fills the window; only what's inside is
+ *  held to this, so the action buttons sit beside the content instead of at
+ *  the far edge of a wide screen. WIDE is for panes with side-by-side diffs
+ *  or file previews. */
+export const DETAIL_COLUMN = 'w-full max-w-3xl'
+export const DETAIL_COLUMN_WIDE = 'w-full max-w-5xl'
+
 export function Empty({ label }: { label: string }): JSX.Element {
   return <div className="flex items-center justify-center h-full text-text-muted text-sm">{label}</div>
 }
@@ -311,12 +319,12 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
 // Memoized: a proposal touching lyrics renders two full lyric bodies side by
 // side, and this can sit alongside a live search box - so without it every
 // keystroke re-rendered the entire diff of whatever was selected.
-export const ProposalDiff = memo(function ProposalDiff({ proposal, stacked = false }: { proposal: SongEditProposal; stacked?: boolean }): JSX.Element {
+export const ProposalDiff = memo(function ProposalDiff({ proposal, stacked = false, className = 'space-y-2 p-4' }: { proposal: SongEditProposal; stacked?: boolean; className?: string }): JSX.Element {
   const entries = Object.entries(proposal.proposed_data || {})
   if (!entries.length) return <p className="text-text-muted text-xs italic p-4">No field data.</p>
   const snap = proposal.original_snapshot || {}
   return (
-    <div className="space-y-2 p-4">
+    <div className={className}>
       <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-3">
         Changes · {entries.length} field{entries.length !== 1 ? 's' : ''}
       </p>

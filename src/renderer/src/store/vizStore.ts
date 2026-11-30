@@ -105,6 +105,8 @@ interface VizState {
   wrldVideoPicks: Record<string, string>
   /** The playing song's videos as WRLD found them, for the pickers (not saved). `active` is the one on screen. */
   wrldVideoNow: WrldVideoNow | null
+  /** Footage of Juice that administrators picked, at random, while the song has no video of its own. */
+  wrldFootage: boolean
 
   selectMode: (id: string, persist: boolean) => void
   setVizQuality: (q: Quality) => void
@@ -123,6 +125,7 @@ interface VizState {
   /** A picker opened (true) or closed (false). */
   coverViz: (on: boolean) => void
   setWrldVideos: (choice: MusicVideoChoice) => void
+  setWrldFootage: (on: boolean) => void
   setWrldVideoShown: (on: boolean) => void
   /** null: back to automatic. */
   setWrldVideoPick: (songPath: string, pick: string | null) => void
@@ -151,6 +154,7 @@ export const useVizStore = create<VizState>((set) => ({
   wrldVideoShown: false,
   wrldVideoPicks: videoPicks(ls.get('wrldVideoPicks')),
   wrldVideoNow: null,
+  wrldFootage: ls.get<boolean>('wrldFootage') === true,
 
   selectMode: (id, persist) => {
     const mode = normalizeMode(id)
@@ -186,6 +190,7 @@ export const useVizStore = create<VizState>((set) => ({
   },
   coverViz: (on) => set((s) => ({ vizCovered: Math.max(0, s.vizCovered + (on ? 1 : -1)) })),
   setWrldVideos: (wrldVideos) => { set({ wrldVideos }); ls.set('wrldVideos', wrldVideos) },
+  setWrldFootage: (wrldFootage) => { set({ wrldFootage }); ls.set('wrldFootage', wrldFootage) },
   setWrldVideoShown: (wrldVideoShown) => set({ wrldVideoShown }),
   setWrldVideoPick: (songPath, pick) => set((s) => {
     const wrldVideoPicks = { ...s.wrldVideoPicks }
@@ -224,6 +229,7 @@ if (typeof window !== 'undefined') {
       case 'wrldFmSound': useVizStore.setState({ wrldFmSound: value === true }); break
       case 'wrldVideos': useVizStore.setState({ wrldVideos: pick(value, VIDEO_CHOICES, 'music') }); break
       case 'wrldVideoPicks': useVizStore.setState({ wrldVideoPicks: videoPicks(value) }); break
+      case 'wrldFootage': useVizStore.setState({ wrldFootage: value === true }); break
     }
   })
 }

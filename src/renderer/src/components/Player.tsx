@@ -2664,8 +2664,8 @@ export default function Player(): JSX.Element {
     const btn = taken?.isConnected ? taken : eqBtnRef.current
     if (btn?.isConnected) {
       const r = btn.getBoundingClientRect()
-      // Panel is 340px wide, centred on the button, clamped inside the window.
-      const right = Math.min(Math.max(8, window.innerWidth - r.right - 170), Math.max(8, window.innerWidth - 348))
+      // Panel is 380px wide, centred on the button, clamped inside the window.
+      const right = Math.min(Math.max(8, window.innerWidth - r.right - 190), Math.max(8, window.innerWidth - 388))
       if (r.top > window.innerHeight / 2) setEqPos({ bottom: window.innerHeight - r.top + 8, right })
       else setEqPos({ top: r.bottom + 8, right })
     } else {
@@ -2812,9 +2812,9 @@ export default function Player(): JSX.Element {
           <div className="fixed inset-0 z-40" onClick={() => setShowEqPanel(false)} />
           <PopLayer
             onMouseDown={(e) => e.stopPropagation()}
-            className="fixed z-50 bg-surface-highest border border-[var(--border)] rounded-xl shadow-2xl overflow-y-auto slim-scroll animate-menu-pop"
-            // Cap below the title bar so a full panel scrolls internally
-            // instead of growing under the window controls. Grows out of the
+            className="fixed z-50 flex flex-col bg-surface-highest border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden animate-menu-pop"
+            // Cap below the title bar; the panel keeps its header and tabs
+            // and scrolls its body instead of growing under the window controls. Grows out of the
             // corner nearest the EQ button.
             style={{
               bottom: eqPos.bottom, top: eqPos.top, right: eqPos.right,
