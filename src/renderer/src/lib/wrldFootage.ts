@@ -183,6 +183,14 @@ class FootageReel {
       // A fresh shuffle doesn't open on the clip that's showing.
       if (ids.length > 1 && ids[ids.length - 1] === avoid) ids.unshift(ids.pop()!)
     }
+    // The next clip comes from another video when it can: one video cut into several clips shouldn't run twice in a row.
+    const pathOf = (id: number): string | undefined => usable.find((c) => c.id === id)?.path
+    const avoidPath = avoid === null ? undefined : this.clips.find((c) => c.id === avoid)?.path
+    if (avoidPath !== undefined && pathOf(ids[ids.length - 1]) === avoidPath) {
+      for (let i = ids.length - 2; i >= 0; i--) {
+        if (pathOf(ids[i]) !== avoidPath) { [ids[i], ids[ids.length - 1]] = [ids[ids.length - 1], ids[i]]; break }
+      }
+    }
     const id = ids.pop()!
     this.bag = ids
     return usable.find((c) => c.id === id) ?? null

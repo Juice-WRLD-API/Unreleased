@@ -83,3 +83,26 @@ export async function removeWrldFootage(id: number): Promise<void> {
   await authedRequest(`${ADMIN_URL}${id}/`, { method: 'DELETE' }, getToken())
   bump()
 }
+
+/** One clip cut from a file, for `saveWrldFootageFile`: with an id it's an existing clip, without one a new one. */
+export interface WrldFootageCut {
+  id?: number
+  start: number | null
+  end: number | null
+  label: string
+}
+
+/** Every clip cut from one video. */
+export function getWrldFootageFile(path: string, signal?: AbortSignal): Promise<{ path: string; clips: WrldFootageClip[] }> {
+  return authedRequest(`${ADMIN_URL}file/?path=${encodeURIComponent(path)}`, { signal }, getToken())
+}
+
+/** Makes the file's clips exactly `clips`, in one go: listed ids are updated, rows with no id added, the file's other
+ *  clips removed. An empty list takes the file out of the footage. */
+export async function saveWrldFootageFile(path: string, clips: WrldFootageCut[]): Promise<{ path: string; clips: WrldFootageClip[] }> {
+  const saved = await authedRequest<{ path: string; clips: WrldFootageClip[] }>(
+    `${ADMIN_URL}file/`, { method: 'PUT', body: JSON.stringify({ path, clips }) }, getToken(),
+  )
+  bump()
+  return saved
+}

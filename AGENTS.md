@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.102** · updated 2026-11-30. Bump the version and date whenever you
+**Version 1.103** · updated 2026-12-01. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -366,7 +366,9 @@ automatic pick.
 
 **Footage in WRLD.** With `wrldFootage` on (WRLD settings → Footage, `set wrld-footage`, off by default),
 a song with no video shows clips administrators picked (`/accounts/wrld-footage/`, admin tab `wrld-footage`,
-Files → right-click a video → Add to WRLD footage, terminal `footage`; backend docs/11-admin.md). The reel
+terminal `footage`; backend docs/11-admin.md). Clips are cut in `WrldFootageEditor` (Files → right-click a
+video → WRLD footage…, or the admin tab): one video can give several clips, and the editor saves a video's
+whole list in one PUT (`saveWrldFootageFile`), so edit through that, not clip by clip. The reel
 (`lib/wrldFootage.ts`) lives at module level for the same remount reason as the music video: two `<video>`
 elements cross-fade between random 14-24 s stretches inside each clip's `start`/`end`. `WrldMusicVideo` puts
 it under the video layer and keeps it up until the song's own video has shown once, then leaves the
