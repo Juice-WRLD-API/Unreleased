@@ -157,6 +157,10 @@ export default function VizControls({ modes = true, wrldStyle = false }: { modes
           ]}
         />
       ))}
+      <div className="flex items-center gap-2" title="Footage of Juice, picked by the team, while a song has no video of its own: a random clip at a time, muted">
+        <span className="text-text-muted text-[11px] w-[86px] shrink-0">Footage</span>
+        <Toggle on={s.wrldFootage} onClick={() => s.setWrldFootage(!s.wrldFootage)} />
+      </div>
       <div className="flex items-center gap-2">
         <span className="text-text-muted text-[11px] w-[86px] shrink-0">Artwork colors</span>
         <Toggle on={s.vizUseArtwork} onClick={() => s.setVizUseArtwork(!s.vizUseArtwork)} />

@@ -9,12 +9,18 @@ import {
 } from '../lib/musicVideos'
 import { onMusicVideoDefaultsChange } from '../lib/musicVideoDefaultsApi'
 import { followVideo } from '../lib/videoFollow'
+import { footageShown } from '../lib/wrldFootage'
 import { playingSeconds } from '../desktop/playClock'
+import WrldFootage from './WrldFootage'
 
 // The playing song's official video, in WRLD in place of the visualizer. It plays muted and follows the song: the
 // sync (lib/videoSync) says where in the video each part of the song is, so an intro or a skit cut into the video is
 // stepped over, and a part of the song the video leaves out shows the visualizer again for that stretch. The cleared
 // desk's curtain shows the same video (desktop/deskViz.ts).
+//
+// With footage on (`wrldFootage`), a song with no video shows administrator-picked footage of Juice instead
+// (WrldFootage). It plays under the video layer until the song's own video has come up, so a song whose video is
+// still being lined up keeps the footage rather than dropping to the visualizer in between.
 
 /** The visualizer stops once the video has faded in over it, and starts again as it begins to fade out. */
 const FADE_MS = 600
@@ -131,15 +137,22 @@ export default function WrldMusicVideo({ onShow }: { onShow?: (label: string) =>
   useEffect(() => () => setVideoNow(null), [setVideoNow])
 
   const hostRef = useRef<HTMLDivElement>(null)
+  const footageOn = useVizStore((s) => s.wrldFootage)
   // Picked up again with its frame already up: shown at once, with no fade.
-  const resumed = useRef(!!match && keptVideo?.path === match.video.path && keptVideo.shown)
-  const [visible, setVisible] = useState(resumed.current)
+  const resumed = useRef((!!match && keptVideo?.path === match.video.path && keptVideo.shown) || (footageOn && footageShown()))
+  const [visible, setVisible] = useState(!!match && keptVideo?.path === match.video.path && keptVideo.shown)
+  // The song's video has been on screen: footage stays out for the rest of the song, gaps in the video included.
+  const [videoUp, setVideoUp] = useState(visible)
+  const [footageVisible, setFootageVisible] = useState(footageOn && footageShown())
+  const somethingPlaying = useStore((s) => !!s.currentTrack || s.radioFmActive)
+  const footageWanted = footageOn && somethingPlaying && pick !== 'none' && !(match && videoUp)
 
   // Following the song. A layout effect, so a kept video is back in place before the first paint.
   useLayoutEffect(() => {
     const host = hostRef.current
     if (!match || !host) {
       setVisible(false)
+      setVideoUp(false)
       // Held a while in case the same video comes back (a pick changed back, WRLD opened again).
       window.clearTimeout(releaseTimer)
       releaseTimer = window.setTimeout(releaseVideo, RELEASE_MS)
@@ -148,12 +161,14 @@ export default function WrldMusicVideo({ onShow }: { onShow?: (label: string) =>
     const kept = videoElementFor(match.video.path)
     host.appendChild(kept.el)
     setVisible(kept.shown)
+    setVideoUp(kept.shown)
     const stop = followVideo(kept.el, match.sync, () => {
       const st = useStore.getState()
       return { song: playingSeconds(), playing: st.radioFmActive || st.isPlaying, rate: st.radioFmActive ? 1 : (st.playbackSpeed || 1) }
     }, (next) => {
       kept.shown = next
       setVisible(next)
+      if (next) setVideoUp(true)
       if (next && !kept.announced) { kept.announced = true; onShowRef.current?.(VIDEO_KIND_LABEL[match.video.kind]) }
     }, kept.shown)
     return () => {
@@ -165,26 +180,31 @@ export default function WrldMusicVideo({ onShow }: { onShow?: (label: string) =>
     }
   }, [match])
 
-  // The visualizer gives way once the fade is done, and comes back before the video starts to go.
+  // The visualizer gives way once the fade is done, and comes back before the video (or footage) starts to go.
+  const covered = visible || (footageWanted && footageVisible)
   useEffect(() => {
-    if (!visible) { setShownFlag(false); return }
+    if (!covered) { setShownFlag(false); return }
     if (resumed.current) { resumed.current = false; setShownFlag(true); return }
     const timer = window.setTimeout(() => setShownFlag(true), FADE_MS)
     return () => window.clearTimeout(timer)
-  }, [visible, setShownFlag])
+  }, [covered, setShownFlag])
   useEffect(() => () => setShownFlag(false), [setShownFlag])
 
-  if (!match) return null
   return (
-    <div
-      className="absolute inset-0 pointer-events-none overflow-hidden transition-opacity ease-[cubic-bezier(0.4,0,0.2,1)]"
-      style={{ opacity: visible ? 1 : 0, transitionDuration: `${FADE_MS}ms` }}
-      aria-hidden
-    >
-      {/* The <video> is put in here by hand (videoElementFor), so it outlives this component. */}
-      <div ref={hostRef} className="absolute inset-0" />
-      {/* Keeps WRLD's text readable over a bright frame. */}
-      <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/10 to-black/40" />
-    </div>
+    <>
+      {footageOn && <WrldFootage active={footageWanted} onVisible={setFootageVisible} />}
+      {match && (
+        <div
+          className="absolute inset-0 pointer-events-none overflow-hidden transition-opacity ease-[cubic-bezier(0.4,0,0.2,1)]"
+          style={{ opacity: visible ? 1 : 0, transitionDuration: `${FADE_MS}ms` }}
+          aria-hidden
+        >
+          {/* The <video> is put in here by hand (videoElementFor), so it outlives this component. */}
+          <div ref={hostRef} className="absolute inset-0" />
+          {/* Keeps WRLD's text readable over a bright frame. */}
+          <div className="absolute inset-0 bg-gradient-to-b from-black/30 via-black/10 to-black/40" />
+        </div>
+      )}
+    </>
   )
 }

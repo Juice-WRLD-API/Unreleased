@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  AlertCircle, Calendar, Check, CheckCircle, FolderOpen, Hash, Loader2, MessageSquare, RefreshCw, RotateCcw, XCircle,
-} from 'lucide-react'
+import { FolderOpen, Hash } from 'lucide-react'
 import { openInFiles } from './SongContextMenu'
 import {
   adminListCoverArt, adminReverseCoverArt, adminReviewCoverArt, type CoverArtStatus, type CoverArtSubmission,
 } from '../lib/coverArtApi'
 import { errorMessage, formatBytes } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
-import { Empty, QueueSearch, StatusChip, matchesQuery, relativeTime, shortDate } from './adminShared'
+import { matchesQuery, relativeTime } from './adminShared'
 import { CoverArtImage, SongImage } from './coverArtShared'
+import {
+  CardChip, CardLabel, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
+  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
+} from './adminQueue'
 
 const PAGE = 50
 const FILTERS: { id: CoverArtStatus | ''; label: string }[] = [
@@ -34,9 +36,9 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [actionId, setActionId] = useState<number | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
 
   // Bumped by every first-page load, so a slow answer for the filter you just
   // left (or a "Show more" started before the switch) can't land on this one.
@@ -83,12 +85,8 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
     () => rows.filter((r) => matchesQuery(query, r.song_name, r.submitter_username, `#${r.id}`, r.song_public_id)),
     [rows, query],
   )
-
-  // Keep the selection inside the visible list, so the detail pane's buttons
-  // never point at a row the search or a review just took away.
-  useEffect(() => {
-    setSelectedId((prev) => (prev != null && visible.some((r) => r.id === prev) ? prev : visible[0]?.id ?? null))
-  }, [visible])
+  const [openId, setOpen] = useQueueOpen(visible, (r) => r.id)
+  useQueueKeys(useMemo(() => visible.map((r) => r.id), [visible]), openId, setOpen, pageRef)
 
   const applyUpdate = (updated: CoverArtSubmission): void => {
     const leaves = status !== '' && updated.status !== status
@@ -120,185 +118,97 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
     }
   }
 
-  const s = visible.find((r) => r.id === selectedId) ?? null
-
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* Left: list */}
-      <div className="w-80 shrink-0 border-r border-[var(--border)] flex flex-col overflow-hidden">
-        <div className="shrink-0 px-3 py-2.5 bg-surface-raised">
-          <div className="flex gap-1 flex-wrap items-center">
-            {FILTERS.map((f) => (
-              <button key={f.id || 'all'} onClick={() => setStatus(f.id)}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                  status === f.id
-                    ? 'bg-accent/15 text-accent'
-                    : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
-                }`}>{f.label}
-              </button>
-            ))}
-            <button onClick={() => void load()} disabled={loading} title="Refresh"
-              className="ml-auto shrink-0 p-1.5 rounded-lg text-accent hover:bg-surface-overlay transition-colors disabled:opacity-40">
-              <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-            </button>
-          </div>
-          <div className="mt-2">
-            <QueueSearch value={query} onChange={setQuery} placeholder="Search song, submitter, #id…"
-              matches={visible.length} total={rows.length} />
-          </div>
-        </div>
+    <QueuePage
+      scrollRef={pageRef}
+      title="Cover art"
+      description="Covers people made for songs. Approving files the image in the Community channel under Cover Arts/Community-Made; the song's own cover stays as it is."
+      actions={<RefreshButton onClick={() => void load()} loading={loading} />}
+      toolbar={<>
+        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
+        <QueueSearchField value={query} onChange={setQuery} placeholder="Search song, submitter, #id"
+          matches={visible.length} total={rows.length} />
+      </>}
+    >
+      {error && <QueueError message={error} />}
+      {!error && rows.length === 0 && (
+        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing to review' : 'No cover art here'}
+          hint={status === 'pending' ? 'New covers show up here when people send them in.' : undefined} />
+      )}
+      {rows.length > 0 && visible.length === 0 && <QueueEmpty title="No matches" hint="Nothing loaded matches that search." />}
 
-        <div className="flex-1 overflow-y-auto">
-          {error && (
-            <p className="flex items-start gap-1.5 px-3 py-3 text-[11px] text-red-400">
-              <AlertCircle size={11} className="shrink-0 mt-0.5" /> {error}
-            </p>
-          )}
-          {!error && !loading && rows.length === 0 && <Empty label="No cover art" />}
-          {rows.length > 0 && visible.length === 0 && <Empty label="No matches" />}
-          {visible.map((r) => (
-            <button key={r.id} onClick={() => setSelectedId(r.id)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-left border-b border-[var(--border)] transition-colors ${
-                selectedId === r.id ? 'bg-accent/10' : 'hover:bg-surface-raised'
-              }`}>
-              <CoverArtImage sub={r} className="w-10 h-10 rounded-md shrink-0" iconSize={12} />
-              <div className="min-w-0 flex-1">
-                <p className="text-text-primary text-xs font-semibold truncate">{r.song_name || 'Deleted song'}</p>
-                <p className="text-text-muted text-[10px] truncate">
-                  {r.submitter_username || 'Deleted account'} · {r.submitter_is_editor ? 'Editor' : 'User'} · {relativeTime(r.created_at)}
-                </p>
-              </div>
-              {status === '' && <StatusChip status={r.status} />}
-            </button>
-          ))}
-          {rows.length < count && (
-            <button onClick={() => void loadMore()} disabled={loadingMore}
-              className="w-full px-3 py-3 text-[11px] font-semibold text-accent hover:bg-surface-raised transition-colors disabled:opacity-60">
-              {loadingMore ? 'Loading…' : `Show ${Math.min(count - rows.length, PAGE)} more · ${count - rows.length} left`}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Right: detail */}
-      <div className="flex-1 flex overflow-hidden">
-        {!s ? (
-          <Empty label={loading ? '' : 'Select a submission'} />
-        ) : (
-          <div className="flex-1 flex flex-col overflow-hidden">
-            <div className="shrink-0 px-6 py-4 bg-surface-raised">
-              <div className="flex items-start gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                    <StatusChip status={s.status} />
-                    <span title={s.submitter_is_editor ? 'Sent in by an editor' : 'Sent in by a regular user'}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        s.submitter_is_editor ? 'bg-accent/15 text-accent' : 'bg-surface-overlay text-text-muted'
-                      }`}>
-                      {s.submitter_is_editor ? 'Editor proposed' : 'User proposed'}
-                    </span>
-                    {s.song_public_id != null && (
-                      <span className="flex items-center gap-0.5 text-[10px] text-text-muted">
-                        <Hash size={9} />{s.song_public_id}
-                      </span>
-                    )}
-                  </div>
-                  <h2 className="text-text-primary font-bold text-base leading-snug">{s.song_name || 'Deleted song'}</h2>
-                  <div className="flex items-center gap-4 mt-1.5 text-[11px] text-text-muted flex-wrap">
-                    <span>by <span className="font-medium">{s.submitter_username || 'Deleted account'}</span></span>
-                    <span className="flex items-center gap-1"><Calendar size={10} />{shortDate(s.created_at)}</span>
-                    {s.reviewer_username && <span>reviewed by {s.reviewer_username}{s.reviewed_at ? ` ${relativeTime(s.reviewed_at)}` : ''}</span>}
-                  </div>
-                </div>
-
-                {s.status === 'pending' && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    {actionId === s.id ? <Loader2 size={14} className="animate-spin text-text-muted" /> : (
-                      <>
-                        <button onClick={() => void review(s, 'reject')}
-                          className="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-semibold transition-colors flex items-center gap-1.5">
-                          <XCircle size={13} /> Reject
-                        </button>
-                        <button onClick={() => void review(s, 'approve')}
-                          title="Adds it to the Community channel in Files, under Cover Arts/Community-Made. The song's cover stays as it is."
-                          className="px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 text-xs font-semibold transition-colors flex items-center gap-1.5 disabled:opacity-40">
-                          <CheckCircle size={13} /> Approve
-                        </button>
-                      </>
-                    )}
-                  </div>
-                )}
-                {s.status === 'approved' && (
-                  <button onClick={() => void reverse(s)} disabled={actionId === s.id}
-                    className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-amber-400 hover:bg-amber-500/10 transition-colors flex items-center gap-1.5 disabled:opacity-40">
-                    {actionId === s.id ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Reverse
-                  </button>
-                )}
-              </div>
-
-              {s.status === 'approved' && s.comp_path && (
-                <button onClick={() => openInFiles({ folder: s.comp_path!.split('/').slice(0, -1).join('/'), channel: s.comp_channel })}
-                  title={`Show in Files${s.comp_channel ? ` (${s.comp_channel})` : ''}`}
-                  className="mt-3 flex items-center gap-1.5 max-w-full px-3 py-1.5 rounded-lg bg-surface-overlay border border-[var(--border)] text-[11px] text-text-muted hover:text-text-primary transition-colors">
-                  <FolderOpen size={12} className="shrink-0" />
-                  <span className="truncate">{s.comp_path}</span>
-                </button>
-              )}
-
-              {(s.notes || s.review_notes) && (
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {s.notes && (
-                    <div className="flex items-start gap-1.5 px-3 py-2 bg-surface-overlay rounded-lg text-xs text-text-muted italic border border-[var(--border)] max-w-sm whitespace-pre-wrap">
-                      <MessageSquare size={11} className="text-text-muted shrink-0 mt-0.5" />
-                      {s.notes}
-                    </div>
-                  )}
-                  {s.review_notes && (
-                    <div className="flex items-start gap-1.5 px-3 py-2 bg-surface-overlay rounded-lg text-xs text-text-muted italic border border-[var(--border)] max-w-sm whitespace-pre-wrap">
-                      <Check size={11} className="text-text-muted shrink-0 mt-0.5" />
-                      {s.review_notes}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {s.status === 'pending' && (
-                <div className="mt-3">
-                  <input
-                    type="text"
-                    value={notes[s.id] || ''}
-                    onChange={(e) => setNotes((n) => ({ ...n, [s.id]: e.target.value }))}
-                    placeholder="Add review note (optional)…"
-                    className="w-full bg-surface-overlay border border-[var(--border)] rounded-lg px-3 py-2 text-text-primary text-xs focus:outline-none focus:border-accent/40"
-                  />
-                </div>
-              )}
-            </div>
-
-            {/* Side by side: what the song shows against what was sent in. */}
-            <div className="flex-1 overflow-y-auto px-6 py-5">
-              <div className="grid grid-cols-2 gap-5 max-w-3xl">
+      <QueueList loading={loading && rows.length > 0}>
+        {visible.map((s) => {
+          const open = openId === s.id
+          return (
+            <QueueCard
+              key={s.id}
+              id={s.id}
+              open={open}
+              onToggle={() => setOpen(open ? null : s.id)}
+              status={s.status}
+              showStatus={status === ''}
+              muted={s.status !== 'pending'}
+              leading={<CoverArtImage sub={s} className="w-12 h-12 rounded-xl shrink-0" iconSize={14} />}
+              eyebrow={<>
+                <span className={`font-medium ${s.submitter_is_editor ? 'text-accent' : 'text-text-secondary'}`}
+                  title={s.submitter_is_editor ? 'Sent in by an editor' : 'Sent in by a regular user'}>
+                  {s.submitter_is_editor ? 'Editor' : 'User'}
+                </span>
+                <span>{s.submitter_username || 'Deleted account'}</span>
+                <span>{relativeTime(s.created_at)}</span>
+              </>}
+              title={s.song_name || 'Deleted song'}
+              meta={<>
+                {s.song_public_id != null && <span className="flex items-center gap-0.5"><Hash size={10} />{s.song_public_id}</span>}
+                <span>{s.width}×{s.height} · {formatBytes(s.size)} · {s.mime.replace('image/', '').toUpperCase()}</span>
+              </>}
+              summary={s.notes ? <p className="text-xs text-text-secondary line-clamp-1">&ldquo;{s.notes}&rdquo;</p> : undefined}
+            >
+              {/* What the song shows against what was sent in. */}
+              <div className="grid grid-cols-2 gap-4 max-w-xl">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-2">On the song</p>
-                  <SongImage
-                    imageUrl={s.song_image_url}
-                    className="w-full aspect-square rounded-xl border border-[var(--border)]"
-                    iconSize={22}
-                  />
+                  <CardLabel>On the song</CardLabel>
+                  <SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />
                   {s.song == null && <p className="text-[11px] text-amber-400 mt-1.5">The song was deleted.</p>}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-2">Submitted</p>
-                  <CoverArtImage sub={s} className="w-full aspect-square rounded-xl border border-[var(--border)]" iconSize={22} />
-                  <p className="text-[11px] text-text-muted mt-1.5">
-                    {s.width}×{s.height} · {formatBytes(s.size)} · {s.mime.replace('image/', '').toUpperCase()}
-                  </p>
+                  <CardLabel>Submitted</CardLabel>
+                  <CoverArtImage sub={s} className="w-full aspect-square rounded-xl" iconSize={22} />
                 </div>
               </div>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+
+              {s.status === 'approved' && s.comp_path && (
+                <CardChip title={`Show in Files${s.comp_channel ? ` (${s.comp_channel})` : ''}`}
+                  onClick={() => openInFiles({ folder: s.comp_path!.split('/').slice(0, -1).join('/'), channel: s.comp_channel })}>
+                  <FolderOpen size={12} className="shrink-0" /><span className="truncate">{s.comp_path}</span>
+                </CardChip>
+              )}
+
+              {s.notes && <NoteQuote who={`${s.submitter_username || 'The submitter'} wrote`}>{s.notes}</NoteQuote>}
+              {s.review_notes && <NoteQuote who={`Review note${s.reviewer_username ? ` from ${s.reviewer_username}` : ''}`}>{s.review_notes}</NoteQuote>}
+
+              {s.status === 'pending' ? (
+                <ReviewBar
+                  note={notes[s.id] || ''}
+                  onNote={(v) => setNotes((n) => ({ ...n, [s.id]: v }))}
+                  busy={actionId === s.id}
+                  onReject={() => void review(s, 'reject')}
+                  onApprove={() => void review(s, 'approve')}
+                  approveTitle="Adds it to the Community channel in Files, under Cover Arts/Community-Made. The song's cover stays as it is."
+                />
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className="flex-1"><ReviewedLine reviewer={s.reviewer_username} when={s.reviewed_at ? relativeTime(s.reviewed_at) : null} /></div>
+                  {s.status === 'approved' && <ReverseButton onClick={() => void reverse(s)} busy={actionId === s.id} />}
+                </div>
+              )}
+            </QueueCard>
+          )
+        })}
+      </QueueList>
+
+      <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+    </QueuePage>
   )
 }

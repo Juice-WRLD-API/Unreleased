@@ -8,6 +8,7 @@ import {
   type CompReplacePhase, type CompReplacePlan, type LocalCompFile,
 } from '../lib/compReplace'
 import type { CompReplaceResult } from '../lib/userApi'
+import { QueuePage } from './adminQueue'
 
 // Admin tab for managers of a channel: swap the whole comp for a local folder
 // in one step (POST /accounts/admin/comp-replace/). The old comp keeps serving
@@ -88,14 +89,16 @@ export default function CompReplaceTab(): JSX.Element {
   }
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="max-w-3xl space-y-6">
-        <p className="text-xs text-text-muted leading-relaxed">
-          Swap all of <span className="text-text-primary font-semibold">{channelName}</span> for a folder on this computer.
-          The current comp keeps serving until the new one is complete, then the two are exchanged in one step.
-          Files whose path and size haven&apos;t changed are kept instead of uploaded again. Anything not in the folder is removed;
-          removed and replaced files are archived with their history.
-        </p>
+    <QueuePage
+      title="Replace comp"
+      description={<>
+        Swap all of <span className="text-text-primary font-semibold">{channelName}</span> for a folder on this computer.
+        The current comp keeps serving until the new one is complete, then the two are exchanged in one step.
+        Files whose path and size haven&apos;t changed are kept instead of uploaded again. Anything not in the folder is removed;
+        removed and replaced files are archived with their history.
+      </>}
+    >
+      <div className="glass-pane rounded-2xl p-5 space-y-5">
 
         <input
           ref={el => { inputRef.current = el; el?.setAttribute('webkitdirectory', '') }}
@@ -103,7 +106,7 @@ export default function CompReplaceTab(): JSX.Element {
           onChange={e => { void onPick(e.target.files); e.target.value = '' }}
         />
         <button onClick={() => inputRef.current?.click()} disabled={busy}
-          className="flex items-center gap-2 px-3 h-8 rounded-lg bg-surface-raised border border-[var(--border)] text-xs font-semibold text-text-primary hover:border-accent transition-colors disabled:opacity-40">
+          className="flex items-center gap-2 px-4 h-9 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-xs font-semibold text-text-primary transition-colors disabled:opacity-40">
           <FolderOpen size={13} /> {picked ? 'Choose another folder' : 'Choose the new comp folder'}
         </button>
 
@@ -152,7 +155,7 @@ export default function CompReplaceTab(): JSX.Element {
             </label>
 
             <input value={notes} onChange={e => setNotes(e.target.value)} placeholder="Notes for the commit (optional)" disabled={busy}
-              className="w-full h-8 rounded-lg bg-surface-raised border border-[var(--border)] px-3 text-xs text-text-primary outline-none focus:border-accent" />
+              className="w-full h-9 rounded-xl bg-[var(--fill)] px-3.5 text-xs text-text-primary outline-none focus:ring-1 focus:ring-accent/40" />
 
             {busy ? (
               <div className="space-y-2">
@@ -174,20 +177,20 @@ export default function CompReplaceTab(): JSX.Element {
               </div>
             ) : (
               <button onClick={() => void onReplace()} disabled={plan.reuse.length + plan.upload.length === 0}
-                className="px-4 h-8 rounded-lg bg-accent text-white text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-40">
+                className="px-5 h-9 rounded-full bg-accent text-white text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-40">
                 Replace {channelName}
               </button>
             )}
           </div>
         )}
       </div>
-    </div>
+    </QueuePage>
   )
 }
 
 function Stat({ label, value, warn }: { label: string; value: number; warn?: boolean }): JSX.Element {
   return (
-    <div className="rounded-lg bg-surface-raised border border-[var(--border)] px-2.5 py-2">
+    <div className="rounded-xl bg-[var(--fill)] px-3 py-2.5">
       <p className={`text-sm font-bold ${warn ? 'text-amber-400' : 'text-text-primary'}`}>{value.toLocaleString()}</p>
       <p className="text-[10px] text-text-muted">{label}</p>
     </div>
@@ -199,7 +202,7 @@ const LIST_LIMIT = 200
 function PathList({ title, paths }: { title: string; paths: string[] }): JSX.Element | null {
   if (paths.length === 0) return null
   return (
-    <details className="rounded-lg border border-[var(--border)] text-xs">
+    <details className="rounded-xl bg-[var(--fill)] text-xs">
       <summary className="px-3 py-2 cursor-pointer text-text-primary font-semibold">{title} ({paths.length.toLocaleString()})</summary>
       <ul className="px-3 pb-2 max-h-60 overflow-y-auto font-mono text-[11px] text-text-muted space-y-0.5">
         {paths.slice(0, LIST_LIMIT).map(p => <li key={p} className="truncate" title={p}>{p}</li>)}

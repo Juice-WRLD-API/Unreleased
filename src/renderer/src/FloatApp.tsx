@@ -269,7 +269,7 @@ export default function FloatApp({ view }: { view: string }): JSX.Element {
             : view === 'profile' ? <FloatProfile />
             : view === 'admin' ? <FloatAdmin />
             : view === 'equalizer' ? (
-              <div className="flex-1 min-h-0 overflow-y-auto flex justify-center">
+              <div className="flex-1 min-h-0 flex justify-center">
                 <EqualizerPanel floating />
               </div>
             )

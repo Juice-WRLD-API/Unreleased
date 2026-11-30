@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.98** · updated 2026-11-30. Bump the version and date whenever you
+**Version 1.102** · updated 2026-11-30. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -364,6 +364,15 @@ an administrator's default for everyone (`/accounts/music-videos/`, set from
 Song info's star or `musicvideo default`; `''` means no video), then the
 automatic pick.
 
+**Footage in WRLD.** With `wrldFootage` on (WRLD settings → Footage, `set wrld-footage`, off by default),
+a song with no video shows clips administrators picked (`/accounts/wrld-footage/`, admin tab `wrld-footage`,
+Files → right-click a video → Add to WRLD footage, terminal `footage`; backend docs/11-admin.md). The reel
+(`lib/wrldFootage.ts`) lives at module level for the same remount reason as the music video: two `<video>`
+elements cross-fade between random 14-24 s stretches inside each clip's `start`/`end`. `WrldMusicVideo` puts
+it under the video layer and keeps it up until the song's own video has shown once, then leaves the
+visualizer for the video's gaps. A listener's `none` pick means no footage either. The cleared desk's
+curtain doesn't show footage.
+
 **Status / downtime.** The `status` view (`/status`, `StatusView.tsx`,
 terminal `downtime`, Help → Service status, Settings → About) is a
 GitHub-style status page. History is the server's: the backend's
@@ -413,6 +422,19 @@ go in a playlist you don't own (they'd only play for you), the same way they
 can't go in a public one: every add-to-playlist picker checks both. List and
 detail payloads carry URL avatars only (custom avatars are 500 KB data URIs);
 the collaborators endpoint has the full ones.
+
+**Admin console layout.** `AdminPage` is a grouped glass sidebar
+(`AdminSidebar.tsx`: Review / Manage / System, with pending badges) beside
+the open section. The review queues (Song edits, Cover art, Remixes &
+edits, Comp files, Applications, Reports, Feedback) are a centered feed of
+cards from `components/adminQueue.tsx`: `QueuePage`, `QueueCard` (the
+header is a button, so no buttons in its eyebrow/title/meta), `ReviewBar`,
+`useQueueOpen` (one card open; the next one opens when the open card is
+reviewed out of the list) and `useQueueKeys` (j / k). Build a new queue
+from those, not a list-plus-detail split. A new admin tab goes into
+`GROUPS` and `ICONS` in `AdminSidebar.tsx` (otherwise it lands in System
+with a generic icon), and into `OWN_HEADER_TABS` in `AdminPage.tsx` only if
+it draws its own `QueuePage` header.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
@@ -687,6 +709,25 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-11-30: The song dropped out for about half a second on the first visit
+  to WRLD. The Edge light/widgets meter added the first AudioWorklet module
+  to the live playback context, and Chromium restarts a context's output
+  when its first worklet module loads (rendering moves to a worklet thread).
+  `ensureGraph` now loads the meter module as the graph is built on the first
+  play. Load any new worklet through `loadGraphWorklet` in `audioEffects.ts`
+  (one load per file per context), never with a bare `addModule` mid-song. To
+  see such gaps, sample `ctx.currentTime` against `performance.now()`: an
+  analyser keeps its last buffer while rendering stops, so RMS won't show
+  them. A scratch Electron hidden behind other windows draws no frames;
+  launch it with `--disable-features=CalculateNativeWinOcclusion`.
+
+- 2026-11-30: Changing the nav style did nothing when Settings was a pop-out
+  (the default). `navStyle` and eight other settings were missing from
+  `SYNC_KEYS` in `lib/windowSync.ts`, so only the pop-out's store changed
+  (saving to localStorage doesn't update a window that's already open). A new
+  store setting that Settings changes and another window reads goes in
+  `SYNC_KEYS`.
 
 - 2026-11-29: `git apply` run from a subdirectory skips every file outside it
   and still exits 0, so `--check` said a forked file applied cleanly when it

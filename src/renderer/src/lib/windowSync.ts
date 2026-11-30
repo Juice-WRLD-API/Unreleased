@@ -16,6 +16,11 @@ import type { AdminTab } from '../hooks/useAdminQueue'
 const SYNC_KEYS = [
   'theme', 'customSkins', 'accentColor', 'sidebarPosition', 'navOrder', 'navVisibility', 'appMenuPosition',
   'navControlOrder', 'navControlVisibility', 'settingsTab',
+  // Set from Settings (often the pop-out) but read only by the main window's
+  // shell, Home, WRLD, Player, downloads and error boundary.
+  'navStyle', 'autoHideNav', 'autoHideNavZone', 'homeSectionVisibility',
+  'wrldThemeBackground', 'mediaOverlayEnabled', 'rotateSuggestedCovers',
+  'embedSongInfoOnDownload', 'autoReportErrors',
   'appTextScale', 'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'appFont', 'lyricsFont', 'gradientsEnabled', 'surfaceGradientsEnabled', 'glassRefraction',
   'lyricsColorActive', 'lyricsColorInactive', 'lyricsBlurAmount', 'lyricsOverride', 'fullEraNames',
   'crossfadeEnabled', 'crossfadeDuration', 'pauseFadeEnabled', 'preferOgVersion', 'rememberQueue',

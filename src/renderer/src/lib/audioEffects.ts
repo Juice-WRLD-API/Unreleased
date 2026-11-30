@@ -286,6 +286,29 @@ let stemsUnfeedTimer: number | null = null
 // A file of its own (public/audio/): the CSP's script-src 'self' turns away a
 // worklet inlined as a data: or blob: URL.
 const stemsWorkletUrl = (): string => new URL('audio/stems-worklet.js', document.baseURI).href
+// WRLD's Edge light and widgets meter (desktop/meter.ts).
+export const meterWorkletUrl = (): string => new URL('desktop/meter-worklet.js', document.baseURI).href
+
+// The first module added to a context's AudioWorklet moves its rendering onto
+// a worklet thread, and Chromium restarts the output to do it: whatever is
+// playing drops out for up to half a second. The meter did that on the first
+// visit to WRLD, mid-song. ensureGraph now adds it while building the graph,
+// before the first song is heard; modules added later (the meter's own call,
+// stems) join that thread without a restart. One load per module per context:
+// a second addModule of the same file would register its processor twice.
+const workletLoads = new WeakMap<BaseAudioContext, Map<string, Promise<void>>>()
+export function loadGraphWorklet(context: BaseAudioContext, url: string): Promise<void> {
+  let loads = workletLoads.get(context)
+  if (!loads) { loads = new Map(); workletLoads.set(context, loads) }
+  let ready = loads.get(url)
+  if (!ready) {
+    const map = loads
+    // A failed load is forgotten, so the next caller tries again.
+    ready = context.audioWorklet.addModule(url).catch((e) => { map.delete(url); throw e })
+    map.set(url, ready)
+  }
+  return ready
+}
 
 // Elements already wired in - createMediaElementSource throws if called twice
 // on the same element, and there is no way to un-create a source node.
@@ -362,6 +385,11 @@ function ensureGraph(): AudioContext | null {
   ctx.addEventListener('statechange', () => {
     if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {})
   })
+
+  // Moves rendering to the worklet thread now, while nothing is heard yet
+  // (see loadGraphWorklet). A failure here only means the meter falls back to
+  // measuring on the page.
+  if (ctx.audioWorklet) loadGraphWorklet(ctx, meterWorkletUrl()).catch(() => {})
 
   chainInput = ctx.createGain()
 
@@ -657,7 +685,7 @@ function loadStemsNode(): Promise<AudioWorkletNode | null> {
     const context = ctx
     stemsLoad = !context || !context.audioWorklet
       ? Promise.resolve(null)
-      : context.audioWorklet.addModule(stemsWorkletUrl()).then(() => {
+      : loadGraphWorklet(context, stemsWorkletUrl()).then(() => {
         const n = new AudioWorkletNode(context, 'vocal-stems', {
           numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2],
           // A mono source upmixes to both sides here, rather than arriving as left only.

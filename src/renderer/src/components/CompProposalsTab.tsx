@@ -1,10 +1,9 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Loader2, CheckCircle, XCircle, RotateCcw, Download, Calendar, Hash, AlertCircle, ImageOff, Globe,
+  Loader2, CheckCircle, XCircle, Download, Hash, AlertCircle, ImageOff, Globe, FileCheck, ArrowRight, Sparkles,
 } from 'lucide-react'
 import * as userApi from '../lib/userApi'
-import type { CompFileProposal } from '../lib/userApi'
-import { relativeTime, shortDate, StatusChip, Empty, QueueSearch, buildHaystack, matchesHaystack, CopyButton } from './adminShared'
+import { relativeTime, shortDate, buildHaystack, matchesHaystack, CopyButton } from './adminShared'
 import { buildStreamUrl } from '../lib/juicewrldApi'
 import { useStore } from '../store/useStore'
 import { getMediaType } from '../lib/fileTypes'
@@ -12,6 +11,10 @@ import { formatBytes, formatDuration } from '../lib/format'
 import { useAuthedBlobUrl, useCompProposalsQueue } from '../hooks/useCompProposalsQueue'
 import { FOLDER_LEVEL_TYPES, DESTINATION_TYPES, compApproveBlockedReason, compTagChangeRows } from '../lib/compProposalShared'
 import ProposalPropagationModal from './ProposalPropagationModal'
+import {
+  BulkButton, CardChip, CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
+  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
+} from './adminQueue'
 
 /** One preview slot - a live comp/ path (plain <img>/<audio>/<video> against
  *  the public download URL, same as FilePickerModal's thumbnails) or an
@@ -37,14 +40,14 @@ function MediaPreview({ label, name, src, loading, error, bytes }: {
   const sizeLabel = bytes != null ? formatBytes(bytes) : null
 
   return (
-    <div>
-      <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1.5">{label}</p>
+    <div className="min-w-0">
+      <CardLabel>{label}</CardLabel>
       {loading ? (
-        <div className="h-20 rounded-lg bg-surface-overlay flex items-center justify-center">
+        <div className="h-20 rounded-xl bg-[var(--fill)] flex items-center justify-center">
           <Loader2 size={16} className="animate-spin text-text-muted" />
         </div>
       ) : failed ? (
-        <div className="h-20 rounded-lg bg-surface-overlay flex flex-col items-center justify-center gap-1 text-text-muted">
+        <div className="h-20 rounded-xl bg-[var(--fill)] flex flex-col items-center justify-center gap-1 text-text-muted">
           <ImageOff size={16} className="opacity-50" />
           <span className="text-[10px]">Preview unavailable</span>
         </div>
@@ -54,7 +57,7 @@ function MediaPreview({ label, name, src, loading, error, bytes }: {
           alt=""
           onLoad={(e) => setMeta(`${e.currentTarget.naturalWidth}×${e.currentTarget.naturalHeight}`)}
           onError={() => setBroken(true)}
-          className="max-h-56 max-w-full rounded-lg border border-[var(--border)] object-contain bg-surface-overlay"
+          className="max-h-56 max-w-full rounded-xl object-contain bg-[var(--fill)]"
         />
       ) : mediaType === 'video' ? (
         <video
@@ -63,7 +66,7 @@ function MediaPreview({ label, name, src, loading, error, bytes }: {
           preload="metadata"
           onLoadedMetadata={(e) => setMeta(formatDuration(e.currentTarget.duration))}
           onError={() => setBroken(true)}
-          className="max-h-56 max-w-full rounded-lg border border-[var(--border)] bg-surface-overlay"
+          className="max-h-56 max-w-full rounded-xl bg-[var(--fill)]"
         />
       ) : (
         <audio
@@ -82,16 +85,25 @@ function MediaPreview({ label, name, src, loading, error, bytes }: {
   )
 }
 
-export default function CompProposalsTab({ embedded = false, onChanged }: { embedded?: boolean; onChanged?: () => void }): JSX.Element {
+const FILTERS: { id: userApi.ProposalStatus | ''; label: string }[] = [
+  { id: 'pending', label: 'Pending' },
+  { id: 'approved', label: 'Approved' },
+  { id: 'rejected', label: 'Rejected' },
+  { id: 'reversed', label: 'Reversed' },
+  { id: '', label: 'All' },
+]
+
+export default function CompProposalsTab({ onChanged }: { embedded?: boolean; onChanged?: () => void }): JSX.Element {
   const activeChannel = useStore((s) => s.activeChannel)
   const account = useStore((s) => s.account)
   const {
     status, setStatus, proposals, selected, setSelected, loading, actionId,
     reviewNotes, setReviewNotes, error, setError, loadError,
-    doReview, doReverse, downloadStaging, bulkApproving, doReviewAll,
+    doReview, doReverse, downloadStaging, bulkApproving, doReviewAll, reload,
   } = useCompProposalsQueue(activeChannel, onChanged, true)
   const [query, setQuery] = useState('')
   const [propagationId, setPropagationId] = useState<number | null>(null)
+  const pageRef = useRef<HTMLDivElement>(null)
 
   // Searchable: both sides of a move, who filed it, the staged file's name,
   // the change type as it's labelled on screen ("New file", not "create"), and
@@ -117,174 +129,105 @@ export default function CompProposalsTab({ embedded = false, onChanged }: { embe
       : proposals
   ), [proposals, haystacks, deferredQuery])
 
-  // Searching can filter the selected proposal out from under the detail pane,
-  // which would otherwise leave Approve/Reject pointed at a row no longer in
-  // the list. Fall through to the first match, resetting the notes box with it
-  // for the same reason the queue's own fetch does.
+  // The open card is the queue hook's `selected` (the staged-file preview and
+  // the review note follow it). Opening another card resets the note, so the
+  // text typed for one proposal never rides along into the next Approve.
+  const [openId, setOpen] = useQueueOpen(visible, p => p.id)
+  useQueueKeys(useMemo(() => visible.map(p => p.id), [visible]), openId, setOpen, pageRef)
   useEffect(() => {
-    if (selected && visible.some(v => v.id === selected.id)) return
-    setSelected(visible[0] ?? null)
-    setReviewNotes('')
-    setError(null)
-  }, [visible, selected])
+    const next = visible.find(p => p.id === openId) ?? null
+    if (next?.id !== selected?.id) { setReviewNotes(''); setError(null) }
+    setSelected(next)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the open card only
+  }, [openId, visible])
 
   // The proposed file only exists in staging while the proposal is pending
-  // (approval moves it into comp/, rejection discards it) - matches the same
-  // condition the existing "Staged file" download button already gates on.
+  // (approval moves it into comp/, rejection discards it).
   const stagingUrl = selected && selected.staging_filename && selected.status === 'pending'
     ? userApi.adminCompProposalStagingUrl(selected.id, activeChannel)
     : null
   const staged = useAuthedBlobUrl(stagingUrl)
 
-  const p = selected
-  const approveBlockedReason = compApproveBlockedReason(p, account)
-
-  // Denial remains available for proposals this reviewer cannot approve.
-  const pendingFromContributor = p
-    ? proposals.filter(x => x.contributor_id === p.contributor_id && x.status === 'pending')
-    : []
-  const approvableFromContributor = pendingFromContributor.filter(x => !compApproveBlockedReason(x, account))
-
-  const doReviewAllForContributor = (action: 'approve' | 'reject'): void => {
-    const ids = (action === 'approve' ? approvableFromContributor : pendingFromContributor).map(x => x.id)
-    if (ids.length === 0) return
-    if (!confirm(`${action === 'approve' ? 'Approve' : 'Deny'} all ${ids.length} pending comp proposal${ids.length !== 1 ? 's' : ''} from ${p!.contributor_username}?`)) return
-    void doReviewAll(ids, action)
-  }
+  const pendingCount = proposals.filter(x => x.status === 'pending').length
 
   return (
-    <div className={`flex-1 min-w-0 h-full flex flex-col overflow-hidden ${embedded ? '' : 'bg-[var(--surface)]'}`}>
-      {loadError && (
-        <div className="mx-3 mt-3 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs shrink-0">
-          <AlertCircle size={13} className="shrink-0 mt-0.5" /> {loadError}
-        </div>
+    <QueuePage
+      scrollRef={pageRef}
+      wide
+      title="Comp files"
+      description="Uploads, replacements, moves and tag edits contributors proposed for this channel's files."
+      actions={<RefreshButton onClick={reload} loading={loading} />}
+      toolbar={<>
+        <QueueFilter options={FILTERS.map(f => ({ ...f, count: f.id === status ? (status === 'pending' ? pendingCount : proposals.length) : undefined }))}
+          value={status} onChange={setStatus} />
+        <QueueSearchField value={query} onChange={setQuery} placeholder="Search path, contributor, #id"
+          matches={visible.length} total={proposals.length} />
+      </>}
+    >
+      {loadError && <QueueError message={loadError} />}
+      {!loadError && proposals.length === 0 && (
+        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing to review' : 'No comp proposals here'}
+          hint={status === 'pending' ? 'File changes from contributors show up here.' : undefined} />
       )}
-      <div className="flex-1 min-w-0 flex overflow-hidden">
-      <div className="w-72 shrink-0 border-r border-[var(--border)] flex flex-col">
-        <div className="shrink-0 p-3 flex flex-col gap-2">
-          {/* Wraps: five chips don't fit the 18rem column, and the last one
-              ("all") was running off the edge. */}
-          <div className="flex flex-wrap gap-1">
-            {(['pending', 'approved', 'rejected', 'reversed', ''] as const).map(s => (
-              <button key={s || 'all'} onClick={() => setStatus(s)}
-                className={`px-2 py-1 rounded text-[10px] font-semibold capitalize shrink-0 ${status === s ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary'}`}>
-                {s || 'all'}
-              </button>
-            ))}
-          </div>
-          <QueueSearch value={query} onChange={setQuery} placeholder="Search path, contributor…"
-            matches={visible.length} total={proposals.length} />
-        </div>
-        <div className="flex-1 overflow-y-auto">
-          {loading && <div className="flex justify-center py-8"><Loader2 className="animate-spin text-text-muted" size={18} /></div>}
-          {!loading && proposals.length === 0 && <Empty label="No comp proposals" />}
-          {!loading && proposals.length > 0 && visible.length === 0 && <Empty label="No matches" />}
-          {visible.map(item => (
-            <button key={item.id} onClick={() => { setSelected(item); setReviewNotes(''); setError(null) }}
-              className={`w-full text-left px-3 py-3 transition-colors ${selected?.id === item.id ? 'bg-accent/10' : 'hover:bg-surface-raised'}`}>
-              <div className="flex items-center gap-1.5 mb-1">
-                <StatusChip status={item.status} />
-                <span className="text-[9px] text-text-muted bg-surface-raised px-1.5 py-0.5 rounded">{userApi.compChangeTypeLabel(item.change_type)}</span>
-                {item.is_new_leak && <span className="text-[9px] text-accent bg-accent/10 px-1.5 py-0.5 rounded">new leak</span>}
-              </div>
-              <p className="text-[11px] font-mono text-text-primary truncate">{item.file_path}</p>
-              {DESTINATION_TYPES.has(item.change_type) && item.destination_path && (
-                <p className="text-[10px] font-mono text-text-muted truncate">→ {item.destination_path}</p>
-              )}
-              <p className="text-[10px] text-text-muted truncate">{item.contributor_username} · {relativeTime(item.created_at)}</p>
-            </button>
-          ))}
-        </div>
-      </div>
+      {proposals.length > 0 && visible.length === 0 && <QueueEmpty title="No matches" hint="Nothing loaded matches that search." />}
 
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {!p ? (
-          <Empty label="Select a comp proposal" />
-        ) : (
-          <>
-            <div className="shrink-0 px-6 py-4">
-              <div className="flex items-start gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap mb-1.5">
-                    <StatusChip status={p.status} />
-                    <span className="text-[10px] text-text-muted bg-surface-raised px-2 py-0.5 rounded">{userApi.compChangeTypeLabel(p.change_type)}</span>
-                    {p.is_new_leak && <span className="text-[10px] text-accent bg-accent/10 px-2 py-0.5 rounded font-semibold">New leak</span>}
-                  </div>
-                  <div className="flex items-start gap-1.5">
-                    <h2 className="text-text-primary font-bold text-base font-mono break-all">{p.file_path}</h2>
-                    <span className="shrink-0 mt-1"><CopyButton text={p.file_path} label="path" /></span>
-                  </div>
-                  {DESTINATION_TYPES.has(p.change_type) && p.destination_path && (
-                    <div className="flex items-start gap-1.5 mt-1">
-                      <p className="text-text-muted font-mono text-sm break-all">→ {p.destination_path}</p>
-                      <span className="shrink-0 mt-0.5"><CopyButton text={p.destination_path} label="destination path" /></span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-4 mt-1.5 text-[11px] text-text-muted flex-wrap">
-                    <span>by {p.contributor_username}</span>
-                    <span className="flex items-center gap-1"><Calendar size={10} />{shortDate(p.created_at)}</span>
-                    {p.applied_commit_id && (
-                      <span className="flex items-center gap-1">
-                        <Hash size={10} />{p.applied_commit_id}
-                        <CopyButton text={p.applied_commit_id} label="commit id" />
-                      </span>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center justify-end flex-wrap gap-2">
-                  {p.staging_filename && p.status === 'pending' && (
-                    <button onClick={() => downloadStaging(p)} className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-primary border border-[var(--border)] flex items-center gap-1.5">
-                      <Download size={13} /> Staged file
-                    </button>
-                  )}
-                  {p.status === 'pending' && (
-                    actionId !== null || bulkApproving ? <Loader2 size={14} className="animate-spin text-text-muted" /> : (
-                      <>
-                        <button onClick={() => doReview(p.id, 'reject')} className="px-3 py-1.5 rounded-lg bg-red-500/10 text-red-400 text-xs font-semibold flex items-center gap-1.5">
-                          <XCircle size={13} /> Reject
-                        </button>
-                        {!approveBlockedReason && (
-                          <button onClick={() => doReview(p.id, 'approve')} className="px-3 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
-                            <CheckCircle size={13} /> Approve
-                          </button>
-                        )}
-                        {approvableFromContributor.length > 1 && (
-                          <button onClick={() => doReviewAllForContributor('approve')} className="px-3 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center gap-1.5">
-                            <CheckCircle size={13} /> Accept all ({approvableFromContributor.length})
-                          </button>
-                        )}
-                        {pendingFromContributor.length > 1 && (
-                          <button onClick={() => doReviewAllForContributor('reject')} className="px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 text-xs font-semibold flex items-center gap-1.5">
-                            <XCircle size={13} /> Deny all ({pendingFromContributor.length})
-                          </button>
-                        )}
-                      </>
-                    )
-                  )}
-                  {p.status === 'approved' && (
-                    <>
-                      <button onClick={() => setPropagationId(p.id)}
-                        className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-accent flex items-center gap-1.5">
-                        <Globe size={13} /> Propagation
-                      </button>
-                      <button onClick={() => doReverse(p.id)} disabled={actionId === p.id}
-                        className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-amber-400 flex items-center gap-1.5">
-                        {actionId === p.id ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Reverse
-                      </button>
-                    </>
-                  )}
-                </div>
+      <QueueList loading={loading && proposals.length > 0}>
+        {visible.map(item => {
+          const open = openId === item.id
+          const p = item
+          const approveBlockedReason = open ? compApproveBlockedReason(p, account) : null
+          // Denial stays available for proposals this reviewer can't approve.
+          const pendingFromContributor = open ? proposals.filter(x => x.contributor_id === p.contributor_id && x.status === 'pending') : []
+          const approvableFromContributor = pendingFromContributor.filter(x => !compApproveBlockedReason(x, account))
+          const reviewAllForContributor = (action: 'approve' | 'reject'): void => {
+            const ids = (action === 'approve' ? approvableFromContributor : pendingFromContributor).map(x => x.id)
+            if (ids.length === 0) return
+            if (!confirm(`${action === 'approve' ? 'Approve' : 'Deny'} all ${ids.length} pending comp proposal${ids.length !== 1 ? 's' : ''} from ${p.contributor_username}?`)) return
+            void doReviewAll(ids, action)
+          }
+          return (
+            <QueueCard
+              key={item.id}
+              id={item.id}
+              open={open}
+              onToggle={() => setOpen(open ? null : item.id)}
+              status={item.status}
+              showStatus={status === ''}
+              muted={item.status !== 'pending'}
+              leading={<CardThumb><FileCheck size={18} /></CardThumb>}
+              eyebrow={<>
+                <span className="font-medium text-text-secondary">{userApi.compChangeTypeLabel(item.change_type)}</span>
+                {item.is_new_leak && <span className="flex items-center gap-0.5 text-accent font-semibold"><Sparkles size={10} />New leak</span>}
+                <span>{item.contributor_username}</span>
+                <span>{relativeTime(item.created_at)}</span>
+              </>}
+              title={item.file_path}
+              mono
+              meta={DESTINATION_TYPES.has(item.change_type) && item.destination_path
+                ? <span className="flex items-start gap-1 font-mono break-all"><ArrowRight size={10} className="shrink-0 mt-0.5" />{item.destination_path}</span>
+                : undefined}
+              summary={item.contributor_notes ? <p className="text-xs text-text-secondary line-clamp-1">&ldquo;{item.contributor_notes}&rdquo;</p> : undefined}
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-[11px] text-text-muted">Path <CopyButton text={p.file_path} label="path" /></span>
+                {DESTINATION_TYPES.has(p.change_type) && p.destination_path && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-text-muted">Destination <CopyButton text={p.destination_path} label="destination path" /></span>
+                )}
+                <span className="text-[11px] text-text-muted">{shortDate(p.created_at)}</span>
+                {p.applied_commit_id && (
+                  <span className="inline-flex items-center gap-1 text-[11px] text-text-muted font-mono">
+                    <Hash size={10} />{p.applied_commit_id}<CopyButton text={p.applied_commit_id} label="commit id" />
+                  </span>
+                )}
+                <span className="flex-1" />
+                {p.staging_filename && p.status === 'pending' && (
+                  <CardChip onClick={() => downloadStaging(p)}><Download size={12} /> Staged file</CardChip>
+                )}
+                {p.status === 'approved' && (
+                  <CardChip onClick={() => setPropagationId(p.id)}><Globe size={12} /> Propagation</CardChip>
+                )}
               </div>
-              <textarea value={reviewNotes} onChange={e => setReviewNotes(e.target.value)} rows={2} placeholder="Review notes (optional)"
-                className="mt-3 w-full rounded-lg border border-[var(--border)] bg-surface-overlay px-3 py-2 text-xs text-text-primary focus:outline-none resize-none" />
-              {approveBlockedReason && (
-                <p className="mt-2 text-xs text-amber-400 flex items-center gap-1.5"><AlertCircle size={12} />{approveBlockedReason}</p>
-              )}
-              {error && (
-                <p className="mt-2 text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>
-              )}
-            </div>
-            <div className="flex-1 overflow-y-auto p-6 space-y-4 text-sm">
+
               {/* "Current" is the file already in comp/ - meaningful context for
                   a replace, move, or delete (what's about to change or vanish),
                   and for a plain upload it's simply not there yet, so the public
@@ -304,67 +247,89 @@ export default function CompProposalsTab({ embedded = false, onChanged }: { embe
                   )}
                 </div>
               )}
+
               {p.change_type === 'retag' && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1">Tag changes</p>
-                  <table className="w-full text-xs">
-                    <tbody>
-                      {compTagChangeRows(p).map(r => (
-                        <tr key={r.key} className="border-b border-[var(--border)] last:border-0">
-                          <td className="py-1.5 pr-3 text-text-muted whitespace-nowrap align-top">{r.label}</td>
-                          <td className="py-1.5 pr-3 text-text-muted break-words align-top">{r.from || '—'}</td>
-                          <td className="py-1.5 text-text-primary break-words align-top">→ {r.to || <span className="text-red-400">removed</span>}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                  <CardLabel>Tag changes</CardLabel>
+                  <div className="rounded-xl bg-[var(--fill)] px-3.5 py-1">
+                    <table className="w-full text-xs">
+                      <tbody>
+                        {compTagChangeRows(p).map(r => (
+                          <tr key={r.key} className="border-b border-[var(--border)] last:border-0">
+                            <td className="py-1.5 pr-3 text-text-muted whitespace-nowrap align-top">{r.label}</td>
+                            <td className="py-1.5 pr-3 text-text-muted break-words align-top">{r.from || '—'}</td>
+                            <td className="py-1.5 text-text-primary break-words align-top">→ {r.to || <span className="text-red-400">removed</span>}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               )}
-              {p.contributor_notes && (
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1 flex items-center gap-1.5">
-                    Contributor notes <CopyButton text={p.contributor_notes} label="contributor notes" />
-                  </p>
-                  <p className="text-text-secondary whitespace-pre-wrap">{p.contributor_notes}</p>
-                </div>
-              )}
+
+              {p.contributor_notes && <NoteQuote who={`${p.contributor_username} wrote`}>{p.contributor_notes}</NoteQuote>}
+
               {(p.change_type === 'move_folder' || p.change_type === 'delete_folder') && Array.isArray(p.original_snapshot?.files) && (
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1 flex items-center gap-1.5">
+                  <CardLabel>
                     Affected files ({(p.original_snapshot.files as string[]).length})
                     <CopyButton text={(p.original_snapshot.files as string[]).join('\n')} label="affected files" />
-                  </p>
-                  <ul className="text-xs font-mono text-text-muted bg-surface-overlay rounded-lg p-3 max-h-56 overflow-y-auto space-y-0.5">
-                    {(p.original_snapshot.files as string[]).map((f) => (
-                      <li key={f} className="truncate">{f}</li>
-                    ))}
+                  </CardLabel>
+                  <ul className="text-xs font-mono text-text-muted bg-[var(--fill)] rounded-xl p-3 max-h-56 overflow-y-auto space-y-0.5">
+                    {(p.original_snapshot.files as string[]).map((f) => <li key={f} className="truncate">{f}</li>)}
                   </ul>
                 </div>
               )}
+
               {Object.keys(p.original_snapshot || {}).length > 0 && (
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1 flex items-center gap-1.5">
+                <details className="group rounded-xl bg-[var(--fill)]">
+                  <summary className="flex items-center gap-1.5 px-3.5 py-2 cursor-pointer text-[11px] font-semibold text-text-secondary">
                     Original snapshot <CopyButton text={JSON.stringify(p.original_snapshot, null, 2)} label="original snapshot" />
-                  </p>
-                  <pre className="text-xs font-mono text-text-muted bg-surface-overlay rounded-lg p-3 overflow-x-auto">{JSON.stringify(p.original_snapshot, null, 2)}</pre>
+                  </summary>
+                  <pre className="px-3.5 pb-3 text-xs font-mono text-text-muted overflow-x-auto">{JSON.stringify(p.original_snapshot, null, 2)}</pre>
+                </details>
+              )}
+
+              {p.review_notes && <NoteQuote who="Review note">{p.review_notes}</NoteQuote>}
+
+              {open && error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
+
+              {p.status === 'pending' ? (
+                <ReviewBar
+                  multiline
+                  note={reviewNotes}
+                  onNote={setReviewNotes}
+                  busy={actionId !== null || bulkApproving}
+                  blocked={approveBlockedReason}
+                  onReject={() => doReview(p.id, 'reject')}
+                  onApprove={approveBlockedReason ? undefined : () => doReview(p.id, 'approve')}
+                  extra={<>
+                    {approvableFromContributor.length > 1 && (
+                      <BulkButton tone="approve" onClick={() => reviewAllForContributor('approve')}>
+                        <CheckCircle size={12} /> Accept all ({approvableFromContributor.length})
+                      </BulkButton>
+                    )}
+                    {pendingFromContributor.length > 1 && (
+                      <BulkButton tone="reject" onClick={() => reviewAllForContributor('reject')}>
+                        <XCircle size={12} /> Deny all ({pendingFromContributor.length})
+                      </BulkButton>
+                    )}
+                  </>}
+                />
+              ) : (
+                <div className="flex items-center gap-3">
+                  <div className="flex-1"><ReviewedLine reviewer={p.reviewer_username} /></div>
+                  {p.status === 'approved' && <ReverseButton onClick={() => doReverse(p.id)} busy={actionId === p.id} />}
                 </div>
               )}
-              {p.review_notes && (
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-text-muted mb-1 flex items-center gap-1.5">
-                    Review notes <CopyButton text={p.review_notes} label="review notes" />
-                  </p>
-                  <p className="text-text-secondary whitespace-pre-wrap">{p.review_notes}</p>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-      </div>
-      </div>
+            </QueueCard>
+          )
+        })}
+      </QueueList>
+
       {propagationId != null && (
         <ProposalPropagationModal proposalId={propagationId} onClose={() => setPropagationId(null)} />
       )}
-    </div>
+    </QueuePage>
   )
 }

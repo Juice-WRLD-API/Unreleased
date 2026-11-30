@@ -618,9 +618,9 @@ const FLOAT_SIZES = {
   // stays height-locked at this until the lyrics/queue panel expands it
   // (see 'mini-player-set-expanded' below).
   'mini-player': { width: 480,  height: 192, minWidth: 420, minHeight: 192 },
-  // Sized to the panel's fixed w-[340px] plus chrome; content scrolls
-  // vertically when the window is shorter than the full panel.
-  equalizer:     { width: 384,  height: 720, minWidth: 372, minHeight: 420 },
+  // The panel fills the window (tabs on top, body scrolls), so it only
+  // needs room for the tab row across and one tab's worth down.
+  equalizer:     { width: 420,  height: 560, minWidth: 380, minHeight: 400 },
   // Fits the convert dialog's max-w-md body (format grid + bitrate + options)
   // without scrolling; content scrolls if the user shrinks it.
   convert:       { width: 460,  height: 660, minWidth: 380, minHeight: 440 },

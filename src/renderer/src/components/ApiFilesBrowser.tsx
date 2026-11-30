@@ -9,7 +9,7 @@ import {
   X, Pencil, PackageOpen, CheckSquare2, Square, MonitorSmartphone, Globe, Search,
   Filter, MoreHorizontal, Clipboard, Plus, ListMusic, Replace, Trash2, Tags,
   FolderPlus, FilePlus, ExternalLink, FileText, RefreshCw, Upload,
-  FolderInput, CornerLeftUp, Sparkles, FolderSearch, Cloud,
+  FolderInput, CornerLeftUp, Sparkles, FolderSearch, Cloud, TextCursorInput,
 } from 'lucide-react'
 import { FolderJumpBox } from './FolderJumpBox'
 import { LocalPathBox } from './LocalPathBox'
@@ -60,6 +60,8 @@ import { useApiFilesZip } from '../hooks/useApiFilesZip'
 import { usePendingCompGhosts } from '../hooks/usePendingCompGhosts'
 import { PendingGhostItem, PendingMarker } from './PendingCompGhost'
 import { showAppToast } from '../lib/appToast'
+import { errorMessage } from '../lib/format'
+import { addWrldFootage } from '../lib/wrldFootageApi'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP } from './glassControls'
 
@@ -705,6 +707,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [bundlePrompt, setBundlePrompt] = useState<{ target: DragItem; items: DragItem[]; name: string } | null>(null)
   const [newFolderPrompt, setNewFolderPrompt] = useState<string | null>(null)
+  const [renamePrompt, setRenamePrompt] = useState<{ target: DragItem; name: string } | null>(null)
 
   /** Proposes `changes` and says how it went. Uploads report through the
    *  Transfers panel instead, so they need no toast of their own here. */
@@ -883,6 +886,23 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
     setNewFolderPrompt(null)
   }
 
+  // A file rename is a move to the same folder; a folder has its own
+  // rename_folder change, which the server holds to the same parent.
+  const confirmRename = (): void => {
+    if (!renamePrompt) return
+    const name = renamePrompt.name.trim().replace(/[/\\]/g, '')
+    const { target } = renamePrompt
+    if (!name || name === basename(target.path)) { setRenamePrompt(null); return }
+    const parent = parentFolder(target.path)
+    void submitChanges([{
+      changeType: target.isDir ? 'rename_folder' : 'move',
+      path: target.path,
+      destination: parent ? `${parent}/${name}` : name,
+      channel: activeChannel,
+    }])
+    setRenamePrompt(null)
+  }
+
   const crumbs = breadcrumbs(currentPath)
   const channelDescription = channels.find((c) => c.slug === activeChannel)?.description?.trim() || ''
 
@@ -896,7 +916,11 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Header */}
         {/* Inside the Tracker, the Tracker's own title and tabs sit above. */}
-        <div className={`px-5 pb-3 shrink-0 ${embedded ? '' : isElectron ? 'pt-9' : 'pt-5'}`}>
+        {/* A top nav pill floats over the page: start below its bottom edge. */}
+        <div
+          className={`px-5 pb-3 shrink-0 ${embedded ? '' : isElectron ? 'pt-9' : 'pt-5'}`}
+          style={embedded ? undefined : { paddingTop: `max(${isElectron ? '2.25rem' : '1.25rem'}, calc(var(--nav-pill-top, 0px) + 0.75rem))` }}
+        >
           <div className="flex items-center justify-between mb-3 gap-4">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {!embedded && <HardDrive size={18} className="text-text-muted shrink-0" />}
@@ -1678,6 +1702,40 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
         </MotionOverlay>
       )}
 
+      {renamePrompt && (
+        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setRenamePrompt(null)}>
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-text-primary text-sm font-semibold mb-1">Rename {renamePrompt.target.isDir ? 'folder' : 'file'}</h3>
+            <p className="text-text-muted text-xs mb-3">
+              Proposes a new name for {basename(renamePrompt.target.path)}. It stays in {parentFolder(renamePrompt.target.path) || 'the root folder'}.
+            </p>
+            <input
+              autoFocus
+              value={renamePrompt.name}
+              onChange={e => setRenamePrompt(prev => prev && { ...prev, name: e.target.value })}
+              onKeyDown={e => {
+                if (e.key === 'Enter') confirmRename()
+                if (e.key === 'Escape') setRenamePrompt(null)
+              }}
+              onFocus={e => {
+                // Select the name without its extension, as Explorer does.
+                const dot = renamePrompt.target.isDir ? -1 : e.target.value.lastIndexOf('.')
+                e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length)
+              }}
+              className="w-full bg-surface-overlay border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent/50"
+            />
+            <div className="flex justify-end gap-2 mt-3">
+              <button onClick={() => setRenamePrompt(null)} className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-primary transition-colors">Cancel</button>
+              <button
+                onClick={confirmRename}
+                disabled={!renamePrompt.name.trim() || renamePrompt.name.trim() === basename(renamePrompt.target.path)}
+                className="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50 hover:opacity-90 transition-opacity"
+              >Propose rename</button>
+            </div>
+          </div>
+        </MotionOverlay>
+      )}
+
       {/* Hidden pickers behind the context menu's upload items. */}
       <input ref={fileInputRef} type="file" multiple className="hidden"
         onChange={e => void uploadDroppedFiles(uploadTargetRef.current, filesFromInput(e.target.files))} />
@@ -1771,6 +1829,16 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
               },
               isAudio && 'divider',
               getMediaType(entry.name) === 'text' && { icon: FileText, label: 'View', onSelect: () => openApiText(entry) },
+              // Footage WRLD shows while a song has no video: administrators pick it from here or the admin tab.
+              isPrimary && account?.is_administrator && getMediaType(entry.name) === 'video' && {
+                icon: Video,
+                label: 'Add to WRLD footage',
+                onSelect: () => {
+                  addWrldFootage({ path: entry.path, label: entry.name.replace(/\.[^.]+$/, '') })
+                    .then(() => showAppToast('Added to WRLD footage. Set its range in Admin → WRLD footage'))
+                    .catch((err) => showAppToast(`Couldn't add it: ${errorMessage(err, 'request failed')}`, { tone: 'error' }))
+                },
+              },
               { icon: CheckSquare2, label: 'Select', onSelect: () => enterSelectMode(entry) },
               {
                 icon: Clipboard,
@@ -1798,6 +1866,11 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                     },
                   },
                   {
+                    icon: TextCursorInput,
+                    label: 'Propose rename',
+                    onSelect: () => setRenamePrompt({ target: { path: entry.path, isDir: false }, name: entry.name }),
+                  },
+                  {
                     icon: Replace,
                     label: 'Propose replacement',
                     onSelect: () => {
@@ -1818,6 +1891,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
               canPropose && isDir && 'divider',
               canPropose && isDir && { icon: Upload, label: 'Upload files here', onSelect: () => openUploadPicker(entry.path, 'files') },
               canPropose && isDir && { icon: FolderInput, label: 'Upload folder here', onSelect: () => openUploadPicker(entry.path, 'folder') },
+              canPropose && isDir && { icon: TextCursorInput, label: 'Propose rename', onSelect: () => setRenamePrompt({ target: { path: entry.path, isDir: true }, name: entry.name }) },
               'divider',
               isDir
                 ? { icon: PackageOpen, label: 'Download folder (ZIP)', disabled: zipStatus === 'starting' || zipStatus === 'zipping', onSelect: () => downloadFolder(entry) }
