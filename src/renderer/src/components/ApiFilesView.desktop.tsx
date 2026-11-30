@@ -50,8 +50,10 @@ import { ProgressiveCover } from './ProgressiveCover'
 import MediaLightbox from './MediaLightbox'
 import TextFileViewer, { TextFileSource } from './TextFileViewer'
 
-import { errorMessage } from '../lib/format'
-import { addWrldFootage } from '../lib/wrldFootageApi'
+import { lazyOverlay } from '../lib/lazyView'
+// Cuts WRLD footage out of a video (administrators).
+const WrldFootageEditor = lazyOverlay(() => import('./WrldFootageEditor'))
+
 // lucide's `fill` is a prop, not a class, so the filled heart needs to be a
 // component of its own to fit a menu item's `icon` slot.
 const HeartFilled = (p: React.ComponentProps<typeof Heart>): JSX.Element => <Heart {...p} fill="currentColor" />
@@ -169,6 +171,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
   const likedSet = useMemo(() => new Set(likedTrackIds), [likedTrackIds])
 
   const [textFile, setTextFile] = useState<TextFileSource | null>(null)
+  const [footagePath, setFootagePath] = useState<string | null>(null)
   const [copiedPath, setCopiedPath] = useState<string | null>(null)
   const [copiedKind, setCopiedKind] = useState<'link' | 'path'>('link')
   const [boostToast, setBoostToast] = useState(false)
@@ -1309,6 +1312,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
       />
 
       {textFile && <TextFileViewer source={textFile} onClose={() => setTextFile(null)} />}
+      {footagePath && <WrldFootageEditor path={footagePath} onClose={() => setFootagePath(null)} />}
 
       {lightboxIndex >= 0 && lightboxItems.length > 0 && (
         <MediaLightbox
@@ -1397,12 +1401,8 @@ export default function ApiFilesView({ embedded = false, onMine }: {
               // Footage WRLD shows while a song has no video: administrators pick it from here or the admin tab.
               isPrimary && account?.is_administrator && getMediaType(entry.name) === 'video' && {
                 icon: Video,
-                label: 'Add to WRLD footage',
-                onSelect: () => {
-                  addWrldFootage({ path: entry.path, label: entry.name.replace(/\.[^.]+$/, '') })
-                    .then(() => showAppToast('Added to WRLD footage. Set its range in Admin → WRLD footage'))
-                    .catch((err) => showAppToast(`Couldn't add it: ${errorMessage(err, 'request failed')}`, { tone: 'error' }))
-                },
+                label: 'WRLD footage…',
+                onSelect: () => setFootagePath(entry.path),
               },
               { icon: CheckSquare2, label: 'Select', onSelect: () => enterSelectMode(entry) },
               { icon: Link, label: 'Copy link', onSelect: () => copyLink(entry) },
