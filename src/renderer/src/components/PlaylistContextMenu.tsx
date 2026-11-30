@@ -2,6 +2,7 @@ import { copyText } from '../lib/clipboard'
 import { useState } from 'react'
 import {
   Play, Shuffle, ListEnd, Archive, Link, Globe, Lock, Pencil, Trash2, FolderInput, Check, Download, Share2,
+  UserPlus, Users, LogOut,
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -15,6 +16,7 @@ import { Track } from '../types'
 import { hasChatAccess } from '../lib/chatAccess'
 import { lazyOverlay } from '../lib/lazyView'
 import ContextMenu from './ContextMenu'
+import { PlaylistCollaboratorsModal } from './PlaylistCollaborators'
 import { showAppToast } from '../lib/appToast'
 import { isServerFileTrack, playlistItemsToTracks, playlistSongIds } from '../lib/playlistItems'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
@@ -53,6 +55,9 @@ export default function PlaylistContextMenu({ state, onClose }: {
   const [zipState, setZipState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
   const [shareCopied, setShareCopied] = useState(false)
   const [shareToChatOpen, setShareToChatOpen] = useState(false)
+  const [collabOpen, setCollabOpen] = useState(false)
+  // Collaborators add, remove and reorder; the rest is the owner's.
+  const owned = userApi.ownsPlaylist(playlist)
   const canShareToChat = hasChatAccess(account)
 
   const otherPlaylists = playlists.filter(p => p.id !== playlist.id)
@@ -184,6 +189,24 @@ export default function PlaylistContextMenu({ state, onClose }: {
     await refreshPlaylists()
   }
 
+  const leave = async (): Promise<void> => {
+    if (!account) return
+    await userApi.leavePlaylist(playlist.id, account.id)
+    await refreshPlaylists()
+  }
+
+  if (collabOpen) {
+    return (
+      <PlaylistCollaboratorsModal
+        playlistId={playlist.id}
+        playlistName={playlist.name}
+        onClose={onClose}
+        onChanged={() => { void refreshPlaylists() }}
+        onLeft={() => { void refreshPlaylists() }}
+      />
+    )
+  }
+
   const syncing = offlineSyncState?.state === 'syncing'
 
   const renameBody = (
@@ -240,18 +263,21 @@ export default function PlaylistContextMenu({ state, onClose }: {
           ],
         },
         'divider',
-        canShareToChat && { icon: Share2, label: 'Share to chat', keepOpen: true, onSelect: () => void shareToChat() },
-        { icon: shareCopied ? Check : Link, label: shareCopied ? 'Link copied!' : 'Copy share link', keepOpen: true, onSelect: copyShare },
-        { icon: playlist.is_public ? Globe : Lock, label: playlist.is_public ? 'Make private' : 'Make public', keepOpen: true, onSelect: togglePublic },
+        canShareToChat && (owned || playlist.is_public) && { icon: Share2, label: 'Share to chat', keepOpen: true, onSelect: () => void shareToChat() },
+        (owned || playlist.is_public) && { icon: shareCopied ? Check : Link, label: shareCopied ? 'Link copied!' : 'Copy share link', keepOpen: true, onSelect: copyShare },
+        owned && { icon: playlist.is_public ? Globe : Lock, label: playlist.is_public ? 'Make private' : 'Make public', keepOpen: true, onSelect: togglePublic },
+        { icon: owned ? UserPlus : Users, label: owned ? 'Invite collaborators' : 'Collaborators', keepOpen: true, onSelect: () => setCollabOpen(true) },
         'divider',
-        { icon: Pencil, label: 'Rename', keepOpen: true, onSelect: () => { setRenameVal(playlist.name); setRenaming(true) } },
+        owned && { icon: Pencil, label: 'Rename', keepOpen: true, onSelect: () => { setRenameVal(playlist.name); setRenaming(true) } },
         otherPlaylists.length > 0 && {
           icon: FolderInput,
           label: 'Add all to playlist',
           children: otherPlaylists.map(p => ({ label: p.name, onSelect: () => addAllTo(p.id) })),
         },
         'divider',
-        { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: withToast(del, 'delete the playlist') },
+        owned
+          ? { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: withToast(del, 'delete the playlist') }
+          : { icon: LogOut, label: 'Leave playlist', danger: true, onSelect: withToast(leave, 'leave the playlist') },
       ]}
     />
   )

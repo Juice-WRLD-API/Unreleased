@@ -16,8 +16,9 @@ import {
   X, Check, Heart, Shuffle, Music2, Clock, GripVertical, Rss,
   ListPlus, Download, Archive, Info, FolderInput, MoreHorizontal,
   Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ImageOff, Globe, Lock, Link, ListEnd, HardDrive, CircleArrowDown, Layers,
-  CheckSquare2, Square, FileUp, FileDown, FileText, LayoutGrid, Rows3,
+  CheckSquare2, Square, FileUp, FileDown, FileText, LayoutGrid, Rows3, UserPlus, LogOut, Users,
 } from 'lucide-react'
+import { PlaylistCollaboratorsModal, PlaylistJoinModal, PeopleStack } from './PlaylistCollaborators'
 import { useStore, useStorePick } from '../store/useStore'
 import { getSkin } from '../lib/skins'
 import * as userApi from '../lib/userApi'
@@ -724,6 +725,10 @@ export default function PlaylistsView(): JSX.Element {
   // The open-playlist hero's "⋯" menu (replaces the old cluster of loose
   // action buttons next to Play/Shuffle).
   const [showHeroMenu, setShowHeroMenu] = useState(false)
+  // Collaborators dialog for the open playlist, and the "join from an invite
+  // link" dialog ('' = ask for the link).
+  const [collabFor, setCollabFor] = useState<number | null>(null)
+  const [joinToken, setJoinToken] = useState<string | null>(null)
   const heroMenuRef = useRef<HTMLDivElement>(null)
   const heroBtnRef = useRef<HTMLButtonElement>(null)
   const [libraryActionMenu, setLibraryActionMenu] = useState<'import' | 'new' | null>(null)
@@ -1009,6 +1014,14 @@ export default function PlaylistsView(): JSX.Element {
     [detail, tracks]
   )
   const otherPlaylists = useMemo(() => playlists.filter(p => p.id !== selectedId), [playlists, selectedId])
+  // Collaborators add, remove and reorder; the name, description, cover,
+  // visibility and deleting stay with the owner.
+  const isOwner = userApi.ownsPlaylist(detail ?? summary)
+  const canEditDetails = !isSharedView && isOwner
+  const collabPeople = useMemo(() => {
+    const src = detail ?? summary
+    return src?.owner ? [src.owner, ...(src.collaborators ?? [])] : []
+  }, [detail, summary])
   const isFollowingCurrent = useMemo(() => selectedId != null && followedPlaylists.some(f => f.id === selectedId), [followedPlaylists, selectedId])
   const dragEnabled = sort.field === 'default' && !search.trim()
 
@@ -1325,6 +1338,13 @@ export default function PlaylistsView(): JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
 
+  useEffect(() => {
+    const token = userApi.playlistInviteTokenFrom(window.location.pathname.startsWith('/playlists/join/') ? window.location.pathname : '')
+    if (!token) return
+    setJoinToken(token)
+    window.history.replaceState(window.history.state, '', '/playlists')
+  }, [])
+
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   const createPlaylist = async () => {
@@ -1335,6 +1355,11 @@ export default function PlaylistsView(): JSX.Element {
   const deleteSelected = async () => {
     if (selectedId == null) return
     try { await userApi.deletePlaylist(selectedId); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't delete the playlist") }
+  }
+
+  const leaveSelected = async () => {
+    if (selectedId == null || !account) return
+    try { await userApi.leavePlaylist(selectedId, account.id); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't leave the playlist") }
   }
 
   const renameSelected = async () => {
@@ -1677,6 +1702,7 @@ export default function PlaylistsView(): JSX.Element {
       return pl.trackIds.map(id => byId.get(id)).filter((t): t is LibraryTrack => !!t)
     }
     const apiPl = cardMenu.playlist as PlaylistSummary
+    const apiOwned = userApi.ownsPlaylist(apiPl)
     const offlineKey = `api-${cardMenu.playlist.id}`
     const sync = offlineSync[offlineKey]
     const alreadyOffline = !!offlinePlaylists[offlineKey]
@@ -1775,7 +1801,7 @@ export default function PlaylistsView(): JSX.Element {
           },
         },
         'divider',
-        {
+        (apiOwned || apiPl.is_public) && {
           icon: Link,
           label: 'Copy share link',
           onSelect: async () => {
@@ -1786,13 +1812,14 @@ export default function PlaylistsView(): JSX.Element {
             } catch { showAppToast("Couldn't share the playlist") }
           },
         },
-        {
+        apiOwned && {
           icon: apiPl.is_public ? Globe : Lock,
           label: apiPl.is_public ? 'Make private' : 'Make public',
           onSelect: () => { void setPlaylistPublic(apiPl.id, !apiPl.is_public) },
         },
+        { icon: apiOwned ? UserPlus : Users, label: apiOwned ? 'Invite collaborators' : 'Collaborators', onSelect: () => setCollabFor(apiPl.id) },
         'divider',
-        { icon: Pencil, label: 'Rename', keepOpen: true, onSelect: startRename },
+        apiOwned && { icon: Pencil, label: 'Rename', keepOpen: true, onSelect: startRename },
         {
           icon: FolderInput,
           label: 'Add all to playlist',
@@ -1804,13 +1831,24 @@ export default function PlaylistsView(): JSX.Element {
         },
         { icon: Folder, label: 'Move to folder', children: folderChildren([`api:${apiPl.id}`]) },
         'divider',
-        {
+        apiOwned ? {
           icon: Trash2,
           label: 'Delete playlist',
           danger: true,
           onSelect: async () => {
             const id = apiPl.id
             await userApi.deletePlaylist(id)
+            if (selectedId === id) setSelectedId(null)
+            await refreshPlaylists()
+          },
+        } : {
+          icon: LogOut,
+          label: 'Leave playlist',
+          danger: true,
+          onSelect: async () => {
+            const id = apiPl.id
+            if (!account) return
+            try { await userApi.leavePlaylist(id, account.id) } catch { showAppToast("Couldn't leave the playlist"); return }
             if (selectedId === id) setSelectedId(null)
             await refreshPlaylists()
           },
@@ -1926,7 +1964,7 @@ export default function PlaylistsView(): JSX.Element {
         <PlaylistCard
           key={plKey}
           name={p.name}
-          subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}`}
+          subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}${userApi.ownsPlaylist(p) ? '' : p.owner ? ` · by ${p.owner.display_name}` : ''}`}
           cover={apiCoverNode(p)}
           badge={offSync?.state === 'syncing' ? (
             <span className="flex items-center gap-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-md" title={`Downloading ${offSync.current}/${offSync.total}`}>
@@ -1935,6 +1973,10 @@ export default function PlaylistsView(): JSX.Element {
           ) : offlined ? (
             <span className="flex items-center gap-1 bg-black/60 text-emerald-400 text-[10px] px-1.5 py-0.5 rounded-md" title="Downloaded for offline playback">
               <Download size={9} /> Offline
+            </span>
+          ) : p.collaborative ? (
+            <span className="flex items-center gap-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-md" title="Collaborative playlist">
+              <Users size={9} /> Shared
             </span>
           ) : undefined}
           selected={plSelected || (!plSelectMode && expandedKey === plKey)}
@@ -2487,6 +2529,29 @@ export default function PlaylistsView(): JSX.Element {
     )
   }
 
+  // Collaborators of the open playlist, and joining from an invite link. Both
+  // the playlist page and the library grid render these.
+  const collabDialogs = (
+    <>
+      {collabFor != null && (
+        <PlaylistCollaboratorsModal
+          playlistId={collabFor}
+          playlistName={(collabFor === selectedId ? detail?.name : undefined) ?? playlists.find(p => p.id === collabFor)?.name ?? 'Playlist'}
+          onClose={() => setCollabFor(null)}
+          onChanged={() => { void refreshPlaylists() }}
+          onLeft={() => { if (selectedId === collabFor) setSelectedId(null); void refreshPlaylists() }}
+        />
+      )}
+      {joinToken !== null && (
+        <PlaylistJoinModal
+          initialToken={joinToken}
+          onClose={() => setJoinToken(null)}
+          onJoined={(id) => { setLocalSelectedId(null); setSelectedId(id) }}
+        />
+      )}
+    </>
+  )
+
   // ── Playlist detail ────────────────────────────────────────────────────────
 
   if (selectedId != null) {
@@ -2583,6 +2648,12 @@ export default function PlaylistsView(): JSX.Element {
                 </span>
               )}
               <span className="truncate">{track.artist}{track.album ? ` · ${track.album}` : ''}</span>
+              {/* In a shared playlist, who put it there (Spotify's "added by"). */}
+              {collabPeople.length > 1 && itemByTrackId.get(track.id)?.added_by && (
+                <span className="shrink-0 truncate max-w-[40%]" title={`Added by ${itemByTrackId.get(track.id)?.added_by?.display_name}`}>
+                  · {itemByTrackId.get(track.id)?.added_by?.display_name}
+                </span>
+              )}
             </p>
           </div>
           <span className="text-text-muted text-xs truncate" title={track.era || undefined}>{track.era ? eraLabel(track.era, fullEraNames) : '—'}</span>
@@ -2607,6 +2678,7 @@ export default function PlaylistsView(): JSX.Element {
     const heroLight = isDarkSkin && playlistHeroEnabled && !!(playlistCoverUrl(coverData ?? {}) ?? tracks[0]?.imageUrl)
     return (
       <div className={DETAIL_PAGE} onClick={() => { setTrackMenu(null); setShowHeroMenu(false) }}>
+        {collabDialogs}
         {/* ── Hero (shown immediately using summary data) — the backdrop now
             extends behind the back button too, instead of leaving a plain
             theme-background strip above the gradient. Text in this section
@@ -2636,7 +2708,7 @@ export default function PlaylistsView(): JSX.Element {
 
           <div className="relative z-10 flex gap-6 items-end pt-6">
             {/* Cover image — clickable to upload (owner only) */}
-            <div className={`shrink-0 self-start group/cover relative rounded-2xl shadow-2xl overflow-hidden ${isSharedView ? "cursor-default" : "cursor-pointer"}`} style={{ width: 180, height: 180 }} onClick={() => !isSharedView && coverInputRef.current?.click()}>
+            <div className={`shrink-0 self-start group/cover relative rounded-2xl shadow-2xl overflow-hidden ${!canEditDetails ? "cursor-default" : "cursor-pointer"}`} style={{ width: 180, height: 180 }} onClick={() => canEditDetails && coverInputRef.current?.click()}>
               {loadingDetail && tracks.length === 0 ? (
                 <div className="w-full h-full bg-[var(--fill)] animate-pulse" />
               ) : coverLoading ? (
@@ -2654,7 +2726,7 @@ export default function PlaylistsView(): JSX.Element {
                 <PlaylistMosaic tracks={tracks} className="w-full h-full" />
               )}
               {/* Upload overlay (owner only) */}
-              <div className={`absolute inset-0 bg-black/50 transition-opacity flex flex-col items-center justify-center gap-2 ${isSharedView ? "opacity-0 pointer-events-none" : "opacity-0 group-hover/cover:opacity-100"}`}>
+              <div className={`absolute inset-0 bg-black/50 transition-opacity flex flex-col items-center justify-center gap-2 ${!canEditDetails ? "opacity-0 pointer-events-none" : "opacity-0 group-hover/cover:opacity-100"}`}>
                 {coverUploading ? (
                   <Loader2 size={24} className="text-white animate-spin" />
                 ) : (
@@ -2665,7 +2737,7 @@ export default function PlaylistsView(): JSX.Element {
                 )}
               </div>
               {/* Remove cover button (owner only) */}
-              {!isSharedView && (coverData?.cover_image_url || coverData?.cover_image) && !coverImgError && (
+              {canEditDetails && (coverData?.cover_image_url || coverData?.cover_image) && !coverImgError && (
                 <button
                   className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-white opacity-0 group-hover/cover:opacity-100 transition-opacity hover:bg-red-500/80"
                   onClick={e => { e.stopPropagation(); handleRemoveCover() }}
@@ -2690,7 +2762,19 @@ export default function PlaylistsView(): JSX.Element {
                 </h1>
               )}
               <div className={`flex items-center gap-1.5 text-sm mb-2 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>
-                <span className={`font-medium ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}>{account.discord_username}</span>
+                {collabPeople.length > 1 ? (
+                  <button
+                    onClick={() => { if (!isSharedView) setCollabFor(selectedId) }}
+                    disabled={isSharedView}
+                    title={collabPeople.map(p => p.display_name).join(', ')}
+                    className={`flex items-center gap-1.5 font-medium enabled:hover:underline ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}
+                  >
+                    <PeopleStack people={collabPeople} size={20} />
+                    {collabPeople[0].display_name} and {collabPeople.length - 1} {collabPeople.length === 2 ? 'other' : 'others'}
+                  </button>
+                ) : (
+                  <span className={`font-medium ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}>{collabPeople[0]?.display_name ?? account.discord_username}</span>
+                )}
                 {!loadingDetail && (
                   <>
                     <span>·</span>
@@ -2718,7 +2802,7 @@ export default function PlaylistsView(): JSX.Element {
                     <button onClick={() => setEditingDesc(false)} className={`p-1.5 rounded-lg ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={14} /></button>
                   </div>
                 </div>
-              ) : isSharedView ? (
+              ) : !canEditDetails ? (
                 detail?.description ? (
                   <p className={`text-sm line-clamp-2 mb-3 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>{detail.description}</p>
                 ) : null
@@ -2780,6 +2864,16 @@ export default function PlaylistsView(): JSX.Element {
                   </button>
                 )}
 
+                {!isSharedView && detail && (
+                  <button
+                    onClick={() => setCollabFor(selectedId)}
+                    title={isOwner ? 'Invite collaborators' : 'Collaborators'}
+                    className={`${HERO_ROUND} ${collabFor === selectedId ? 'is-on' : ''}`}
+                  >
+                    {isOwner ? <UserPlus size={18} /> : <Users size={18} />}
+                  </button>
+                )}
+
                 {/* Everything else (download, share, public/private, add-all,
                     rename, delete) lives behind one "⋯" menu instead of a row
                     of loose icon buttons. */}
@@ -2832,29 +2926,32 @@ export default function PlaylistsView(): JSX.Element {
                               onSelect: () => { handleToggleOffline() },
                             },
                             'divider',
-                            {
+                            (isOwner || detail.is_public) && {
                               icon: shareCopied ? Check : Link,
                               label: shareCopied ? 'Link copied!' : 'Copy share link',
                               disabled: tracks.length === 0,
                               keepOpen: true,
                               onSelect: () => { handleShare() },
                             },
-                            {
+                            isOwner && {
                               icon: detail.is_public ? Globe : Lock,
                               label: detail.is_public ? 'Make private' : 'Make public',
                               disabled: togglingPublic,
                               keepOpen: true,
                               onSelect: () => { handleTogglePublic() },
                             },
+                            { icon: isOwner ? UserPlus : Users, label: isOwner ? 'Invite collaborators' : 'Collaborators', onSelect: () => setCollabFor(selectedId) },
                             'divider',
-                            !renaming && { icon: Pencil, label: 'Rename', onSelect: () => { setRenameValue(detail.name); setRenaming(true) } },
+                            isOwner && !renaming && { icon: Pencil, label: 'Rename', onSelect: () => { setRenameValue(detail.name); setRenaming(true) } },
                             otherPlaylists.length > 0 && tracks.length > 0 && {
                               icon: FolderInput,
                               label: 'Add all to playlist',
                               children: otherPlaylists.map(p => ({ label: p.name, onSelect: () => handleAddAllTo(p.id, detail) })),
                             },
                             'divider',
-                            { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: () => deleteSelected() },
+                            isOwner
+                              ? { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: () => deleteSelected() }
+                              : { icon: LogOut, label: 'Leave playlist', danger: true, onSelect: () => { void leaveSelected() } },
                           ]}
                         />
                       )
@@ -3397,6 +3494,7 @@ export default function PlaylistsView(): JSX.Element {
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player" onClick={() => { setCardMenu(null); setFolderMenu(null) }}>
       {dragOverlay}
       {choiceModal}
+      {collabDialogs}
       <div className="px-6 pt-6 pb-10">
         <div className="flex items-center justify-between mb-7">
           <div>
@@ -3436,6 +3534,7 @@ export default function PlaylistsView(): JSX.Element {
                   items={[
                     { icon: ListMusic, label: 'Playlist', onSelect: () => setCreating(true) },
                     { icon: FolderPlus, label: 'Folder', onSelect: () => { setCreatingFolder(true); setNewFolderName('') } },
+                    { icon: UserPlus, label: 'Join with a link', hint: "Join someone's collaborative playlist from their invite link", onSelect: () => setJoinToken('') },
                   ]}
                 />
               )}

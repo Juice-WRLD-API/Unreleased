@@ -169,7 +169,7 @@ function songMenu(s: AppStore): { title: string; info: boolean; link: boolean; d
     title, info: has, link: has, edit: has && editor, lyrics: !!rawLyrics(s)?.trim(),
     download: !!track?.path && !(songId == null && track.id.startsWith('local-')),
     files: !!track && !!filesLocation(track, songId),
-    playlists: entry && s.account ? s.playlists.filter((p) => !(privateEntry && p.is_public)).map((p) => ({ id: p.id, name: p.name })) : null,
+    playlists: entry && s.account ? s.playlists.filter((p) => !(privateEntry && (p.is_public || p.is_owner === false))).map((p) => ({ id: p.id, name: p.name })) : null,
   }
 }
 

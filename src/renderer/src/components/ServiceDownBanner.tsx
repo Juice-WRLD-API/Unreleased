@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { X, XCircle } from 'lucide-react'
+import { Gamepad2, X, XCircle } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { IS_ELECTRON } from '../lib/platform'
 import { useServiceStatus } from '../lib/serviceStatus'
+import { openRunnerGame } from '../lib/runnerGame'
 
 // Shown across the top of the main window while juicewrldapi.com is down
 // (lib/serviceStatus decides that). Dismissing hides it for this outage only;
@@ -44,6 +45,13 @@ export default function ServiceDownBanner(): JSX.Element | null {
           <p className="text-text-primary font-medium leading-tight">juicewrldapi.com is down</p>
           <p className="text-text-secondary text-xs mt-0.5">{lead}{retry ? ` ${retry}.` : ''}</p>
         </div>
+        <button
+          onClick={openRunnerGame}
+          title="Play Offline Run while you wait"
+          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fill)] text-text-primary text-xs font-medium hover:bg-[var(--fill-strong)]"
+        >
+          <Gamepad2 size={13} /> Play
+        </button>
         <button
           onClick={() => setActiveView('status')}
           className="shrink-0 px-2.5 py-1 rounded-lg bg-accent text-white text-xs font-medium hover:opacity-90"

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.97** · updated 2026-11-29. Bump the version and date whenever you
+**Version 1.98** · updated 2026-11-30. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -398,6 +398,21 @@ is a browser: a follower on a page nobody has tapped waits for the first tap
 dropped from the address once used (or Leave would rejoin) and kept in
 `sessionStorage` across Discord sign-in, and a new tab doesn't take the party
 from the tab that is in it. Phones get in from Home → Tools only.
+
+**Collaborative playlists.** Spotify-style: the owner turns on an invite
+link (`/playlists/join/<token>` on `shareOrigin()`), whoever opens it while
+signed in joins, and collaborators add, remove and reorder entries. Name,
+description, cover, visibility, deleting and the link stay with the owner
+(backend `docs/05-playlists.md`, "Collaborative playlists"; UI
+`components/PlaylistCollaborators.tsx`; terminal `playlist invite|collab|join|leave`).
+Gate owner-only actions on `ownsPlaylist(p)` from `lib/userApi.ts`, which
+treats a missing `is_owner` (older server) as owned. The list only includes
+playlists you collaborate on with `?collaborative=1`; `getPlaylists` sends it
+but caches under the old `PLAYLISTS_URL` key. Donor and local entries can't
+go in a playlist you don't own (they'd only play for you), the same way they
+can't go in a public one: every add-to-playlist picker checks both. List and
+detail payloads carry URL avatars only (custom avatars are 500 KB data URIs);
+the collaborators endpoint has the full ones.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is

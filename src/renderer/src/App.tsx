@@ -36,7 +36,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/contributor') return 'contributor'
   if (pathname === '/admin') return 'admin'
   if (pathname === '/liked') return 'liked'
-  if (pathname === '/playlists') return 'playlists'
+  if (pathname === '/playlists' || pathname.startsWith('/playlists/join/')) return 'playlists'
   if (pathname === '/albums') return 'albums'
   if (pathname === '/docs') return 'docs'
   if (pathname === '/wrld') return 'wrld'
@@ -76,6 +76,7 @@ import NewsNotifier from './components/NewsNotifier'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
+import RunnerGame from './components/RunnerGame'
 import DebugRecordingPill from './components/DebugRecorder'
 import { useDebugLogViewer } from './lib/debugLog'
 import ChatNotificationBanner from './components/ChatNotificationBanner'
@@ -553,6 +554,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><RunnerGame /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DebugRecordingPill /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ChatNotificationBanner /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BottomNav /></ErrorBoundary>

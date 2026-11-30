@@ -366,7 +366,8 @@ export default function SongContextMenu({
         label: p.name,
         icon: ListMusic,
         checked: contained.has(p.id) || doneId === p.id,
-        disabled: entryIsPrivate && p.is_public && !contained.has(p.id),
+        // Someone else's collaborative playlist can't hold them either.
+        disabled: entryIsPrivate && (p.is_public || p.is_owner === false) && !contained.has(p.id),
         keepOpen: true,
         onSelect: () => addTo(p.id),
       }))
