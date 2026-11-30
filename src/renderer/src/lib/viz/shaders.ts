@@ -289,16 +289,8 @@ void main() {
 }
 `;
 
-/**
- * A storm on each beat: bolts crack in from the edges of the screen - mostly
- * the top, sometimes a side - heading down and inward, forking more on bigger
- * hits, with a sheet flash behind them. Reuses
- * the beat memory Ripples reads (u_rip): each recent beat is a bolt for about
- * a second, and big hits throw a second one somewhere else.
- */
-const LIGHTNING = `
-uniform vec4 u_rip[8];   // recent beats: angle, distance (unused here), age (s), strength (0 = unused)
-
+/** Jagged bolt paths, shared by Lightning and Storm. */
+const BOLTS = `
 // A line through random heights at whole-number x, straight in between: sharp
 // corners at uneven heights, which reads as lightning where a regular zig-zag
 // reads as a sawtooth. (fract is safe here - it interpolates between vertices
@@ -323,6 +315,17 @@ float bolt(vec2 q, float len, float seed) {
   float u = clamp(q.x, 0.0, len);
   return length(vec2(q.x - u, q.y - pathOff(u, seed)));
 }
+`;
+
+/**
+ * A storm on each beat: bolts crack in from the edges of the screen - mostly
+ * the top, sometimes a side - heading down and inward, forking more on bigger
+ * hits, with a sheet flash behind them. Reuses
+ * the beat memory Ripples reads (u_rip): each recent beat is a bolt for about
+ * a second, and big hits throw a second one somewhere else.
+ */
+const LIGHTNING = `
+uniform vec4 u_rip[8];   // recent beats: angle, distance (unused here), age (s), strength (0 = unused)
 
 void main() {
   float R = max(u_focus.z, 20.0);
@@ -479,12 +482,8 @@ void main() {
 }
 `;
 
-/**
- * A downpour: three depths of slanted streaks that fall faster and heavier as
- * the track gets louder, brightening over their slice of the spectrum. Heavy
- * bass hits light the clouds up like thunder behind the rain.
- */
-const RAIN = `
+/** Falling rain streaks, shared by Rain and Storm. */
+const RAIN_LAYER = `
 // One depth of rain at p (screen-height units). Space is cut into tall cells,
 // columns staggered so the rows don't line up, each holding at most one
 // streak. Returns its brightness; tint gets a per-drop random for colour.
@@ -504,7 +503,14 @@ float rainLayer(vec2 p, float cols, float rows, float speed, float len, float w,
   float along = smoothstep(0.0, 0.05 * l, fy) * pow(1.0 - fy / l, 1.5);
   return across * along * wet;
 }
+`;
 
+/**
+ * A downpour: three depths of slanted streaks that fall faster and heavier as
+ * the track gets louder, brightening over their slice of the spectrum. Heavy
+ * bass hits light the clouds up like thunder behind the rain.
+ */
+const RAIN = `
 void main() {
   vec2 p = gl_FragCoord.xy / u_res.y;
   float asp = u_res.x / u_res.y;
@@ -530,6 +536,134 @@ void main() {
   col += pal(u_time * 0.03 + 0.25) * exp(-p.y * 7.0) * 0.08 * (0.5 + u_bass);            // spray where it lands
   col *= 0.85 + 0.3 * u_energy;
   gl_FragColor = finish(col);
+}
+`;
+
+/**
+ * A thunderstorm over open ground: rain falls from heavy clouds and every beat
+ * (the u_rip memory Ripples reads) is a bolt from the clouds to the ground,
+ * reaching down in a few frames, forking on bigger hits and striking again a
+ * moment later. Where it lands a flattened ring spreads over the grass. The
+ * land is a solid black fringe of grass and the odd tree along the bottom,
+ * its edge lit by each flash.
+ */
+const STORM = `
+uniform vec4 u_rip[8];   // recent beats: angle (seeds the strike), distance (unused), age (s), strength (0 = unused)
+
+// Height of the land at x, in screen heights: low rolling hills.
+float hills(float x) {
+  return 0.11 + 0.035 * noise(vec2(x * 1.3, 4.0)) + 0.02 * noise(vec2(x * 4.1, 9.0));
+}
+
+// The silhouette's top edge: the hills with a fringe of grass blades and the odd tree.
+float landH(float x) {
+  float base = hills(x);
+  float g = x * 70.0;
+  float g2 = x * 31.0 + 0.4;
+  float grass = pow(tri(g), 2.5) * hash(vec2(floor(g), 2.0)) * 0.03
+              + pow(tri(g2), 3.0) * hash(vec2(floor(g2), 6.0)) * 0.025;
+  float t = x * 6.0;
+  float ti = floor(t);
+  float tf = fract(t) - 0.2 - 0.6 * hash(vec2(ti, 11.0));
+  float tree = step(0.72, hash(vec2(ti, 12.0))) * max(0.0, 1.0 - abs(tf) * 18.0)
+             * (0.04 + 0.05 * hash(vec2(ti, 13.0))) * (0.85 + 0.15 * tri(x * 160.0));
+  return base + max(grass, tree);
+}
+
+void main() {
+  vec2 p = gl_FragCoord.xy / u_res.y;
+  float asp = u_res.x / u_res.y;
+  float land = landH(p.x);
+  float solid = smoothstep(0.0, 1.5 / u_res.y, land - p.y);
+
+  float sky = smoothstep(0.25, 1.0, p.y);
+  float cloud = fbm(vec2(p.x * 1.1 + u_time * 0.02, p.y * 2.0 - u_time * 0.006));
+  vec3 grey = mix(pal(u_time * 0.02 + 0.5), vec3(0.55, 0.6, 0.7), 0.6);
+  vec3 col = grey * cloud * cloud * sky * 0.18 * (0.6 + u_energy);
+
+  float flash = 0.0;
+  vec3 light = vec3(0.0);   // the bolts and the cloud round where they leave
+  vec3 hit = vec3(0.0);     // where they land, drawn over the ground
+  for (int i = 0; i < 8; i++) {
+    vec4 d = u_rip[i];
+    if (d.w <= 0.0 || d.z > 1.2) continue;
+    float age = d.z;
+    // A stroke, a fainter return stroke a moment later, and a flicker through both.
+    float amp = d.w * (exp(-age * 4.0) + 0.55 * exp(-abs(age - 0.16) * 28.0))
+              * (0.8 + 0.2 * sin(age * 70.0 + d.x * 5.0));
+    flash += amp * 0.8;
+    float seed = fract(d.x * 7.13) * 10.0;
+    vec3 tint = pal(seed * 0.1 + u_time * 0.02);
+
+    // Straight down from just above the screen to the hills. Bolt space is
+    // stretched so the whole fall is 4.5 units, the length pathOff is tuned for.
+    float sx = (0.06 + 0.88 * hash(vec2(seed, 3.0))) * asp;
+    float top = 1.02;
+    float len = 4.5;
+    float S = len / (top - hills(sx));
+    float reach = len * smoothstep(0.0, 0.06, age);   // the leader feels its way down first
+    float ex = sx + pathOff(len, seed) / S;           // where it lands
+
+    light += tint * exp(-length(vec2(p.x - sx, (p.y - top) * 1.4)) * 3.0) * (0.3 + cloud * 1.4) * amp * 0.35;
+
+    vec2 q = vec2((top - p.y) * S, (p.x - sx) * S);
+    // Most of the screen is nowhere near a given bolt; skip it cheaply.
+    if (abs(q.y) < len * 0.45 + 0.6 && q.x > -0.5 && q.x < reach + 0.5) {
+      float w = 0.012 + 0.008 * d.w;
+      float db = bolt(q, reach, seed);
+      float core = exp(-db / w);
+      float glow = exp(-db / (w * 8.0));
+      // Forks: more of them on bigger hits, each showing once the leader has passed it.
+      for (int b = 0; b < 3; b++) {
+        float fb = float(b);
+        if (fb >= 1.0 + d.w * 2.0) break;
+        float at = len * (0.15 + 0.22 * fb + 0.1 * hash(vec2(seed, fb + 20.0)));
+        if (at > reach) break;
+        float fang = (mod(fb + floor(seed), 2.0) * 2.0 - 1.0) * (0.4 + 0.4 * hash(vec2(seed, fb)));
+        vec2 r = q - vec2(at, pathOff(at, seed));
+        float c = cos(fang);
+        float s = sin(fang);
+        vec2 qf = vec2(c * r.x + s * r.y, -s * r.x + c * r.y);
+        float flen = len * (0.18 + 0.1 * d.w);
+        float df = bolt(qf, flen, seed + fb * 3.3);
+        float ft = smoothstep(flen, flen * 0.3, qf.x);
+        core += exp(-df / (w * 0.7)) * 0.7 * ft;
+        glow += exp(-df / (w * 5.0)) * 0.45 * ft;
+      }
+      light += (mix(tint, vec3(1.0), 0.75) * core * 1.7 + tint * glow * 0.6) * amp;
+    }
+
+    // The strike: a hot spot and a flattened ring spreading over the ground.
+    float landed = smoothstep(0.05, 0.07, age);
+    float gy = hills(ex) + 0.012;
+    float er = length(vec2((p.x - ex) / 0.11, (p.y - gy) / 0.016));
+    float ring = exp(-abs(er - (0.5 + age * 1.6)) * 9.0) * exp(-age * 2.5);
+    float spot = exp(-length(vec2(p.x - ex, (p.y - gy) * 2.0)) * 22.0);
+    hit += mix(tint, vec3(1.0), 0.4) * (ring * 0.9 + spot * 1.2) * d.w * landed * (exp(-age * 3.0) + 0.3);
+  }
+  flash = min(flash, 1.5);
+  col += pal(u_time * 0.02 + 0.5) * (0.1 + cloud * cloud * 1.4) * sky * flash * 0.35;   // the whole sky lights up
+
+  float wind = 0.12 + 0.08 * sin(u_time * 0.13) + (noise(vec2(u_time * 0.35, 3.0)) - 0.5) * 0.12;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float depth = 1.0 - fi * 0.33;
+    vec2 rq = vec2(p.x + (p.y - 0.5) * wind * (0.6 + 0.4 * depth) + fi * 0.37, p.y);
+    float rt;
+    float r = rainLayer(rq, 12.0 + fi * 16.0, 3.0 + fi * 2.5, 0.75 + 0.85 * depth,
+                        0.05 + 0.08 * depth, max(u_res.y * (0.0008 + 0.0014 * depth), 0.9), fi * 5.0, rt);
+    vec3 c = mix(grey, vec3(1.0), 0.35);
+    col += c * r * depth * (0.3 + 0.5 * u_energy + 1.2 * flash);
+  }
+
+  col += pal(u_time * 0.02 + 0.3) * exp(-max(p.y - land, 0.0) * 9.0) * (0.1 + 0.12 * u_bass + 0.25 * flash);  // glow along the horizon
+  col += light;
+  // The land: black, with its edge catching each flash.
+  vec3 rim = pal(u_time * 0.02 + 0.3) * exp(-(land - p.y) * 60.0) * (0.05 + 0.6 * flash);
+  col = mix(col, rim, solid);
+  col += hit;
+  col *= 0.9 + 0.25 * u_energy;
+  gl_FragColor = finishOver(col, solid);
 }
 `;
 
@@ -1676,8 +1810,9 @@ export const FRAGMENTS: Record<string, string> = {
   halo: PRELUDE + HALO,
   corona: PRELUDE + CORONA,
   ripples: PRELUDE + RIPPLES,
-  lightning: PRELUDE + LIGHTNING,
-  rain: PRELUDE + RAIN,
+  lightning: PRELUDE + BOLTS + LIGHTNING,
+  rain: PRELUDE + RAIN_LAYER + RAIN,
+  storm: PRELUDE + BOLTS + RAIN_LAYER + STORM,
   fireworks: PRELUDE + FIREWORKS,
   sonar: PRELUDE + SONAR,
   embers: PRELUDE + EMBERS,
