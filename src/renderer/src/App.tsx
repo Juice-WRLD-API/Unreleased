@@ -67,7 +67,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/contributor-profile') return 'contributor-profile'
   if (pathname === '/albums-admin') return 'albums-admin'
   if (pathname === '/liked') return 'liked'
-  if (pathname === '/playlists') return 'playlists'
+  if (pathname === '/playlists' || pathname.startsWith('/playlists/join/')) return 'playlists'
   if (pathname === '/albums') return 'albums'
   if (pathname === '/docs') return 'docs'
   if (pathname === '/wrld') return 'wrld'
@@ -104,6 +104,7 @@ import NewsNotifier from './components/NewsNotifier'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
+import RunnerGame from './components/RunnerGame'
 import DebugRecordingPill from './components/DebugRecorder'
 import { useDebugLogViewer } from './lib/debugLog'
 import ChatNotificationBanner from './components/ChatNotificationBanner'
@@ -137,6 +138,7 @@ import { startOutageMonitor } from './lib/serviceStatus'
 import { startPartySocket } from './lib/partySocket'
 import { startPartySync } from './lib/partySync'
 import { takePartyInvite } from './lib/partyApi'
+import { takePlaylistInvite } from './lib/playlistInvitePending'
 
 // Overlays that only mount while open - fetched on first open rather than
 // shipped to every visitor in the startup bundle.
@@ -296,10 +298,12 @@ export default function App(): JSX.Element {
       const code = params.get('code')
       const state = params.get('state')
       const finish = (): void => {
-        // A listening-party invite opened signed out comes back to the party.
+        // A listening-party or collaborative-playlist invite opened signed out
+        // comes back to where it was.
         const invite = takePartyInvite()
-        window.history.replaceState({}, '', invite ? `/party/${invite}` : '/tracker')
-        useStore.setState({ activeView: invite ? 'party' : 'api-tracker' })
+        const playlistInvite = invite ? '' : takePlaylistInvite()
+        window.history.replaceState({}, '', invite ? `/party/${invite}` : playlistInvite ? `/playlists/join/${playlistInvite}` : '/tracker')
+        useStore.setState({ activeView: invite ? 'party' : playlistInvite ? 'playlists' : 'api-tracker' })
       }
       if (code && state) {
         completeDiscordLogin(code, state).catch(() => undefined).finally(finish)
@@ -548,6 +552,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><RunnerGame /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DebugRecordingPill /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ChatNotificationBanner /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BottomNav /></ErrorBoundary>

@@ -14,11 +14,16 @@ import type { Skin } from './skins'
 import type { GifResult } from './gifApi'
 import type { TierlistSummary } from './tierlistApi'
 import type { AudioFx, EqPreset } from './audioEffects'
+import { shareOrigin } from './platform'
 
 const ACCOUNT_BASE = routeUrl('/accounts')
 const LIBRARY_BASE = routeUrl('/library')
 const ME_URL = `${ACCOUNT_BASE}/account/me/`
 const PLAYLISTS_URL = `${LIBRARY_BASE}/playlists/?omit_cover_image=true&include_items=true`
+// What getPlaylists actually asks for: collaborative=1 adds the playlists the
+// account collaborates on. The cache stays under PLAYLISTS_URL so copies saved
+// before collaborators existed still paint the first launch.
+const PLAYLISTS_FETCH_URL = `${PLAYLISTS_URL}&collaborative=1`
 const FAVORITES_URL = `${LIBRARY_BASE}/favorites/`
 const TOKEN_KEY = 'unreleased:authToken'
 
@@ -255,7 +260,26 @@ export interface FavoriteEntry {
   created_at: string
 }
 
-export interface PlaylistSummary {
+/** The owner or a collaborator of a playlist. `avatar` is a URL or "" in list
+ *  and detail payloads; the collaborators endpoint also sends data-URI avatars. */
+export interface PlaylistPerson {
+  id: number
+  display_name: string
+  avatar: string
+}
+
+/** Fields collaborative playlists add to list and detail payloads. Absent on
+ *  older servers, where every playlist is the caller's own. */
+export interface PlaylistCollaboration {
+  owner?: PlaylistPerson
+  /** False on a playlist the account collaborates on rather than owns. */
+  is_owner?: boolean
+  /** The invite link is on, or someone has joined. */
+  collaborative?: boolean
+  collaborators?: PlaylistPerson[]
+}
+
+export interface PlaylistSummary extends PlaylistCollaboration {
   id: number
   name: string
   description: string | null
@@ -292,6 +316,8 @@ export interface PlaylistItemEntry {
   title?: string
   position: number
   added_at: string
+  /** Who added it. Null for entries from before collaborative playlists. */
+  added_by?: { id: number; display_name: string } | null
 }
 
 /** Body for POST /library/playlists/{id}/items/ - one of the four sources. */
@@ -301,7 +327,7 @@ export type PlaylistEntryInput =
   | { source: 'donor'; file_id: string; title?: string }
   | { source: 'local'; local_id: string; title?: string }
 
-export interface PlaylistDetail {
+export interface PlaylistDetail extends PlaylistCollaboration {
   id: number
   name: string
   description: string | null
@@ -737,7 +763,7 @@ export async function removeFavorite(songId: number): Promise<void> {
 export async function getPlaylists(): Promise<PlaylistSummary[]> {
   let rows: PlaylistRow[]
   try {
-    rows = await request<PlaylistRow[]>(withoutLyricsParam(PLAYLISTS_URL), {
+    rows = await request<PlaylistRow[]>(withoutLyricsParam(PLAYLISTS_FETCH_URL), {
       method: 'GET',
       transform: (r) => r.map(detailWithoutLyrics),
     }, true, PLAYLISTS_URL)
@@ -1180,6 +1206,122 @@ export async function removeFromPlaylist(id: number, songId: number): Promise<vo
     const updated = { ...cached, items: (cached.items ?? []).filter(it => it.song?.id !== songId) }
     storePlaylistDetail(id, updated)
   }
+}
+
+// ── Collaborative playlists ─────────────────────────────────────────────────
+// The owner shares an invite link; whoever opens it while signed in joins as a
+// collaborator and can add, remove and reorder entries. Name, description,
+// cover, visibility and deleting stay with the owner. Backend:
+// docs/05-playlists.md, "Collaborative playlists".
+
+export interface PlaylistCollaborators {
+  owner: PlaylistPerson
+  collaborators: (PlaylistPerson & { added_at: string })[]
+  is_owner: boolean
+  /** Only in the owner's copy; null while invites are off. */
+  invite_token: string | null
+}
+
+export interface PlaylistInvitePreview {
+  id: number
+  name: string
+  description: string
+  cover_image?: string | null
+  cover_image_url?: string | null
+  track_count: number
+  owner: PlaylistPerson
+  collaborator_count: number
+  is_owner: boolean
+  is_member: boolean
+}
+
+/** Whether the account owns this playlist. Older servers send no is_owner and
+ *  only ever list the caller's own playlists. */
+export function ownsPlaylist(p: PlaylistCollaboration | null | undefined): boolean {
+  return p?.is_owner !== false
+}
+
+export function playlistInviteUrl(token: string): string {
+  return `${shareOrigin()}/playlists/join/${token}`
+}
+
+/** The token from an invite link (or a bare token), or '' when there is none. */
+export function playlistInviteTokenFrom(text: string): string {
+  const trimmed = text.trim()
+  const match = /\/playlists\/join\/([A-Za-z0-9_-]{8,64})/.exec(trimmed)
+  if (match) return match[1]
+  return /^[A-Za-z0-9_-]{8,64}$/.test(trimmed) ? trimmed : ''
+}
+
+// Data-URI avatars run up to 500 KB, too big for the cached playlist copies.
+const urlAvatar = (person: PlaylistPerson): PlaylistPerson => ({
+  id: person.id,
+  display_name: person.display_name,
+  avatar: /^https?:/i.test(person.avatar || '') ? person.avatar : '',
+})
+
+/** Keeps the cached detail's people in step after a change to them. */
+function applyCollaborators(id: number, data: PlaylistCollaborators): PlaylistCollaborators {
+  const cached = playlistDetailCache.get(id)
+  if (cached) {
+    const collaborators = data.collaborators.map(urlAvatar)
+    const collaborative = data.is_owner ? (!!data.invite_token || collaborators.length > 0) : true
+    storePlaylistDetail(id, { ...cached, owner: urlAvatar(data.owner), collaborators, collaborative })
+  }
+  return data
+}
+
+export async function getPlaylistCollaborators(id: number): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/collaborators/`)
+  return applyCollaborators(id, data)
+}
+
+/** Turns the invite link on (owner only). `rotate` replaces it, so the old
+ *  link stops working. */
+export async function enablePlaylistInvite(id: number, rotate = false): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/invite/`, {
+    method: 'POST',
+    body: JSON.stringify(rotate ? { rotate: true } : {}),
+  })
+  return applyCollaborators(id, data)
+}
+
+/** Turns the invite link off. People who already joined stay. */
+export async function disablePlaylistInvite(id: number): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/invite/`, { method: 'DELETE' })
+  return applyCollaborators(id, data)
+}
+
+/** The owner removes a collaborator. To leave, use leavePlaylist. */
+export async function removePlaylistCollaborator(id: number, userId: number): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/collaborators/${userId}/`, { method: 'DELETE' })
+  return applyCollaborators(id, data)
+}
+
+/** Stop collaborating on someone else's playlist. It drops out of the caches. */
+export async function leavePlaylist(id: number, myUserId: number): Promise<void> {
+  await request(`${LIBRARY_BASE}/playlists/${id}/collaborators/${myUserId}/`, { method: 'DELETE' })
+  forgetPlaylist(id)
+}
+
+/** Deletes an owned playlist, or leaves one the account collaborates on
+ *  (bulk "Delete" over a selection that holds both). */
+export async function deleteOrLeavePlaylist(id: number, myUserId: number | null | undefined): Promise<void> {
+  if (!ownsPlaylist(playlistDetailCache.get(id)) && myUserId != null) return leavePlaylist(id, myUserId)
+  return deletePlaylist(id)
+}
+
+/** What an invite link points at, before joining. */
+export async function getPlaylistInvite(token: string): Promise<PlaylistInvitePreview> {
+  return request<PlaylistInvitePreview>(`${LIBRARY_BASE}/playlists/join/${encodeURIComponent(token)}/`)
+}
+
+/** Join from an invite link. Joining your own playlist, or one you're already
+ *  in, changes nothing and still returns it. */
+export async function joinPlaylist(token: string): Promise<PlaylistDetail> {
+  const url = withoutLyricsParam(`${LIBRARY_BASE}/playlists/join/${encodeURIComponent(token)}/?omit_cover_image=true`)
+  const result = await request<PlaylistDetail>(url, { method: 'POST', body: '{}', transform: detailWithoutLyrics })
+  return storePlaylistDetail(result.id, result)
 }
 
 export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'reversed'

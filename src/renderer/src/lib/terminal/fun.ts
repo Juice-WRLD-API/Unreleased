@@ -9,6 +9,7 @@ import { termAccess, termUserName } from './access'
 import { asJson, fail, parseArgs, table, type TermCommand } from './types'
 import { getTermFullscreen, setTermFullscreen } from './fullscreenStore'
 import { getTermTheme, setTermTheme, TERM_THEMES } from './themeStore'
+import { openRunnerGame } from '../runnerGame'
 
 // The unserious end of the terminal: system-info flexing, fortunes, a cow, and
 // the commands that hand the screen over to something live (matrix rain, the
@@ -167,6 +168,14 @@ export const FUN_COMMANDS: TermCommand[] = [
       const next = !getTermFullscreen()
       setTermFullscreen(next)
       ctx.print(next ? 'fullscreen on - run full again to exit' : 'fullscreen off', 'dim')
+    },
+  },
+  {
+    name: 'runner', aliases: ['offline-run'], group: 'Fun', usage: 'runner',
+    description: 'Offline Run, the little runner game the outage banner offers. Space jumps, down ducks, Esc leaves',
+    run: (_a, ctx) => {
+      openRunnerGame()
+      ctx.print('Offline Run is open. Space or click to start, Esc to close.', 'dim')
     },
   },
   {

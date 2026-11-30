@@ -3,8 +3,10 @@ import {
   ListMusic, Play, Loader2, Plus, Trash2, Pencil, ChevronLeft, X, Check, Heart, Shuffle,
   Music2, ListPlus, Archive, FolderInput, MoreHorizontal, Search, ChevronUp, ChevronDown, ChevronRight,
   ImageOff, Globe, Lock, Link, ListEnd, HardDrive, Layers, LayoutGrid, Rows3, Download,
-  Image as ImageIcon, ArrowUpDown, AlignLeft, GripVertical, Rss, ArrowDownCircle, RotateCw,
+  Image as ImageIcon, ArrowUpDown, AlignLeft, GripVertical, Rss, ArrowDownCircle, RotateCw, UserPlus, Users, LogOut,
 } from 'lucide-react'
+import { PlaylistCollaboratorsModal, PlaylistJoinModal } from './PlaylistCollaborators'
+import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvitePending'
 import { useOfflineStore, type OfflinePlaylistState } from '../store/useOfflineStore'
 import { downloadPlaylist, offlineNeedsInstall, offlineSupported, removeOfflinePlaylist } from '../lib/offlineDownloads'
 import { useStore, useStorePick } from '../store/useStore'
@@ -407,6 +409,10 @@ export default function PlaylistsView(): JSX.Element {
   const [sheet, setSheet] = useState<SheetState | null>(null)
   const [prompt, setPrompt] = useState<PromptConfig | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
+  // Collaborators dialog for a playlist, and the "join from an invite link"
+  // dialog ('' = ask for the link).
+  const [collabFor, setCollabFor] = useState<number | null>(null)
+  const [joinToken, setJoinToken] = useState<string | null>(null)
 
   // Grid or list for the library. Covers are the point of a playlist, but a
   // long library is far quicker to scan as rows - so both, remembered.
@@ -559,6 +565,10 @@ export default function PlaylistsView(): JSX.Element {
   // Reordering only makes sense against the stored order - not a sorted or
   // filtered view of it.
   const canReorder = !isSharedView && sort.field === 'default' && !search.trim()
+  // Collaborators add, remove and reorder; the name, description, cover,
+  // visibility and deleting stay with the owner. Local playlists are always yours.
+  const isOwner = isLocal || userApi.ownsPlaylist(detail ?? summary)
+  const canEditDetails = !isSharedView && isOwner
 
   const displayTracks = useMemo(() => {
     let result = tracks
@@ -750,6 +760,21 @@ export default function PlaylistsView(): JSX.Element {
     if (selectedId == null) return
     try { await userApi.deletePlaylist(selectedId); setSelectedId(null); setLocalSelectedId(null); await refreshPlaylists() } catch {}
   }
+
+  const leaveSelected = async (): Promise<void> => {
+    if (selectedId == null || !account) return
+    try { await userApi.leavePlaylist(selectedId, account.id); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't leave the playlist") }
+  }
+
+  // Opened from an invite link (/playlists/join/<token>): ask to join.
+  useEffect(() => {
+    const token = userApi.playlistInviteTokenFrom(window.location.pathname.startsWith('/playlists/join/') ? window.location.pathname : '')
+    if (!token) return
+    setJoinToken(token)
+    // Signing in with Discord leaves the page; App brings the link back after.
+    if (!useStore.getState().account) rememberPlaylistInvite(token)
+    window.history.replaceState(window.history.state, '', '/playlists')
+  }, [])
 
   const renameSelected = async (name: string): Promise<void> => {
     if (!name) return
@@ -1090,6 +1115,7 @@ export default function PlaylistsView(): JSX.Element {
         layout={layout}
         name={p.name}
         subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}${
+          userApi.ownsPlaylist(p) || !p.owner ? '' : ` · by ${p.owner.display_name}`}${
           offline ? ` · ${offlineActive(offline) ? `Downloading ${offline.done}/${offline.total}` : 'Downloaded'}` : ''}`}
         cover={apiCoverNode(p)}
         badge={offline ? (
@@ -1496,13 +1522,13 @@ export default function PlaylistsView(): JSX.Element {
                   field to store it in. Tapping it opens the editor sheet. */}
               {!isLocal && (detail?.description ? (
                 <button
-                  onClick={() => !isSharedView && setPrompt({
+                  onClick={() => canEditDetails && setPrompt({
                     title: 'Description', initial: detail.description ?? '', multiline: true, allowEmpty: true,
                     placeholder: 'Add a description…', submitLabel: 'Save', onSubmit: saveDescription,
                   })}
                   className={`text-footnote mt-2 line-clamp-3 px-2 ${heroLight ? 'text-white/70' : 'text-text-secondary'}`}
                 >{detail.description}</button>
-              ) : !isSharedView && detail ? (
+              ) : canEditDetails && detail ? (
                 <button
                   onClick={() => setPrompt({
                     title: 'Description', initial: '', multiline: true, allowEmpty: true,
@@ -1939,6 +1965,8 @@ export default function PlaylistsView(): JSX.Element {
     const isApi = target.kind === 'api'
     const pl = target.playlist
     const key = isApi ? `api:${pl.id}` : `local:${pl.id}`
+    // Someone else's collaborative playlist: no rename, visibility or delete (leave instead).
+    const owned = !isApi || userApi.ownsPlaylist(target.playlist as PlaylistSummary)
     const localTracksOf = (lp: LocalPlaylist): Track[] => {
       const byId = new Map(libraryTracks.map(t => [t.id, t]))
       return lp.trackIds.map(id => byId.get(id)).filter((t): t is LibraryTrack => !!t).map(libTrackToTrack)
@@ -1985,7 +2013,7 @@ export default function PlaylistsView(): JSX.Element {
           onClick={() => setSheet({ kind: 'pick', for: 'allTracks', source: target })}
         />
         <SheetDivider />
-        <SheetItem
+        {owned && <SheetItem
           icon={Pencil}
           label="Rename"
           onClick={() => {
@@ -2001,11 +2029,11 @@ export default function PlaylistsView(): JSX.Element {
               },
             })
           }}
-        />
+        />}
         <SheetItem icon={Folder} label="Move to folder" onClick={() => setSheet({ kind: 'moveToFolder', keys: [key] })} />
         {isApi && (
           <>
-            <SheetItem
+            {(owned || (target.playlist as PlaylistSummary).is_public) && <SheetItem
               icon={Link}
               label="Copy share link"
               onClick={async () => {
@@ -2016,8 +2044,8 @@ export default function PlaylistsView(): JSX.Element {
                   await navigator.clipboard.writeText(`${shareOrigin()}/playlists?id=${p.id}&view=shared`)
                 } catch {}
               }}
-            />
-            <SheetItem
+            />}
+            {owned && <SheetItem
               icon={(target.playlist as PlaylistSummary).is_public ? Globe : Lock}
               label={(target.playlist as PlaylistSummary).is_public ? 'Make private' : 'Make public'}
               onClick={() => {
@@ -2025,6 +2053,11 @@ export default function PlaylistsView(): JSX.Element {
                 const p = target.playlist as PlaylistSummary
                 void setPlaylistPublic(p.id, !p.is_public)
               }}
+            />}
+            <SheetItem
+              icon={owned ? UserPlus : Users}
+              label={owned ? 'Invite collaborators' : 'Collaborators'}
+              onClick={() => { closeSheet(); setCollabFor(pl.id as number) }}
             />
             {renderOfflineSheetItems((target.playlist as PlaylistSummary).id, pl.name, (target.playlist as PlaylistSummary).track_count === 0)}
             <SheetItem
@@ -2039,7 +2072,21 @@ export default function PlaylistsView(): JSX.Element {
           </>
         )}
         <SheetDivider />
-        <SheetItem
+        {!owned ? (
+          <SheetItem
+            icon={LogOut}
+            label="Leave playlist"
+            danger
+            onClick={async () => {
+              closeSheet()
+              const id = target.playlist.id as number
+              if (!account) return
+              try { await userApi.leavePlaylist(id, account.id) } catch { showAppToast("Couldn't leave the playlist"); return }
+              if (selectedId === id) setSelectedId(null)
+              await refreshPlaylists()
+            }}
+          />
+        ) : <SheetItem
           icon={Trash2}
           label="Delete playlist"
           danger
@@ -2055,7 +2102,7 @@ export default function PlaylistsView(): JSX.Element {
             if (selectedId === id) setSelectedId(null)
             await refreshPlaylists()
           }}
-        />
+        />}
       </Sheet>
     )
   }
@@ -2095,7 +2142,7 @@ export default function PlaylistsView(): JSX.Element {
           disabled={tracks.length === 0}
           onClick={() => setSheet({ kind: 'pick', for: 'allTracks' })}
         />
-        {!isSharedView && (
+        {canEditDetails && (
           <>
             <SheetDivider />
             <SheetItem
@@ -2153,18 +2200,29 @@ export default function PlaylistsView(): JSX.Element {
             />
             {!isSharedView && (
               <>
-                <SheetItem
-                  icon={shareCopied ? Check : Link}
-                  label={shareCopied ? 'Link copied' : 'Copy share link'}
-                  disabled={tracks.length === 0}
-                  onClick={() => { handleShare(); closeSheet() }}
-                />
-                <SheetItem
-                  icon={detail?.is_public ? Globe : Lock}
-                  label={detail?.is_public ? 'Make private' : 'Make public'}
-                  disabled={togglingPublic}
-                  onClick={() => { handleTogglePublic(); closeSheet() }}
-                />
+                {(isOwner || detail?.is_public) && (
+                  <SheetItem
+                    icon={shareCopied ? Check : Link}
+                    label={shareCopied ? 'Link copied' : 'Copy share link'}
+                    disabled={tracks.length === 0}
+                    onClick={() => { handleShare(); closeSheet() }}
+                  />
+                )}
+                {isOwner && (
+                  <SheetItem
+                    icon={detail?.is_public ? Globe : Lock}
+                    label={detail?.is_public ? 'Make private' : 'Make public'}
+                    disabled={togglingPublic}
+                    onClick={() => { handleTogglePublic(); closeSheet() }}
+                  />
+                )}
+                {detail && selectedId != null && (
+                  <SheetItem
+                    icon={isOwner ? UserPlus : Users}
+                    label={isOwner ? 'Invite collaborators' : 'Collaborators'}
+                    onClick={() => { closeSheet(); setCollabFor(selectedId) }}
+                  />
+                )}
               </>
             )}
           </>
@@ -2172,7 +2230,9 @@ export default function PlaylistsView(): JSX.Element {
         {!isSharedView && (
           <>
             <SheetDivider />
-            <SheetItem icon={Trash2} label="Delete playlist" danger onClick={() => { closeSheet(); deleteSelected() }} />
+            {isOwner
+              ? <SheetItem icon={Trash2} label="Delete playlist" danger onClick={() => { closeSheet(); deleteSelected() }} />
+              : <SheetItem icon={LogOut} label="Leave playlist" danger onClick={() => { closeSheet(); void leaveSelected() }} />}
           </>
         )}
       </Sheet>
@@ -2349,6 +2409,14 @@ export default function PlaylistsView(): JSX.Element {
               })
             }}
           />
+          {account && (
+            <SheetItem
+              icon={UserPlus}
+              label="Join with a link"
+              sub="Someone's collaborative playlist, from their invite link"
+              onClick={() => { closeSheet(); setJoinToken('') }}
+            />
+          )}
         </Sheet>
       )}
 
@@ -2477,6 +2545,23 @@ export default function PlaylistsView(): JSX.Element {
       )}
 
       {prompt && <PromptSheet config={prompt} onClose={() => setPrompt(null)} />}
+
+      {collabFor != null && (
+        <PlaylistCollaboratorsModal
+          playlistId={collabFor}
+          playlistName={(collabFor === selectedId ? detail?.name : undefined) ?? playlists.find(p => p.id === collabFor)?.name ?? 'Playlist'}
+          onClose={() => setCollabFor(null)}
+          onChanged={() => { void refreshPlaylists() }}
+          onLeft={() => { if (selectedId === collabFor) setSelectedId(null); void refreshPlaylists() }}
+        />
+      )}
+      {joinToken !== null && (
+        <PlaylistJoinModal
+          initialToken={joinToken}
+          onClose={() => { takePlaylistInvite(); setJoinToken(null) }}
+          onJoined={(id) => { setLocalSelectedId(null); setSelectedId(id) }}
+        />
+      )}
 
       {trackMenu && (
         <SongContextMenu

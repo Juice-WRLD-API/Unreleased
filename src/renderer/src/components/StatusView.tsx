@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Check, ChevronLeft, Minus, Plus, RefreshCw, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Check, ChevronLeft, Gamepad2, Minus, Plus, RefreshCw, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { formatDuration, recheck, useServiceStatus } from '../lib/serviceStatus'
 import {
@@ -8,6 +8,7 @@ import {
   type StatusServiceInfo,
 } from '../lib/statusApi'
 import { showAppToast } from '../lib/appToast'
+import { openRunnerGame } from '../lib/runnerGame'
 import ThemedSelect from './ThemedSelect'
 import { glassPillButton } from './glassControls'
 
@@ -426,6 +427,9 @@ export default function StatusView(): JSX.Element {
               <li>Pages you&rsquo;ve opened before show the last copy the app saved.</li>
               <li>Signing in, playlist edits, chat and 999 FM wait until the server is back.</li>
             </ul>
+            <button onClick={openRunnerGame} className={`${glassPillButton(false)} mt-4`}>
+              <Gamepad2 size={14} /> Play Offline Run while you wait
+            </button>
           </section>
         )}
 
