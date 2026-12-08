@@ -12,6 +12,7 @@ import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
 import { signInWithPasskey } from '../lib/passkeyApi'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
+import { claimGrails } from '../lib/grailsApi'
 import type { AccountUser, PlaylistSummary, UserSettings } from '../lib/userApi'
 import type { GifResult } from '../lib/gifApi'
 import * as preferencesApi from '../lib/preferencesApi'
@@ -1459,6 +1460,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'thanks': '/thank-you',
       'status': '/status',
       'party': '/party',
+      'grails': '/grails',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -2538,6 +2540,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       try {
         const account = await userApi.getMe()
         set({ account })
+        // Grails made on this device while signed out move to the account.
+        void claimGrails().catch(() => undefined)
       } catch (err) {
         // Only clear token on auth errors - network/server errors should not log the user out
         const msg = String(err)

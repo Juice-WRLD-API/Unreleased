@@ -52,6 +52,7 @@ import { useLyricSearch } from '../lib/useLyricSearch'
 import { BackButton, BarButton, LargeTitle } from './mobile/NavBar'
 import { ListRow, RowDuration, RowMenuButton } from './mobile/ListRow'
 import { SearchField } from './mobile/SearchField'
+import GrailButton, { isGrailable } from './GrailButton'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel.mobile'))
 // The Files page, embedded as a Tracker tab (it's still its own page too).
@@ -207,6 +208,11 @@ const SongRow = memo(function SongRow({
       selected={selected}
       trailing={<>
         {isCurrent && <EqBars paused={!isPlaying} />}
+        {!selectMode && isGrailable(song.category) && (
+          <span className="shrink-0" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+            <GrailButton songId={song.id} category={song.category} size={17} />
+          </span>
+        )}
         <RowDuration>{formatDuration(parseDuration(song.length), '--:--')}</RowDuration>
         {!selectMode ? <RowMenuButton onClick={(e) => onMenu(song, e)} /> : <span className="w-2 shrink-0" />}
       </>}

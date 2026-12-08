@@ -49,6 +49,7 @@ import { allFolderedKeys, folderOfPlaylist, parsePlaylistKey } from '../lib/play
 import ContextMenu, { AnchoredContextMenu, type ContextMenuEntry } from './ContextMenu'
 import type { PlaylistFolder } from '../lib/playlistFolders'
 import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
+import { useGrailsStore } from '../store/grailsStore'
 import { useMultiSelect } from '../hooks/useMultiSelect'
 import { useLongPress } from '../hooks/useLongPress'
 import { ClampedMenu } from './ClampedMenu'
@@ -576,6 +577,9 @@ function copyableEntries(detail: PlaylistDetail): PlaylistEntryInput[] {
 }
 
 export default function PlaylistsView(): JSX.Element {
+  // Your grails (docs/29-grails.md) get an entry beside Liked Songs once you have any.
+  const grailCount = useGrailsStore((s) => s.mine.length)
+  useEffect(() => { void useGrailsStore.getState().loadMine() }, [])
   const { account, playlists, refreshPlaylists, playTrack, shufflePlay, playNext, playCollection, addToQueue, setShowUserAuth, likedTrackIds, toggleLike, setActiveView, setPendingEditorSongId,
     localPlaylists, libraryTracks, libraryArt, loadLibrary, deleteLocalPlaylist, renameLocalPlaylist, updateLocalPlaylist, addToLocalPlaylist,
     pendingPlaylistId, setPendingPlaylistId,
@@ -3312,6 +3316,23 @@ export default function PlaylistsView(): JSX.Element {
                 }
               })(),
             },
+            ...(grailCount > 0 ? [{
+              key: 'grails',
+              panel: null,
+              tile: (
+                <button
+                  key="grails"
+                  onClick={() => { useGrailsStore.getState().setTab('mine'); setActiveView('grails') }}
+                  className="group text-left cursor-pointer"
+                >
+                  <div className="aspect-square rounded-2xl bg-gradient-to-br from-amber-400/50 to-amber-400/10 flex items-center justify-center mb-2.5 shadow-md group-hover:shadow-xl group-hover:-translate-y-1 transition-all duration-200">
+                    <Trophy size={44} className="text-amber-300" fill="currentColor" />
+                  </div>
+                  <p className="text-text-primary text-sm font-semibold truncate">Your Grails</p>
+                  <p className="text-text-muted text-xs mt-0.5">{grailCount} {grailCount === 1 ? 'song' : 'songs'}</p>
+                </button>
+              ),
+            }] : []),
             ...folderTileEntries(false),
             ...ungroupedApi.map(p => apiEntry(p)),
           ], mainGridCols)}

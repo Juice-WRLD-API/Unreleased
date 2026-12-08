@@ -21,6 +21,7 @@ import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
+import GrailButton from './GrailButton'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
 
@@ -423,6 +424,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
                     <Clock size={9} /> {duration}
                   </span>
                 )}
+                <GrailButton songId={displaySong.id} category={displaySong.category} variant="chip" />
               </div>
             </div>
           </div>

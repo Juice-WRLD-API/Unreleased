@@ -20,6 +20,7 @@ import { addSongsInBackground, addTracksInBackground } from '../lib/optimisticPl
 import { isPrivateEntry, playlistTrackIds, trackToPlaylistEntry } from '../lib/playlistItems'
 import { downloadFileSmart } from '../lib/cdn'
 import { showAppToast } from '../lib/appToast'
+import { isGrailable, useGrail } from './GrailButton'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -27,6 +28,7 @@ const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
 // lucide's `fill` is a prop, not a class, so the filled variant needs to be a
 // component of its own to fit an item's `icon` slot.
 const HeartFilled = (p: ComponentProps<typeof Heart>): JSX.Element => <Heart {...p} fill="currentColor" />
+const TrophyFilled = (p: ComponentProps<typeof Trophy>): JSX.Element => <Trophy {...p} fill="currentColor" />
 
 // The one context menu used everywhere a song can be right-clicked (Tracker,
 // Liked Songs, Playlists, the bottom Player bar, WRLD). Built around `Track`
@@ -276,6 +278,8 @@ export default function SongContextMenu({
   // (e.g. shared-playlist placeholder rows) - treat both as invalid.
   const hasValidSong = songId != null && songId > 0
   const isUnplayable = track.genre === 'unsurfaced' || (track.genre === 'recording_session' && !track.path)
+  // Grails: unsurfaced catalogue songs only (lib/grailsApi.ts).
+  const grail = useGrail(hasValidSong && isGrailable(track.genre) ? songId : null)
   // A local library file with no matching API song - it already lives on
   // disk (so "Download" is meaningless). It can join a synced playlist (as an
   // entry only this device can play) or one of the device-local playlists.
@@ -455,6 +459,12 @@ export default function SongContextMenu({
         onShowInFiles && !!track.path && { icon: Folder, label: 'Show in Files', onSelect: onShowInFiles },
         canEdit && hasValidSong && { icon: Pencil, label: 'Edit', onSelect: () => useStore.getState().openSongEditor(songId as number) },
         onToggleLike && { icon: liked ? HeartFilled : Heart, label: liked ? 'Unlike' : 'Like', active: liked, onSelect: onToggleLike },
+        hasValidSong && isGrailable(track.genre) && {
+          icon: grail.grailed ? TrophyFilled : Trophy,
+          label: grail.grailed ? 'Remove grail' : 'Grail it',
+          active: grail.grailed,
+          onSelect: grail.toggle,
+        },
         versionsEnabled && !disableChangeVersion && hasValidSong && {
           icon: Layers,
           label: 'Change version',
