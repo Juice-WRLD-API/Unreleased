@@ -73,7 +73,7 @@ export default function ThanksAdminTab(): JSX.Element {
     setBusy('save')
     try {
       load(await saveThanksPage(fromDraft(draft)))
-      showAppToast('Thank you page saved')
+      showAppToast('Thank you page saved', { tone: 'info' })
     } catch (e) {
       showAppToast(`Couldn't save: ${errorMessage(e, 'request failed')}`, { tone: 'error' })
     } finally { setBusy(null) }

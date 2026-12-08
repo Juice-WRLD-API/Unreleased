@@ -694,7 +694,10 @@ export default function WrldView(): JSX.Element {
   // ── Render ────────────────────────────────────────────────────────────────────
 
   const inner = (
-    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden">
+    // --wrld-top: room for the classic top nav bar, which floats over WRLD
+    // (App.tsx --nav-dock). Fullscreen WRLD covers the bar, so none there.
+    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
+      style={{ '--wrld-top': fullscreen ? '0px' : 'var(--nav-dock, 0px)' } as React.CSSProperties}>
 
       {/* Lets the OS window be dragged from the top of the fullscreen overlay,
           since it now covers the normal draggable title-bar strip underneath. */}
@@ -969,7 +972,10 @@ export default function WrldView(): JSX.Element {
           </div>
 
           {/* Desktop layout */}
-          <div className="hidden md:flex relative z-10 flex-1 h-full overflow-hidden" style={hideForViz}>
+          {/* Starts below a floating classic top bar (--wrld-top); the
+              backdrop, video and visualizer above still run up behind it. */}
+          <div className="hidden md:flex relative z-10 flex-1 overflow-hidden"
+            style={{ marginTop: 'var(--wrld-top)', height: 'calc(100% - var(--wrld-top))', ...hideForViz }}>
 
             {/* Left column - Apple Music style. A true 50/50 split with the
                 lyrics column, not a narrow fixed-width sidebar next to a huge

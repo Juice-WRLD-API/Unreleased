@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.103** · updated 2026-12-01. Bump the version and date whenever you
+**Version 1.127** · updated 2026-12-04. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -646,7 +646,10 @@ Node 22.
   on `SCROLL_UNDER` in `App.tsx` runs under it and must pad every scroller it
   can show with `.pb-player` (a `sticky bottom-0` bar also takes
   `.sticky-dock`); any other view is padded for you and ends above the bar.
-  Notices pinned to the window's bottom go above it (`.above-player`). Classes
+  Notices pinned to the window's bottom go above it (`.above-player`). The classic top nav bar floats over `<main>` the same way and
+  publishes `--nav-dock`; views get padded below it unless they're on
+  `UNDER_TOP_NAV`, which clear it themselves (`.nav-clear` on a hero or
+  scroller, `--wrld-top` in WRLD) so their backdrop runs up behind it. Classes
   live in `index.css` under "Glass chrome". Behind everything is
   `AmbientBackdrop` (the playing cover, blurred and tinted), fixed at
   z-index -1, so `body`, `#root` and `.app-shell` stay transparent and a view
@@ -740,7 +743,7 @@ entries that stop being true.
   `juicewrldapi/settings.py` (per server, not in git) and no venv, so
   `manage.py test` and `makemigrations` can't run there. Write migrations by
   hand from the last one in `accounts/migrations/`, `py_compile` the files,
-  and say the tests weren't run. `UserProfile.role` choices already differ
+  and check them on the staging server (2026-12-04 entry). `UserProfile.role` choices already differ
   from the migrations (`news` was never migrated), so a new flag-style role
   belongs in a boolean field, not in `ROLE_CHOICES`.
 

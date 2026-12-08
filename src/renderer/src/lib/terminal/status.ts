@@ -4,6 +4,7 @@ import {
   createIncident, deleteIncident, fetchIncidents, fetchStatusPage, INCIDENT_IMPACTS, INCIDENT_STATUSES, postIncidentUpdate,
   SERVICE_IDS, updateIncident, type Incident, type IncidentImpact, type IncidentStatus, type ServiceId,
 } from '../statusApi'
+import { API_HOST } from '../apiServers'
 import { termAccess } from './access'
 import { asJson, confirmAction, fail, parseArgs, table, type TermCommand, type TermCtx, type TermTone } from './types'
 
@@ -152,7 +153,7 @@ export const STATUS_COMMANDS: TermCommand[] = [
         result = await fetchStatusPage(ctx.signal)
       } catch (e) {
         await recheck()
-        return fail(`${getStatus().state === 'down' ? 'juicewrldapi.com is down' : 'no status history'}: ${(e as Error).message}`)
+        return fail(`${getStatus().state === 'down' ? `${API_HOST} is down` : 'no status history'}: ${(e as Error).message}`)
       }
       const { page, cached } = result
       if (asJson(ctx, bool.has('json'), { ...page, cached, this_device: getStatus().state })) return

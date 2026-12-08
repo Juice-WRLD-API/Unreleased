@@ -53,7 +53,7 @@ import { allFolderedKeys, folderOfPlaylist, parsePlaylistKey } from '../lib/play
 import { useMultiSelect } from '../hooks/useMultiSelect'
 import ContextMenu, { AnchoredContextMenu, type ContextMenuEntry } from './ContextMenu'
 import type { PlaylistFolder } from '../lib/playlistFolders'
-import { Folder, FolderPlus, FolderOpen, FolderMinus } from 'lucide-react'
+import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
 import { loadEraFullNames, eraLabel } from '../lib/eras'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
 import { resolveTrackFile } from '../lib/sessionEditsApi'
@@ -2314,7 +2314,7 @@ export default function PlaylistsView(): JSX.Element {
 
   if (showLiked) {
     return (
-      <div className="flex-1 flex flex-col min-h-0">
+      <div className="flex-1 flex flex-col min-h-0 nav-clear">
         <div className="px-5 pt-4 shrink-0">
           <button onClick={() => setShowLiked(false)} className="flex items-center gap-1.5 text-text-muted hover:text-text-primary text-sm transition-colors">
             <ArrowLeft size={15} /> Playlists
@@ -2338,7 +2338,7 @@ export default function PlaylistsView(): JSX.Element {
       const heroLight = isDarkSkin && playlistHeroEnabled && !!(localPl.coverImage ?? firstCovers(localTracks.map(t => t.id), libraryArt, 1)[0])
       return (
         <div className={DETAIL_PAGE}>
-          <div className="relative overflow-hidden px-6 pb-6 shrink-0">
+          <div className="relative overflow-hidden px-6 pb-6 shrink-0 nav-clear">
             {playlistHeroEnabled && <HeroBackdrop src={localPl.coverImage ?? firstCovers(localTracks.map(t => t.id), libraryArt, 1)[0] ?? null} isDarkSkin={isDarkSkin} />}
             <div className="relative z-10 pt-5">
               <button onClick={() => setLocalSelectedId(null)} className={`flex items-center gap-1.5 text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}>
@@ -2396,7 +2396,7 @@ export default function PlaylistsView(): JSX.Element {
       )
     }
     return (
-      <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player">
+      <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player nav-clear">
         <div className="px-5 pt-5 pb-8">
           <h1 className="text-text-primary text-3xl font-black tracking-tight">Your Library</h1>
           <p className="text-text-muted text-sm mt-1 mb-7">Local playlists</p>
@@ -2685,7 +2685,7 @@ export default function PlaylistsView(): JSX.Element {
             is fixed to a light palette regardless of app theme, since the
             backdrop is always a dark blurred image — theme-aware text colors
             (which flip to dark-on-light in light mode) were unreadable here. ── */}
-        <div className="relative overflow-hidden px-6 pb-3 shrink-0">
+        <div className="relative overflow-hidden px-6 pb-3 shrink-0 nav-clear">
           {playlistHeroEnabled && <HeroBackdrop src={playlistCoverUrl(coverData ?? {}) ?? tracks[0]?.imageUrl ?? null} isDarkSkin={isDarkSkin} />}
 
           <div className="relative z-10 px-0 pt-5">
@@ -3303,7 +3303,7 @@ export default function PlaylistsView(): JSX.Element {
     return (
       <div className={DETAIL_PAGE} onClick={() => setShowHeroMenu(false)}>
         {/* Hero */}
-        <div className="relative overflow-hidden px-6 pb-6 shrink-0">
+        <div className="relative overflow-hidden px-6 pb-6 shrink-0 nav-clear">
           {playlistHeroEnabled && <HeroBackdrop src={localPl.coverImage ?? firstCovers(localTracks.map(t => t.id), libraryArt, 1)[0] ?? null} isDarkSkin={isDarkSkin} />}
           <div className="relative z-10 pt-5">
             <button onClick={() => setLocalSelectedId(null)} className={`flex items-center gap-1.5 text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}>
@@ -3491,7 +3491,7 @@ export default function PlaylistsView(): JSX.Element {
   // ── Playlist library ───────────────────────────────────────────────────────
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player" onClick={() => { setCardMenu(null); setFolderMenu(null) }}>
+    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player nav-clear" onClick={() => { setCardMenu(null); setFolderMenu(null) }}>
       {dragOverlay}
       {choiceModal}
       {collabDialogs}

@@ -27,6 +27,11 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
+// The classic top nav bar floats over the page too (it publishes --nav-dock).
+// A view listed here draws all the way up behind it and clears the bar itself
+// (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
+// every other view's box is padded so it starts below the bar.
+const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
 const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party']
 
 function getViewFromPath(pathname: string): ViewType {
@@ -440,6 +445,29 @@ export default function App(): JSX.Element {
   // `scroll-under` and added the bar's padding mid-slide, so that page got
   // shorter and reflowed under WRLD (On this day lost a column).
   const scrollUnder = SCROLL_UNDER.includes(wrldUnder ?? activeView)
+  // The in-flow classic bar on top (not the pill or the auto-hide bar, which
+  // AutoHideNav floats). It sits over <main> so a view's backdrop can run up
+  // behind it, the way the player bar floats over the bottom.
+  const topBarOverlay = sidebarPosition === 'top' && !(!isMobile && (autoHideNav || navStyle === 'pill'))
+  const underTopNav = UNDER_TOP_NAV.includes(wrldUnder ?? activeView)
+  const viewBoxStyle: React.CSSProperties = {
+    ...(scrollUnder ? null : { paddingBottom: 'var(--player-dock, 0px)' }),
+    ...(topBarOverlay && !underTopNav ? { paddingTop: 'var(--nav-dock, 0px)' } : null),
+  }
+  // --nav-dock: how far the floating top bar reaches down (its drag strip and
+  // the bar). 0 when the bar isn't floating, and on narrow windows, where the
+  // bar is display: none.
+  const navDockRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const el = navDockRef.current
+    if (!topBarOverlay || !el) { root.style.removeProperty('--nav-dock'); return }
+    const publish = (): void => root.style.setProperty('--nav-dock', `${el.offsetHeight}px`)
+    publish()
+    const ro = new ResizeObserver(publish)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.style.removeProperty('--nav-dock') }
+  }, [topBarOverlay])
 
   return (
     <UserCardHost>
@@ -477,7 +505,7 @@ export default function App(): JSX.Element {
       )}
       {/* Sidebar stays first in the DOM; reverse variants place it visually
           on the right/bottom without reordering focus/tab order. */}
-      <div className={`flex flex-1 overflow-hidden ${
+      <div className={`relative flex flex-1 overflow-hidden ${
         sidebarPosition === 'right' ? 'flex-row-reverse'
           : sidebarPosition === 'top' ? 'flex-col'
           : sidebarPosition === 'bottom' ? 'flex-col-reverse'
@@ -485,7 +513,9 @@ export default function App(): JSX.Element {
       }`}>
         {!isMobile && (autoHideNav || navStyle === 'pill')
           ? <AutoHideNav position={sidebarPosition} autoHide={autoHideNav && navStyle !== 'pill'} pill={navStyle === 'pill'}><Sidebar /></AutoHideNav>
-          : <Sidebar />}
+          : topBarOverlay
+            ? <div ref={navDockRef} className="absolute top-0 inset-x-0 z-30"><Sidebar /></div>
+            : <Sidebar />}
         <main className="flex-1 overflow-hidden flex flex-col relative">
           <div className="flex-1 overflow-hidden flex relative">
             {/* The view's own box. A view on SCROLL_UNDER runs under the
@@ -494,7 +524,7 @@ export default function App(): JSX.Element {
             <div
               ref={viewBoxRef}
               className={`flex-1 min-w-0 flex relative overflow-hidden ${scrollUnder ? 'scroll-under' : ''}`}
-              style={scrollUnder ? undefined : { paddingBottom: 'var(--player-dock, 0px)' }}
+              style={viewBoxStyle}
             >
             <ErrorBoundary>
             <Suspense fallback={null}>

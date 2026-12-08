@@ -3,13 +3,18 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron')
 // electron:dev only: mirror the installed app's file:// localStorage into the
 // dev server's origin before the app's scripts run (see main.js
 // readInstalledLocalStorage). Main hands it out once per launch; null means
-// nothing to copy, so dev keeps whatever it already has.
+// nothing to copy, so dev keeps whatever it already has. The API servers
+// (Settings -> Developer) are dev's own: pointing dev at staging must survive
+// a relaunch, and must not move the installed app.
+const DEV_OWN_KEYS = ['jwapi_base_override', 'jwapi_route_rules']
 if (location.origin === 'http://localhost:3018') {
   const seed = ipcRenderer.sendSync('dev-storage-seed')
   if (seed) {
     try {
+      const own = DEV_OWN_KEYS.map((k) => [k, localStorage.getItem(k)])
       localStorage.clear()
-      for (const [k, v] of seed) localStorage.setItem(k, v)
+      for (const [k, v] of seed) if (!DEV_OWN_KEYS.includes(k)) localStorage.setItem(k, v)
+      for (const [k, v] of own) if (v !== null) localStorage.setItem(k, v)
     } catch (err) {
       console.warn('[dev-seed] could not copy installed app storage', err)
     }

@@ -10,7 +10,7 @@ import {
   NAV_ITEMS, orderedNavControls, orderedNavItems,
 } from '../navItems'
 import type { ViewType } from '../../types'
-import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, setRouteRules, setServerOverride } from '../apiServers'
+import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, normalizeServerUrl, setRouteRules, setServerOverride } from '../apiServers'
 import cdnService from '../cdn'
 import { useSandboxStore } from '../../components/Modal'
 import { useChatStore } from '../../store/chatStore'
@@ -282,12 +282,6 @@ const NAV_VERBS = ['show', 'hide', 'toggle', 'move', 'reset']
 // message goes up first and the change follows a moment later.
 const API_SUBS = ['set', 'reset', 'rule', 'unrule']
 
-function isHttpUrl(s: string): boolean {
-  try {
-    const { protocol } = new URL(s)
-    return protocol === 'https:' || protocol === 'http:'
-  } catch { return false }
-}
 
 const reloadAfter = (apply: () => void): void => { setTimeout(apply, 500) }
 
@@ -549,8 +543,7 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
         return
       }
       if (verb === 'set') {
-        const url = (rest[0] ?? '').trim().replace(/\/+$/, '')
-        if (!isHttpUrl(url)) fail('usage: api set <url>  (a full http(s) address, e.g. https://staging.example.com/juicewrld)')
+        const url = normalizeServerUrl(rest[0] ?? '') ?? fail('usage: api set <url>  (a server address, e.g. staging.example.com/juicewrld; https unless it is local)')
         ctx.print(`API base -> ${url} - reloading…`, 'ok')
         reloadAfter(() => setServerOverride(url))
         return
@@ -563,8 +556,9 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
       }
       if (verb === 'rule') {
         const prefix = normalizePrefix(rest[0] ?? '')
-        const base = (rest[1] ?? '').trim().replace(/\/+$/, '')
-        if (!prefix || !isHttpUrl(base)) fail('usage: api rule <prefix> <url>  (e.g. api rule /cdn https://cdn.example.com/juicewrld)')
+        const usage = 'usage: api rule <prefix> <url>  (e.g. api rule /cdn https://cdn.example.com/juicewrld)'
+        if (!prefix) fail(usage)
+        const base = normalizeServerUrl(rest[1] ?? '') ?? fail(usage)
         ctx.print(`${prefix} -> ${base} - reloading…`, 'ok')
         reloadAfter(() => setRouteRules([...getRouteRules().filter((r) => r.prefix !== prefix), { prefix, base }]))
         return

@@ -1,4 +1,4 @@
-import { Disc3, ListMusic, Gamepad2, Newspaper, Radio, Music2, Heart, Album, MessagesSquare, Wrench, CalendarDays } from 'lucide-react'
+import { Disc3, ListMusic, Gamepad2, Newspaper, Radio, Music2, Heart, Album, MessagesSquare, Wrench, CalendarDays, Trophy, Clapperboard } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 // The Home dashboard's sections - each independently shown/hidden from

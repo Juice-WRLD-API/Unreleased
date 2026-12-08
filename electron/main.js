@@ -817,7 +817,7 @@ function createFloatWindow(view, params) {
     if (view !== 'mini-player') existing.focus()
     existing.webContents.send('float-params', query)
     if (view === 'mini-player' && appSettings.miniPlayerHidesWindows) hideWindowsForMiniPlayer()
-    return
+    return existing
   }
   const win = new BrowserWindow({
     ...FLOAT_SIZES[view],
@@ -1124,15 +1124,19 @@ function readInstalledLocalStorage() {
     show: false,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
   })
+  let late = false
   const read = (async () => {
     fs.writeFileSync(probePath, '<!doctype html><title>probe</title>')
     await probe.loadFile(probePath)
     const entries = await probe.webContents.executeJavaScript('Object.entries(localStorage)')
+    // Too late for the first window: handing it to whichever page loads next
+    // (a reload after Save, a pop-out) would wipe what was set since.
+    if (late) { runLog('dev-seed', 'skipped: the installed app took over 5 s to read'); return }
     if (entries.length) devStorageSeed = entries
     runLog('dev-seed', `copied ${entries.length} localStorage keys from the installed app`)
   })()
   // Never hold the dev window hostage to the probe.
-  const timeout = new Promise((resolve) => setTimeout(resolve, 5000))
+  const timeout = new Promise((resolve) => setTimeout(() => { late = true; resolve() }, 5000))
   return Promise.race([read, timeout])
     .catch((err) => runLog('dev-seed', `skipped: ${err.message}`))
     .finally(() => { if (!probe.isDestroyed()) probe.destroy() })
@@ -3131,7 +3135,7 @@ ipcMain.handle('write-track-metadata', async (_, filePath, metadata) => {
     // writeSync returns true on success and the fs Error on failure (false only
     // comes from older paths) — treat anything that isn't success as an error,
     // otherwise a failed write is reported back as a save.
-    if (result === false) return { error: 'Failed to write tags' }
+    if (/** @type {unknown} */ (result) === false) return { error: 'Failed to write tags' }
     if (result instanceof Error) return { error: result.message }
 
     if (clearImage) {
@@ -3142,7 +3146,7 @@ ipcMain.handle('write-track-metadata', async (_, filePath, metadata) => {
       // the same read/modify/write update() itself performs, so it's no more
       // lossy than an ordinary save.)
       const current = NodeID3.read(filePath)
-      const raw = (current && current.raw) || {}
+      const raw = /** @type {Record<string, unknown>} */ ((current && current.raw) || {})
       // APIC is the v2.3/v2.4 identifier, PIC the v2.2 one. Skip the rewrite
       // entirely when there's no cover to remove, so saving an artless file
       // doesn't rewrite its whole tag every time.
@@ -3150,7 +3154,7 @@ ipcMain.handle('write-track-metadata', async (_, filePath, metadata) => {
         delete raw.APIC
         delete raw.PIC
         const cleared = NodeID3.write(raw, filePath)
-        if (cleared === false) return { error: 'Failed to remove album art' }
+        if (/** @type {unknown} */ (cleared) === false) return { error: 'Failed to remove album art' }
         if (cleared instanceof Error) return { error: cleared.message }
       }
     }
@@ -3343,7 +3347,7 @@ function downloadedToolPath(tool) {
 
 function devFfmpegPath() {
   let p
-  try { p = require('ffmpeg-static') } catch { return null }
+  try { p = /** @type {string | null} */ (/** @type {unknown} */ (require('ffmpeg-static'))) } catch { return null }
   if (!p) return null
   if (app.isPackaged) p = p.replace('app.asar', 'app.asar.unpacked')
   return fs.existsSync(p) ? p : null
@@ -3897,7 +3901,7 @@ ipcMain.handle('url-import', async (event, { id, url, format, bitrate }) => {
           const tail = stderr.split('\n').map(l => l.trim())
             .filter(l => l && !l.startsWith('[download]')).slice(-3).join(' ')
           const err = new Error(tail || `yt-dlp exited with code ${code}`)
-          if (looksOutdated(stderr)) err.needsUpdate = true
+          if (looksOutdated(stderr)) /** @type {Error & { needsUpdate?: boolean }} */ (err).needsUpdate = true
           reject(err)
         })
       })
@@ -4406,7 +4410,7 @@ app.whenReady().then(() => {
           return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}`, ...corsHeaders } })
         }
         const stream = fs.createReadStream(filePath, { start, end })
-        return new Response(webStreamFromNode(stream), {
+        return new Response(/** @type {BodyInit} */ (/** @type {unknown} */ (webStreamFromNode(stream))), {
           status: 206,
           headers: {
             'Content-Type': mime,
@@ -4419,7 +4423,7 @@ app.whenReady().then(() => {
       }
 
       const stream = fs.createReadStream(filePath)
-      return new Response(webStreamFromNode(stream), {
+      return new Response(/** @type {BodyInit} */ (/** @type {unknown} */ (webStreamFromNode(stream))), {
         status: 200,
         headers: {
           'Content-Type': mime,

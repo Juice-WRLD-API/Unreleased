@@ -1,3 +1,4 @@
+import { API_HOST } from '../lib/apiServers'
 import { useCallback, useEffect, useState } from 'react'
 import { AlertTriangle, Check, ChevronLeft, Gamepad2, Minus, Plus, RefreshCw, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
@@ -29,7 +30,7 @@ const BANNERS: Record<string, Banner> = {
   up: { text: 'All systems operational', tone: 'bg-green-600', icon: Check },
   degraded: { text: 'Some services are slow', tone: 'bg-amber-500', icon: AlertTriangle },
   partial: { text: 'Partial outage', tone: 'bg-orange-500', icon: AlertTriangle },
-  down: { text: 'juicewrldapi.com is down', tone: 'bg-red-600', icon: X },
+  down: { text: `${API_HOST} is down`, tone: 'bg-red-600', icon: X },
   maintenance: { text: 'Maintenance in progress', tone: 'bg-sky-600', icon: Wrench },
   unknown: { text: 'Checking…', tone: 'bg-[var(--fill-strong)]', icon: Minus },
 }

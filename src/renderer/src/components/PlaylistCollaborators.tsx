@@ -284,7 +284,7 @@ export function PlaylistJoinModal({ initialToken = '', onClose, onJoined }: {
     try {
       const detail = await userApi.joinPlaylist(token)
       await refreshPlaylists()
-      showAppToast(`You joined “${detail.name}”`)
+      showAppToast(`You joined “${detail.name}”`, { tone: 'info' })
       onJoined(detail.id)
       onClose()
     } catch (e) {

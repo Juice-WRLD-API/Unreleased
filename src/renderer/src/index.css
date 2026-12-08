@@ -1223,6 +1223,17 @@ body, #root, .app-shell {
 /* Toasts and notices pinned to the bottom of the window clear the bar. */
 .above-player { bottom: calc(var(--player-dock, 0px) + 1.25rem); }
 
+/* The classic top nav bar floats over the page the same way (App.tsx
+   UNDER_TOP_NAV). --nav-dock is how far it reaches down, published by App;
+   unset while the bar isn't floating. A view that runs up behind it puts
+   .nav-clear on its header (the hero's backdrop fills the room) or on its
+   scroller (the content scrolls up under the bar). Its scrollbar starts
+   below the bar. */
+.nav-clear { padding-top: var(--nav-dock, 0px); }
+:is(.glass-scroll, .scroll-under .pb-player).nav-clear::-webkit-scrollbar-button:vertical:start:decrement {
+  height: max(var(--scroll-top-inset, 40px), var(--nav-dock, 0px));
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .glass, .glass-thick, .glass-bar, .glass-button {
     background: var(--surface-raised);

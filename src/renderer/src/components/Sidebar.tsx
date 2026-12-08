@@ -395,7 +395,10 @@ export default function Sidebar(): JSX.Element {
         {isElectron && sidebarPosition === 'top' && appMenuPosition !== 'title-bar' && (
           <div className="shrink-0 h-7 select-none" style={{ WebkitAppRegion: 'drag', marginRight: ELECTRON_TITLEBAR_CLEARANCE_X } as React.CSSProperties} />
         )}
-        <div className={`app-sidebar glass-pane relative bg-sidebar rounded-2xl mx-2 ${sidebarPosition === 'top' ? (isElectron && appMenuPosition !== 'title-bar' ? '' : 'mt-2') : 'mb-2'} flex items-center gap-1 px-3 py-1.5 min-w-0`}>
+        {/* On top the bar floats over the page (App.tsx, --nav-dock), so it
+            frosts what runs under it, like the pill. On the bottom it stays
+            a docked veil. */}
+        <div className={`app-sidebar relative rounded-2xl mx-2 ${sidebarPosition === 'top' ? `glass-backdrop glass-specular ${isElectron && appMenuPosition !== 'title-bar' ? '' : 'mt-2'}` : 'glass-pane bg-sidebar mb-2'} flex items-center gap-1 px-3 py-1.5 min-w-0`}>
           {isElectron && appMenuPosition === 'sidebar' && (
             <div className="shrink-0 mr-0.5"><AppMenu variant="sidebar-icon" /></div>
           )}

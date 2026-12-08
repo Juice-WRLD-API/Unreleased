@@ -1,3 +1,4 @@
+import { API_HOST } from '../lib/apiServers'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Gamepad2, X, XCircle } from 'lucide-react'
@@ -42,7 +43,7 @@ export default function ServiceDownBanner(): JSX.Element | null {
       >
         <XCircle size={18} className="text-red-400 shrink-0" />
         <div className="min-w-0">
-          <p className="text-text-primary font-medium leading-tight">juicewrldapi.com is down</p>
+          <p className="text-text-primary font-medium leading-tight">{API_HOST} is down</p>
           <p className="text-text-secondary text-xs mt-0.5">{lead}{retry ? ` ${retry}.` : ''}</p>
         </div>
         <button

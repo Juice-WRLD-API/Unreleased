@@ -133,7 +133,8 @@ export default function SidePanels({ nowPlaying, queue }: { nowPlaying: boolean;
   }, [queue, nowPlaying])
 
   return (
-    <div ref={groupRef} className="contents md:flex md:absolute md:right-0 md:bottom-0 md:z-30" style={{ top }}>
+    // A floating classic top bar (--nav-dock, App.tsx) covers the row's top too.
+    <div ref={groupRef} className="contents md:flex md:absolute md:right-0 md:bottom-0 md:z-30" style={{ top: `max(${top}px, var(--nav-dock, 0px))` }}>
       <SidePanelSlot open={nowPlaying} slotRef={npRef}><NowPlaying /></SidePanelSlot>
       {/* Kept mounted after its first open: unmounting destroyed every cover
           <img>, so reopening the queue made them all reload/re-decode from

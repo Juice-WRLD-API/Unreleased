@@ -535,7 +535,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
   const copyFile = (entry: JWApiFileEntry): void => {
     const el = (window as any).electron
     if (!el?.copyRemoteFileToClipboard) return
-    showAppToast(`Copying "${entry.name}"…`)
+    showAppToast(`Copying "${entry.name}"…`, { tone: 'info' })
     el.copyRemoteFileToClipboard(buildStreamUrl(entry.path, activeChannel), entry.name)
       .then((r: { error?: string } | undefined) => showAppToast(r?.error ? `Couldn't copy the file: ${r.error}` : 'File copied to clipboard'))
       .catch(() => showAppToast("Couldn't copy the file"))
@@ -545,7 +545,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
   const copyCover = (entry: JWApiFileEntry): void => {
     void import('../lib/coverImage')
       .then((m) => m.copyCoverImage(buildCoverArtUrl(entry.path, false, activeChannel)))
-      .then(() => showAppToast('Cover copied to clipboard'))
+      .then(() => showAppToast('Cover copied to clipboard', { tone: 'info' }))
       .catch(() => showAppToast('No cover to copy'))
   }
 
