@@ -100,6 +100,16 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Listening party',
     description: 'Listen to Juice WRLD with friends: everyone in the party hears the same song at the same moment.',
   },
+  snippets: {
+    path: '/snippets',
+    title: 'Snippets',
+    description: 'Juice WRLD snippets: short previews of songs from Instagram, lives and the studio, linked to the songs they are from.',
+  },
+  footage: {
+    path: '/snippets/footage',
+    title: 'Footage',
+    description: 'Juice WRLD footage: freestyles, Instagram lives, studio sessions, interviews and official videos.',
+  },
 
   // Personal or unstable surfaces: crawlable in principle, worthless in an
   // index, and in several cases they render empty for a signed-out crawler.

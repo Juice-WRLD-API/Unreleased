@@ -31,6 +31,7 @@ import LogsTab from './LogsTab'
 import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
 import WrldFootageAdminTab from './WrldFootageAdminTab'
+import SnippetSuggestionsTab from './SnippetSuggestionsTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -115,7 +116,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'snippet-fixes', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -176,7 +177,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== tab !== 'snippet-fixes' && 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -304,6 +305,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('thanks') && (
           <div className={tab === 'thanks' ? 'h-full' : 'hidden'}>
             <ThanksAdminTab />
+          </div>
+        )}
+        {visited.has('snippet-fixes') && canReviewCoverArt && (
+          <div className={tab === 'snippet-fixes' ? 'h-full' : 'hidden'}>
+            <SnippetSuggestionsTab />
           </div>
         )}
         {visited.has('wrld-footage') && (

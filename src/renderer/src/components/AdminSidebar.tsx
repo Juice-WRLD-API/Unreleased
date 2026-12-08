@@ -28,12 +28,13 @@ const ICONS: Partial<Record<AdminTab, LucideIcon>> = {
   lyrics: Captions,
   thanks: Heart,
   'wrld-footage': Film,
+  'snippet-fixes': Clapperboard,
   logs: ScrollText,
 }
 
 // A tab missing from every group (a new one) lands in System.
 const GROUPS: { label: string; ids: AdminTab[] }[] = [
-  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'applications', 'reports', 'feedback'] },
+  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'snippet-fixes', 'applications', 'reports', 'feedback'] },
   { label: 'Manage', ids: ['users', 'channels', 'news-channels', 'eras', 'comp-replace', 'beta', 'thanks', 'wrld-footage'] },
   { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'logs'] },
 ]

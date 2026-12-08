@@ -139,6 +139,7 @@ export default function HomeViewMobile(): JSX.Element {
   const collapsed = useScrolledPast(scrollEl, LARGE_TITLE_COLLAPSE)
 
   const showLiked = showSection('liked') && likedTrackIds.length > 0
+  const showSnippets = showSection('snippets')
   const showTools = showSection('tools')
 
   return (
@@ -349,7 +350,7 @@ export default function HomeViewMobile(): JSX.Element {
             </Section>
           )}
 
-          {(showLiked || showTools) && (
+          {(showLiked || showSnippets || showTools) && (
             <GroupedSection className="px-4 mb-7">
               {showLiked && (
                 <GroupedRow
@@ -358,6 +359,15 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Liked Songs"
                   sub={`${likedTrackIds.length} song${likedTrackIds.length === 1 ? '' : 's'}`}
                   onClick={() => setActiveView('liked')}
+                />
+              )}
+              {showSnippets && (
+                <GroupedRow
+                  icon={Clapperboard}
+                  iconColor={PURPLE}
+                  label="Snippets"
+                  sub="Song previews and footage, newest first"
+                  onClick={() => setActiveView('snippets')}
                 />
               )}
               {showTools && (
