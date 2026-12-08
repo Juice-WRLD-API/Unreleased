@@ -629,10 +629,15 @@ const SongRow = memo(function SongRow({
 
       {/* Title */}
       <div className="flex-1 min-w-[100px]">
-        <p className="text-text-primary text-sm font-medium truncate">
-          {title}
-          {versionLabel && <span className="text-text-muted font-normal"> ({versionLabel})</span>}
-        </p>
+        {/* The rating sits by the title: as a cell of its own it only exists on
+            rated songs, and pushed those rows out of line with the columns. */}
+        <div className="flex items-center gap-2 min-w-0">
+          <p className="text-text-primary text-sm font-medium truncate">
+            {title}
+            {versionLabel && <span className="text-text-muted font-normal"> ({versionLabel})</span>}
+          </p>
+          <RowRating song={song} className="hidden md:inline-flex shrink-0" />
+        </div>
         <p className="md:hidden text-text-muted text-xs truncate mt-0.5">
           {song.credited_artists || 'Juice WRLD'}
           {song.era?.name ? ` · ${eraLabel(song.era.name, fullEraNames)}` : ''}
@@ -655,8 +660,6 @@ const SongRow = memo(function SongRow({
           onCategoryClick={onCategoryClick}
         />
       ))}
-
-      <RowRating song={song} className="hidden md:inline-flex shrink-0" />
 
       {/* Desktop action buttons */}
       {!selectMode && (

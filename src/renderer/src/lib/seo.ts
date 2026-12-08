@@ -198,6 +198,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Official socials',
     description: "Juice WRLD's official accounts, run by his estate, and the Live Free 999 foundation's, with follower counts and the newest posts.",
   },
+  explore: {
+    path: '/explore',
+    title: 'Explore',
+    description: 'Charts, the people behind Juice WRLD\'s songs, the most-wanted grails, the song web and his story, in one place.',
+  },
   dna: { path: '/dna', title: 'Your listening DNA', description: 'Your eras, how deep you dig, your habits and the tags you earned.', noindex: true },
   settings: { path: '/settings', title: 'Settings', description: 'App settings and preferences.', noindex: true },
   editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },
