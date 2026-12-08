@@ -68,6 +68,7 @@ import { reorderField, apiFieldsFor, useTrackerOmit, OPTIONAL_SONG_FIELDS } from
 import { useFieldDrag } from '../hooks/useFieldDrag'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton, glassPillButton } from './glassControls'
+import { ListeningDot } from './SongExtras'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel.desktop'))
 // The Files page, embedded as a Tracker tab (it's still its own page too).
@@ -397,14 +398,16 @@ function BulkContextMenu({
 
 // ─── Action buttons (shared) ──────────────────────────────────────────────────
 function SongActions({
-  onInfo, onContextMenu, size = 14,
+  song, onInfo, onContextMenu, size = 14,
 }: {
+  song?: { id: number; category: string }
   onInfo: () => void
   onContextMenu: (e: React.MouseEvent) => void
   size?: number
 }): JSX.Element {
   return (
     <>
+      {song && <ListeningDot songId={song.id} />}
       <button
         className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-surface-raised text-text-muted hover:text-text-primary transition-all shrink-0"
         onMouseDown={(e) => e.stopPropagation()}
@@ -644,7 +647,7 @@ const SongRow = memo(function SongRow({
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center gap-0.5 shrink-0">
-          <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+          <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
         </div>
       )}
 
@@ -810,7 +813,7 @@ const DetailedSongRow = memo(function DetailedSongRow({
           <span className="ml-auto text-text-muted text-xs shrink-0 tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
           {!selectMode && (
             <div className="hidden md:flex items-center gap-0.5 shrink-0">
-              <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+              <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
             </div>
           )}
           {!selectMode && (
@@ -1709,7 +1712,7 @@ const LyricResultRow = memo(function LyricResultRow({
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center gap-0.5 shrink-0 pt-1">
-          <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+          <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
         </div>
       )}
 

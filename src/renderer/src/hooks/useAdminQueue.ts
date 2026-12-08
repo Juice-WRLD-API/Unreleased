@@ -27,7 +27,7 @@ import { adminCommunityEditCounts } from '../lib/communityEditsApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'snippet-fixes' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'snippet-fixes' | 'song-links' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -55,6 +55,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   'wrld-footage': '/admin-wrld-footage',
   'group-buys': '/admin-group-buys',
   'snippet-fixes': '/admin-snippet-fixes',
+  'song-links': '/admin-song-links',
   logs: '/logs',
 }
 
@@ -69,7 +70,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'snippet-fixes' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'snippet-fixes' | 'song-links' | 'logs'
   badge?: number
 }
 
@@ -232,6 +233,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       { id: 'community-edits' as const, label: 'Remixes & edits', iconKey: 'community-edits' as const, badge: pendingCommunityEdits || undefined },
       { id: 'group-buys' as const, label: 'Group buys', iconKey: 'group-buys' as const },
       { id: 'snippet-fixes' as const, label: 'Snippet fixes', iconKey: 'snippet-fixes' as const },
+      { id: 'song-links' as const, label: 'Song links', iconKey: 'song-links' as const },
     ] : []),
     ...(CONTRIBUTOR_ENABLED ? [
       { id: 'comp-proposals' as const, label: 'Comp files', iconKey: 'comp-proposals' as const },

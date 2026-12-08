@@ -25,6 +25,9 @@ const LIB = join(SRC, 'lib')
 // "module.function": why the terminal has no command for it. Keep this list
 // short and honest - a reason should say what is reachable instead.
 const NOT_APPLICABLE = {
+  'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
+  'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
+  'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',
   'wrldExpand.expandToWrld': 'animates navigation to WRLD from the player bar and makes no API request (open wrld)',
   // Live sockets: the terminal can't hold a streaming screen open as a command.
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',

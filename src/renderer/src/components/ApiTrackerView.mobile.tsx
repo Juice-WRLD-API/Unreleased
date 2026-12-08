@@ -52,6 +52,7 @@ import { useLyricSearch } from '../lib/useLyricSearch'
 import { BackButton, BarButton, LargeTitle } from './mobile/NavBar'
 import { ListRow, RowDuration, RowMenuButton } from './mobile/ListRow'
 import { SearchField } from './mobile/SearchField'
+import { ListeningDot } from './SongExtras'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel.mobile'))
 // The Files page, embedded as a Tracker tab (it's still its own page too).
@@ -207,6 +208,7 @@ const SongRow = memo(function SongRow({
       selected={selected}
       trailing={<>
         {isCurrent && <EqBars paused={!isPlaying} />}
+        {!selectMode && <ListeningDot songId={song.id} />}
         <RowDuration>{formatDuration(parseDuration(song.length), '--:--')}</RowDuration>
         {!selectMode ? <RowMenuButton onClick={(e) => onMenu(song, e)} /> : <span className="w-2 shrink-0" />}
       </>}

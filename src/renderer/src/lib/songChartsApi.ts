@@ -59,6 +59,10 @@ export function fetchSongChart(query: SongChartQuery = {}, signal?: AbortSignal)
   }, signal)
 }
 
+export function compactCount(n: number): string {
+  return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+}
+
 /** How a chart's range reads in a sentence ("in the last 7 days"). */
 export function chartRangePhrase(range: ChartRange): string {
   return range === '7d' ? 'in the last 7 days' : range === '30d' ? 'in the last 30 days' : 'of all time'

@@ -37,6 +37,8 @@ export interface JWApiSong {
   /** Videos under Snippets/ linked to the song (song list and detail reads
    *  only; absent elsewhere and from older servers). docs/47-snippets.md. */
   snippet_count?: number
+  /** Song detail only: facts the page still lacks (docs/33-song-page-extras.md). */
+  missing?: string[]
   original_key?: string | null
   track_titles: string[]
   path: string
@@ -65,6 +67,9 @@ export interface JWApiSong {
   category: 'released' | 'unreleased' | 'unsurfaced' | 'recording_session'
   lyrics: string | null
   synced_lyrics: string | null
+  /** On list rows, which leave the lyrics out (older servers omit them). */
+  has_lyrics?: boolean
+  has_synced_lyrics?: boolean
   leak_type: string | null
   date_leaked: string | null
   album?: string | null

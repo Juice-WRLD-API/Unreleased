@@ -14,6 +14,7 @@ import OnThisDayTile from './OnThisDayTile'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
+import { useOnlineCount } from '../lib/presenceApi'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
@@ -137,6 +138,9 @@ export default function HomeViewMobile(): JSX.Element {
 
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const collapsed = useScrolledPast(scrollEl, LARGE_TITLE_COLLAPSE)
+  // People on the app right now (the presence heartbeat).
+  const online = useOnlineCount()
+  const staffLink = account && userApi.showStaffProfile(account)
 
   const showLiked = showSection('liked') && likedTrackIds.length > 0
   const showSnippets = showSection('snippets')
@@ -151,10 +155,20 @@ export default function HomeViewMobile(): JSX.Element {
           // The staff page, for accounts that have one. A link under the
           // title rather than one more button beside it: the title's line is
           // already full on a phone.
-          subtitle={account && userApi.showStaffProfile(account) ? (
-            <button onClick={openProfile} className="text-accent active:opacity-60 transition-opacity">
-              {userApi.staffProfileLabel(account)} ›
-            </button>
+          subtitle={staffLink || online != null ? (
+            <span className="inline-flex items-center gap-2">
+              {staffLink && (
+                <button onClick={openProfile} className="text-accent active:opacity-60 transition-opacity">
+                  {userApi.staffProfileLabel(account)} ›
+                </button>
+              )}
+              {online != null && (
+                <span className="inline-flex items-center gap-1.5 text-text-secondary">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-500" aria-hidden />
+                  {online.toLocaleString()} online now
+                </span>
+              )}
+            </span>
           ) : undefined}
           trailing={<>
             <BarButton label="Search the catalog" onClick={openTrackerSearch}>
