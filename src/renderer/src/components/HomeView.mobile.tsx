@@ -393,6 +393,20 @@ export default function HomeViewMobile(): JSX.Element {
                 sub="The Top 100 this week, month and all time"
                 onClick={() => setActiveView('charts')}
               />
+              <GroupedRow
+                icon={BookOpenText}
+                iconColor={BLUE}
+                label="Juice Lore"
+                sub="His life and music, with a source for every fact"
+                onClick={() => setActiveView('lore')}
+              />
+              <GroupedRow
+                icon={AtSign}
+                iconColor={BLUE}
+                label="Official socials"
+                sub="His estate's accounts and Live Free 999"
+                onClick={() => setActiveView('socials')}
+              />
               {showSnippets && (
                 <GroupedRow
                   icon={Clapperboard}

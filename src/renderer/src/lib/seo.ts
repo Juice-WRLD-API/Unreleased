@@ -182,6 +182,16 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Charts',
     description: 'The most played Juice WRLD songs this week, this month and all time, with top albums, producers, best rated and Last.fm counts.',
   },
+  lore: {
+    path: '/lore',
+    title: 'Juice Lore',
+    description: "Juice WRLD's life and music, from Chicago and SoundCloud to his albums, his death and the music released since, with a source for every fact and a dated chronology.",
+  },
+  socials: {
+    path: '/socials',
+    title: 'Official socials',
+    description: "Juice WRLD's official accounts, run by his estate, and the Live Free 999 foundation's, with follower counts and the newest posts.",
+  },
   dna: { path: '/dna', title: 'Your listening DNA', description: 'Your eras, how deep you dig, your habits and the tags you earned.', noindex: true },
   settings: { path: '/settings', title: 'Settings', description: 'App settings and preferences.', noindex: true },
   editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },

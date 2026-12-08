@@ -57,6 +57,8 @@ export const PeopleView = lazyView(() => import('../components/PeopleView'))
 export const CollaborationsView = lazyView(() => import('../components/CollaborationsView'))
 export const CatalogueStatsView = lazyView(() => import('../components/CatalogueStatsView'))
 export const SongWebView = lazyView(() => import('../components/SongWebView'))
+export const LoreView = lazyView(() => import('../components/LoreView'))
+export const SocialsView = lazyView(() => import('../components/SocialsView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
 export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
@@ -116,6 +118,8 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   collabs: () => import('../components/CollaborationsView'),
   'catalogue-stats': () => import('../components/CatalogueStatsView'),
   'song-web': () => import('../components/SongWebView'),
+  lore: () => import('../components/LoreView'),
+  socials: () => import('../components/SocialsView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),
