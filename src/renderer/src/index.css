@@ -467,6 +467,8 @@ input[type='range']:active::-moz-range-thumb {
 }
 .bar-rule { flex: none; width: 1px; height: 1rem; margin: 0 0.25rem; background: var(--fill-strong); }
 .bar-tools > .bar-rule:first-child, .bar-rule + .bar-rule { display: none; }
+/* The right-hand buttons sit a little tighter than the transport. */
+.bar-tools .bar-tool { width: 1.75rem; height: 1.75rem; }
 /* The heart and the ⋯ beside the title wait for a hover over the song (a
    liked song keeps its heart, an open menu keeps its button). */
 .bar-song-action { opacity: 0; transition: opacity 0.25s, color 0.2s; }

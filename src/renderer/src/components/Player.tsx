@@ -2797,7 +2797,7 @@ export default function Player(): JSX.Element {
           them to it. Expanding (the chevron) grows the bar into WRLD, see
           expandToWrld; the cover opens the Now Playing panel (999 FM has none,
           so there it still opens WRLD). */}
-      <div ref={dockRef} className={`app-player player-dock hidden md:grid grid-cols-[minmax(auto,1fr)_auto_minmax(auto,1fr)] glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
+      <div ref={dockRef} className={`app-player player-dock hidden md:grid grid-cols-[minmax(13rem,1fr)_minmax(14rem,1.4fr)_minmax(max-content,1fr)] glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
         {/* Track info */}
         <div className="bar-song flex items-center gap-3 min-w-0">
           <button
@@ -2915,7 +2915,7 @@ export default function Player(): JSX.Element {
             The waveform's bars fill the whole 20px, so it keeps its bottom;
             its comment lane (empty space above the bars) takes the gap under
             the buttons instead. */}
-        <div className="w-[clamp(15rem,36vw,36rem)] flex flex-col items-center gap-1.5">
+        <div className="min-w-0 flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-3">
             {!radioFmActive && <button onClick={toggleShuffle}
               className={`bar-tool ${shuffle ? 'is-on' : ''}`}
@@ -2983,7 +2983,7 @@ export default function Player(): JSX.Element {
             the equalizer and queue; Now Playing and the mini player; volume.
             A group with nothing in it for this song takes its rule with it
             (.bar-rule in index.css). */}
-        <div className="bar-tools flex items-center gap-0.5 justify-end">
+        <div className="bar-tools flex items-center justify-end">
           <PartyBarButton />
 
           <CommentsBarButton />
