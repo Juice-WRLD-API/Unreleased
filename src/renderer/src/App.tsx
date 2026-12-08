@@ -83,6 +83,7 @@ import SongCommentNotifier from './components/SongCommentNotifier'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
+import RatePrompt from './components/RatePrompt'
 import RunnerGame from './components/RunnerGame'
 import DebugRecordingPill from './components/DebugRecorder'
 import { useDebugLogViewer } from './lib/debugLog'
@@ -589,6 +590,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>

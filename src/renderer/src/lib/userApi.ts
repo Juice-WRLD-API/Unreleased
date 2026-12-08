@@ -138,6 +138,7 @@ export interface UserSettings {
   pause_fade_enabled?: boolean
   prefer_og_version?: boolean
   rotate_suggested_covers?: boolean
+  rate_prompts?: boolean
   /** Era name → cover pointer (URL or storage path) replacing that era's
    *  shared placeholder on its unreleased songs. */
   era_covers?: Record<string, string>

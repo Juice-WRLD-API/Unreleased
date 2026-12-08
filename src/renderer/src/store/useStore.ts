@@ -343,6 +343,9 @@ interface AppState {
   /** The star average on Tracker rows and song cards (docs/31-ratings-and-reviews.md). */
   showRowRatings: boolean
   setShowRowRatings: (enabled: boolean) => void
+  /** The "rate this song" card after most of an unrated song (components/RatePrompt.tsx). */
+  ratePrompts: boolean
+  setRatePrompts: (enabled: boolean) => void
   // User-chosen Tracker field layouts (see lib/trackerFields.ts): the
   // Detailed view's metadata grid on desktop and phone, and the List view's
   // columns. Device-local - kept out of the profile push.
@@ -1251,6 +1254,7 @@ function buildUserSettings(s: AppStore): UserSettings {
     pause_fade_enabled: s.pauseFadeEnabled,
     prefer_og_version: s.preferOgVersion,
     rotate_suggested_covers: s.rotateSuggestedCovers,
+    rate_prompts: s.ratePrompts,
     era_covers: s.eraCovers,
     media_overlay_enabled: s.mediaOverlayEnabled,
     lastfm_enabled: s.lastfmEnabled,
@@ -1942,6 +1946,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
   fullEraNames: ls.get<boolean>('fullEraNames') ?? false,
   showRowRatings: ls.get<boolean>('showRowRatings') ?? true,
   setShowRowRatings: (enabled) => { set({ showRowRatings: enabled }); ls.set('showRowRatings', enabled) },
+  ratePrompts: ls.get<boolean>('ratePrompts') ?? true,
+  setRatePrompts: (enabled) => { set({ ratePrompts: enabled }); ls.set('ratePrompts', enabled); get()._scheduleProfilePush(['userSettings']) },
   trackerDetailFields: sanitizeFieldKeys(ls.get('trackerDetailFields'), DEFAULT_DETAIL_FIELDS, MAX_DETAIL_FIELDS),
   trackerMobileDetailFields: sanitizeFieldKeys(ls.get('trackerMobileDetailFields'), DEFAULT_MOBILE_DETAIL_FIELDS, MAX_MOBILE_DETAIL_FIELDS),
   trackerListColumns: sanitizeFieldKeys(ls.get('trackerListColumns'), DEFAULT_LIST_COLUMNS, MAX_LIST_COLUMNS),
@@ -3776,6 +3782,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (serverSettings.pause_fade_enabled !== undefined && serverSettings.pause_fade_enabled !== s.pauseFadeEnabled) s.setPauseFade(serverSettings.pause_fade_enabled)
     if (serverSettings.prefer_og_version !== undefined && serverSettings.prefer_og_version !== s.preferOgVersion) s.setPreferOgVersion(serverSettings.prefer_og_version)
     if (serverSettings.rotate_suggested_covers !== undefined && serverSettings.rotate_suggested_covers !== s.rotateSuggestedCovers) s.setRotateSuggestedCovers(serverSettings.rotate_suggested_covers)
+    if (serverSettings.rate_prompts !== undefined && serverSettings.rate_prompts !== s.ratePrompts) s.setRatePrompts(serverSettings.rate_prompts)
     // Era covers follow the account. An account that has never saved any
     // (no key) keeps this device's picks, and the in-sync check below pushes
     // them up.
