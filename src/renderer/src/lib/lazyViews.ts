@@ -51,6 +51,8 @@ export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
 export const CoversView = lazyView(() => import('../components/CoversView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const CommunityView = lazyView(() => import('../components/CommunityView'))
+export const ChartsView = lazyView(() => import('../components/ChartsView'))
+export const DnaView = lazyView(() => import('../components/DnaView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
 export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
@@ -104,6 +106,8 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   covers: () => import('../components/CoversView'),
   groupbuys: () => import('../components/GroupBuysView'),
   community: () => import('../components/CommunityView'),
+  charts: () => import('../components/ChartsView'),
+  dna: () => import('../components/DnaView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),

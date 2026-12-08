@@ -157,6 +157,12 @@ const ROUTES: Record<ViewType, SeoEntry> = {
   liked: { path: '/liked', title: 'Liked songs', description: 'Your liked Juice WRLD songs.', noindex: true },
   playlists: { path: '/playlists', title: 'Playlists', description: 'Your playlists and folders.', noindex: true },
   stats: { path: '/wrapped', title: 'Listening stats', description: 'Your all-time listening stats.', noindex: true },
+  charts: {
+    path: '/charts',
+    title: 'Charts',
+    description: 'The most played Juice WRLD songs this week, this month and all time, with top albums, producers, best rated and Last.fm counts.',
+  },
+  dna: { path: '/dna', title: 'Your listening DNA', description: 'Your eras, how deep you dig, your habits and the tags you earned.', noindex: true },
   settings: { path: '/settings', title: 'Settings', description: 'App settings and preferences.', noindex: true },
   editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },
   contributor: { path: '/contributor', title: 'Contributor', description: 'Contributor tools.', noindex: true },

@@ -45,7 +45,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'groupbuys', 'snippets', 'footage', 'covers', 'community']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'groupbuys', 'snippets', 'footage', 'covers', 'community', 'charts', 'dna']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -88,6 +88,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/covers') return 'covers'
   if (pathname === '/groupbuys') return 'groupbuys'
   if (pathname === '/community') return 'community'
+  if (pathname === '/charts') return 'charts'
+  if (pathname === '/dna') return 'dna'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
   if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
@@ -138,7 +140,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GrailsView, GroupBuysView, CommunityView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GrailsView, GroupBuysView, CommunityView, ChartsView, DnaView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -521,6 +523,8 @@ export default function App(): JSX.Element {
               : bgView === 'covers' ? <CoversView />
               : bgView === 'groupbuys' ? <GroupBuysView />
               : bgView === 'community' ? <CommunityView />
+              : bgView === 'charts' ? <ChartsView />
+              : bgView === 'dna' ? <DnaView />
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}

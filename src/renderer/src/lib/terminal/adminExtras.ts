@@ -43,6 +43,13 @@ export const ADMIN_EXTRA_COMMANDS: TermCommand[] = [
     run: async (args, ctx) => { ctx.print(await setTrusted(args, true), 'ok') },
   },
   {
+    name: 'untrust', group: 'Admin', usage: 'untrust <user> [--channel slug]',
+    description: 'Take trusted (approving proposals) away from someone, everywhere or on one channel',
+    covers: ['userApi.adminUpdateUser', 'channelApi.adminSetChannelMember', 'channelApi.fetchChannelList'],
+    complete: completeUser,
+    run: async (args, ctx) => { ctx.print(await setTrusted(args, false), 'ok') },
+  },
+  {
     name: 'block-proposals', group: 'Admin', usage: 'block-proposals <user> -- <reason>',
     description: 'Stop someone from proposing edits. The reason after -- is shown to them; they can still see and withdraw what they sent',
     covers: ['userApi.adminUpdateUser'],

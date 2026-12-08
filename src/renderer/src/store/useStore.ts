@@ -1475,6 +1475,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'covers': '/covers',
       'groupbuys': '/groupbuys',
       'community': '/community',
+      'charts': '/charts',
+      'dna': '/dna',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
