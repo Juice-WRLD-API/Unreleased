@@ -29,6 +29,7 @@ import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import { showAppToast } from '../lib/appToast'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import { AnnotatedLyrics } from './LyricAnnotations'
 
 const CATEGORY_COLORS: Record<string, string> = {
   released:          'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
@@ -577,13 +578,15 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
           <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
-          {displaySong.lyrics && (
-            <Section icon={Quote} label="Lyrics">
-              <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
-                {displaySong.lyrics}
-              </pre>
-            </Section>
-          )}
+
+          {/* Lines are marked where people annotated them; Annotate writes a note. */}
+          <AnnotatedLyrics
+            key={`lyr-${displaySong.id}`}
+            songId={displaySong.id}
+            lyrics={displaySong.lyrics}
+            syncedLyrics={displaySong.synced_lyrics}
+            className="mt-3 pt-4 border-t border-[var(--border)]"
+          />
 
           <SongComments
             key={displaySong.id}

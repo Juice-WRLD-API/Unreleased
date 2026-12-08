@@ -44,6 +44,7 @@ import { PLAYER_COMMANDS } from './player'
 import { RECOGNITION_COMMANDS } from './recognition'
 import { RADIO_CHAT_COMMANDS } from './radioChat'
 import { GROUP_BUY_COMMANDS } from './groupBuys'
+import { ANNOTATION_COMMANDS } from './annotations'
 import { SETTINGS_COMMANDS, searchSettings } from './settings'
 import { profileLink, type TermCommand, type TermGroup } from './types'
 import { directory, matchUsers, USER_COMMANDS } from './users'
@@ -144,6 +145,7 @@ export const TERM_COMMANDS: TermCommand[] = [
   ...CHAT_MANAGE_COMMANDS,
   ...CHAT_KEY_COMMANDS,
   ...FUN_COMMANDS,
+  ...ANNOTATION_COMMANDS,
 ]
 
 export const TERM_GROUPS: TermGroup[] = ['People', 'Account', 'Player', 'Library', 'Editor', 'Content', 'Navigation', 'Settings', 'Admin', 'App', 'Fun']

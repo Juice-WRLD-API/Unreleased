@@ -34,6 +34,7 @@ import WrldFootageAdminTab from './WrldFootageAdminTab'
 import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
+import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -118,7 +119,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'group-buys', 'snippet-fixes', 'song-links', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'group-buys', 'snippet-fixes', 'annotations', 'song-links', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -179,7 +180,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'snippet-fixes' && tab !== 'song-links' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'snippet-fixes' && tab !== 'annotations' && tab !== 'song-links' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -317,6 +318,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('snippet-fixes') && canReviewCoverArt && (
           <div className={tab === 'snippet-fixes' ? 'h-full' : 'hidden'}>
             <SnippetSuggestionsTab />
+          </div>
+        )}
+        {visited.has('annotations') && canReviewCoverArt && (
+          <div className={tab === 'annotations' ? 'h-full' : 'hidden'}>
+            <LyricAnnotationsAdminTab />
           </div>
         )}
         {visited.has('song-links') && canReviewCoverArt && (
