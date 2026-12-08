@@ -36,6 +36,7 @@ import { toFileUrl } from '../lib/fileTypes'
 import { FullTrack, OfflineTrackMeta, Track } from '../types'
 import SongContextMenu, { openInFiles } from './SongContextMenu'
 import { openTrackerSearch } from '../lib/trackerNav'
+import { openPerson } from '../lib/peopleNav'
 import ContextMenu from './ContextMenu'
 import EqualizerPanel from './EqualizerPanel'
 import {
@@ -2205,6 +2206,7 @@ export default function Player(): JSX.Element {
     // Song info's beat / loop / kit links from its pop-out window.
     'tracker-search': (arg) => { if (typeof arg === 'string') openTrackerSearch(arg) },
     // Song info's credit links (a producer's page) from its pop-out window.
+    'open-person': (arg) => { if (typeof arg === 'string') openPerson(arg) },
   }
   useEffect(() => {
     const el = (window as any).electron

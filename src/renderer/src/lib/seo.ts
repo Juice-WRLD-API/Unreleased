@@ -149,6 +149,26 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Covers',
     description: 'Juice WRLD cover art from the archive, fan-made and official, by song and by artist. Download any cover or use it as a song\'s cover.',
   },
+  people: {
+    path: '/people',
+    title: 'People',
+    description: 'Everyone credited on Juice WRLD songs: producers, engineers, featured artists, leakers and cover artists, with their songs by era.',
+  },
+  collabs: {
+    path: '/collaborations',
+    title: 'Collaborations',
+    description: 'Every artist billed with Juice WRLD, ranked by songs together, with released counts and their best-known songs.',
+  },
+  'catalogue-stats': {
+    path: '/stats/catalogue',
+    title: 'Catalogue stats',
+    description: 'The Juice WRLD catalogue in numbers: songs by era and status, leaks and recordings per year, versions, top producers and engineers.',
+  },
+  'song-web': {
+    path: '/web',
+    title: 'Song web',
+    description: 'A map of every Juice WRLD song, grouped by era and linked to songs that share a producer, album, key or tempo.',
+  },
   grails: {
     path: '/grails',
     title: 'Grails',

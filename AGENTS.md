@@ -586,6 +586,33 @@ bare path for the primary channel, the full stream URL for any other (a bare
 path carries no channel). Viewer and song fixes mirror snippets
 (`openCover`, `CoverViewerHost`, `publishCoverChange`, `linkCover`).
 
+**Discovery.** People, Collaborations, Catalogue stats and the Song web
+(backend `juicewrld/people.py`, `discovery_views.py`, `docs/36-discovery.md`;
+client `lib/discoveryApi.ts`; pages `people` at `/people` and `/people/<slug>`,
+`collabs` at `/collaborations`, `catalogue-stats` at `/stats/catalogue`,
+`song-web` at `/web`; admin tab `person-fixes`; terminal `people`, `person`,
+`collabs`, `catstats`, `songweb`). `manage.py build_people` (hourly from
+`run.sh` / `run-status.ps1`) rebuilds the people index from the songs' credit
+fields and cover artists: names split on `, & / ;` and newlines and fold by
+`person_key` (NFKC, invisible characters dropped, casefold, every non-word
+character removed), so spelling twins become one person. Fix a wrong fold
+with an alias or a merge (trusted edit, or an approved suggestion), never a
+special case in the splitter; an alias change reruns the build. Credits a
+trusted account adds (`source='editor'`) survive rebuilds, the rest are rebuilt,
+and leakers come only from those (songs carry no "leaked by" text). Song pages
+and Song info link names through `CreditNames`, which looks them up in
+`/people/names/` with `personKey` from `discoveryApi.ts`; keep that in step with
+the backend's `person_key`, or names quietly stop linking. Open a person with
+`openPerson` (`lib/peopleNav.ts`): it sets `peopleSlug` before `setActiveView`,
+for the same reason as Albums, and from a pop-out asks the main window
+(`open-person`). On `file:` the slug lives only in the store. Collaborations,
+stats and the graph are cached on the server (`DISCOVERY_CACHE_KEYS`, cleared
+by the build). The song web is laid out only in `lib/songWebLayout.worker.ts`
+and cached in IndexedDB by the graph's `hash` (bump `LAYOUT_VERSION` when the
+layout changes); a worker failure shows Retry, never a main-thread layout.
+BPM and key are empty until the BPM/key analysis runs, so tempo and key links
+and charts say "data coming".
+
 **Lyric annotations.** Notes on one to four lyric lines (backend
 `library/annotations.py`, `docs/32-lyric-annotations.md`; client
 `lib/annotationsApi.ts`, `lib/annotationAnchors.ts`, state
@@ -949,6 +976,18 @@ entries that stop being true.
   `LogRecord`; `audit.py` now renames such fields) and a staff query filtering
   on the `is_manager` property. Hand-run commands there need
   `USE_REDIS_CACHE=1`, or their cache clears miss the servers' Redis cache.
+
+- 2026-12-04: On `web`, `IS_MOBILE` is `IS_IOS || IS_ANDROID` (the native
+  builds), not phone browsers, so the first Discovery port showed phone
+  browsers the desktop layout. Phone layouts on `web` branch on
+  `useIsMobile()`. A page that draws its own phone frame (compact bar,
+  `LargeTitle inset="bar"`, a `pb-dock` scroller) must be on
+  `MOBILE_SCROLL_UNDER` and `MOBILE_BLEED_TOP` in `App.tsx`, or `main` reserves
+  the status strip and the dock height a second time. Also,
+  `terminal:check-coverage` reads `indexedDB.open(` as a call to the socket
+  modules' `open()`, so a `lib/` function that uses IndexedDB shows up as an
+  unreached request; give it a `NOT_APPLICABLE` entry, as
+  `songWeb.songWebLayout` has.
 
 - 2026-12-02: `lib/terminal/admin.ts` is cp1252 in git on `app` and `web`
   (its `·` is byte `0xb7`), so an edit script opening it as UTF-8 dies with

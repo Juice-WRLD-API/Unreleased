@@ -33,6 +33,7 @@ import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
+import CreditNames from './CreditNames'
 import { showAppToast } from '../lib/appToast'
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -70,6 +71,18 @@ function TextSection({ icon, label, value, mono = false }: {
     <Section icon={icon} label={label}>
       <p className={`text-text-primary leading-relaxed whitespace-pre-wrap ${mono ? 'text-[11px] font-mono' : 'text-xs'}`}>
         {value}
+      </p>
+    </Section>
+  )
+}
+
+// A credit field whose names link to their person pages (People).
+function CreditSection({ icon, label, value }: { icon: LucideIcon; label: string; value: string | null | undefined }): JSX.Element | null {
+  if (!value) return null
+  return (
+    <Section icon={icon} label={label}>
+      <p className="text-text-primary leading-relaxed whitespace-pre-wrap text-xs">
+        <CreditNames value={value} />
       </p>
     </Section>
   )
@@ -542,9 +555,9 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
             </div>
           )}
 
-          <TextSection icon={MicVocal} label="Credited Artist(s)" value={displaySong.credited_artists || 'Juice WRLD'} />
-          <TextSection icon={Music} label="Producer(s)" value={displaySong.producers} />
-          <TextSection icon={Wrench} label="Engineer(s)" value={displaySong.engineers} />
+          <CreditSection icon={MicVocal} label="Credited Artist(s)" value={displaySong.credited_artists || 'Juice WRLD'} />
+          <CreditSection icon={Music} label="Producer(s)" value={displaySong.producers} />
+          <CreditSection icon={Wrench} label="Engineer(s)" value={displaySong.engineers} />
 
           {displaySong.file_names && (
             <Section icon={FileText} label="File Name(s)">

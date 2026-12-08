@@ -64,6 +64,11 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
   { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
   { view: 'covers', label: 'Covers', icon: <ImageIcon size={18} />, defaultHidden: true },
+  { view: 'people', label: 'People', icon: <Contact size={18} />, defaultHidden: true },
+  { view: 'collabs', label: 'Collaborations', icon: <Handshake size={18} />, defaultHidden: true },
+  { view: 'catalogue-stats', label: 'Catalogue stats', icon: <ChartPie size={18} />, defaultHidden: true },
+  // The map needs room and a pointer; phones get a note instead (SongWebView).
+  { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
   { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
