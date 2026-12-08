@@ -39,6 +39,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   grails: () => import('../components/GrailsView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
+  covers: () => import('../components/CoversView'),
   groupbuys: () => import('../components/GroupBuysView'),
 }
 

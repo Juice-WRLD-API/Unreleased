@@ -25,6 +25,7 @@ import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import AppToastHost from './components/AppToastHost'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import CoverViewerHost from './components/CoverViewerHost'
 import { requestEditorField } from './lib/editorFocus'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -295,6 +296,7 @@ export default function FloatApp({ view }: { view: string }): JSX.Element {
       {view !== 'convert' && <ConvertFormatModal />}
       {/* Song info's snippets play in this window's own viewer. */}
       {view === 'song-info' && <SnippetViewerHost />}
+      {view === 'song-info' && <CoverViewerHost />}
     </div>
   )
 }

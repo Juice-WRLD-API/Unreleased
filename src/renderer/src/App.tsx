@@ -33,7 +33,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'snippets', 'footage', 'groupbuys', 'community']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'snippets', 'footage', 'covers', 'groupbuys', 'community']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
@@ -62,6 +62,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/grails') return 'grails'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
+  if (pathname === '/covers') return 'covers'
   if (pathname === '/groupbuys') return 'groupbuys'
   if (pathname === '/community') return 'community'
   if (pathname === '/statistics') return 'statistics'
@@ -91,6 +92,7 @@ import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import CoverViewerHost from './components/CoverViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -169,6 +171,7 @@ const StatusView = lazyView(() => import('./components/StatusView'))
 const PartyView = lazyView(() => import('./components/PartyView'))
 const GrailsView = lazyView(() => import('./components/GrailsView'))
 const SnippetsView = lazyView(() => import('./components/SnippetsView'))
+const CoversView = lazyView(() => import('./components/CoversView'))
 const GroupBuysView = lazyView(() => import('./components/GroupBuysView'))
 const CommunityView = lazyView(() => import('./components/CommunityView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
@@ -233,6 +236,7 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'grails' ? <GrailsView />
       : v === 'snippets' ? <SnippetsView mode="snippets" />
       : v === 'footage' ? <SnippetsView mode="footage" />
+      : v === 'covers' ? <CoversView />
       : v === 'groupbuys' ? <GroupBuysView />
       : v === 'community' ? <CommunityView />
       : v === 'editor-profile' ? <EditorProfileView />
@@ -628,6 +632,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><CoverViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>

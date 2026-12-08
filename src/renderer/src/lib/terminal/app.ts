@@ -23,10 +23,10 @@ const VIEWS: Record<string, ViewType> = {
   home: 'home', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', editor: 'editor', library: 'library', contributor: 'contributor',
-  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails', snippets: 'snippets', footage: 'footage', groupbuys: 'groupbuys', 'group-buys': 'groupbuys', community: 'community',
+  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails', snippets: 'snippets', footage: 'footage', covers: 'covers', 'cover-gallery': 'covers', groupbuys: 'groupbuys', 'group-buys': 'groupbuys', community: 'community',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'library', 'app', 'developer', 'about']
-const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'snippet-fixes', 'annotations', 'song-links', 'logs']
+const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'snippet-fixes', 'cover-fixes', 'annotations', 'song-links', 'logs']
 const OPEN_TARGETS = [...Object.keys(VIEWS), 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song']
 // `notifications` filters, by the names the notification area shows.
 const NOTIFY_KINDS: Record<string, NotificationKind> = { chat: 'chat', news: 'news', announcements: 'broadcast', app: 'app' }

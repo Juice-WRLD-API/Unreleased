@@ -553,6 +553,23 @@ never create a `<video>`, they show `/files/thumbnail/` frames (not
 plus `publishSnippetChange` (which every list follows) for trusted accounts,
 a suggestion with a "sent for review" note for everyone else.
 
+**Cover gallery.** `CoverImage` rows (backend `juicewrld/cover_index.py`,
+`cover_views.py`, `docs/38-cover-gallery.md`; client `lib/coverGalleryApi.ts`,
+page `covers` at `/covers`, song section `SongCovers`, admin tab
+`cover-fixes`, terminal `cover` / alias `gallery`) index every image under
+`Cover Arts/` in every channel, keyed by `(channel, path)`; `channel` is `''`
+for the primary one. `manage.py index_covers` (hourly) cuts variant words
+(`No Text`, `Alt 2`, `v2`, `[Parental Advisory]`) off the file name and
+matches the rest with the snippet index's `SongMatcher`; artist-folder
+uploads and cover art approvals re-index their channel on commit
+(`reindex_soon`). `covers <song>` is the older Files search behind the
+Personalize panel, not the gallery. Cards load `thumb_url` (a WebP the
+indexer builds) then `small=1` through `coverThumbSources`, never the full
+file. "Use as my cover" writes `songPrefs.cover_url` with `coverPrefValue`: a
+bare path for the primary channel, the full stream URL for any other (a bare
+path carries no channel). Viewer and song fixes mirror snippets
+(`openCover`, `CoverViewerHost`, `publishCoverChange`, `linkCover`).
+
 **Lyric annotations.** Notes on one to four lyric lines (backend
 `library/annotations.py`, `docs/32-lyric-annotations.md`; client
 `lib/annotationsApi.ts`, `lib/annotationAnchors.ts`, state

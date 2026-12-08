@@ -24,6 +24,7 @@ import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
 import { AnnotatedLyrics } from './LyricAnnotations'
 import SongSnippets from './SongSnippets'
+import SongCovers from './SongCovers'
 import GrailButton from './GrailButton'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 import { SongHistory } from './SongHistory'
@@ -632,6 +633,8 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
             count={displaySong.snippet_count}
             className="px-3 py-3 -mx-3"
           />
+          <SongCovers songId={displaySong.id} className="px-3 py-3 -mx-3" />
+
           <SongLinksCard key={`links-${displaySong.id}`} songId={displaySong.id} className="px-3 py-3 -mx-3" />
 
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
