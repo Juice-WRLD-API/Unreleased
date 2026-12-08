@@ -105,16 +105,16 @@ function OverviewTab() {
           <Endpoint method="GET" path="/feedback/" description="List submitted feedback (requires auth)" />
           <Endpoint method="POST" path="/reports/" description="Report wrong info on a song (no auth)" />
           <Endpoint method="GET" path="/reports/" description="List song reports (editor+)" />
-          <Endpoint method="PATCH" path="/reports/{id}/" description="Review a song report (editor+)" />
+          <Endpoint method="PATCH" path="/reports/{id}/" description="Review a song report (trusted)" />
           <Endpoint method="GET" path="/accounts/donor/files/" description="List donor cloud files + quota (donor only, 1 GB)" />
           <Endpoint method="POST" path="/accounts/donor/files/upload/" description="Upload an audio/image file to donor storage (donor only)" />
           <Endpoint method="PATCH" path="/accounts/donor/files/{file_id}/" description="Rename a donor file or toggle its share link" />
           <Endpoint method="GET" path="/accounts/donor/shared/{share_token}/" description="Download a shared donor file (no auth)" />
           <Endpoint method="POST" path="/accounts/logout/" description="Invalidate the current token" />
-          <Endpoint method="GET" path="/accounts/application/" description="Fetch the logged-in user's editor, contributor or artist application" />
-          <Endpoint method="POST" path="/accounts/application/" description="Apply to become an editor, contributor or artist" />
+          <Endpoint method="GET" path="/accounts/application/?type=artist" description="Fetch your artist folder application (editor and contributor applications are closed: 410)" />
+          <Endpoint method="POST" path="/accounts/application/" description="Apply for an artist cover folder" />
           <Endpoint method="GET" path="/accounts/editor/proposals/" description="List your own edit proposals (paginated summaries, limit/offset)" />
-          <Endpoint method="POST" path="/accounts/editor/proposals/" description="Submit an edit proposal (editor+)" />
+          <Endpoint method="POST" path="/accounts/editor/proposals/" description="Submit an edit proposal (anyone signed in)" />
           <Endpoint method="GET" path="/accounts/editor/proposals/{id}/" description="Fetch a single proposal by id, any status" />
           <Endpoint method="PATCH" path="/accounts/editor/proposals/{id}/" description="Edit a pending proposal" />
           <Endpoint method="DELETE" path="/accounts/editor/proposals/{id}/" description="Withdraw a proposal" />
@@ -877,28 +877,29 @@ function AccountsTab() {
   return (
     <div className="space-y-6">
       <Section title="Roles">
+        <p className="text-xs text-text-muted">
+          <strong>Anyone signed in proposes; trusted accounts review.</strong> Every signed-in account can propose song
+          data and comp file changes (<Code>can_propose</Code>), and only <strong>trusted</strong> accounts approve them
+          (<Code>is_trusted</Code>). Trusted is the <Code>manager</Code> role, globally or per comp channel, plus
+          administrators. There are no editor or contributor applications: people ask on the Discord server and an
+          administrator grants it.
+        </p>
         <Table
-          headers={['Role', 'role string', 'is_editor', 'is_administrator', 'is_contributor', 'is_manager']}
+          headers={['Field', 'Meaning']}
           rows={[
-            ['Standard', <Code>applicant</Code>, '-', '-', '-', '-'],
-            ['Editor', <Code>editor</Code>, '✓', '-', '-', '-'],
-            ['Contributor', <Code>contributor</Code>, '-', '-', '✓', '-'],
-            ['Manager', <Code>manager</Code>, '-', '-', '-', '✓'],
-            ['Admin', <Code>administrator</Code>, '✓', '✓', '-', '-'],
+            [<Code>can_propose</Code>, 'Signed in and not blocked from proposing. Gate every propose action on it'],
+            [<Code>is_trusted</Code>, 'Manager on any channel, or administrator. Gate review actions on it'],
+            [<Code>proposals_blocked</Code>, 'Set by an administrator, with proposals_blocked_reason shown to the user'],
+            [<Code>is_manager</Code>, 'The trusted role itself (manager_enabled on /admin/users/)'],
+            [<><Code>is_editor</Code>, <Code>is_contributor</Code></>, 'Retired. Your own payloads report both true whenever can_propose is, for older clients; public profiles keep the real flags'],
           ]}
         />
         <p className="text-xs text-text-muted mt-2">
-          New Discord users start as <Code>applicant</Code>. Editors are promoted after application approval. Admins are assigned manually.
-          Admins always have <Code>is_editor: true</Code>.
-        </p>
-        <p className="text-xs text-text-muted mt-2">
-          <Code>contributor</Code> is a separate track from editor: it grants access to the comp-file proposal
-          pipeline below (uploading/replacing/moving/deleting files in the compilation), not to song-data edit
-          proposals. <Code>manager</Code> is likewise independent, a flag (<Code>manager_enabled</Code> on{' '}
-          <Code>/admin/users/</Code>, <Code>is_manager</Code> on the account payload) that grants the proposal/comp-proposal
-          review queues without full admin access (no user management, no security settings). A user can hold any
-          combination of editor/contributor/manager. All three are optional/undefined on older account payloads,
-          read them defensively.
+          Limits on untrusted proposers: at most 50 proposals waiting for review (400, <Code>code: "pending_limit"</Code>;
+          a batch counts every item), 30 submissions an hour (429), 200 comp uploads or 5 GB a day (429,{' '}
+          <Code>code: "upload_quota"</Code>), and accounts younger than 24 hours can&apos;t propose comp files (403).
+          Trusted accounts, administrators, auto-approve accounts and former editors/contributors skip the limits.
+          A blocked account&apos;s 403 says why; it can still read and withdraw its own proposals.
         </p>
         <p className="text-xs text-text-muted mt-2">
           <Code>is_news</Code> is a fourth, similarly independent flag: it grants News write access (create posts,
@@ -1864,8 +1865,8 @@ function EditorWorkflowTab() {
         </p>
         <p className="text-xs text-text-muted">
           <Code>GET</Code> and <Code>POST</Code> both accept an optional <Code>channel</Code> param/field (slug);
-          omit for the primary channel's proposal queue. Channel access is governed by the per-channel{' '}
-          <Code>is_editor</Code> membership flag (see Roles above), not just the global one.
+          omit for the primary channel's proposal queue. Any signed-in account that isn't blocked can propose to
+          any active channel, within the limits under Roles above.
         </p>
         <Pre>{`POST /accounts/editor/proposals/
 Authorization: Token <token>
@@ -2036,41 +2037,32 @@ Content-Type: application/json
       </Section>
 
 
-      <Section title="Applications (Editor, Contributor or Artist)">
+      <Section title="Applications (artist only)">
         <p className="text-sm text-text-secondary">
-          How a standard user applies for the editor, contributor or artist role: same endpoint, distinguished
-          by <Code>application_type</Code>.
+          Only artist cover-folder applications remain. Editor and contributor applications are closed: anyone
+          signed in proposes, and trusted reviewers are picked by the team on the Discord server.
         </p>
         <Table
           headers={['Method', 'Path', 'Description']}
           rows={[
-            ['GET', '/accounts/application/', <>Your latest application (null if none). <Code>{'?type=editor|contributor|artist'}</Code> narrows it; without it, artist applications are left out</>],
-            ['POST', '/accounts/application/', 'Submit an application'],
+            ['GET', '/accounts/application/?type=artist', 'Your latest artist application (null if none)'],
+            ['POST', '/accounts/application/', 'Submit an artist application'],
           ]}
         />
         <Pre>{`POST /accounts/application/
 
 {
-  "application_type": "editor",  // "editor" | "contributor" | "artist"
-  "display_name": "optional",
+  "application_type": "artist",
+  "motivation": "required, why you want a folder",
   "contact": "optional",
-  "experience": "optional",
-  "motivation": "required, why you want this access",
-  "areas": "optional",
-  "channel": "optional, applying for a role scoped to one channel rather than globally",
-  "portfolio": "artist only, optional: links to your work",
-  "artist_folder": "artist only, optional: the folder you'd like under Cover Arts/"
+  "portfolio": "optional: links to your work",
+  "artist_folder": "optional: the folder you'd like under Cover Arts/"
 }`}</Pre>
         <p className="text-xs text-text-muted">
-          An artist application has no channel (the role is account-wide, see Artist folders in the Community Uploads
-          tab). A taken or reserved <Code>artist_folder</Code> is a 400, and so is applying while already an artist or
-          with the same kind still pending. Reviewers can pass <Code>artist_folder</Code> when approving to pick another
-          folder.
-        </p>
-        <p className="text-xs text-text-muted"><Code>status</Code> on the returned application is <Code>pending</Code>, <Code>approved</Code>, or <Code>rejected</Code>.</p>
-        <p className="text-xs text-text-muted">
-          Approving a <Code>contributor</Code> application should set <Code>is_contributor</Code>, not{' '}
-          <Code>is_editor</Code>; the two tracks are separate (see Roles above).
+          A <Code>GET</Code> without <Code>type=artist</Code>, or a <Code>POST</Code> for <Code>editor</Code> or{' '}
+          <Code>contributor</Code>, answers <Code>410</Code> with <Code>{'{detail, code: "applications_closed", discord_url}'}</Code>.
+          A taken or reserved <Code>artist_folder</Code> is a 400, and so is applying while already an artist or with one
+          still pending.
         </p>
       </Section>
 
@@ -2679,7 +2671,7 @@ function AdminTab() {
         <Table
           headers={['Method', 'Path', 'Description']}
           rows={[
-            ['GET', '/accounts/admin/applications/', 'List editor applications. Filter: ?status=pending|approved|rejected'],
+            ['GET', '/accounts/admin/applications/', 'List artist applications (editor and contributor ones are closed). Filter: ?status=pending|approved|rejected'],
             ['POST', '/accounts/admin/applications/{id}/review/', 'Approve or reject an application'],
           ]}
         />
@@ -2690,8 +2682,8 @@ function AdminTab() {
   "review_notes": "optional"
 }`}</Pre>
         <p className="text-xs text-text-muted">
-          Approving promotes the applicant to the role matching the application&apos;s{' '}
-          <Code>application_type</Code>: <Code>editor</Code> or <Code>contributor</Code>.
+          Approving gives the applicant an artist folder. Approving an old <Code>editor</Code> or{' '}
+          <Code>contributor</Code> application answers 410; rejecting still works.
         </p>
       </Section>
 

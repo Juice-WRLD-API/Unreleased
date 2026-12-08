@@ -21,7 +21,7 @@ import { HOME_SECTIONS, DEFAULT_HOME_SECTION_VISIBILITY, isHomeSectionVisible } 
 import { hasChatAccess } from '../store/chatStore'
 import ChatDevices from './chat/ChatDevices'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
-import { CONTRIBUTOR_ENABLED, staffProfileLabel, staffProfileView, showStaffProfile } from '../lib/userApi'
+import { DISCORD_INVITE_URL, isTrusted, staffProfileLabel, staffProfileView, showStaffProfile } from '../lib/userApi'
 import { APP_VERSION, COMMIT_HASH, useCommitStatus } from '../lib/appVersion'
 import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, setServerOverride, getRouteRules, setRouteRules, cleanRouteRules, isIncompleteRouteRule, normalizeServerUrl, KNOWN_ROUTE_PREFIXES, type RouteRule } from '../lib/apiServers'
 import { NOTIFICATION_SOUNDS, getNotificationSoundId, setNotificationSoundId, playNotificationSound } from '../lib/notifications'
@@ -242,8 +242,8 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'about', label: 'Discord' },
   { tab: 'about', label: 'Terms of Service' },
   { tab: 'about', label: 'Privacy Policy' },
-  { tab: 'about', label: 'Become an Editor' },
-  { tab: 'about', label: 'Become a Contributor' },
+  { tab: 'about', label: 'Suggest an edit', sub: 'Anyone signed in can propose changes' },
+  { tab: 'about', label: 'Want to approve edits?', sub: 'Become trusted through the Discord server' },
   { tab: 'about', label: 'FAQ', sub: 'What is this? Who are you? Why did you build this? Technical stuff?' },
 ]
 
@@ -1873,11 +1873,11 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="pl-[34px] space-y-1.5">
                         {([
-                          // Albums stays editor/admin-only; the profile tab keys
-                          // off the same helpers BottomNav routes with, so the
-                          // toggle can't end up pointing at a different view than
-                          // the tab it's meant to hide.
-                          ...((account?.is_editor || account?.is_administrator)
+                          // Albums admin is administrator-only on the server; the
+                          // profile tab keys off the same helpers BottomNav routes
+                          // with, so the toggle can't end up pointing at a
+                          // different view than the tab it's meant to hide.
+                          ...(account?.is_administrator
                             ? [{ view: 'albums-admin' as ViewType, label: 'Albums', icon: <Disc size={18} /> }]
                             : []),
                           { view: staffProfileView(account), label: staffProfileLabel(account), icon: <ShieldCheck size={18} /> },
@@ -2899,11 +2899,9 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                 </div>
 
                 <SettingsGroup flush>
-                  {(!account || (!account.is_editor && !account.is_administrator)) && (
-                    <SettingsLink icon={PenLine} color="#2563eb" label="Become an editor" sub="Help keep song info right" onClick={() => openMainView('editor')} />
-                  )}
-                  {CONTRIBUTOR_ENABLED && (!account || (!account.is_contributor && !account.is_administrator)) && (
-                    <SettingsLink icon={FolderOpen} color="#0284c7" label="Become a contributor" sub="Help keep the file archive complete" onClick={() => openMainView('contributor')} />
+                  <SettingsLink icon={PenLine} color="#2563eb" label="Suggest an edit" sub="Anyone signed in can fix song info and files" onClick={() => openMainView('editor')} />
+                  {!isTrusted(account) && (
+                    <SettingsLink icon={ShieldCheck} color="#d97706" label="Want to approve edits?" sub="Trusted reviewers are picked by the team. Contact us on the Discord server." onClick={() => window.open(DISCORD_INVITE_URL, '_blank', 'noopener,noreferrer')} />
                   )}
                   <SettingsLink icon={BookOpen} color="#0d9488" label="API docs" onClick={() => openMainView('docs')} />
                   <SettingsLink icon={MessageCircle} color="#7c3aed" label="Send feedback" sub="Report a bug or share an idea" onClick={() => useStore.getState().openReport({ kind: 'feedback' })} />

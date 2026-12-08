@@ -59,10 +59,10 @@ export const NAV_ITEMS: NavItemDef[] = [
   // Extras - off by default, addable from Settings → Appearance → Menu items.
   { view: 'liked', label: 'Liked Songs', icon: <Heart size={18} />, defaultHidden: true },
   { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
-  // The staff page (the sidebar's profile entry, see openProfile). Off by
-  // default, addable from Settings → Menu items; desktop only (mobile's bottom
-  // bar already carries the profile button).
-  { view: 'editor-profile', label: 'Staff', icon: <Shield size={18} />, defaultHidden: true, staffProfile: true },
+  // My proposals (the sidebar's profile entry, see openProfile), with the
+  // review queues for trusted accounts. Off by default, addable from Settings →
+  // Menu items; desktop only (mobile's bottom bar already carries the profile button).
+  { view: 'editor-profile', label: 'My proposals', icon: <Shield size={18} />, defaultHidden: true, staffProfile: true },
   // Off by default, addable from Settings → Menu items.
   { view: 'terminal', label: 'Terminal', icon: <SquareTerminal size={18} />, defaultHidden: true },
 ]

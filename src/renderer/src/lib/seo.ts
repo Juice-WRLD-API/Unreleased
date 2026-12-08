@@ -115,8 +115,8 @@ const ROUTES: Record<ViewType, SeoEntry> = {
   admin: { path: '/admin', title: 'Admin', description: 'Administration.', noindex: true },
   albums: { path: '/albums', title: 'Albums', description: "Juice WRLD's albums, EPs and mixtapes." },
   'albums-admin': { title: 'Albums', description: 'Album administration.', noindex: true },
-  'editor-profile': { title: 'Editor profile', description: 'Your editor profile.', noindex: true },
-  'contributor-profile': { title: 'Contributor profile', description: 'Your contributor profile.', noindex: true },
+  'editor-profile': { title: 'My proposals', description: 'Your proposals, and the review queues for trusted accounts.', noindex: true },
+  'contributor-profile': { title: 'My proposals', description: 'Your proposals, and the review queues for trusted accounts.', noindex: true },
   // Flip noindex off with NEWS_ENABLED when the /news backend ships.
   news: { path: '/news', title: 'News', description: 'Juice WRLD news and announcements.', noindex: true },
   'shared-playlist': { title: 'Shared playlist', description: 'A playlist shared from unreleased.', noindex: true },

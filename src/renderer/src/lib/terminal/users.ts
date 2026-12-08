@@ -126,9 +126,10 @@ export async function resolveHandles(line: string, roomPeople: { username: strin
 
 const roleBits = (u: AdminUser): string[] => [
   ...(u.role === 'administrator' ? ['administrator'] : []),
-  ...(u.role === 'editor' ? ['editor'] : []),
-  ...(u.contributor_enabled ? ['contributor'] : []),
-  ...(u.manager_enabled ? ['manager'] : []),
+  ...(u.manager_enabled ? ['trusted'] : []),
+  ...(u.proposals_blocked ? [`blocked from proposing${u.proposals_blocked_reason ? ` (${u.proposals_blocked_reason})` : ''}`] : []),
+  ...(u.role === 'editor' ? ['former editor'] : []),
+  ...(u.contributor_enabled ? ['former contributor'] : []),
   ...(u.news_enabled ? ['news'] : []),
   ...(u.artist_enabled ? [`artist (Cover Arts/${u.artist_folder ?? ''})`] : []),
 ]
@@ -143,7 +144,7 @@ async function describeUser(u: DirUser): Promise<string> {
   const shown = p?.display_name || u.display
   const lines = [`${profileLink(u.id, name)}${shown && shown !== name ? ` (${shown})` : ''}   #${u.id}`]
 
-  const roles = a ? roleBits(a) : [p?.is_editor ? 'editor' : '', p?.is_contributor ? 'contributor' : ''].filter(Boolean)
+  const roles = a ? roleBits(a) : [p?.is_trusted ? 'trusted' : '', p?.is_editor ? 'former editor' : '', p?.is_contributor ? 'former contributor' : ''].filter(Boolean)
   lines.push(`roles: ${roles.length ? roles.join(', ') : 'standard user'}${p?.is_donor ? ' · donor' : ''}${a && !a.is_active ? ' · ACCOUNT DISABLED' : ''}`)
   if (a) {
     lines.push(`joined ${new Date(a.date_joined).toLocaleDateString()} · last login ${relativeTime(a.last_login)}${a.otp_enabled ? ' · 2FA on' : ''}`)
