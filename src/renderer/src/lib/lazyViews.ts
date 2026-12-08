@@ -38,7 +38,6 @@ export {
 }
 
 export const SharedPlaylistView = lazyView(() => import('../components/SharedPlaylistView'))
-export const SessionMakerView = lazyView(() => import('../components/SessionMakerView'))
 export const TrackView = lazyView(() => import('../components/TrackView'))
 export const PublicProfileView = lazyView(() => import('../components/PublicProfileView'))
 export const NotFoundView = lazyView(() => import('../components/NotFoundView'))
@@ -47,22 +46,6 @@ export const DownloadAppView = lazyView(() => import('../components/DownloadAppV
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
 export const PartyView = lazyView(() => import('../components/PartyView'))
-export const GrailsView = lazyView(() => import('../components/GrailsView'))
-export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
-export const CoversView = lazyView(() => import('../components/CoversView'))
-export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
-export const CommunityView = lazyView(() => import('../components/CommunityView'))
-export const ChartsView = lazyView(() => import('../components/ChartsView'))
-export const DnaView = lazyView(() => import('../components/DnaView'))
-export const PeopleView = lazyView(() => import('../components/PeopleView'))
-export const CollaborationsView = lazyView(() => import('../components/CollaborationsView'))
-export const CatalogueStatsView = lazyView(() => import('../components/CatalogueStatsView'))
-export const SongWebView = lazyView(() => import('../components/SongWebView'))
-export const LoreView = lazyView(() => import('../components/LoreView'))
-export const SocialsView = lazyView(() => import('../components/SocialsView'))
-export const ExploreView = lazyView(() => import('../components/ExploreView'))
-export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
-export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
@@ -97,33 +80,12 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: HeardleView.preload,
   wordle: WordleView.preload,
   tierlist: TierlistView.preload,
-  studio: () => import('../components/SessionMakerView'),
-  games: () => import('../components/GamesHomeView'),
-  hilo: () => import('../components/CatalogueGameView'),
-  leakedfirst: () => import('../components/CatalogueGameView'),
-  beatcredit: () => import('../components/CatalogueGameView'),
-  buyin: () => import('../components/CatalogueGameView'),
   stats: StatsView.preload,
   statistics: StatisticsView.preload,
   download: () => import('../components/DownloadAppView'),
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
   party: () => import('../components/PartyView'),
-  grails: () => import('../components/GrailsView'),
-  explore: () => import('../components/ExploreView'),
-  snippets: () => import('../components/SnippetsView'),
-  footage: () => import('../components/SnippetsView'),
-  covers: () => import('../components/CoversView'),
-  groupbuys: () => import('../components/GroupBuysView'),
-  community: () => import('../components/CommunityView'),
-  charts: () => import('../components/ChartsView'),
-  dna: () => import('../components/DnaView'),
-  people: () => import('../components/PeopleView'),
-  collabs: () => import('../components/CollaborationsView'),
-  'catalogue-stats': () => import('../components/CatalogueStatsView'),
-  'song-web': () => import('../components/SongWebView'),
-  lore: () => import('../components/LoreView'),
-  socials: () => import('../components/SocialsView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),

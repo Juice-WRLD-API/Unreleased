@@ -34,8 +34,6 @@ export interface ZipItem {
   size?: number | null
   /** The song this file is, for the "Add song info to downloads" setting. */
   songId?: number | null
-  /** Contents made on the device (an info .txt): written as is, `url` unused. */
-  blob?: Blob
 }
 
 /** `bytes`/`totalBytes` are set by saveItems so views can show a real
@@ -375,7 +373,6 @@ async function fetchItem(item: ZipItem, signal?: AbortSignal): Promise<Response 
 }
 
 async function fetchItemRaw(item: ZipItem, signal?: AbortSignal): Promise<Response | Blob | null> {
-  if (item.blob) return item.blob
   if (item.cdnPath) {
     const cdn = await cdnService.tryDownload(item.cdnPath).catch(() => null)
     if (cdn) return cdn.blob

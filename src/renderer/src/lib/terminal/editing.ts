@@ -10,7 +10,7 @@ import { useStore } from '../../store/useStore'
 import {
   adminCompFileHistory, adminFetchCompProposalStaging, compChangeTypeLabel, createCompProposal, createCompProposalUpload, createProposal,
   getLeaderboard, getMyApplication, getMyCompProposals, getMyProposals, getMyProposalsPage, MY_PROPOSALS_PAGE_SIZE, getProposal, resubmitProposal, submitApplication, updateCompProposal,
-  updateProposal, withdrawCompProposal, withdrawProposal, COMP_TAG_KEYS, DISCORD_INVITE_URL, type CompTagChanges, type CompProposalChangeType, type ProposalChangeType, type ProposalStatus,
+  updateProposal, withdrawCompProposal, withdrawProposal, COMP_TAG_KEYS, type ApplicationType, type CompTagChanges, type CompProposalChangeType, type ProposalChangeType, type ProposalStatus,
 } from '../userApi'
 import { pickLocalFile, pickLocalFolder, saveBlob } from './pick'
 import { pageLines } from './more'
@@ -333,42 +333,37 @@ export const EDITING_COMMANDS: TermCommand[] = [
   compCommand,
   compReplaceCommand,
   {
-    name: 'apply', group: 'Editor', usage: 'apply [status] artist [--motivation "…"] [--contact "…"] [--name "…"] [--portfolio "links"] [--folder "name"]',
-    description: 'Apply for an artist cover folder, or check your application (apply status artist). Editor and contributor applications are closed: anyone signed in can propose edits, and trusted reviewers are picked by the team on Discord',
+    name: 'apply', group: 'Editor', usage: 'apply [status] <editor|contributor|artist> [--motivation "…"] [--experience "…"] [--areas "…"] [--contact "…"] [--name "…"] [--channel c] [--portfolio "links"] [--folder "name"]',
+    description: 'Apply to become an editor, contributor or artist, or check the state of your application (apply status artist). --portfolio and --folder are for artist applications',
     covers: ['userApi.getMyApplication', 'userApi.submitApplication'],
-    complete: (before, partial) => (before.length === 0 ? ['status', 'artist'].filter((v) => v.startsWith(partial.toLowerCase())) : before.length === 1 && before[0] === 'status' ? ['artist'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
+    complete: (before, partial) => (before.length === 0 ? ['status', 'editor', 'contributor', 'artist'].filter((v) => v.startsWith(partial.toLowerCase())) : before.length === 1 && before[0] === 'status' ? ['editor', 'contributor', 'artist'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       signedIn()
-      const { rest, value } = parseArgs(args, ['motivation', 'contact', 'name', 'portfolio', 'folder'])
+      const { rest, value } = parseArgs(args, ['motivation', 'experience', 'areas', 'contact', 'name', 'channel', 'portfolio', 'folder'])
       const status = rest[0]?.toLowerCase() === 'status'
       if (status) rest.shift()
-      const type = (rest[0] ?? '').toLowerCase()
-      if (type === 'editor' || type === 'contributor') {
-        ctx.print(`Applications are closed. Anyone signed in can suggest edits (see: proposal, comp). To become trusted and approve edits, contact us on the Discord server: ${DISCORD_INVITE_URL}`, 'plain')
-        return
-      }
-      if (type !== 'artist') fail('usage: apply [status] artist --motivation "why you want a folder"')
-      if (!status && useStore.getState().account?.is_artist) fail('you are already an artist (see: covers folder)')
+      const type = (rest[0] ?? '').toLowerCase() as ApplicationType
+      if (type !== 'editor' && type !== 'contributor' && type !== 'artist') fail('usage: apply [status] <editor|contributor|artist> --motivation "why you want in"')
+      if (!status && type === 'artist' && useStore.getState().account?.is_artist) fail('you are already an artist (see: covers folder)')
       if (status) {
-        const { application: a } = await getMyApplication()
-        ctx.print(a ? `artist application #${a.id}: ${a.status}${a.artist_folder ? ` · folder "${a.artist_folder}"` : ''}${a.review_notes ? `\nreviewer: ${oneLine(a.review_notes, 200)}` : ''}\nsent ${relativeTime(a.created_at)}` : 'no artist application yet', a ? 'plain' : 'dim')
+        const { application: a } = await getMyApplication(type, value.get('channel'))
+        ctx.print(a ? `${type} application #${a.id}: ${a.status}${a.artist_folder ? ` · folder "${a.artist_folder}"` : ''}${a.review_notes ? `\nreviewer: ${oneLine(a.review_notes, 200)}` : ''}\nsent ${relativeTime(a.created_at)}` : `no ${type} application yet`, a ? 'plain' : 'dim')
         return
       }
       const motivation = value.get('motivation') ?? fail('--motivation "…" is required')
-      const made = await submitApplication({ motivation, portfolio: value.get('portfolio'), artist_folder: value.get('folder'), contact: value.get('contact'), display_name: value.get('name') })
-      ctx.print(`artist application #${made.id} sent (${made.status})`, 'ok')
+      const made = type === 'artist'
+        ? await submitApplication({ application_type: type, motivation, portfolio: value.get('portfolio'), artist_folder: value.get('folder'), contact: value.get('contact'), display_name: value.get('name') })
+        : await submitApplication({ application_type: type, motivation, experience: value.get('experience'), areas: value.get('areas'), contact: value.get('contact'), display_name: value.get('name'), channel: value.get('channel') })
+      ctx.print(`${type} application #${made.id} sent (${made.status})`, 'ok')
     },
   },
   {
-    name: 'leaderboard', aliases: ['lb', 'contributors'], group: 'Editor', usage: 'leaderboard [--week] [--json]',
-    description: 'The people with the most approved edits; --week counts the last seven days only',
+    name: 'leaderboard', aliases: ['lb'], group: 'Editor', usage: 'leaderboard [--json]', description: 'The editors with the most approved edits',
     covers: ['userApi.getLeaderboard'],
     run: async (args, ctx) => {
-      const { bool } = parseArgs(args)
-      const week = bool.has('week')
-      const rows = await getLeaderboard(week ? 'week' : undefined)
-      if (asJson(ctx, bool.has('json'), rows)) return
-      if (rows.length === 0) { ctx.print(week ? 'no approved edits this week yet' : 'nobody on the board yet', 'dim'); return }
+      const rows = await getLeaderboard()
+      if (asJson(ctx, parseArgs(args).bool.has('json'), rows)) return
+      if (rows.length === 0) { ctx.print('nobody on the board yet', 'dim'); return }
       ctx.print(table(rows.slice(0, 30).map((r) => [`#${r.rank}`, r.username, `${r.approved_count} approved`, r.badges.map((b) => b.name).join(', ')])))
     },
   },

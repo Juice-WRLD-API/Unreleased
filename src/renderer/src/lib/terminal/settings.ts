@@ -103,7 +103,6 @@ const SETTINGS: Setting[] = [
   bool('glass-refraction', 'Player bar and pill nav bend what is behind their edges, like glass (Chromium only)', () => st().glassRefraction, (v) => st().setGlassRefraction(v)),
   bool('wrld-theme-bg', 'WRLD tab uses the theme instead of the cover', () => st().wrldThemeBackground, (v) => st().setWrldThemeBackground(v)),
   bool('full-era-names', 'Show full era names', () => st().fullEraNames, (v) => st().setFullEraNames(v)),
-  bool('row-ratings', 'Show star ratings on Tracker rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),
   bool('prefer-og', 'Play the OG version when one is linked', () => st().preferOgVersion, (v) => st().setPreferOgVersion(v)),
   bool('rotate-covers', 'Rotate suggested covers on each play', () => st().rotateSuggestedCovers, (v) => st().setRotateSuggestedCovers(v)),
   bool('all-comp-covers', 'Suggest and pick covers from every comp, not just the main one', () => st().coversFromAllComps, (v) => st().setCoversFromAllComps(v)),

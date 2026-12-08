@@ -14,27 +14,12 @@ const ADMIN_BASE = routeUrl('/accounts/admin/community-edits')
 
 export type CommunityEditStatus = 'pending' | 'approved' | 'rejected' | 'reversed'
 export const COMMUNITY_EDIT_STATUSES: CommunityEditStatus[] = ['pending', 'approved', 'rejected', 'reversed']
-export type CommunityEditKind = 'remix' | 'stem_edit' | 'other' | 'studio_edit' | 'remaster'
-/** The kinds anyone picks from in the dialog. */
+export type CommunityEditKind = 'remix' | 'stem_edit' | 'other'
 export const COMMUNITY_EDIT_KINDS: { id: CommunityEditKind; label: string }[] = [
   { id: 'remix', label: 'Remix' },
   { id: 'stem_edit', label: 'Stem edit' },
   { id: 'other', label: 'Other edit' },
 ]
-/** Kinds only Studio posts: a mix made in Studio, and a fan remaster of an unsurfaced song
- *  (the server adds "(Fan Remaster)" to its title when it doesn't say so). */
-export const STUDIO_EDIT_KINDS: { id: CommunityEditKind; label: string }[] = [
-  { id: 'studio_edit', label: 'Studio edit' },
-  { id: 'remaster', label: 'Fan remaster' },
-]
-
-/** What Studio hands the submit dialog: the rendered mix and what it is. */
-export interface CommunityEditPrefill {
-  file: File
-  title: string
-  kind: CommunityEditKind
-  song?: { id: number; name: string } | null
-}
 
 export interface CommunityEdit {
   id: number
@@ -230,4 +215,4 @@ export async function adminReverseCommunityEdit(id: number): Promise<CommunityEd
 }
 
 export const communityEditKindLabel = (kind: string): string =>
-  [...COMMUNITY_EDIT_KINDS, ...STUDIO_EDIT_KINDS].find((k) => k.id === kind)?.label ?? 'Edit'
+  COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.label ?? 'Edit'

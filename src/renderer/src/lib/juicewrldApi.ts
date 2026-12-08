@@ -34,15 +34,6 @@ export interface JWApiSong {
   id: number
   public_id?: number | null
   name: string
-  /** Videos under Snippets/ linked to the song (song list and detail reads
-   *  only; absent elsewhere and from older servers). docs/47-snippets.md. */
-  snippet_count?: number
-  /** Star ratings (docs/31-ratings-and-reviews.md); null average when nobody rated it.
-   *  Older servers leave both out. Read live values through lib/songRatings. */
-  rating_avg?: number | null
-  rating_count?: number
-  /** Song detail only: facts the page still lacks (docs/33-song-page-extras.md). */
-  missing?: string[]
   original_key?: string | null
   track_titles: string[]
   path: string
@@ -53,14 +44,8 @@ export interface JWApiSong {
   recording_locations?: string | null
   record_dates?: string | null
   bitrate?: string | null
-  /** Text on the server ("150", "142.5"); older payloads and forms used numbers. */
-  bpm?: string | number | null
+  bpm?: number | null
   key?: string | null
-  /** Where bpm/key came from; see lib/bpmKey.ts (docs/40-bpm-and-key.md). */
-  bpm_source?: BpmKeySource | null
-  key_source?: BpmKeySource | null
-  bpm_confidence?: number | null
-  key_confidence?: number | null
   additional_information?: string | null
   file_names?: string | null
   instrumentals?: string | null
@@ -77,9 +62,6 @@ export interface JWApiSong {
   category: 'released' | 'unreleased' | 'unsurfaced' | 'recording_session'
   lyrics: string | null
   synced_lyrics: string | null
-  /** On list rows, which leave the lyrics out (older servers omit them). */
-  has_lyrics?: boolean
-  has_synced_lyrics?: boolean
   leak_type: string | null
   date_leaked: string | null
   album?: string | null
@@ -1076,5 +1058,3 @@ export const CATEGORY_COLORS: Record<string, string> = {
   unsurfaced:        'text-amber-400  bg-amber-400/10  border-amber-400/25',
   recording_session: 'text-purple-400 bg-purple-400/10 border-purple-400/25',
 }
-
-export type BpmKeySource = 'editor' | 'analysis' | 'filename' | ''

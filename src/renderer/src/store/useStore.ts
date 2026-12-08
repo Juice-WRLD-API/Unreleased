@@ -12,8 +12,6 @@ import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
 import { signInWithPasskey } from '../lib/passkeyApi'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
-import { claimGrails } from '../lib/grailsApi'
-import { setLikedSongIds } from '../lib/searchLookups'
 import type { AccountUser, PlaylistSummary, UserSettings } from '../lib/userApi'
 import type { GifResult } from '../lib/gifApi'
 import * as preferencesApi from '../lib/preferencesApi'
@@ -46,7 +44,6 @@ import type {
 import * as foldersApi from '../lib/foldersApi'
 import { ADMIN_TAB_PATHS } from '../hooks/useAdminQueue'
 import type { AdminTab } from '../hooks/useAdminQueue'
-import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { foldersMatchServer, newFolderId, normalizeFolderName, pruneFolders } from '../lib/playlistFolders'
 import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolders'
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
@@ -61,7 +58,7 @@ import type { TrackerFieldKey } from '../lib/trackerFields'
 import { EQ_BANDS, EQ_PRESETS, FLAT_GAINS, DEFAULT_FX, USER_PRESET_PREFIX, USER_PRESET_NAME_MAX, sanitizeFx, sanitizeUserPresets } from '../lib/audioEffects'
 import type { AudioFx, CommunityEdit, EqPreset } from '../lib/audioEffects'
 import { HOTKEY_ACTIONS, effectiveBinding, effectiveGlobalBinding, defaultGlobalBinding } from '../lib/hotkeys'
-import { DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY, DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY, withExploreTidy } from '../lib/navItems'
+import { DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY, DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY } from '../lib/navItems'
 import { DEFAULT_HOME_SECTION_VISIBILITY } from '../lib/homeSections'
 import { getLastfmSession } from '../lib/lastfm'
 import { useSandboxStore } from '../components/Modal'
@@ -70,7 +67,6 @@ import { isMobileViewport } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
 import { clearNotifications } from '../lib/notificationHistory'
 import { setNotificationsSignedIn } from '../lib/notificationSocket'
-import { requestEditorField } from '../lib/editorFocus'
 
 // Lightweight localStorage persistence helper - see lib/persist.ts (it lives
 // there so queueSlice can share it without importing this module back).
@@ -287,9 +283,6 @@ interface AppState {
   // Show eras by their full name ("WRLD On Drugs") instead of the API's
   // abbreviation ("WOD") wherever the Tracker displays one.
   fullEraNames: boolean
-  /** The star average on Tracker rows and song cards (docs/31-ratings-and-reviews.md). */
-  showRowRatings: boolean
-  setShowRowRatings: (enabled: boolean) => void
   // User-chosen Tracker field layouts (see lib/trackerFields.ts): the
   // Detailed view's metadata grid on desktop and phone, and the List view's
   // columns. Device-local - kept out of the profile push.
@@ -433,8 +426,6 @@ interface AppState {
 
   // Whether the "Submit a remix or edit" dialog is open.
   communityEditModal: boolean
-  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
-  communityEditPrefill: CommunityEditPrefill | null
   // Whether ErrorBoundary auto-submits a crash report the moment it catches
   // an error, through the same feedback pipeline (submitFeedback) the manual
   // "Report this error" button uses. On by default; Settings can turn it off
@@ -488,8 +479,6 @@ interface AppState {
   // The album open on the Albums page, kept here for the same reason as
   // playlistsSelectedId: switching tabs remounts the view.
   albumsSelectedId: number | null
-  /** The person open on the People page (/people/<slug>); null shows the list. */
-  peopleSlug: string | null
 
   // The open playlist's track sort - same "lives in the store, not local
   // state" reasoning as playlistsSelectedId above: without this, tabbing
@@ -854,14 +843,12 @@ interface AppActions {
   setPlaylistsSelectedId: (id: number | null) => void
   setPlaylistsSelectedLocalId: (id: string | null) => void
   setAlbumsSelectedId: (id: number | null) => void
-  setPeopleSlug: (slug: string | null) => void
   setPlaylistsSort: (sort: { field: string; dir: 'asc' | 'desc' }) => void
   setPlaylistsOpenFolderId: (id: string | null) => void
 
   setPendingCompProposal: (v: { paths: string[]; changeType: 'delete' | 'replace' | 'upload' } | null) => void
   setPendingEditorSongId: (id: number | null) => void
-  /** `field` jumps to that field's box once the song loads (song page missing facts). */
-  openSongEditor: (songId: number, field?: string) => void
+  openSongEditor: (songId: number) => void
   setPendingEditProposal: (p: { id: number; songId: number | null; proposedData: Record<string, unknown>; editorNotes: string } | null) => void
   // "Edit" on a multi-song selection - opens the bulk editor dialog, which
   // submits one update proposal per song.
@@ -876,7 +863,7 @@ interface AppActions {
   /** Opens / closes the "Submit cover art" dialog for a song. */
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
-  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
+  openCommunityEditSubmit: () => void
   closeCommunityEditSubmit: () => void
 
 
@@ -1429,12 +1416,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (!saved) return DEFAULT_NAV_ORDER
     return saved.includes('home') ? saved : ['home' as ViewType, ...saved]
   })(),
-  navVisibility: (() => {
-    const saved = ls.get<Record<string, boolean>>('navVisibility')
-    const merged = withExploreTidy({ ...DEFAULT_NAV_VISIBILITY, ...(saved ?? {}) })
-    if (saved) ls.set('navVisibility', merged)
-    return merged
-  })(),
+  navVisibility: { ...DEFAULT_NAV_VISIBILITY, ...(ls.get<Record<string, boolean>>('navVisibility') ?? {}) },
   navControlOrder: (() => {
     const saved = ls.get<string[]>('navControlOrder') ?? DEFAULT_NAV_CONTROL_ORDER
     return saved.filter((id) => id !== 'return-api')
@@ -1448,9 +1430,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
   homeSectionVisibility: { ...DEFAULT_HOME_SECTION_VISIBILITY, ...(ls.get<Record<string, boolean>>('homeSectionVisibility') ?? {}) },
 
   setActiveView: (view) => {
-    // The contributor profile merged into My proposals (anyone proposes now);
-    // old links and saved views land there.
-    if (view === 'contributor-profile') view = 'editor-profile'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
@@ -1474,33 +1453,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'heardle': '/heardle',
       'wordle': '/wordle',
       'tierlist': '/tierlist',
-      'studio': '/studio',
-      'games': '/games',
-      'hilo': '/hilo',
-      'leakedfirst': '/leaked-first',
-      'beatcredit': '/beat-credit',
-      'buyin': '/buy-in',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
       'thanks': '/thank-you',
       'status': '/status',
       'party': '/party',
-      'grails': '/grails',
-      'explore': '/explore',
-      'snippets': '/snippets',
-      'footage': '/snippets/footage',
-      'covers': '/covers',
-      'groupbuys': '/groupbuys',
-      'community': '/community',
-      'charts': '/charts',
-      'dna': '/dna',
-      'people': '/people',
-      'collabs': '/collaborations',
-      'catalogue-stats': '/stats/catalogue',
-      'song-web': '/web',
-      'lore': '/lore',
-      'socials': '/socials',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -1513,7 +1471,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const selectedPlaylistId = get().playlistsSelectedId
     const activeAdminTab = get().activeAdminTab
     const selectedAlbumId = get().albumsSelectedId
-    const peopleSlug = get().peopleSlug
     // Views whose identity lives in the URL path itself (/track/<id>,
     // /shared/<id>, /u/<id>) have no fixed entry above - remember the URL
     // they were left at so coming back (closing Settings, collapsing WRLD)
@@ -1524,8 +1481,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       ? `/playlists?id=${selectedPlaylistId}`
       : view === 'albums' && selectedAlbumId != null
         ? `/albums?id=${selectedAlbumId}`
-      : view === 'people' && peopleSlug
-        ? `/people/${encodeURIComponent(peopleSlug)}`
       : view === 'admin' && activeAdminTab
         ? ADMIN_TAB_PATHS[activeAdminTab] ?? '/admin'
         : paths[view] ?? lastPathParamUrl[view] ?? '/tracker'
@@ -1722,8 +1677,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
   lyricsBlur: ls.get<boolean>('lyricsBlur') ?? true,
   lyricsOverride: ls.get<boolean>('lyricsOverride') ?? false,
   fullEraNames: ls.get<boolean>('fullEraNames') ?? false,
-  showRowRatings: ls.get<boolean>('showRowRatings') ?? true,
-  setShowRowRatings: (enabled) => { set({ showRowRatings: enabled }); ls.set('showRowRatings', enabled) },
   trackerDetailFields: sanitizeFieldKeys(ls.get('trackerDetailFields'), DEFAULT_DETAIL_FIELDS, MAX_DETAIL_FIELDS),
   trackerMobileDetailFields: sanitizeFieldKeys(ls.get('trackerMobileDetailFields'), DEFAULT_MOBILE_DETAIL_FIELDS, MAX_MOBILE_DETAIL_FIELDS),
   trackerListColumns: sanitizeFieldKeys(ls.get('trackerListColumns'), DEFAULT_LIST_COLUMNS, MAX_LIST_COLUMNS),
@@ -2066,7 +2019,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (serverSettings.auto_hide_nav !== undefined && serverSettings.auto_hide_nav !== s.autoHideNav) s.setAutoHideNav(serverSettings.auto_hide_nav)
     if (serverSettings.auto_hide_nav_zone !== undefined && serverSettings.auto_hide_nav_zone !== s.autoHideNavZone) s.setAutoHideNavZone(serverSettings.auto_hide_nav_zone)
     if (serverSettings.nav_order && JSON.stringify(serverSettings.nav_order) !== JSON.stringify(s.navOrder)) s.setNavOrder(serverSettings.nav_order)
-    if (serverSettings.nav_visibility) { set({ navVisibility: { ...s.navVisibility, ...withExploreTidy(serverSettings.nav_visibility) } }); ls.set('navVisibility', get().navVisibility) }
+    if (serverSettings.nav_visibility) { set({ navVisibility: { ...s.navVisibility, ...serverSettings.nav_visibility } }); ls.set('navVisibility', get().navVisibility) }
     if (serverSettings.nav_control_order && JSON.stringify(serverSettings.nav_control_order) !== JSON.stringify(s.navControlOrder)) s.setNavControlOrder(serverSettings.nav_control_order)
     if (serverSettings.nav_control_visibility) { set({ navControlVisibility: { ...s.navControlVisibility, ...serverSettings.nav_control_visibility } }); ls.set('navControlVisibility', get().navControlVisibility) }
     if (serverSettings.home_section_visibility) { set({ homeSectionVisibility: { ...s.homeSectionVisibility, ...serverSettings.home_section_visibility } }); ls.set('homeSectionVisibility', get().homeSectionVisibility) }
@@ -2562,15 +2515,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const path = id != null ? `/albums?id=${id}` : '/albums'
     if (path !== window.location.pathname + window.location.search) window.history.pushState({}, '', path)
   },
-  peopleSlug: null,
-  setPeopleSlug: (slug) => {
-    set({ peopleSlug: slug })
-    // /people/<slug>, like Albums, so a person's page can be shared. Only
-    // while the People page is showing; setActiveView carries it otherwise.
-    if (!window.location.pathname.startsWith('/people')) return
-    const path = slug ? `/people/${encodeURIComponent(slug)}` : '/people'
-    if (path !== window.location.pathname) window.history.pushState({ view: 'people' }, '', path)
-  },
   playlistsOpenFolderId: null,
   setPlaylistsOpenFolderId: (id) => set({ playlistsOpenFolderId: id }),
 
@@ -2594,8 +2538,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       try {
         const account = await userApi.getMe()
         set({ account })
-        // Grails made on this device while signed out move to the account.
-        void claimGrails().catch(() => undefined)
       } catch (err) {
         // Only clear token on auth errors - network/server errors should not log the user out
         const msg = String(err)
@@ -2852,13 +2794,11 @@ export const useStore = create<AppStore>((set, get, store) => ({
   openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' } }),
   closeCoverArtSubmit: () => set({ coverArtModal: null }),
   communityEditModal: false,
-  communityEditPrefill: null,
-  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null }),
+  openCommunityEditSubmit: () => set({ communityEditModal: true }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
-  openSongEditor: (songId, field) => {
-    requestEditorField(field ?? null, songId)
+  openSongEditor: (songId) => {
     set({ pendingEditorSongId: songId })
     get().setActiveView('editor')
   },
@@ -3282,12 +3222,6 @@ if (import.meta.env.DEV) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(window as any).__store = useStore
 }
-
-// The Tracker search's `is:liked` (lib/searchLookups.ts) asks by song id.
-const publishLikedSongIds = (ids: string[]): void =>
-  setLikedSongIds(new Set(ids.map((id) => userApi.trackIdToSongId(id)).filter((n): n is number => n != null)))
-publishLikedSongIds(useStore.getState().likedTrackIds)
-useStore.subscribe((s, prev) => { if (s.likedTrackIds !== prev.likedTrackIds) publishLikedSongIds(s.likedTrackIds) })
 
 // Subscribe to a shallow-compared subset of the store. A bare `useStore()`
 // re-renders the component on EVERY store write - including the ~4x/sec

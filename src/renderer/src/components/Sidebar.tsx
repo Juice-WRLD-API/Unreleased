@@ -1,10 +1,10 @@
 ﻿import React, { useState, useEffect } from 'react'
-import { Settings, LogIn, LogOut, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare, Shield, User } from 'lucide-react'
+import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare } from 'lucide-react'
 import logo from '../assets/logo.png'
 import { useStore, useStorePick } from '../store/useStore'
 import { ViewType } from '../types'
 import { showStaffProfile, getToken } from '../lib/userApi'
-import { orderedNavItems, isNavItemVisible, orderedNavControls, isNavControlVisible, activeNavTab, tabEntryView, type NavControlId } from '../lib/navItems'
+import { orderedNavItems, isNavItemVisible, orderedNavControls, isNavControlVisible, navTabFor, tabEntryView, type NavControlId } from '../lib/navItems'
 import { preloadView } from '../lib/lazyViews'
 import { hasChatAccess } from '../lib/chatAccess'
 import type { PlaylistContextMenuState } from './PlaylistContextMenu'
@@ -27,7 +27,7 @@ const LS_COLLAPSED = 'sidebar:collapsed'
 const LS_PLAYLISTS_EXPANDED = 'sidebar:playlistsExpanded'
 
 export default function Sidebar(): JSX.Element {
-  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, navControlOrder, navControlVisibility, setNavControlVisible, showUploadManager, setShowUploadManager, logoutAccount } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showUploadManager', 'setShowUploadManager', 'logoutAccount')
+  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, navControlOrder, navControlVisibility, setNavControlVisible, showUploadManager, setShowUploadManager } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showUploadManager', 'setShowUploadManager')
   // Counts, not the list: every progress tick replaces `uploads`, and the
   // whole menu re-rendered with it.
   const hasUploads = useStore((s) => s.uploads.length > 0)
@@ -122,32 +122,6 @@ export default function Sidebar(): JSX.Element {
     />
   )
 
-  // The avatar opens a small account menu: your public profile, My proposals
-  // (which left the bar when Explore arrived) and Log out.
-  const ACCOUNT_MENU_HEIGHT = 136
-  const [accountMenu, setAccountMenu] = useState<{ x: number; y: number } | null>(null)
-  const openAccountMenu = (e: React.MouseEvent<HTMLElement>): void => {
-    const r = e.currentTarget.getBoundingClientRect()
-    // A bar along the bottom of the window opens it upward, clear of the player.
-    const below = r.top < window.innerHeight / 2
-    setAccountMenu({ x: r.left, y: below ? r.bottom + 6 : Math.max(8, r.top - 6 - ACCOUNT_MENU_HEIGHT) })
-  }
-  const accountContextMenu = accountMenu && account && (
-    <ContextMenu
-      x={accountMenu.x}
-      y={accountMenu.y}
-      onClose={() => setAccountMenu(null)}
-      zIndex={61}
-      className="min-w-[210px]"
-      items={[
-        { icon: User, label: 'Your profile', onSelect: openOwnPublicProfile },
-        { icon: Shield, label: 'My proposals', onSelect: openProfile },
-        'divider',
-        { icon: LogOut, label: 'Log out', onSelect: () => { void logoutAccount() } },
-      ]}
-    />
-  )
-
   const [tokenCopied, setTokenCopied] = useState(false)
   const copyAuthToken = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -163,9 +137,8 @@ export default function Sidebar(): JSX.Element {
   // web-only tabs on web and anything the user has toggled off.
   const items = orderedNavItems(navOrder, hasChatAccess(account), showStaffProfile(account)).filter((i) => isNavItemVisible(i, navVisibility, false))
   // Which tab reads as current - not always activeView, since some views are
-  // sub-views of a tab (the games inside Games), and Explore's pages light
-  // Explore unless they're pinned to the bar. See activeNavTab.
-  const activeTab = activeNavTab(activeView, (v) => items.some((i) => i.view === v))
+  // sub-views of a tab (the games inside Games). See navTabFor.
+  const activeTab = navTabFor(activeView)
   // The active tab's highlight slides from tab to tab rather than jumping -
   // one indicator behind the items, in whichever layout below is rendered.
   const navLayout = navStyle === 'pill' ? 'pill' : sidebarPosition === 'top' || sidebarPosition === 'bottom' ? 'bar' : 'side'
@@ -213,7 +186,7 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" onClick={openAccountMenu} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} aria-haspopup="menu" className={rowCls}>
+          <button key="profile" onClick={openOwnPublicProfile} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} className={rowCls}>
             <span className={`${iconWrap} relative`}>
               {account.avatar
                 ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
@@ -289,7 +262,7 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" onClick={openAccountMenu} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} aria-haspopup="menu" className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
+          <button key="profile" onClick={openOwnPublicProfile} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
             {account.avatar
               ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
               : <div className="w-6 h-6 rounded-full bg-accent/20 text-accent flex items-center justify-center text-[10px] font-semibold">{initial(accountDisplayName(account))}</div>}
@@ -380,7 +353,6 @@ export default function Sidebar(): JSX.Element {
         {controls.map((c) => renderControlIcon(c.id))}
         <div ref={navIndicatorRef} className="nav-indicator rounded-full bg-accent/20" aria-hidden />
         {navContextMenu}
-        {accountContextMenu}
       </aside>
     )
   }
@@ -434,7 +406,6 @@ export default function Sidebar(): JSX.Element {
           </div>
         </div>
         {navContextMenu}
-        {accountContextMenu}
       </aside>
     )
   }
@@ -570,7 +541,6 @@ export default function Sidebar(): JSX.Element {
         <PlaylistContextMenu state={playlistMenu} onClose={() => setPlaylistMenu(null)} />
       )}
       {navContextMenu}
-        {accountContextMenu}
     </aside>
   )
 }

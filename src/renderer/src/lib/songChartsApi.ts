@@ -33,21 +33,12 @@ export interface ChartSong {
   previous_rank: number | null
 }
 
-/** A song's status, as the charts filter it. */
-export type ChartCategory = JWApiSong['category']
-
-/** The window every /plays/top-* response opens with. */
-export interface ChartWindowMeta {
+export interface SongChart {
   range: ChartRange
   days: number | null
-  era: string | null
-  /** Missing from servers older than the Charts page. */
-  category?: ChartCategory | null
-  since: string | null
-}
-
-export interface SongChart extends ChartWindowMeta {
   sort: ChartSort
+  era: string | null
+  since: string | null
   totals: { plays: number; minutes: number; listeners: number; songs: number }
   songs: ChartSong[]
 }
@@ -56,7 +47,6 @@ export interface SongChartQuery {
   range?: ChartRange
   sort?: ChartSort
   era?: string | null
-  category?: ChartCategory | null
   limit?: number
 }
 
@@ -65,117 +55,8 @@ export function fetchSongChart(query: SongChartQuery = {}, signal?: AbortSignal)
     range: query.range ?? '7d',
     sort: query.sort ?? 'plays',
     era: query.era || undefined,
-    category: query.category || undefined,
     limit: query.limit,
   }, signal)
-}
-
-// ─── Top albums and producers (backend docs/39-charts.md) ──────────────────
-
-export interface ChartAlbum {
-  id: number
-  title: string
-  type: string
-  artist_name: string
-  cover_url: string
-  release_date: string | null
-  /** Tracks that matched a catalogue song. */
-  tracks: number
-  plays: number
-  listeners: number
-  top_song_id: number
-  rank: number
-  previous_rank: number | null
-}
-
-export interface ChartProducer {
-  name: string
-  plays: number
-  /** How many of their songs were played in the range. */
-  songs: number
-  listeners: number
-  top_song_ids: number[]
-  rank: number
-  previous_rank: number | null
-}
-
-export interface AlbumChart extends ChartWindowMeta { albums: ChartAlbum[] }
-export interface ProducerChart extends ChartWindowMeta { producers: ChartProducer[] }
-
-export type ChartWindowQuery = Omit<SongChartQuery, 'sort'>
-
-const windowParams = (query: ChartWindowQuery): Record<string, string | number | undefined> => ({
-  range: query.range ?? '7d',
-  era: query.era || undefined,
-  category: query.category || undefined,
-  limit: query.limit,
-})
-
-export function fetchAlbumChart(query: ChartWindowQuery = {}, signal?: AbortSignal): Promise<AlbumChart> {
-  return apiFetch<AlbumChart>('/plays/top-albums/', windowParams(query), signal)
-}
-
-export function fetchProducerChart(query: ChartWindowQuery = {}, signal?: AbortSignal): Promise<ProducerChart> {
-  return apiFetch<ProducerChart>('/plays/top-producers/', windowParams(query), signal)
-}
-
-// ─── Counts from outside this API ──────────────────────────────────────────
-
-export type ExternalSource = 'app' | 'youtube' | 'lastfm'
-
-export interface ExternalCount {
-  count: number
-  /** Last.fm's listener count; null for the others. */
-  listeners: number | null
-  /** When the server read it; null for this app's own plays (live). */
-  fetched_at: string | null
-}
-
-export interface ExternalChartSong {
-  id: number
-  public_id: number | null
-  name: string
-  era_name: string
-  category: ChartCategory
-  image_url: string | null
-  has_audio: boolean
-  total: number
-  sources: Partial<Record<ExternalSource, ExternalCount>>
-  rank: number
-}
-
-export interface ExternalChart {
-  era: string | null
-  category: ChartCategory | null
-  sources: ExternalSource[]
-  /** Newest fetch across the sources; null before the first daily run. */
-  fetched_at: string | null
-  songs: ExternalChartSong[]
-}
-
-export type ExternalChartKind = 'everywhere' | 'lastfm'
-
-export function fetchExternalChart(
-  kind: ExternalChartKind,
-  query: { era?: string | null; category?: ChartCategory | null; limit?: number } = {},
-  signal?: AbortSignal,
-): Promise<ExternalChart> {
-  return apiFetch<ExternalChart>(`/charts/${kind}/`, {
-    era: query.era || undefined,
-    category: query.category || undefined,
-    limit: query.limit,
-  }, signal)
-}
-
-export const EXTERNAL_SOURCE_LABELS: Record<ExternalSource, string> = {
-  app: 'Unreleased',
-  youtube: 'YouTube',
-  lastfm: 'Last.fm',
-}
-
-/** 1234567 -> "1.2M". */
-export function compactCount(n: number): string {
-  return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
 }
 
 /** How a chart's range reads in a sentence ("in the last 7 days"). */

@@ -29,7 +29,7 @@ import { eventToCombo, resolveAction, registerHotkeyDispatch } from '../lib/hotk
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
 import { getSongById, fullCoverUrl, fileStem } from '../lib/juicewrldApi'
-import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
+import { trackIdToSongId, showStaffProfile, staffProfileView } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
@@ -2541,7 +2541,7 @@ export default function Player(): JSX.Element {
     'view-wrld':      expandToWrld,
     'view-admin':     () => {
       // Admin tools live in the editor profile page's Admin tab now.
-      if (showStaffProfile(account) && isTrusted(account)) useStore.getState().openProfile()
+      if (showStaffProfile(account) && (account?.is_administrator || account?.is_editor || account?.is_manager)) useStore.getState().openProfile()
     },
     'open-settings':    () => useStore.getState().setShowSettings(true),
     'open-diagnostics': () => useStore.getState().setShowDiagnostics(true),
@@ -2731,8 +2731,7 @@ export default function Player(): JSX.Element {
   // above it. 0 while it's hidden: WRLD, and narrow windows (display: none
   // reads as height 0).
   const dockRef = useRef<HTMLDivElement>(null)
-  // Studio has its own transport.
-  const barShown = activeView !== 'wrld' && activeView !== 'studio'
+  const barShown = activeView !== 'wrld'
   // Rows scroll under the bar in most views, so its rim bends them.
   useLiquidLens(dockRef, 'lens-player', PLAYER_LENS)
   useLayoutEffect(() => {

@@ -262,9 +262,6 @@ html.gradients #root {
    to blend, and always closer than the theme surface color it replaces. */
 html.wrld-active,
 html.wrld-active body,
-/* Studio timeline: the horizontal bar starts after the sticky track-header column (--track-header-w) */
-.timeline-scroll::-webkit-scrollbar-track:horizontal { margin-left: var(--track-header-w, 0px); }
-
 html.wrld-active #root {
   background: #000;
 }

@@ -9,8 +9,7 @@ import { hasChatAccess } from '../lib/chatAccess'
 // player/now-playing bar, its one real entry point on that surface - a nav
 // tab would be a second, redundant route to the same full-screen view.
 // Staff page: the bottom bar already has its own profile button.
-// Explore: Home's Tools list already leads to each of its pages.
-const MOBILE_HIDDEN_VIEWS: ViewType[] = ['heardle', 'wrld', 'editor-profile', 'studio', 'song-web', 'explore']
+const MOBILE_HIDDEN_VIEWS: ViewType[] = ['heardle', 'wrld', 'editor-profile']
 
 // Every mobile-eligible item, ordered - pulled out so BottomNav, HomeView
 // (the "More" trigger), and MoreNavSheet (its contents) all agree on what's

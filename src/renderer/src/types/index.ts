@@ -180,4 +180,4 @@ export interface SyncedLyricLine {
   backing?: number[]
 }
 
-export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'studio' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'party' | 'grails' | 'snippets' | 'footage' | 'covers' | 'groupbuys' | 'community' | 'charts' | 'dna' | 'people' | 'collabs' | 'catalogue-stats' | 'song-web' | 'lore' | 'socials' | 'explore' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'
+export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'party' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'

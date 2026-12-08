@@ -25,16 +25,6 @@ const LIB = join(SRC, 'lib')
 // "module.function": why the terminal has no command for it. Keep this list
 // short and honest - a reason should say what is reachable instead.
 const NOT_APPLICABLE = {
-  'lazyViews.*': 'no request: the code-split page components (web only), matched by name; `open <view>` opens each one',
-  'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
-  // Studio's editor (docs/44-studio.md): its audio work happens in the view. The server calls are `studio`.
-  'sessionMaker.*': "Studio's mixer and session browser: it reads session zips by byte range, decodes takes, renders the mix and keeps downloads on the device. Its listings are Files listings (ls, find), and `studio open` / `studio remaster` open the view",
-  'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
-  'nativeSession.*': "the desktop app's native mixer; the website never has it",
-  'vstPlugins.*': "VST3 plug-ins run in the desktop app's native host only",
-  'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
-  'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
-  'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',
   'wrldExpand.expandToWrld': 'animates navigation to WRLD from the player bar and makes no API request (open wrld)',
   // Live sockets: the terminal can't hold a streaming screen open as a command.
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
@@ -61,7 +51,6 @@ const NOT_APPLICABLE = {
   'heardleMatchApi.*': 'live versus match runs over a websocket; the REST queue calls are covered by daily versus',
   'notificationSocket.*': 'live notification websocket, not a request/response call',
   'radioChatSocket.*': 'live 999 FM chat websocket; `fmchat say` posts through it',
-  'versusSocket.*': 'live 1v1 match websocket for Wordle and HiLo; the queue is covered by `games versus` and the match plays on the Games page',
   'partySocket.startPartySocket': 'app startup: rejoins the party this device was in',
   'partySocket.sendPartyState': 'sent by partySync whenever a controller plays, pauses or seeks; `party` drives the player, not the socket',
   // Loaders and wrappers over endpoints that have their own command.

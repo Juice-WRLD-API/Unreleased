@@ -9,7 +9,6 @@ import {
 import { adminCoverArtCounts } from '../coverArtApi'
 import { confirmAction, fail, takeYes, type TermCommand } from './types'
 import { pageRows } from './more'
-import { sortProposals } from '../proposalRevise'
 
 // The Admin page's review queues, user list and site moderation list, as
 // commands. They call the same endpoints the Admin page does and need the same
@@ -83,15 +82,13 @@ export const ADMIN_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'proposals', group: 'Admin', usage: 'proposals [pending|approved|rejected|reversed] [--votes]', description: 'List song edit proposals (default: pending); --votes puts the ones members back most first',
+    name: 'proposals', group: 'Admin', usage: 'proposals [pending|approved|rejected|reversed]', description: 'List song edit proposals (default: pending)',
     complete: (before, partial) => (before.length === 0 ? PROPOSAL_STATUSES.filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
-      const byVotes = /(^|\s)--votes(?=\s|$)/.test(args)
-      const status = statusArg(args.replace(/(^|\s)--votes(?=\s|$)/, ' '), PROPOSAL_STATUSES, 'pending') as ProposalStatus
-      const fetched = await adminListProposals(status)
-      const list = byVotes ? sortProposals(fetched, 'votes') : fetched
+      const status = statusArg(args, PROPOSAL_STATUSES, 'pending') as ProposalStatus
+      const list = await adminListProposals(status)
       if (list.length === 0) { ctx.print(`no ${status} song proposals`, 'dim'); return }
-      const rows = pageRows(list.length, (i) => { const p = list[i]; return `#${String(p.id).padEnd(6)}${p.change_type.padEnd(8)}${oneLine(p.title, 46).padEnd(48)}${p.editor_username}  ${relativeTime(p.created_at)}${p.vote_count ? `  ${p.vote_count} votes` : ''}` }, LIMIT)
+      const rows = pageRows(list.length, (i) => { const p = list[i]; return `#${String(p.id).padEnd(6)}${p.change_type.padEnd(8)}${oneLine(p.title, 46).padEnd(48)}${p.editor_username}  ${relativeTime(p.created_at)}` }, LIMIT)
       ctx.print(`${rows}\n${list.length} ${status} · inspect <id> · approve <id> · reject <id> [note]`)
     },
   },

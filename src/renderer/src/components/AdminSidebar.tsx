@@ -3,8 +3,8 @@
 // with pending counts on the queues. Collapses to icons below `lg`.
 import type { ReactNode } from 'react'
 import {
-  BarChart2, Captions, Clapperboard, Contact, HandCoins, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
-  Image as ImageIcon, AudioLines, Link2, MessageSquare, MessageSquareQuote, Newspaper, Radio, ScrollText, Server, UserCheck, Users,
+  BarChart2, Captions, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
+  Image as ImageIcon, AudioLines, MessageSquare, Newspaper, Radio, ScrollText, Server, UserCheck, Users, Clapperboard, Contact, HandCoins, Link2, MessageSquareQuote,
   type LucideIcon,
 } from 'lucide-react'
 import type { AdminNavItem, AdminTab } from '../hooks/useAdminQueue'
@@ -28,18 +28,12 @@ const ICONS: Partial<Record<AdminTab, LucideIcon>> = {
   lyrics: Captions,
   thanks: Heart,
   'wrld-footage': Film,
-  'group-buys': HandCoins,
-  'snippet-fixes': Clapperboard,
-  'cover-fixes': ImageIcon,
-  'person-fixes': Contact,
-  annotations: MessageSquareQuote,
-  'song-links': Link2,
   logs: ScrollText,
 }
 
 // A tab missing from every group (a new one) lands in System.
 const GROUPS: { label: string; ids: AdminTab[] }[] = [
-  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'group-buys', 'snippet-fixes', 'cover-fixes', 'person-fixes', 'annotations', 'song-links', 'applications', 'reports', 'feedback'] },
+  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'applications', 'reports', 'feedback'] },
   { label: 'Manage', ids: ['users', 'channels', 'news-channels', 'eras', 'comp-replace', 'beta', 'thanks', 'wrld-footage'] },
   { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'logs'] },
 ]

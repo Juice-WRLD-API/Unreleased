@@ -1,9 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
 import { useRadioChatStore } from './store/radioChatStore'
-import { useLibraryTools } from './store/libraryToolsStore'
-import { setToken, getToken, trackIdToSongId } from './lib/userApi'
-import { startPresence } from './lib/presenceApi'
+import { setToken, getToken } from './lib/userApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, isStandalonePWA } from './lib/platform'
 import { startOfflineDownloads } from './lib/offlineDownloads'
@@ -31,11 +29,11 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // + mini player) and pad their own ends for it (.pb-dock). Every other view
 // gets that room reserved on `main` instead, so its layout ends above the dock
 // exactly as it did when the dock took up space in the column.
-const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs', 'people', 'collabs', 'catalogue-stats', 'song-web']
+const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs']
 // Of those, the ones whose large title draws under the status bar: their own
 // nav bar pads itself by --top-inset (mobile/NavBar). Tracker and Files keep
 // the reserved strip - their search and tabs stay pinned at the top.
-const MOBILE_BLEED_TOP: ViewType[] = ['home', 'playlists', 'settings', 'stats', 'docs', 'people', 'collabs', 'catalogue-stats', 'song-web']
+const MOBILE_BLEED_TOP: ViewType[] = ['home', 'playlists', 'settings', 'stats', 'docs']
 
 const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 
@@ -46,7 +44,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'groupbuys', 'snippets', 'footage', 'covers', 'community', 'charts', 'dna', 'people', 'collabs', 'catalogue-stats', 'lore', 'socials', 'explore']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -77,33 +75,12 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
   if (pathname === '/tierlist') return 'tierlist'
-  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
-  if (pathname === '/games') return 'games'
-  if (pathname === '/hilo') return 'hilo'
-  if (pathname === '/leaked-first') return 'leakedfirst'
-  if (pathname === '/beat-credit') return 'beatcredit'
-  if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/wrapped') return 'stats'
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
   if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
-  if (pathname === '/grails') return 'grails'
-  if (pathname === '/snippets/footage') return 'footage'
-  if (pathname === '/snippets') return 'snippets'
-  if (pathname === '/covers') return 'covers'
-  if (pathname === '/groupbuys') return 'groupbuys'
-  if (pathname === '/community') return 'community'
-  if (pathname === '/charts') return 'charts'
-  if (pathname === '/dna') return 'dna'
-  if (pathname === '/people' || pathname.startsWith('/people/')) return 'people'
-  if (pathname === '/collaborations') return 'collabs'
-  if (pathname === '/stats/catalogue') return 'catalogue-stats'
-  if (pathname === '/web') return 'song-web'
-  if (pathname === '/lore') return 'lore'
-  if (pathname === '/socials') return 'socials'
-  if (pathname === '/explore') return 'explore'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
   if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
@@ -125,8 +102,6 @@ import LastfmScrobbler from './components/LastfmScrobbler'
 import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
-import SnippetViewerHost from './components/SnippetViewerHost'
-import CoverViewerHost from './components/CoverViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -153,8 +128,8 @@ import MoreNavSheet from './components/MoreNavSheet'
 // chunk on hover/tap without importing this file; preloadView is the warmer.
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
-  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView, SessionMakerView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GrailsView, GroupBuysView, CommunityView, ChartsView, DnaView, PeopleView, CollaborationsView, CatalogueStatsView, SongWebView, LoreView, SocialsView, ExploreView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, AlbumsAdminView, ContributorPage,
+  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -177,7 +152,6 @@ const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPro
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
-const LibraryToolsModal = lazyOverlay(() => import('./components/LibraryToolsModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
@@ -240,7 +214,6 @@ export default function App(): JSX.Element {
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
   const coverArtOpen = useStore((s) => s.coverArtModal !== null)
-  const libraryToolsOpen = useLibraryTools((s) => s.open !== null)
   useThemeEffects()
   useChatBootstrap()
   // Seed auth token from env in local dev only - import.meta.env.DEV is false in production
@@ -315,22 +288,6 @@ export default function App(): JSX.Element {
 
   // Watches for juicewrldapi.com going down (banner, Status page).
   useEffect(() => startOutageMonitor(), [])
-
-  // Listening now: a heartbeat with the playing song every 30 s while the tab
-  // is visible. A song change is reported within seconds.
-  useEffect(() => {
-    const playingId = (): number | null => {
-      const s = useStore.getState()
-      return s.isPlaying && s.currentTrack ? trackIdToSongId(s.currentTrack.id) : null
-    }
-    const presence = startPresence(() => ({ songId: playingId(), view: useStore.getState().activeView }))
-    let last = playingId()
-    const unsub = useStore.subscribe(() => {
-      const id = playingId()
-      if (id !== last) { last = id; presence.nudge() }
-    })
-    return () => { unsub(); presence.stop() }
-  }, [])
 
   // Listening parties: rejoin the one this browser was in, and keep the player in step.
   useEffect(() => { startPartySocket(); return startPartySync() }, [])
@@ -522,33 +479,12 @@ export default function App(): JSX.Element {
               : bgView === 'heardle' ? <HeardleView />
               : bgView === 'wordle' ? <WordleView />
               : bgView === 'tierlist' ? <TierlistView />
-              : bgView === 'studio' ? <SessionMakerView />
-              : bgView === 'games' ? <GamesHomeView />
-              : bgView === 'hilo' ? <CatalogueGameView game="hilo" />
-              : bgView === 'leakedfirst' ? <CatalogueGameView game="leaks" />
-              : bgView === 'beatcredit' ? <CatalogueGameView game="beats" />
-              : bgView === 'buyin' ? <CatalogueGameView game="buyin" />
               : bgView === 'stats' ? <StatsView />
               : bgView === 'statistics' ? <StatisticsView />
               : bgView === 'download' ? <DownloadAppView />
               : bgView === 'thanks' ? <ThankYouView />
               : bgView === 'status' ? <StatusView />
               : bgView === 'party' ? <PartyView />
-              : bgView === 'grails' ? <GrailsView />
-              : bgView === 'snippets' ? <SnippetsView mode="snippets" />
-              : bgView === 'footage' ? <SnippetsView mode="footage" />
-              : bgView === 'covers' ? <CoversView />
-              : bgView === 'groupbuys' ? <GroupBuysView />
-              : bgView === 'community' ? <CommunityView />
-              : bgView === 'charts' ? <ChartsView />
-              : bgView === 'dna' ? <DnaView />
-              : bgView === 'people' ? <PeopleView />
-              : bgView === 'collabs' ? <CollaborationsView />
-              : bgView === 'catalogue-stats' ? <CatalogueStatsView />
-              : bgView === 'song-web' ? <SongWebView />
-              : bgView === 'lore' ? <LoreView />
-              : bgView === 'socials' ? <SocialsView />
-              : bgView === 'explore' ? <ExploreView />
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}
@@ -615,8 +551,6 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
-      <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
-      <ErrorBoundary fallback={null}><CoverViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
@@ -676,11 +610,6 @@ export default function App(): JSX.Element {
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}
-      {libraryToolsOpen && (
-        <ErrorBoundary variant="overlay" onDismiss={() => useLibraryTools.getState().close()}>
-          <LibraryToolsModal />
-        </ErrorBoundary>
-      )}
       <ErrorBoundary fallback={null}><InstallPrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><CookieNotice /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DonationNotice /></ErrorBoundary>

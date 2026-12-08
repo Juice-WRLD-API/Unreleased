@@ -14,10 +14,7 @@ import OnThisDayTile from './OnThisDayTile'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
-import { useOnlineCount } from '../lib/presenceApi'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
-import { useGrailsStore } from '../store/grailsStore'
-import { useLibraryTools } from '../store/libraryToolsStore'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -140,13 +137,8 @@ export default function HomeViewMobile(): JSX.Element {
 
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const collapsed = useScrolledPast(scrollEl, LARGE_TITLE_COLLAPSE)
-  // People on the app right now (the presence heartbeat).
-  const online = useOnlineCount()
-  const staffLink = account && userApi.showStaffProfile(account)
 
   const showLiked = showSection('liked') && likedTrackIds.length > 0
-  const showGrails = showSection('grails')
-  const showSnippets = showSection('snippets')
   const showTools = showSection('tools')
 
   return (
@@ -158,20 +150,10 @@ export default function HomeViewMobile(): JSX.Element {
           // The staff page, for accounts that have one. A link under the
           // title rather than one more button beside it: the title's line is
           // already full on a phone.
-          subtitle={staffLink || online != null ? (
-            <span className="inline-flex items-center gap-2">
-              {staffLink && (
-                <button onClick={openProfile} className="text-accent active:opacity-60 transition-opacity">
-                  {userApi.staffProfileLabel(account)} ›
-                </button>
-              )}
-              {online != null && (
-                <span className="inline-flex items-center gap-1.5 text-text-secondary">
-                  <span className="w-1.5 h-1.5 rounded-full bg-green-500" aria-hidden />
-                  {online.toLocaleString()} online now
-                </span>
-              )}
-            </span>
+          subtitle={account && userApi.showStaffProfile(account) ? (
+            <button onClick={openProfile} className="text-accent active:opacity-60 transition-opacity">
+              {userApi.staffProfileLabel(account)} ›
+            </button>
           ) : undefined}
           trailing={<>
             <BarButton label="Search the catalog" onClick={openTrackerSearch}>
@@ -341,7 +323,7 @@ export default function HomeViewMobile(): JSX.Element {
           )}
 
           {showSection('listening') && (
-            <Section title="Your Listening" onMore={() => setActiveView('dna')}>
+            <Section title="Your Listening" onMore={() => setActiveView('stats')}>
               {totalPlays === 0 ? (
                 <EmptyNote>Play something and your stats will show up here.</EmptyNote>
               ) : (
@@ -367,7 +349,7 @@ export default function HomeViewMobile(): JSX.Element {
             </Section>
           )}
 
-          {(showLiked || showGrails || showSnippets || showTools) && (
+          {(showLiked || showTools) && (
             <GroupedSection className="px-4 mb-7">
               {showLiked && (
                 <GroupedRow
@@ -376,45 +358,6 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Liked Songs"
                   sub={`${likedTrackIds.length} song${likedTrackIds.length === 1 ? '' : 's'}`}
                   onClick={() => setActiveView('liked')}
-                />
-              )}
-              {showGrails && (
-                <GroupedRow
-                  icon={Trophy}
-                  iconColor="#f59e0b"
-                  label="Grails"
-                  sub="The unsurfaced songs fans want most"
-                  onClick={() => { useGrailsStore.getState().setTab('top'); setActiveView('grails') }}
-                />
-              )}
-              <GroupedRow
-                icon={TrendingUp}
-                iconColor={BLUE}
-                label="Charts"
-                sub="The Top 100 this week, month and all time"
-                onClick={() => setActiveView('charts')}
-              />
-              <GroupedRow
-                icon={BookOpenText}
-                iconColor={BLUE}
-                label="Juice Lore"
-                sub="His life and music, with a source for every fact"
-                onClick={() => setActiveView('lore')}
-              />
-              <GroupedRow
-                icon={AtSign}
-                iconColor={BLUE}
-                label="Official socials"
-                sub="His estate's accounts and Live Free 999"
-                onClick={() => setActiveView('socials')}
-              />
-              {showSnippets && (
-                <GroupedRow
-                  icon={Clapperboard}
-                  iconColor={PURPLE}
-                  label="Snippets"
-                  sub="Song previews and footage, newest first"
-                  onClick={() => setActiveView('snippets')}
                 />
               )}
               {showTools && (
@@ -435,13 +378,6 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => useStore.getState().setShowRecognition(true)}
                 />
                 <GroupedRow
-                  icon={ImageIcon}
-                  iconColor={PURPLE}
-                  label="Covers"
-                  sub="Fan-made and official cover art, by song and artist"
-                  onClick={() => setActiveView('covers')}
-                />
-                <GroupedRow
                   icon={ImagePlus}
                   iconColor={PURPLE}
                   label="Submit cover art"
@@ -454,20 +390,6 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Submit a remix or edit"
                   sub="Share your remix or stem edit in Files"
                   onClick={() => useStore.getState().openCommunityEditSubmit()}
-                />
-                <GroupedRow
-                  icon={Library}
-                  iconColor={PURPLE}
-                  label="Library tools"
-                  sub="Import from Spotify, back up your library"
-                  onClick={() => useLibraryTools.getState().openTools('spotify')}
-                />
-                <GroupedRow
-                  icon={Users}
-                  iconColor={PURPLE}
-                  label="Community edits"
-                  sub="Vote on edits, fill in missing info"
-                  onClick={() => setActiveView('community')}
                 />
                 </>
               )}

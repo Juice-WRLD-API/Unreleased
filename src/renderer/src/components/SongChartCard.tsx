@@ -30,7 +30,7 @@ type Metric = { key: 'plays' | 'minutes' | 'listeners' | 'likes'; label: string 
 
 const fmt = (n: number): string => n.toLocaleString()
 
-export function Movement({ value }: { value: number | 'new' | null }): JSX.Element | null {
+function Movement({ value }: { value: number | 'new' | null }): JSX.Element | null {
   if (value === null) return null
   if (value === 'new') return <span className="text-[9px] font-bold tracking-wide text-accent">NEW</span>
   if (value === 0) return <span className="text-[11px] text-text-muted leading-none">–</span>
@@ -214,7 +214,7 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-raised text-text-primary text-sm font-medium hover:bg-surface-raised disabled:opacity-50 transition-colors"
           ><Shuffle size={13} /> Shuffle</button>
           <button
-            onClick={() => { tracks.forEach((t) => addToQueue(t)); showAppToast(`Added ${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'} to the queue`, { tone: 'info' }) }}
+            onClick={() => { tracks.forEach((t) => addToQueue(t)); showAppToast(`Added ${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'} to the queue`) }}
             disabled={tracks.length === 0}
             aria-label="Add all to queue"
             title="Add all to queue"

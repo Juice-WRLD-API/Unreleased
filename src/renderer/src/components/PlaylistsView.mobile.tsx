@@ -10,7 +10,6 @@ import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvit
 import { useOfflineStore, type OfflinePlaylistState } from '../store/useOfflineStore'
 import { downloadPlaylist, offlineNeedsInstall, offlineSupported, removeOfflinePlaylist } from '../lib/offlineDownloads'
 import { useStore, useStorePick } from '../store/useStore'
-import { useLibraryTools } from '../store/libraryToolsStore'
 import * as userApi from '../lib/userApi'
 import { addTracksInBackground, addEntriesInBackground, setPlaylistPublic } from '../lib/optimisticPlaylist'
 import { playlistItemsToTracks, playlistSongIds, playlistItemToEntry } from '../lib/playlistItems'
@@ -46,7 +45,6 @@ import { registerBackHandler } from '../lib/backHandlers'
 import { allFolderedKeys, folderOfPlaylist, parsePlaylistKey } from '../lib/playlistFolders'
 import type { PlaylistFolder } from '../lib/playlistFolders'
 import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
-import { useGrailsStore } from '../store/grailsStore'
 import { usePlaylistDetailData, usePlaylistCoverEditing } from '../hooks/usePlaylistDetailData'
 import { usePlaylistSharing } from '../hooks/usePlaylistSharing'
 import { usePlaylistZipDownload } from '../hooks/usePlaylistZipDownload'
@@ -367,9 +365,6 @@ const offlineActive = (st: OfflinePlaylistState | undefined): boolean =>
   st?.status === 'queued' || st?.status === 'downloading'
 
 export default function PlaylistsView(): JSX.Element {
-  // Your grails (docs/29-grails.md) get an entry beside Liked Songs once you have any.
-  const grailCount = useGrailsStore((s) => s.mine.length)
-  useEffect(() => { void useGrailsStore.getState().loadMine() }, [])
   // Offline downloads (installed iOS app). Read once up here so the cards,
   // rows and sheets below can all show it.
   const offlineOn = offlineSupported()
@@ -1321,23 +1316,6 @@ export default function PlaylistsView(): JSX.Element {
                 trailing={<ChevronRight size={18} strokeWidth={2.5} className="shrink-0 mr-2 text-text-muted opacity-60" />}
               />
             </div>
-            {grailCount > 0 && (
-              <div className="h-[68px]">
-                <ListRow
-                  onClick={() => { useGrailsStore.getState().setTab('mine'); setActiveView('grails') }}
-                  role="button"
-                  tabIndex={0}
-                  art={
-                    <div className="w-full h-full bg-gradient-to-br from-amber-400/70 to-amber-400/20 flex items-center justify-center">
-                      <Trophy size={22} className="text-white" fill="currentColor" />
-                    </div>
-                  }
-                  title="Your Grails"
-                  subtitle={`${grailCount} ${grailCount === 1 ? 'song' : 'songs'}`}
-                  trailing={<ChevronRight size={18} strokeWidth={2.5} className="shrink-0 mr-2 text-text-muted opacity-60" />}
-                />
-              </div>
-            )}
 
             {renderFolders(!account)}
 
@@ -2439,18 +2417,6 @@ export default function PlaylistsView(): JSX.Element {
               onClick={() => { closeSheet(); setJoinToken('') }}
             />
           )}
-          <SheetItem
-            icon={Music2}
-            label="From Spotify"
-            sub="A Spotify playlist's Juice WRLD songs, as a playlist here"
-            onClick={() => { closeSheet(); useLibraryTools.getState().openTools('spotify') }}
-          />
-          <SheetItem
-            icon={Archive}
-            label="Library backup"
-            sub="Save your library to a file, or merge one back in"
-            onClick={() => { closeSheet(); useLibraryTools.getState().openTools('backup') }}
-          />
         </Sheet>
       )}
 

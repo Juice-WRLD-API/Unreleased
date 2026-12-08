@@ -7,10 +7,9 @@ import { filterListeningPlaysByDays } from '../lib/listeningPlays'
 import { allTimePrefs } from '../lib/listeningStats'
 import { apiFetch, apiPeek, type JWApiStats } from '../lib/juicewrldApi'
 import { isHomeSectionVisible } from '../lib/homeSections'
-import { orderedNavItems, isNavItemVisible, EXPLORE_VIEWS } from '../lib/navItems'
+import { orderedNavItems, isNavItemVisible } from '../lib/navItems'
 import { AnchoredContextMenu } from './ContextMenu'
 import type { ViewType } from '../types'
-import { useOnlineCount } from '../lib/presenceApi'
 
 // Home's top line - greeting, the staff dashboard button, search, more, and
 // "Your listening" folded in as numbers. The staff dashboards show it too, in
@@ -187,8 +186,7 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
   const [showMore, setShowMore] = useState(false)
   const moreBtnRef = useRef<HTMLButtonElement>(null)
   const moreItems: { view: ViewType; label: string; icon: React.ReactNode }[] = [
-    // Explore's pages are one click away in Explore, so they aren't repeated here.
-    ...orderedNavItems(navOrder).filter((i) => i.defaultHidden && !EXPLORE_VIEWS.includes(i.view) && !isNavItemVisible(i, navVisibility, false)),
+    ...orderedNavItems(navOrder).filter((i) => i.defaultHidden && !isNavItemVisible(i, navVisibility, false)),
     { view: 'download', label: 'Download app', icon: <Download size={18} /> },
   ]
   const showListening = isHomeSectionVisible('listening', homeSectionVisibility)
@@ -203,9 +201,6 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
   // Site-wide catalog totals (GET /stats/). Stale-while-revalidate:
   // ApiTrackerView already warms this exact cache key, so most visits paint
   // it instantly from there.
-  // People on the app right now (the presence heartbeat).
-  const online = useOnlineCount()
-
   const [siteStats, setSiteStats] = useState<JWApiStats | null>(() => apiPeek<JWApiStats>('/stats/') ?? null)
   useEffect(() => {
     apiFetch<JWApiStats>('/stats/').then(setSiteStats).catch(() => undefined)
@@ -289,17 +284,11 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
               </button>
             </>
           )}
-          {online != null && online > 0 && (
-            <span title="People using Unreleased right now">
-              <Stat value={online.toLocaleString()} label="online now" />
-            </span>
-          )}
           <button
-            onClick={() => setActiveView('dna')}
-            title="Your listening DNA, and Wrapped from there"
+            onClick={() => setActiveView('stats')}
             className="flex items-center gap-0.5 px-2.5 py-1 rounded-lg text-text-muted text-xs font-semibold hover:text-text-primary hover:bg-[var(--surface-overlay)] transition-colors shrink-0"
           >
-            Your DNA<ChevronRight size={13} />
+            Wrapped<ChevronRight size={13} />
           </button>
         </div>
       )}

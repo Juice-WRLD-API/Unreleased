@@ -6,6 +6,7 @@ import { apiFetch, JWApiSong, JWApiEra } from '../lib/juicewrldApi'
 import * as userApi from '../lib/userApi'
 import { isPrimaryChannelSlug } from './useChannelRoles'
 import { invalidateLyricsCache } from '../components/Player'
+import type { EditorApplication } from '../lib/userApi'
 import type { ViewType } from '../types'
 import {
   versionsEnabled, getOwnVersionMeta, setSongVersion, setGroupVersionTitle, setOwnVersionTitle,
@@ -46,6 +47,8 @@ export function useEditorPageState(initialSongId: number | null = null) {
   const isAdmin  = !!account?.is_administrator
   const canEdit  = userApi.isChannelEditor(account, activeChannel, isPrimaryChannelSlug(channels, activeChannel))
 
+  const [application, setApplication] = useState<EditorApplication | null>(null)
+  const [appLoading, setAppLoading]   = useState(false)
 
   const [song,    setSong]    = useState<JWApiSong | null>(null)
   const [loading, setLoading] = useState(false)
@@ -476,6 +479,15 @@ export function useEditorPageState(initialSongId: number | null = null) {
     }
   }, [pendingEditProposal, canEdit, setPendingEditProposal, loadSong])
 
+  useEffect(() => {
+    if (!account || canEdit) { setApplication(null); return }
+    setAppLoading(true)
+    userApi.getMyApplication('editor', activeChannel)
+      .then(r => setApplication(r.application))
+      .catch(() => setApplication(null))
+      .finally(() => setAppLoading(false))
+  }, [account, canEdit, activeChannel])
+
   const base = baseline(song)
   const current: Record<string, unknown> = {
     name, credited_artists: artists, album, category: cat,
@@ -625,11 +637,12 @@ export function useEditorPageState(initialSongId: number | null = null) {
     requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = start + cleaned.length })
   }
 
+  const onSubmitted = useCallback((a: EditorApplication) => setApplication(a), [])
   const onSignOut   = useCallback(() => logoutAccount(), [logoutAccount])
 
   return {
     account, isAdmin, canEdit, backView, setActiveView, activeChannel, channels,
-    onSignOut, setShowUserAuth, logoutAccount,
+    application, appLoading, onSubmitted, onSignOut, setShowUserAuth, logoutAccount,
 
     song, loading, loadError, lastLoadIdRef, loadSong, eras,
     isNewSongDraft, editingPropId, cancelEditProposal, closeSong,

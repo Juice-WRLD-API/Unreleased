@@ -7,8 +7,6 @@ import {
 import { useStore } from '../store/useStore'
 import { accountDisplayName, initial } from '../lib/format'
 import { CONTRIBUTOR_ENABLED } from '../lib/userApi'
-import * as userApi from '../lib/userApi'
-import { TrustedInvite } from './TrustedInvite'
 import ReportsTab from './ReportsTab'
 import CompProposalList, { CompFilterBar } from './CompProposalList'
 import { GlassSegmented, SegCount } from './GlassSegmented'
@@ -258,7 +256,7 @@ export default function EditorProfileView(): JSX.Element {
                         )}
                         {nameError && <p className="text-[10px] text-red-400 mt-0.5">{nameError}</p>}
                         <div className="mt-1 flex flex-wrap gap-1.5">
-                          <RoleBadges isAdmin={isAdmin} isTrusted={userApi.isTrusted(account)} />
+                          <RoleBadges isAdmin={isAdmin} isManager={isManager} isEditor={!!account?.is_editor} isContributor={isContributor} />
                         </div>
                       </div>
                     </div>
@@ -289,7 +287,7 @@ export default function EditorProfileView(): JSX.Element {
                 </div>
                 <div className="flex items-center flex-wrap gap-2">
                   <h2 className="text-xs font-semibold text-text-secondary mr-1">Quick actions</h2>
-                  {userApi.canPropose(account) && (
+                  {(account?.is_editor || account?.is_administrator) && (
                     <button
                       onClick={() => setShowAddSong(true)}
                       title={`Add a song to ${channelName}`}
@@ -380,7 +378,7 @@ export default function EditorProfileView(): JSX.Element {
                       >
                         <RefreshCw size={15} className={refreshing ? 'animate-spin' : ''} />
                       </button>
-                      {userApi.canPropose(account) && (
+                      {(account?.is_editor || account?.is_administrator) && (
                         <button
                           onClick={() => setShowAddSong(true)}
                           className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-accent/15 hover:bg-accent/25 text-accent text-xs font-semibold transition-colors shrink-0"
@@ -492,8 +490,6 @@ export default function EditorProfileView(): JSX.Element {
           {/* Right column: a plain (non-spanning, so safely auto-placed)
               2-col grid of whichever medium tiles apply. */}
           <div className="flex flex-col gap-3 md:gap-4 md:flex-1 md:min-h-0">
-            {/* Where "Apply" used to be: nobody applies, the team picks reviewers. */}
-            {!userApi.isTrusted(account) && <TrustedInvite className="shrink-0" />}
             <div className="grid grid-cols-2 gap-3 md:gap-4 md:flex-1 md:min-h-0 auto-rows-[minmax(16rem,1fr)] md:auto-rows-[minmax(0,1fr)]">
               <Tile title="Leaderboard" icon={<Trophy size={13} />}>
                 <div className="flex-1 overflow-y-auto min-h-0 pr-1">
@@ -598,9 +594,9 @@ export default function EditorProfileView(): JSX.Element {
                           <AdminStatBox label="Total proposals" value={adminPreview?.totalProposals} />
                           <AdminStatBox label="Approved" value={adminPreview?.approvedProposals} highlight={!!adminPreview?.approvedProposals} />
                           <AdminStatBox label="Approval rate" value={adminPreview?.approvalPct != null ? `${adminPreview.approvalPct}%` : undefined} />
-                          <AdminStatBox label="Trusted" value={adminPreview?.managers} />
-                          <AdminStatBox label="Former editors" value={adminPreview?.editors} />
-                          <AdminStatBox label="Blocked" value={adminPreview?.blocked} />
+                          <AdminStatBox label="Editors" value={adminPreview?.editors} />
+                          <AdminStatBox label="Managers" value={adminPreview?.managers} />
+                          <AdminStatBox label="Applicants" value={adminPreview?.applicants} />
                         </div>
                       </div>
                     )}

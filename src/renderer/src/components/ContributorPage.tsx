@@ -10,8 +10,7 @@ import * as userApi from '../lib/userApi'
 import { isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { CONTRIBUTOR_ENABLED } from '../lib/userApi'
-import type { CompFileProposal, CompProposalChangeType } from '../lib/userApi'
-import { ProposalsBlocked, SignInToSuggest } from './TrustedInvite'
+import type { CompFileProposal, CompProposalChangeType, EditorApplication } from '../lib/userApi'
 import type { ViewType } from '../types'
 import { formatBytes, errorMessage } from '../lib/format'
 import CompProposalList, { CompFilterBar, filterCompProposals, type CompFilterTab } from './CompProposalList'
@@ -49,6 +48,72 @@ const FOLDER_SCOPED_TYPES = new Set<CompProposalChangeType>([
 // alongside the source above it).
 const DESTINATION_TYPES = new Set<CompProposalChangeType>(['move', 'rename_folder', 'move_folder'])
 
+function ApplyPanel({ onSubmitted, rejection, channel }: { onSubmitted: () => void; rejection?: EditorApplication | null; channel?: string }): JSX.Element {
+  const [motivation, setMotivation] = useState('')
+  const [contact, setContact] = useState('')
+  const [experience, setExperience] = useState('')
+  const [areas, setAreas] = useState('')
+  const [state, setState] = useState<SubmitState>('idle')
+  const [error, setError] = useState<string | null>(null)
+
+  const submit = async (): Promise<void> => {
+    if (motivation.trim().length < 20 || state === 'submitting') return
+    setState('submitting')
+    setError(null)
+    try {
+      await userApi.submitApplication({
+        motivation: motivation.trim(),
+        contact,
+        experience,
+        areas,
+        application_type: 'contributor',
+        channel,
+      })
+      setState('submitted')
+      setTimeout(onSubmitted, 1200)
+    } catch (e) {
+      setState('error')
+      setError(errorMessage(e, 'Application failed'))
+      setTimeout(() => setState('idle'), 4000)
+    }
+  }
+
+  return (
+    <div className="flex-1 min-w-0 overflow-y-auto">
+      <div className="max-w-lg mx-auto px-6 py-12">
+      {/* A rejected application is shown, not enforced - the reviewer's notes
+          usually say what to fix, so the form stays open underneath. */}
+      {rejection && (
+        <div className="mb-4 rounded-2xl border border-red-500/25 bg-red-500/5 p-4">
+          <p className="text-sm font-semibold text-red-400 flex items-center gap-1.5"><XCircle size={14} /> Previous application not approved</p>
+          {rejection.review_notes && <p className="text-sm text-text-muted italic mt-1.5 leading-relaxed">"{rejection.review_notes}"</p>}
+        </div>
+      )}
+      <div className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 p-6 space-y-4">
+        <div>
+          <h1 className="text-xl font-bold text-text-primary">Apply as contributor</h1>
+          <p className="text-sm text-text-muted mt-1">Propose uploads, replacements, and deletions for comp files. Admins review before changes go live.</p>
+        </div>
+        <textarea value={motivation} onChange={e => setMotivation(e.target.value)} rows={4} placeholder="Why do you want to contribute comp files? (min 20 chars)"
+          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent resize-none" />
+        <input value={contact} onChange={e => setContact(e.target.value)} placeholder="Contact (optional)"
+          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent" />
+        <textarea value={experience} onChange={e => setExperience(e.target.value)} rows={2} placeholder="Experience (optional)"
+          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent resize-none" />
+        <input value={areas} onChange={e => setAreas(e.target.value)} placeholder="Areas you can help with (optional)"
+          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent" />
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        <button onClick={submit} disabled={state === 'submitting' || motivation.trim().length < 20}
+          className="w-full py-3 rounded-xl bg-accent text-white font-semibold text-sm disabled:opacity-40 flex items-center justify-center gap-2">
+          {state === 'submitting' ? <Loader2 size={16} className="animate-spin" /> : state === 'submitted' ? <Check size={16} /> : <LogIn size={16} />}
+          {state === 'submitted' ? 'Application submitted' : 'Submit application'}
+        </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function ContributorPage(): JSX.Element {
   const { account, setActiveView, previousView, pendingCompProposal, setPendingCompProposal, uploads, activeChannel, channels } = useStorePick('account', 'setActiveView', 'previousView', 'pendingCompProposal', 'setPendingCompProposal', 'uploads', 'activeChannel', 'channels')
   // One prefix for the change-proposal form: its labels sit in flex rows
@@ -56,6 +121,7 @@ export default function ContributorPage(): JSX.Element {
   // wrapping the field.
   const fieldId = useId()
   const activeUploads = uploads.filter((d) => d.type === 'upload' && d.state === 'downloading')
+  const [application, setApplication] = useState<EditorApplication | null | undefined>(undefined)
   const [proposals, setProposals] = useState<CompFileProposal[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<CompFilterTab>('all')
@@ -92,8 +158,14 @@ export default function ContributorPage(): JSX.Element {
   const isContributor = userApi.isChannelContributor(account, activeChannel, isPrimaryChannelSlug(channels, activeChannel))
   const { canReviewProposals } = useStaffRoles(account, activeChannel, channels)
 
-  // Where "back" goes: My proposals, the one profile page everyone has.
-  const backView: ViewType = previousView === 'editor-profile' ? previousView : 'editor-profile'
+  // Where "back" goes. Prefer the profile the user actually arrived from -
+  // an editor-contributor reaches this page from the editor profile, and
+  // sending them to the contributor profile strands them without the
+  // Proposals/Reports tabs. Fall back to whichever profile their role owns
+  // (same rule as Sidebar/BottomNav) when they deep-linked straight here.
+  const backView: ViewType = previousView === 'editor-profile' || previousView === 'contributor-profile'
+    ? previousView
+    : account?.is_editor || account?.is_administrator ? 'editor-profile' : 'contributor-profile'
 
   const reload = (): void => {
     if (!isContributor) return
@@ -114,9 +186,11 @@ export default function ContributorPage(): JSX.Element {
 
   useEffect(() => {
     if (!account) {
+      setApplication(undefined)
       setLoading(false)
       return
     }
+    userApi.getMyApplication('contributor', activeChannel).then(r => setApplication(r.application)).catch(() => setApplication(null))
     if (isContributor) reload()
     else setLoading(false)
   }, [account, isContributor, activeChannel])
@@ -365,9 +439,34 @@ export default function ContributorPage(): JSX.Element {
     )
   }
 
-  if (!account) return <SignInToSuggest detail="Anyone signed in can propose uploads, replacements and fixes to the file archive." />
+  if (!account) {
+    return (
+      <div className="flex-1 min-w-0 flex flex-col items-center justify-center h-full gap-4 text-text-muted">
+        <LogIn size={32} className="opacity-40" />
+        <p className="text-sm">Sign in with Discord to contribute comp files.</p>
+      </div>
+    )
+  }
 
-  if (!isContributor) return <ProposalsBlocked account={account} />
+  if (!isContributor) {
+    if (application === undefined) return <div className="flex-1 min-w-0 flex items-center justify-center h-full"><Loader2 className="animate-spin text-text-muted" /></div>
+    if (application?.status === 'pending') {
+      return (
+        <div className="flex-1 min-w-0 flex flex-col items-center justify-center h-full gap-3 text-text-muted px-6 text-center">
+          <Clock size={32} className="opacity-40" />
+          <p className="text-sm font-medium text-text-primary">Contributor application pending</p>
+          <p className="text-xs opacity-70">An admin will review your application soon.</p>
+        </div>
+      )
+    }
+    return (
+      <ApplyPanel
+        rejection={application?.status === 'rejected' ? application : null}
+        onSubmitted={() => userApi.getMyApplication('contributor', activeChannel).then(r => setApplication(r.application))}
+        channel={activeChannel}
+      />
+    )
+  }
 
   return (
     <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
