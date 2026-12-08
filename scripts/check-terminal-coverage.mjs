@@ -25,6 +25,8 @@ const LIB = join(SRC, 'lib')
 // "module.function": why the terminal has no command for it. Keep this list
 // short and honest - a reason should say what is reachable instead.
 const NOT_APPLICABLE = {
+  'lazyViews.*': 'no request: the code-split page components (web only), matched by name; `open <view>` opens each one',
+  'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
   'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',

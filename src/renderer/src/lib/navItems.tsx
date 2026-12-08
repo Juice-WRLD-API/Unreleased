@@ -63,6 +63,12 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
   { view: 'covers', label: 'Covers', icon: <ImageIcon size={18} />, defaultHidden: true },
+  { view: 'people', label: 'People', icon: <Contact size={18} />, defaultHidden: true },
+  { view: 'collabs', label: 'Collaborations', icon: <Handshake size={18} />, defaultHidden: true },
+  { view: 'catalogue-stats', label: 'Catalogue stats', icon: <ChartPie size={18} />, defaultHidden: true },
+  // The map needs room and a pointer: kept out of the phone nav
+  // (MOBILE_HIDDEN_VIEWS), and a phone opening /web gets a note (SongWebView).
+  { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →

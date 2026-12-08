@@ -53,6 +53,10 @@ export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'
 export const CommunityView = lazyView(() => import('../components/CommunityView'))
 export const ChartsView = lazyView(() => import('../components/ChartsView'))
 export const DnaView = lazyView(() => import('../components/DnaView'))
+export const PeopleView = lazyView(() => import('../components/PeopleView'))
+export const CollaborationsView = lazyView(() => import('../components/CollaborationsView'))
+export const CatalogueStatsView = lazyView(() => import('../components/CatalogueStatsView'))
+export const SongWebView = lazyView(() => import('../components/SongWebView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
 export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
@@ -108,6 +112,10 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   community: () => import('../components/CommunityView'),
   charts: () => import('../components/ChartsView'),
   dna: () => import('../components/DnaView'),
+  people: () => import('../components/PeopleView'),
+  collabs: () => import('../components/CollaborationsView'),
+  'catalogue-stats': () => import('../components/CatalogueStatsView'),
+  'song-web': () => import('../components/SongWebView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),

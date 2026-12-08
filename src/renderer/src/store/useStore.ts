@@ -485,6 +485,8 @@ interface AppState {
   // The album open on the Albums page, kept here for the same reason as
   // playlistsSelectedId: switching tabs remounts the view.
   albumsSelectedId: number | null
+  /** The person open on the People page (/people/<slug>); null shows the list. */
+  peopleSlug: string | null
 
   // The open playlist's track sort - same "lives in the store, not local
   // state" reasoning as playlistsSelectedId above: without this, tabbing
@@ -849,6 +851,7 @@ interface AppActions {
   setPlaylistsSelectedId: (id: number | null) => void
   setPlaylistsSelectedLocalId: (id: string | null) => void
   setAlbumsSelectedId: (id: number | null) => void
+  setPeopleSlug: (slug: string | null) => void
   setPlaylistsSort: (sort: { field: string; dir: 'asc' | 'desc' }) => void
   setPlaylistsOpenFolderId: (id: string | null) => void
 
@@ -1477,6 +1480,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'community': '/community',
       'charts': '/charts',
       'dna': '/dna',
+      'people': '/people',
+      'collabs': '/collaborations',
+      'catalogue-stats': '/stats/catalogue',
+      'song-web': '/web',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -1489,6 +1496,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const selectedPlaylistId = get().playlistsSelectedId
     const activeAdminTab = get().activeAdminTab
     const selectedAlbumId = get().albumsSelectedId
+    const peopleSlug = get().peopleSlug
     // Views whose identity lives in the URL path itself (/track/<id>,
     // /shared/<id>, /u/<id>) have no fixed entry above - remember the URL
     // they were left at so coming back (closing Settings, collapsing WRLD)
@@ -1499,6 +1507,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       ? `/playlists?id=${selectedPlaylistId}`
       : view === 'albums' && selectedAlbumId != null
         ? `/albums?id=${selectedAlbumId}`
+      : view === 'people' && peopleSlug
+        ? `/people/${encodeURIComponent(peopleSlug)}`
       : view === 'admin' && activeAdminTab
         ? ADMIN_TAB_PATHS[activeAdminTab] ?? '/admin'
         : paths[view] ?? lastPathParamUrl[view] ?? '/tracker'
@@ -2534,6 +2544,15 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (window.location.pathname !== '/albums') return
     const path = id != null ? `/albums?id=${id}` : '/albums'
     if (path !== window.location.pathname + window.location.search) window.history.pushState({}, '', path)
+  },
+  peopleSlug: null,
+  setPeopleSlug: (slug) => {
+    set({ peopleSlug: slug })
+    // /people/<slug>, like Albums, so a person's page can be shared. Only
+    // while the People page is showing; setActiveView carries it otherwise.
+    if (!window.location.pathname.startsWith('/people')) return
+    const path = slug ? `/people/${encodeURIComponent(slug)}` : '/people'
+    if (path !== window.location.pathname) window.history.pushState({ view: 'people' }, '', path)
   },
   playlistsOpenFolderId: null,
   setPlaylistsOpenFolderId: (id) => set({ playlistsOpenFolderId: id }),
