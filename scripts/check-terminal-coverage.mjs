@@ -81,6 +81,9 @@ const NOT_APPLICABLE = {
   'tierlistSync.fullSync': 'syncs the tier list page’s local copy through a React hook; the same endpoints are reached by the tierlist command',
   'tierlistSync.pushChanges': 'as fullSync',
   'catalogSync.initCatalogSync': 'startup hook that runs the same Sync passes as `offline now`',
+  // Studio's editor (docs/44-studio.md): its audio work happens in the view. The server calls are `studio`.
+  'sessionMaker.*': "Studio's mixer and session browser: it reads session zips by byte range, decodes takes, renders the mix and keeps downloads on the device. Its listings are Files listings (ls, find), and `studio open` / `studio remaster` open the view",
+  'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
   'presenceApi.startPresence': "the main window's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',

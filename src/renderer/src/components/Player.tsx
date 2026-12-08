@@ -2558,7 +2558,7 @@ export default function Player(): JSX.Element {
   // above it. 0 while it's hidden: WRLD, and narrow windows (display: none
   // reads as height 0).
   const dockRef = useRef<HTMLDivElement>(null)
-  const barShown = activeView !== 'wrld'
+  const barShown = activeView !== 'wrld' && activeView !== 'studio'
   // Rows scroll under the bar in most views, so its rim bends them.
   useLiquidLens(dockRef, 'lens-player', PLAYER_LENS)
   useLayoutEffect(() => {
@@ -2647,7 +2647,7 @@ export default function Player(): JSX.Element {
 
       {/* Bottom bar hidden on the WRLD page — it has its own full playback controls.
           Audio elements above stay mounted regardless so playback is unaffected. */}
-      {activeView !== 'wrld' && (
+      {activeView !== 'wrld' && activeView !== 'studio' && (
       <>
       {/* ── Mobile player ── */}
       {/* No safe-area-inset-bottom padding here: the BottomNav sits directly

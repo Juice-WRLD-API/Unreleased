@@ -671,6 +671,28 @@ propose, reviewed in admin tab `song-links`, and their view counts are
 refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
 `SOUNDCLOUD_CLIENT_ID`), never from the client.
 
+**Studio.** The multitrack editor for studio sessions and fan remasters
+(`studio` view, `SessionMakerView.tsx`; engine `lib/sessionMaker.ts`; server
+`lib/studioApi.ts`, backend `accounts/studio*.py`, `docs/44-studio.md`;
+terminal `studio`). It started as beta's Session Maker, so storage keys still say
+`sessionMaker`/`session-maker`; don't rename them (saved projects live there).
+Takes come from four places, each a `Take` flag: the session zip (read by byte
+range, `remoteZip`), the user's imports (IndexedDB), and server audio
+(`SmProject.remotes`: instrumentals, snippets, separated stems), loaded by URL.
+Vocal separation runs on the server; a project keeps the jobs it asked for in
+`separations`, the editor polls them, and `applySeparation` swaps the vocal stem
+in for every clip of the separated take (one undo step). Fan remasters
+(`requestRemaster`, song menu on unsurfaced songs) start from
+`/studio/remasters/{id}/`. On Windows the desktop app mixes in the native
+`vsthost.exe` (`native/vsthost`, VST3), so a lane effect exists twice: Web Audio
+in `buildChain` and C++ in `session_dsp.h` `LaneDsp`. Change both together and
+keep them sounding the same (drive curves, doubler voice table, order). Post to
+the community renders the mix (MP3 through main's ffmpeg on desktop, WAV on
+the web) and opens `CommunityEditSubmitModal` prefilled (`communityEditPrefill`)
+as kind `studio_edit`, or `remaster` for a remaster project; the server adds
+"(Fan Remaster)" to such titles. Account copies are `cloudId` on the local
+project; the copy changed last wins when opening.
+
 **Catalogue games.** HiLo, Leaked First, Beat Credit and Buy-In (backend
 `accounts/games.py`, `games_views.py`, `docs/34-games.md`; client
 `lib/gamesApi.ts`, `lib/catalogueGames.ts`, one page `CatalogueGameView`
@@ -1007,6 +1029,38 @@ entries that stop being true.
   modules' `open()`, so a `lib/` function that uses IndexedDB shows up as an
   unreached request; give it a `NOT_APPLICABLE` entry, as
   `songWeb.songWebLayout` has.
+
+- 2026-12-03: Moving a block inside `native/vsthost/session_dsp.h` by string
+  edits landed it inside `struct DelayLine`, and nothing on the JS side
+  noticed (the typecheck and `vite build` never compile the C++). The native
+  session tests build on this machine with the beta checkout's SDK and
+  objects: compile `native/vsthost/session_tests.cpp` with VS 2022's
+  `vcvars64.bat` and `/I <beta>/build/vst3sdk`, link the objects in
+  `<beta>/build/vsthost/obj` the way `build/vsthost/test-session.bat` there
+  does (its object paths point at an older folder), and run the exe. Do that
+  after any change to `native/`. Bash heredocs also turned `\\` into `\`
+  in a Node script; write scripts with the Write tool.
+
+- 2026-12-03: A custom API server set in the dev app (Settings → Developer)
+  kept resetting. The setting saved a bare host (`staging.example.com`) that
+  `apiServers` then ignored on load, and the dev seed (`electron/preload.js`)
+  clears the dev window's localStorage on every launch and handed a copy that
+  took over 5 s to the next page load (the reload after Save). Server
+  addresses now go through `normalizeServerUrl` (https, or http for local
+  hosts), the seed keeps `DEV_OWN_KEYS` and is dropped when late, and other
+  windows reload on the stored change. A dev-only setting that must survive
+  a relaunch goes in `DEV_OWN_KEYS`. Even then a server outside
+  juicewrldapi.com got nothing: the CSP's `connect-src` blocked every
+  request before it left (no Network tab entry), and the outage monitor
+  called the API down. The CSP is now written by an inline script in
+  `index.html` that adds the configured servers; edit the policy there, and
+  never add a second CSP `<meta>` (policies only narrow each other).
+
+- 2026-12-03: A Python edit passed through a Bash heredoc wrote `\b` in a
+  regex as a real backspace character (`\x08`), so the pattern silently
+  never matched. Same cause as the `\r?\n` entry below: write edit
+  scripts to the scratchpad with the Write tool and run them, and check
+  `'\x08' in s` after any scripted regex edit.
 
 - 2026-12-02: `lib/terminal/admin.ts` is cp1252 in git on `app` and `web`
   (its `·` is byte `0xb7`), so an edit script opening it as UTF-8 dies with

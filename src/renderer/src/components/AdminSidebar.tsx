@@ -3,8 +3,8 @@
 // with pending counts on the queues. Collapses to icons below `lg`.
 import type { ReactNode } from 'react'
 import {
-  BarChart2, Captions, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
-  Image as ImageIcon, AudioLines, MessageSquare, Newspaper, Radio, ScrollText, Server, UserCheck, Users, Clapperboard, Contact, HandCoins, Link2, MessageSquareQuote,
+  BarChart2, Captions, Clapperboard, Contact, HandCoins, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
+  Image as ImageIcon, AudioLines, Link2, MessageSquare, MessageSquareQuote, Newspaper, Radio, ScrollText, Server, UserCheck, Users,
   type LucideIcon,
 } from 'lucide-react'
 import type { AdminNavItem, AdminTab } from '../hooks/useAdminQueue'

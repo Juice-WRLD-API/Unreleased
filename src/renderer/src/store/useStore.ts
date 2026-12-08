@@ -23,6 +23,7 @@ import {
 import type { SongPreference, SongPrefMap, SongPrefPatch, WireSongPreference } from '../lib/songPrefs'
 import { getVersionGroup } from '../lib/versionsApi'
 import type { AdminTab } from '../hooks/useAdminQueue'
+import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { advanceRotatedCover, resetCoverRotation, resetCoverCandidates } from '../lib/coverSuggestions'
 import { setEraCoverRaw, replaceEraCovers, sanitizeEraCovers } from '../lib/eraCovers'
 import { setActiveChannelCache } from '../lib/activeChannelState'
@@ -147,7 +148,7 @@ export type AppMenuPosition = 'title-bar' | 'sidebar' | 'hidden'
 // the target for a deep-link open (see settingsTab). Keep in sync with the
 // `tab` state there.
 // 'preferences' and 'feedback' are older names Settings still accepts (now General and About).
-export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
+export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'plugins' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
 
 // The detached ("pop-out") BrowserWindows the desktop build can open instead of
 // rendering a view inline (see FloatApp). Each can be turned off individually:
@@ -472,6 +473,8 @@ interface AppState {
   // Whether the "Submit a remix or edit" dialog is open. See
   // components/CommunityEditSubmitModal.
   communityEditModal: boolean
+  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
+  communityEditPrefill: CommunityEditPrefill | null
 
   // Playlist folders � a local-first grouping over both synced and local
   // playlists (keyed by "api:<id>"/"local:<id>"). Persisted to localStorage and
@@ -860,7 +863,7 @@ interface AppActions {
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
   /** Opens / closes the "Submit a remix or edit" dialog. */
-  openCommunityEditSubmit: () => void
+  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
   closeCommunityEditSubmit: () => void
   /** Queues a general feedback report and tries to deliver it. `contact` is
    *  the optional reach-me field the endpoint accepts. Resolves once that
@@ -1627,6 +1630,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'beatcredit': '/beat-credit',
       'buyin': '/buy-in',
       'tierlist': '/tierlist',
+      'studio': '/studio',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
@@ -2426,8 +2430,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' } }),
   closeCoverArtSubmit: () => set({ coverArtModal: null }),
   communityEditModal: false,
-  openCommunityEditSubmit: () => set({ communityEditModal: true }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  communityEditPrefill: null,
+  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null }),
 
   _enqueueReport: async (report: PendingReport) => {
     const next = [...get().pendingReports, report]

@@ -9,6 +9,7 @@ const { pathToFileURL, fileURLToPath } = require('url')
 const { Readable } = require('stream')
 const discordRpc = require('./discordRpc')
 const { configureRuntime } = require('./platform')
+const vstHost = require('./vstHost')
 const { registerPasskeyIpc } = require('./passkey')
 const { createDiscordBrowserLogin } = require('./discordLogin')
 const { canRequestMicrophone, canCaptureSystemAudio, canUseFileSystem } = require('./microphonePermission')
@@ -629,6 +630,8 @@ const FLOAT_SIZES = {
   // pane), so it needs real width — below ~760 the detail pane stops being
   // usable and the tab strip starts scrolling.
   profile:       { width: 1180, height: 820, minWidth: 760, minHeight: 560 },
+  // A VST3 plug-in's parameters as sliders (vstHost.js). One window per plug-in.
+  'plugin-controls': { width: 400, height: 640, minWidth: 320, minHeight: 280 },
   // The admin console's queues are the same master-detail splits as the
   // profile's, so the same sizing applies.
   admin:         { width: 1180, height: 820, minWidth: 760, minHeight: 560 },
@@ -646,10 +649,12 @@ const FLOAT_TITLES = {
   equalizer:      'Equalizer',
   convert:        'Convert Format',
   profile:        'Profile',
+  'plugin-controls': 'Plug-in Controls',
   admin:          'Admin',
 }
-function floatTitle(view) {
-  return `${FLOAT_TITLES[view] || 'Unreleased'} — Unreleased`
+function floatTitle(view, params) {
+  const name = typeof params?.title === 'string' && params.title ? params.title : FLOAT_TITLES[view]
+  return `${name || 'Unreleased'} — Unreleased`
 }
 
 // Extra per-view BrowserWindow options on top of FLOAT_SIZES. The mini
@@ -804,13 +809,15 @@ function floatBounds(view) {
   }
 }
 
-function createFloatWindow(view, params) {
+// `id` lets a view have several windows (one per plug-in); returns the window.
+function createFloatWindow(view, params, id) {
+  const slot = id ? `${view}:${id}` : view
   const query = {
     float: view,
     ...sanitizeFloatParams(params),
     ...(runtimePlatform.nativeWayland && view === 'mini-player' ? { fixedHeight: 'true' } : {}),
   }
-  const existing = floatWindows.get(view)
+  const existing = floatWindows.get(slot)
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore()
     existing.show()
@@ -824,7 +831,7 @@ function createFloatWindow(view, params) {
     ...floatBounds(view),
     ...(runtimePlatform.nativeWayland && view === 'mini-player' ? { minHeight: MINI_EXPANDED_MIN_HEIGHT } : {}),
     ...(FLOAT_OPTIONS[view] || {}),
-    title: floatTitle(view),
+    title: floatTitle(view, params),
     backgroundColor: '#0a0a0a', icon: iconPath, frame: false,
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, webSecurity: true, preload: preloadPath,
@@ -835,7 +842,7 @@ function createFloatWindow(view, params) {
   // moment the page loads.
   win.on('page-title-updated', (e) => e.preventDefault())
   rememberSize(win, view)
-  floatWindows.set(view, win)
+  floatWindows.set(slot, win)
   broadcastFloatWindows()
   win.once('ready-to-show', () => {
     win.show()
@@ -851,7 +858,7 @@ function createFloatWindow(view, params) {
     if (view === 'mini-player' && appSettings.miniPlayerHidesWindows) hideWindowsForMiniPlayer()
   })
   win.on('closed', () => {
-    if (floatWindows.get(view) === win) floatWindows.delete(view)
+    if (floatWindows.get(slot) === win) floatWindows.delete(slot)
     broadcastFloatWindows()
     // Always restore on close (even if the setting was turned off meanwhile) so
     // hidden windows can never be stranded.
@@ -870,6 +877,7 @@ function createFloatWindow(view, params) {
   } else {
     win.loadFile(path.join(__dirname, '../dist/index.html'), { query })
   }
+  return win
 }
 
 function closeAllFloatWindows() {
@@ -2736,6 +2744,82 @@ ipcMain.handle('offline-update-track-meta', async (_, id, patch) => {
   })
   return library.tracks[id] ?? null
 })
+
+// ── Studio: whole-session zips saved to a user-chosen folder ─────────────────
+// The renderer reads them back through local-media:// (range requests), so a
+// multi-hundred-MB zip never has to sit in memory.
+const sessionZipJobs = new Map()
+function sessionZipTarget(dir, filename) {
+  if (typeof dir !== 'string' || !dir || typeof filename !== 'string') return null
+  const name = path.basename(filename)
+  if (!name || !name.toLowerCase().endsWith('.zip')) return null
+  return path.join(dir, name)
+}
+ipcMain.handle('session-zip-download', async (event, { url, dir, filename }) => {
+  if (!isAllowedLibraryDownloadHost(url)) return { error: 'Download blocked: untrusted host' }
+  const dest = sessionZipTarget(dir, filename)
+  if (!dest) return { error: 'Bad destination' }
+  if (sessionZipJobs.has(dest)) return { error: 'Already downloading' }
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (e) { return { error: e.message } }
+  sessionZipJobs.set(dest, true)
+  try {
+    await downloadFile(url, dest, (percent, received, total) => {
+      if (!event.sender.isDestroyed()) event.sender.send('session-zip-progress', { filename: path.basename(dest), received, total })
+    })
+    return { path: dest, size: fs.statSync(dest).size }
+  } catch (e) {
+    return { error: e.message }
+  } finally {
+    sessionZipJobs.delete(dest)
+  }
+})
+ipcMain.handle('session-zip-default-dir', () => {
+  let musicDir
+  try { musicDir = app.getPath('music') } catch { musicDir = path.join(app.getPath('home'), 'Music') }
+  return path.join(musicDir, 'Unreleased', 'Sessions', 'Downloaded')
+})
+ipcMain.handle('session-zip-list', (_, dir) => {
+  try {
+    return fs.readdirSync(dir)
+      .filter((f) => f.toLowerCase().endsWith('.zip'))
+      .map((f) => ({ filename: f, path: path.join(dir, f), size: fs.statSync(path.join(dir, f)).size }))
+  } catch { return [] }
+})
+ipcMain.handle('session-zip-remove', (_, dir, filename) => {
+  const dest = sessionZipTarget(dir, filename)
+  if (!dest) return false
+  try { fs.unlinkSync(dest); return true } catch { return false }
+})
+
+// Studio's MP3 export: the rendered mix comes in as WAV bytes and goes through
+// the on-demand ffmpeg (downloaded here on first use), never touching disk.
+ipcMain.handle('studio-encode-mp3', async (_, { wav, bitrate }) => {
+  if (!(wav instanceof Uint8Array) || !wav.length) return { error: 'Nothing to encode' }
+  let ffmpegPath = resolveFfmpegPath()
+  if (!ffmpegPath) {
+    try { await downloadTool('ffmpeg', () => {}) } catch (e) { return { error: `Could not download the MP3 encoder: ${e.message}` } }
+    ffmpegPath = resolveFfmpegPath()
+    if (!ffmpegPath) return { error: 'The MP3 encoder is not installed.' }
+  }
+  const rate = /^(128|192|256|320)k$/.test(bitrate) ? bitrate : '320k'
+  return new Promise((resolve) => {
+    const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'wav', '-i', 'pipe:0', '-codec:a', 'libmp3lame', '-b:a', rate, '-f', 'mp3', 'pipe:1'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const out = []
+    let err = ''
+    child.stdout.on('data', (d) => out.push(d))
+    child.stderr.on('data', (d) => { err += d.toString() })
+    child.on('error', (e) => resolve({ error: e.message }))
+    child.on('close', (code) => {
+      if (code === 0) resolve({ data: new Uint8Array(Buffer.concat(out)) })
+      else resolve({ error: err.trim().split('\n').pop() || `ffmpeg exited with ${code}` })
+    })
+    child.stdin.on('error', () => {})
+    child.stdin.end(Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength))
+  })
+})
+
+// Studio VST3 plug-ins (see vstHost.js)
+vstHost.register({ app, ipcMain, dialog, shell, BrowserWindow, openControls: (key, title) => createFloatWindow('plugin-controls', { key, title }, key) })
 
 ipcMain.handle('offline-remove-track', (_, id) => {
   updateOfflineLibrary((library) => {

@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState, useRef, useId } from 'react'
 import ThemedCheckbox from './ThemedCheckbox'
 import {
-  Loader2, Check, AlertCircle, LogIn, Clock, XCircle, Upload, Replace, Trash2,
+  Loader2, Check, AlertCircle, XCircle, Upload, Replace, Trash2,
   FolderOpen, ChevronLeft, RefreshCw, FileUp, ArrowRight, FolderSearch, ArrowUpFromLine, X, FolderPlus,
   Pencil, FolderInput, FolderX,
 } from 'lucide-react'

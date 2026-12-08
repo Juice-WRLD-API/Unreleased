@@ -4,8 +4,8 @@ import {
   X, Music2, Pencil, Flag,
   Clock, Hash, MicVocal, Music, Wrench, FileText, Piano, MapPin,
   Calendar, CalendarClock, CalendarDays, Droplets, Gauge, Layers,
-  GitBranch, Info, StickyNote, Quote, Copy, Download, Loader2, LucideIcon, PictureInPicture2, Minimize2,
-  Activity, Music4, ImagePlus, Clapperboard, Play, FolderOpen, Star
+  GitBranch, Info, StickyNote, Copy, Download, Loader2, LucideIcon, PictureInPicture2, Minimize2,
+  Activity, ImagePlus, Clapperboard, Play, FolderOpen, Star
 } from 'lucide-react'
 import { useStore, useStorePick, IS_FLOAT_WINDOW } from '../store/useStore'
 import { useDragToDismiss } from '../hooks/useDragToDismiss'

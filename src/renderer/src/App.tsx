@@ -55,6 +55,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/beat-credit') return 'beatcredit'
   if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
+  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
+  if (pathname === '/stats/catalogue') return 'catalogue-stats'
   if (pathname === '/stats' || pathname === '/wrapped') return 'stats'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
@@ -154,6 +156,7 @@ const WordleView = lazyView(() => import('./components/WordleView'))
 const GamesHomeView = lazyView(() => import('./components/GamesHomeView'))
 const CatalogueGameView = lazyView(() => import('./components/CatalogueGameView'))
 const TierlistView = lazyView(() => import('./components/TierlistView'))
+const SessionMakerView = lazyView(() => import('./components/SessionMakerView'))
 const StatsView = lazyView(() => import('./components/StatsView'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
@@ -303,12 +306,19 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
+  // Studio holds a whole open arrangement (clips, undo history, playhead,
+  // loaded audio), so once visited it stays mounted and is only hidden on
+  // other views. Set during render so leaving it never unmounts it.
+  const studioKeptRef = useRef(false)
+  if (activeView === 'studio') studioKeptRef.current = true
+  const keepStudio = studioKeptRef.current
   // The page left for WRLD, kept on screen under it while it slides up from
   // the player bar (lib/wrldExpand.ts).
   const expandUnder = useWrldExpandUnder()
   const wrldUnder = activeView === 'wrld' ? expandUnder : null
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
-  const shownViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
+  const shownViews = (HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView] as ViewType[])
+    .filter((v): v is ViewType => v !== 'studio')
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -619,6 +629,11 @@ export default function App(): JSX.Element {
                 mounted under it while WRLD slides up (lib/wrldExpand.ts). WRLD
                 fills the box absolutely, with its own Suspense, so that page
                 stays on screen while WRLD's chunk loads. */}
+            {keepStudio && (
+              <div className={activeView === 'studio' ? 'contents' : 'hidden'}>
+                <SessionMakerView />
+              </div>
+            )}
             {shownViews.map((v) => (
             <ViewFade key={v} view={v} active swap={v === activeView ? swapDirRef.current : 0}
               wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
@@ -632,7 +647,7 @@ export default function App(): JSX.Element {
             </Suspense>
           </ErrorBoundary>
             </div>
-            <SidePanels nowPlaying={showNowPlaying && activeView !== 'wrld'} queue={showQueue && activeView !== 'wrld'} />
+            <SidePanels nowPlaying={showNowPlaying && activeView !== 'wrld' && activeView !== 'studio'} queue={showQueue && activeView !== 'wrld' && activeView !== 'studio'} />
           </div>
           {/* Inside <main>: the desktop bar floats over the bottom of this
               area (views and side panels), clear of the sidebar. The phone

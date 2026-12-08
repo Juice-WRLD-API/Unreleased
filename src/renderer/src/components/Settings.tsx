@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, ReactNode, ElementType, CSSProperties } from 'react'
 import {
-  X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
-  Activity, Lightbulb, Headphones, AudioWaveform, MessageSquareQuote, Star,
+  X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, AudioWaveform, MessageSquareQuote, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
+  Activity, Lightbulb, Headphones, Star,
 } from 'lucide-react'
+import VstPluginSettings from './VstPluginSettings'
+import { useVstPlugins } from '../lib/vstPlugins'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
 import VizControls from './VizControls'
@@ -94,7 +96,7 @@ const POPOUT_KINDS: { key: PopoutWindowKind; label: string; sub?: string }[] = [
 ]
 
 type UpdateState = 'idle' | 'checking' | 'available' | 'latest' | 'downloading' | 'downloaded' | 'error'
-type Tab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'app' | 'developer' | 'about'
+type Tab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'plugins' | 'app' | 'developer' | 'about'
 
 // Older links name pages that were split up or merged: Feedback lives under
 // About, and Preferences became General plus Navigation.
@@ -109,7 +111,7 @@ function tabFromLink(t: string): Tab {
 // the same gates the rows themselves are rendered behind, so a search never
 // offers to jump somewhere the tab doesn't actually exist.
 // `page` is the Account sub-page a match lives on.
-const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOnly?: boolean; devOnly?: boolean; page?: AccountPage }[] = [
+const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOnly?: boolean; devOnly?: boolean; pluginsOnly?: boolean; page?: AccountPage }[] = [
   // Account
   { tab: 'account', label: 'Display name' },
   { tab: 'account', label: 'Profile photo' },
@@ -185,6 +187,11 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   // Library
   { tab: 'library', label: 'Library folders', sub: 'Local folders scanned into your library', electronOnly: true },
   { tab: 'library', label: 'Auto-refresh changed files', electronOnly: true },
+  // Plug-ins (desktop builds that can host VST3, Windows for now)
+  { tab: 'plugins', label: 'VST3 plug-ins', sub: "Effects for Studio's lanes", pluginsOnly: true },
+  { tab: 'plugins', label: 'Plug-in folders', sub: 'Where the app looks for VST3 plug-ins', pluginsOnly: true },
+  { tab: 'plugins', label: 'Hidden plug-ins', sub: "Plug-ins left out of Studio's lists", pluginsOnly: true },
+  { tab: 'plugins', label: 'Rescan plug-ins', pluginsOnly: true },
   // Desktop (the light round the screen, the desktop's own windows and the
   // desk cleared are Windows only; the tab, its lyric styles, the Edge light
   // and the widgets' looks - for WRLD's Widgets layout - are everywhere)
@@ -801,6 +808,9 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   const contentRef = useRef<HTMLDivElement>(null)
   // Sidebar order, iOS Settings style: a colored badge per page, and `gap`
   // starting a new cluster.
+  // Plug-ins only exist where this build can host them (Windows desktop, for now).
+  const vstHost = useVstPlugins().available
+  const vstAvailable = !!vstHost
   const tabs: { id: Tab; label: string; icon: ElementType; color: string; gap?: boolean }[] = [
     { id: 'account', label: 'Account', icon: User, color: '#64748b' },
     { id: 'general', label: 'General', icon: SlidersHorizontal, color: '#6b7280', gap: true },
@@ -812,6 +822,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     { id: 'desktop', label: 'Desktop', icon: Lightbulb, color: '#f59e0b', gap: true },
     { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, color: '#475569' },
     ...(isElectron ? [{ id: 'library' as Tab, label: 'Library & storage', icon: FolderOpen, color: '#0891b2' }] : []),
+    ...(isElectron && vstAvailable ? [{ id: 'plugins' as Tab, label: 'Plug-ins', icon: AudioLines, color: '#7c3aed' }] : []),
     ...(isElectron ? [{ id: 'app' as Tab, label: 'App', icon: Monitor, color: '#4f46e5' }] : []),
     ...(isElectron && developerMode ? [{ id: 'developer' as Tab, label: 'Developer', icon: Wrench, color: '#374151' }] : []),
     { id: 'about', label: 'About', icon: Info, color: '#0ea5e9', gap: true },
@@ -820,6 +831,9 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   useEffect(() => {
     if (tab === 'developer' && !developerMode) setTab('app')
   }, [tab, developerMode, account?.is_donor])
+  useEffect(() => {
+    if (tab === 'plugins' && vstHost === false) setTab('app')
+  }, [tab, vstHost])
 
   // ── Settings search — a flat filter over SETTINGS_SEARCH_INDEX rather than
   // per-tab content, since matches can live on a tab you're not currently
@@ -832,6 +846,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     ? SETTINGS_SEARCH_INDEX.filter((r) =>
         (!r.electronOnly || isElectron) &&
         (!r.devOnly || developerMode) &&
+        (!r.pluginsOnly || vstAvailable) &&
         (r.label.toLowerCase().includes(settingsQueryTrimmed) || r.sub?.toLowerCase().includes(settingsQueryTrimmed))
       )
     : []
@@ -2632,6 +2647,9 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                 </SettingsGroup>
               </div>
             )}
+
+            {/* ── Plug-ins ── */}
+            {!settingsQueryTrimmed && tab === 'plugins' && isElectron && vstAvailable && <VstPluginSettings />}
 
             {/* ── App ── */}
             {!settingsQueryTrimmed && tab === 'app' && isElectron && (

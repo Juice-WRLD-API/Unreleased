@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, type ReactNode, type CSSProperties } from 
 import { IS_FLOAT_WINDOW, useStore } from '../store/useStore'
 import { attachToMainWindow } from '../lib/windowSync'
 import {
-  Loader2, Check, AlertCircle, LogIn, Clock, X, ChevronDown, ChevronLeft, ChevronUp, Award, Music2, FileText, Pencil, Plus, Trash2, FolderOpen, PictureInPicture2, Minimize2, AudioLines,
+  Loader2, Check, AlertCircle, LogIn, X, ChevronDown, ChevronLeft, ChevronUp, Music2, FileText, Pencil, Plus, Trash2, FolderOpen, PictureInPicture2, Minimize2, AudioLines,
 } from 'lucide-react'
 import FilePickerModal from './FilePickerModal'
 import ThemedSelect from './ThemedSelect'

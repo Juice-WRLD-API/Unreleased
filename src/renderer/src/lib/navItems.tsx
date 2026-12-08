@@ -1,4 +1,4 @@
-import { BarChart3, Bell, BookOpen, Download, Gamepad2, HardDrive, Heart, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users } from 'lucide-react'
+import { AtSign, AudioWaveform, BarChart3, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Bell, Dna, TrendingUp, BookOpen, Clapperboard, Image as ImageIcon, Download, Gamepad2, HardDrive, Heart, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, HandCoins, Trophy, Upload, User, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -48,6 +48,9 @@ export const NAV_ITEMS: NavItemDef[] = [
   // MOBILE_HIDDEN_VIEWS) - Home's Games section already covers it directly.
   { view: 'heardle', label: 'Games', icon: <Gamepad2 size={18} />, defaultHidden: true },
   { view: 'playlists', label: 'Playlists', icon: <ListMusic size={18} /> },
+  // Mix studio-session takes, remaster unsurfaced songs. Desktop only: it's a
+  // timeline editor (MOBILE_HIDDEN_VIEWS in useMobileNavTabs).
+  { view: 'studio', label: 'Studio', icon: <AudioWaveform size={18} />, defaultHidden: true },
   { view: 'chat', label: 'Chat', icon: <ChatNavIcon size={18} />, staffOnly: true },
   // Off by default, addable from Settings → Menu items - same as Liked/Docs
   // below. (No mobileOverflow: that flag forces a tab into the "More" sheet
