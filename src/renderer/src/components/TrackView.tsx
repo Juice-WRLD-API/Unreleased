@@ -11,6 +11,7 @@ import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
 import GrailButton from './GrailButton'
+import { AnnotatedLyrics } from './LyricAnnotations'
 import { SongGroupBuys } from './groupBuysShared'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
@@ -165,6 +166,13 @@ export default function TrackView(): JSX.Element {
           count={song.snippet_count}
           className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4"
         />
+        <AnnotatedLyrics
+          songId={song.id}
+          lyrics={song.lyrics}
+          syncedLyrics={song.synced_lyrics}
+          className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4"
+        />
+
         <SongRelatedRows songId={song.id} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
         <SongLinksCard songId={song.id} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
         {/* Comments posted from here carry no time; the player's panel offers one. */}

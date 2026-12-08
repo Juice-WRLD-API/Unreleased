@@ -84,6 +84,7 @@ const NOT_APPLICABLE = {
   'presenceApi.startPresence': "the main window's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',
+  'annotationAnchors.lyricLinesOf': 'no request: splits lyrics into lines (lyrics.parseLrc is counted as one by a false name match); annotations --lines prints them',
 }
 
 // Bare fetch() calls outside lib/ that are not calls to the app's API.

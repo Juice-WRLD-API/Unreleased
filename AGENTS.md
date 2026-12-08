@@ -551,6 +551,21 @@ never create a `<video>`, they show `/files/thumbnail/` frames (not
 plus `publishSnippetChange` (which every list follows) for trusted accounts,
 a suggestion with a "sent for review" note for everyone else.
 
+**Lyric annotations.** Notes on one to four lyric lines (backend
+`library/annotations.py`, `docs/32-lyric-annotations.md`; client
+`lib/annotationsApi.ts`, `lib/annotationAnchors.ts`, state
+`hooks/useSongAnnotations.ts`, UI `components/LyricAnnotations.tsx`, admin tab
+`annotations`; terminal `annotations`, `annotate`, `annotation`). A note is
+tied to its lines' text, not their index: `placeAnnotations` finds
+`anchor_text` in the lines `lyricLinesOf` gives (synced line texts, else the
+plain lines), nearest `anchor_index` when it repeats, and a note whose text
+is gone is "detached" (listed, not marked). Index lines with `lyricLinesOf`
+everywhere, including when writing a note, or `anchor_index` drifts. Marks
+show in `LyricsDisplay` (not compact, not over 999 FM) and in
+`AnnotatedLyrics` (song page and Song info, where Annotate lives); WRLD and
+the Desktop lyric styles stay clean. Untrusted authors' notes and their edits
+wait for review; votes are optimistic.
+
 **Song page extras.** Five blocks on the track page and Song info (backend
 `juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
 `lib/presenceApi.ts`, `lib/songExtrasApi.ts`, UI `components/SongExtras.tsx`;
@@ -887,6 +902,18 @@ entries that stop being true.
   its unmount cleanup cancelled the queued frame without clearing `frameRef`, so
   after Strict Mode's remount `schedule()` thought a frame was pending forever.
   A canvas view that schedules through a frame ref clears it in cleanup.
+
+- 2026-12-04: The backend tests can run on the staging server, which has a
+  venv and settings (see the 2026-11-22 entry): copy changed files over, run
+  `manage.py test` / `check` / `makemigrations --check --dry-run` there, then
+  `git checkout -- .` before pulling. The first full run found real bugs the
+  hand-written code hid: a 31-character index name (Django allows 30 for
+  indexes), `build_people` putting unsaved models in a set, an `annotate(Count)`
+  that dropped `Meta.ordering` (My proposals listed oldest first; order
+  explicitly after an aggregate), an audit field named `name` (reserved on
+  `LogRecord`; `audit.py` now renames such fields) and a staff query filtering
+  on the `is_manager` property. Hand-run commands there need
+  `USE_REDIS_CACHE=1`, or their cache clears miss the servers' Redis cache.
 
 - 2026-12-02: The web phones' `Segmented` (`components/mobile/Segmented.tsx`)
   is built for two to four choices (equal-width segments); the port first
