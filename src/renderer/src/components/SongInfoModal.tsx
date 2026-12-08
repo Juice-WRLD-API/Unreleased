@@ -22,6 +22,7 @@ import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
+import SongSnippets from './SongSnippets'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
 
@@ -609,6 +610,11 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
 
           <MusicVideoSection song={displaySong} onLeave={onClose} />
 
+          <SongSnippets
+            songId={displaySong.id}
+            count={displaySong.snippet_count}
+            className="px-3 py-3 -mx-3"
+          />
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
 

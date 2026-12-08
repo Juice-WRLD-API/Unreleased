@@ -31,6 +31,7 @@ import LogsTab from './LogsTab'
 import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
 import WrldFootageAdminTab from './WrldFootageAdminTab'
+import SnippetSuggestionsTab from './SnippetSuggestionsTab'
 import AdminSidebar from './AdminSidebar'
 import {
   BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
@@ -57,7 +58,7 @@ import { useContentMotion } from '../hooks/useContentMotion'
 type Tab = AdminTab
 
 // Sections that draw their own page header (the review queues and Replace comp).
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'snippet-fixes'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -124,7 +125,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'snippet-fixes', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -347,6 +348,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('thanks') && (
           <div className={tab === 'thanks' ? 'h-full' : 'hidden'}>
             <ThanksAdminTab />
+          </div>
+        )}
+        {visited.has('snippet-fixes') && (
+          <div className={tab === 'snippet-fixes' ? 'h-full' : 'hidden'}>
+            <SnippetSuggestionsTab />
           </div>
         )}
         {visited.has('wrld-footage') && (

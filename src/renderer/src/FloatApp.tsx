@@ -24,6 +24,7 @@ import ReportModal from './components/ReportModal'
 import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import AppToastHost from './components/AppToastHost'
+import SnippetViewerHost from './components/SnippetViewerHost'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const el = (window as any).electron
@@ -286,6 +287,8 @@ export default function FloatApp({ view }: { view: string }): JSX.Element {
           setting off, openConvert falls back to an in-app dialog). The convert
           window itself renders it as its own view above, so skip it there. */}
       {view !== 'convert' && <ConvertFormatModal />}
+      {/* Song info's snippets play in this window's own viewer. */}
+      {view === 'song-info' && <SnippetViewerHost />}
     </div>
   )
 }

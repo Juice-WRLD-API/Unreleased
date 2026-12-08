@@ -36,6 +36,8 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
   party: () => import('../components/PartyView'),
+  snippets: () => import('../components/SnippetsView'),
+  footage: () => import('../components/SnippetsView'),
 }
 
 // Views only staff can reach. Everyone else never opens them, so loading them

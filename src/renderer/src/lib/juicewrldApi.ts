@@ -35,6 +35,9 @@ export interface JWApiSong {
   id: number
   public_id?: number | null
   name: string
+  /** Videos under Snippets/ linked to the song (song list and detail reads
+   *  only; absent elsewhere and from older servers). docs/47-snippets.md. */
+  snippet_count?: number
   original_key?: string | null
   track_titles: string[]
   path: string

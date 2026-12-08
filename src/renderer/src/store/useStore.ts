@@ -1618,6 +1618,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'thanks': '/thank-you',
       'status': '/status',
       'party': '/party',
+      'snippets': '/snippets',
+      'footage': '/snippets/footage',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
