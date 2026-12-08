@@ -123,6 +123,20 @@
 .progress .rail { background: rgba(255, 255, 255, 0.16); }
 .progress .fill { background: rgba(255, 255, 255, 0.9); transform-origin: left center; transform: scaleX(0); }
 .progress.thick .rail, .progress.thick .fill { height: calc(4px * var(--s)); }
+/* The waveform (the app's waveform seek bar): a taller line, the row above it a little shorter so the bar keeps its
+   height. Until the bars are in, the plain line waits in the middle of the box. */
+.progress .wave { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
+.progress .wave.rest { opacity: 0.3; transition: opacity 0.22s ease-out; }
+.progress .wave.played { opacity: 0.92; }
+#bar.has-wave .strip { gap: calc(2px * var(--s)); }
+#bar.has-wave .strip-row { height: calc(32px * var(--s)); }
+#bar.has-wave .cover-button { width: calc(30px * var(--s)); height: calc(30px * var(--s)); }
+#bar.has-wave .progress { height: calc(14px * var(--s)); cursor: pointer; }
+#bar.has-wave .progress .rail, #bar.has-wave .progress .fill { bottom: calc(6px * var(--s)); }
+#bar.has-wave .progress.thick .rail, #bar.has-wave .progress.thick .fill { bottom: calc(5px * var(--s)); }
+#bar.has-wave .progress.drawn .wave { display: block; }
+#bar.has-wave .progress.drawn .rail, #bar.has-wave .progress.drawn .fill { display: none; }
+#bar.has-wave .progress.drawn.thick .wave.rest { opacity: 0.45; }
 
 .volume { display: flex; align-items: center; gap: calc(4px * var(--s)); }
 .volume input { width: 0; opacity: 0; transition: width 0.4s cubic-bezier(0.3, 1.2, 0.5, 1), opacity 0.3s; -webkit-appearance: none; appearance: none; height: calc(4px * var(--s));

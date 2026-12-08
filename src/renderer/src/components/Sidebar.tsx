@@ -12,6 +12,7 @@ import type { PlaylistContextMenuState } from './PlaylistContextMenu'
 import { lazyOverlay } from '../lib/lazyView'
 import { accountDisplayName, initial } from '../lib/format'
 import { ELECTRON_TITLEBAR_CLEARANCE_X } from '../lib/platform'
+import { useTermFullscreen } from '../lib/terminal/fullscreenStore'
 import ContextMenu from './ContextMenu'
 import NavPillGrip from './NavPillGrip'
 import { useSlidingIndicator } from '../hooks/useSlidingIndicator'
@@ -44,6 +45,10 @@ export default function Sidebar(): JSX.Element {
     useRadioChatStore.getState().setPopupOpen(!fmChatOpen)
   }
   const isElectron = navigator.userAgent.includes('Electron')
+  // A fullscreen terminal covers the window; its header must win the clicks
+  // in that band, so this sidebar's drag strips step aside (see App.tsx).
+  const termFull = useTermFullscreen()
+  const dragStrip = isElectron && appMenuPosition !== 'title-bar' && !(termFull && activeView === 'terminal')
 
   const [collapsed, setCollapsed] = useState<boolean>(
     () => localStorage.getItem(LS_COLLAPSED) === 'true'
@@ -420,7 +425,7 @@ export default function Sidebar(): JSX.Element {
             and swallow their clicks (see WindowControls in App.tsx). The
             strip sits above the glass bar, so the window buttons share the
             band with it rather than overlapping the bar. */}
-        {isElectron && sidebarPosition === 'top' && appMenuPosition !== 'title-bar' && (
+        {dragStrip && sidebarPosition === 'top' && (
           <div className="shrink-0 h-7 select-none" style={{ WebkitAppRegion: 'drag', marginRight: ELECTRON_TITLEBAR_CLEARANCE_X } as React.CSSProperties} />
         )}
         {/* On top the bar floats over the page (App.tsx, --nav-dock), so it
@@ -489,7 +494,7 @@ export default function Sidebar(): JSX.Element {
           it doesn't visually run into the buttons when the sidebar is wide
           enough to sit under them (expanded width, or any width once
           collapsed still tucks under the min/max/close cluster). */}
-      {isElectron && appMenuPosition !== 'title-bar' && (
+      {dragStrip && (
         <div
           className={`shrink-0 select-none ${sidebarPosition === 'right' ? 'h-9' : 'h-7'}`}
           style={{

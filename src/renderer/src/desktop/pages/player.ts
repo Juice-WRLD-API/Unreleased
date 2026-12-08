@@ -154,6 +154,10 @@ class Bar {
   shownTitle = ''
   shownCover: string | null | undefined = undefined
   wasLiked = false
+  waveRest: HTMLCanvasElement
+  wavePlayed: HTMLCanvasElement
+  /** What the waveform was last drawn from: its key, whether it had bars, and the line's size. */
+  waveDrawn = ''
 
   constructor(host: HTMLElement) {
     this.host = host
@@ -168,7 +172,7 @@ class Bar {
           <button class="heart" data-action="like" aria-label="Like">${icons.heart}${icons.heartFill}</button>
           <button class="more" data-action="more" data-menu-button aria-label="More options" title="More options">${icons.ellipsis}</button>
         </div>
-        <div class="progress"><div class="rail"></div><div class="fill"></div></div>
+        <div class="progress"><div class="rail"></div><div class="fill"></div><canvas class="wave rest"></canvas><canvas class="wave played"></canvas></div>
       </div>
       <div class="bar-right">${button('equalizer', 15, { label: 'Equalizer' })}${button('lyrics', 15, { label: 'Lyrics' })}${button('clear', 14, { label: 'Clear the desk' })}<div class="volume"><input type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Volume">${button('volume', 15, { label: 'Volume' })}</div></div>`
     sizeButtons(host)
@@ -188,6 +192,9 @@ class Bar {
     this.fill = $('.fill', host)
     this.slider = $('.volume input', host)
     this.heart = $('.heart', host)
+    this.waveRest = $('.wave.rest', host)
+    this.wavePlayed = $('.wave.played', host)
+    new ResizeObserver(() => this.drawWave()).observe(this.progress)
     frosted($('.bar-glass', host), live, () => live.settings?.player.frost ?? 0.35)
 
     host.addEventListener('click', (event) => {
@@ -293,7 +300,52 @@ class Bar {
     // The song's menu: there while something plays.
     $('[data-action="more"]', this.host).classList.toggle('gone', !t)
     if (!this.volumeTouched && typeof state.volume === 'number') { this.slider.value = String(state.volume); this.paintVolume(state.volume) }
+    // The waveform takes the line's place: its taller box as soon as the song has one, the bars once they're in.
+    this.host.classList.toggle('has-wave', !!state.waveform)
+    this.drawWave()
     this.restartLine()
+  }
+
+  /** The song's bars, as the app's waveform seek bar draws them: the played part a brighter copy, clipped. */
+  drawWave(): void {
+    const wf = live.state.waveform
+    const bars = wf?.bars
+    const width = this.progress.clientWidth
+    const height = this.progress.clientHeight
+    const key = `${wf?.key ?? ''}|${!!bars}|${width}x${height}`
+    if (key === this.waveDrawn) return
+    this.waveDrawn = key
+    this.progress.classList.toggle('drawn', !!bars?.length && width > 0)
+    if (!bars?.length || !width || !height) return
+    const dpr = Math.max(1, Math.min(3, devicePixelRatio || 1))
+    const w = Math.max(1, Math.round(width * dpr))
+    const h = Math.max(1, Math.round(height * dpr))
+    const s = live.fit * (0.8 + 0.45 * (live.settings?.player.size ?? 0.45))
+    const barW = Math.max(1, 2 * s * dpr)
+    const step = barW + Math.max(1, s * dpr)
+    const count = Math.max(1, Math.floor((w + step - barW) / step))
+    const minH = Math.max(1, 2 * s * dpr)
+    for (const canvas of [this.waveRest, this.wavePlayed]) {
+      canvas.width = w
+      canvas.height = h
+      const g = canvas.getContext('2d')
+      if (!g) continue
+      g.clearRect(0, 0, w, h)
+      g.fillStyle = '#fff'
+      for (let i = 0; i < count; i++) {
+        // Each drawn bar is the loudest of the server bars it covers.
+        const lo = Math.floor((i / count) * bars.length)
+        const hi = Math.max(lo + 1, Math.floor(((i + 1) / count) * bars.length))
+        let v = 0
+        for (let j = lo; j < hi && j < bars.length; j++) if (bars[j] > v) v = bars[j]
+        const bh = Math.max(minH, (v / 255) * h)
+        g.beginPath()
+        if (g.roundRect) g.roundRect(i * step, (h - bh) / 2, barW, bh, barW / 2)
+        else g.rect(i * step, (h - bh) / 2, barW, bh)
+        g.fill()
+      }
+    }
+    this.placeLine()
   }
 
   toggleVolume(): void {
@@ -323,6 +375,7 @@ class Bar {
   placeLine(): number {
     const f = this.fraction()
     this.fill.style.transform = `scaleX(${Math.max(f, 0.0001)})`
+    this.wavePlayed.style.clipPath = `inset(0 ${((1 - f) * 100).toFixed(3)}% 0 0)`
     return f
   }
 

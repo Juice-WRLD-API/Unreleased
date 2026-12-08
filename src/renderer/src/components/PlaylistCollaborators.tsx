@@ -7,6 +7,7 @@ import { useStorePick } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import type { PlaylistCollaborators, PlaylistInvitePreview, PlaylistPerson } from '../lib/userApi'
 import { buildImageUrl } from '../lib/juicewrldApi'
+import { routeUrl } from '../lib/apiServers'
 import { copyText } from '../lib/clipboard'
 import { showAppToast } from '../lib/appToast'
 
@@ -14,12 +15,21 @@ import { showAppToast } from '../lib/appToast'
 // and whoever opens it joins. Collaborators add, remove and reorder songs;
 // the name, description, cover, visibility and deleting stay with the owner.
 
+/** People payloads carry custom avatars as a site-relative API path
+ *  (`/juicewrld/accounts/avatar/<id>/?v=`); send it to the configured API. */
+function avatarSrc(avatar: string): string {
+  if (avatar.startsWith('/juicewrld/')) return routeUrl(avatar.slice('/juicewrld'.length))
+  return buildImageUrl(avatar) ?? ''
+}
+
 export function PersonAvatar({ person, size = 32, className = '' }: {
   person: Pick<PlaylistPerson, 'display_name' | 'avatar'>
   size?: number
   className?: string
 }): JSX.Element {
   const [broken, setBroken] = useState(false)
+  const src = person.avatar ? avatarSrc(person.avatar) : ''
+  useEffect(() => setBroken(false), [src])
   const initial = (person.display_name.trim()[0] ?? '?').toUpperCase()
   return (
     <span
@@ -27,8 +37,8 @@ export function PersonAvatar({ person, size = 32, className = '' }: {
       style={{ width: size, height: size, fontSize: size * 0.42 }}
       title={person.display_name}
     >
-      {person.avatar && !broken
-        ? <img src={person.avatar} alt="" className="w-full h-full object-cover" onError={() => setBroken(true)} />
+      {src && !broken
+        ? <img src={src} alt="" className="w-full h-full object-cover" onError={() => setBroken(true)} />
         : initial}
     </span>
   )

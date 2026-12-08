@@ -40,7 +40,7 @@ import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
 import LyricStageView from './LyricStageView'
 import { playingSeconds } from '../desktop/playClock'
-import WordLyricLine from './WordLyricLine'
+import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
 import LyricsControls from './LyricsControls'
 import { useVizStore } from '../store/vizStore'
 import { setTermFullscreen } from '../lib/terminal/fullscreenStore'
@@ -2362,6 +2362,8 @@ const LyricsPanel = memo(function LyricsPanel({
           <div style={{ height: vpHalf }} />
           {syncedLines.map((line, i) => {
             if (!line.text) return <div key={i} className="h-3" />
+            // Shown under the line it's sung over.
+            if (line.background) return null
             const isActive = i === currentLineIdx
             const dist     = Math.abs(i - currentLineIdx)
             // The active line grows via `transform: scale()`, not a literal
@@ -2429,6 +2431,14 @@ const LyricsPanel = memo(function LyricsPanel({
                     ))}
                   </span>
                 ))}
+                <BackingLyricLines
+                  lines={syncedLines}
+                  backing={line.backing}
+                  active={isActive}
+                  getTime={playingSeconds}
+                  offset={lyricsOffset}
+                  onSeek={(t) => seekAudio(Math.max(0, t + lyricsOffset))}
+                />
               </div>
             )
           })}

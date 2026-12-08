@@ -3,7 +3,7 @@ import type { FormEvent, KeyboardEvent, ReactNode } from 'react'
 import { Clock, Heart, Loader2, LogIn, MessageCircle, Pencil, Trash2, X } from 'lucide-react'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import {
-  COMMENT_MAX_CHARS, commentAge, deleteSongComment, editSongComment, formatCommentTime, getCommentReplies,
+  COMMENT_MAX_CHARS, commentAge, commentEditableUntil, deleteSongComment, editSongComment, formatCommentTime, getCommentReplies,
   getCommentThread, getSongComments, postSongComment, setCommentLiked, type CommentSort, type SongComment,
 } from '../lib/songCommentsApi'
 import { playSongAt, refreshCommentSummary } from '../lib/commentsPanel'
@@ -187,6 +187,18 @@ function CommentRow({ comment, signedIn, isReply, highlight, onLike, onReply, on
   const [editing, setEditing] = useState(false)
   const pending = comment.id < 0
   const author = comment.author
+  const editUntil = commentEditableUntil(comment)
+  const [editOpen, setEditOpen] = useState(() => Date.now() < editUntil)
+  // The edit window closes 5 minutes after posting: hide the pencil then. An
+  // edit already open stays open; the server has the final say on save.
+  useEffect(() => {
+    const left = editUntil - Date.now()
+    setEditOpen(left > 0)
+    if (left <= 0) return
+    const timer = window.setTimeout(() => setEditOpen(false), left)
+    return () => window.clearTimeout(timer)
+  }, [editUntil])
+  const canEdit = comment.is_mine && comment.can_edit !== false && editOpen
 
   if (comment.deleted) {
     return <p id={`song-comment-${comment.id}`} className="text-text-muted text-xs italic py-1.5">This comment was deleted.</p>
@@ -269,7 +281,7 @@ function CommentRow({ comment, signedIn, isReply, highlight, onLike, onReply, on
                 Reply
               </button>
             )}
-            {comment.is_mine && (
+            {canEdit && (
               <button
                 type="button"
                 onClick={() => setEditing(true)}
@@ -487,7 +499,7 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
     if (body === c.body) return true
     try {
       const saved = await editSongComment(c.id, body)
-      setThreads((prev) => mapComments(prev, c.id, (x) => ({ ...x, body: saved.body, edited_at: saved.edited_at })))
+      setThreads((prev) => mapComments(prev, c.id, (x) => ({ ...x, body: saved.body, edited_at: saved.edited_at, can_edit: saved.can_edit, editable_until: saved.editable_until })))
       if (c.position_ms != null) refreshCommentSummary(songId)
       return true
     } catch (err) {

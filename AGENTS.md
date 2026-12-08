@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.128** · updated 2026-12-07. Bump the version and date whenever you
+**Version 1.130** · updated 2026-12-08. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -820,6 +820,21 @@ then its `sing` lights each word, so a style that ignores `sing` (Karaoke
 did) never shows word timing. Outside players that don't read word tags show them as
 text.
 
+Background lines (adlibs sung over a line, `lib/lyricBackground.ts`): a
+line wholly in brackets that starts while the word-timed line above is
+still sung (closing stamp, else last word plus pace and a held-note grace)
+belongs to that line. `parseLrc` marks it `background` and lists it in the
+lead's `backing`; `getCurrentLineIndex` never returns it, and Now Playing
+and WRLD draw it under its lead (`BackingLyricLines`). The Desktop styles
+fold it into the lead's `adlibs` (only wordblock shows them). Never attach
+bracketed lines after a line-timed line: about 1,000 such lines in the
+catalogue (2026-12-08) are sung on their own. The sync tool shares the rule
+(`backgroundLines`), keeps their order and nudges on a chain of their own,
+and in word mode taps them in an Adlibs pass (`SyncPass`); `A` or the Adlib
+button puts a line in brackets. `syncedLyrics.ts` now imports
+`lyricBackground.ts`, so a vm test that loads it must supply that module
+(`scripts/lyric-background.test.cjs` shows how).
+
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in
 `docs/17-nginx-social-preview.md`). Dev server on port 5173.
@@ -1005,6 +1020,15 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-08: The terminal's window dots never worked on desktop: App's
+  fixed drag strip (z-20) paints over the whole view, and Chromium takes
+  `-webkit-app-region` rects in paint order, so the header button's `no-drag`
+  lost to it (an older comment said it wins "whatever the stacking"; it
+  doesn't). A control under a drag strip needs to paint above it, or the
+  strip must step aside: App leaves its strip out on the terminal page, whose
+  header is the drag strip, and Sidebar drops its strips under a fullscreen
+  terminal.
 
 - 2026-12-04: `.glass-pane` sets `position: relative` outside any layer, so it
   beats Tailwind's `fixed` / `absolute`: the lyric note popover (`fixed` plus

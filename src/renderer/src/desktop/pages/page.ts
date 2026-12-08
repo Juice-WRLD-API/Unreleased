@@ -37,6 +37,9 @@ export interface DesktopState {
   fmLive?: boolean | null
   cards?: { from: number; current: number; items: DesktopTrack[] }
   lyrics?: { id: string; lines: TimedLine[] } | null
+  /** The song's waveform for the player's line (the app's waveform seek bar): `bars` (0-255 each) null while they
+   *  load. Null for the plain line. */
+  waveform?: { key: string; bars: number[] | null } | null
   /** The app's lyric size and colors, for the lyric styles that follow them. */
   lyricTune?: LyricTune
   listsVersion?: number

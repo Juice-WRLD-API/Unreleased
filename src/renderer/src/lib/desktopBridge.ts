@@ -24,6 +24,7 @@ import { loadVersionGroupEntries, type SongVersionEntry } from './songVersions'
 import { memberVersionPrefs, prefLabel, versionPrefToggles } from './versionPrefs'
 import { showAppToast } from './appToast'
 import { copyText } from './clipboard'
+import { getWaveform, waveformSource } from './waveformApi'
 import { trackShareUrl } from './platform'
 import { addSongsInBackground, addTracksInBackground } from './optimisticPlaylist'
 import { toggleRadioFm } from '../hooks/useWrldCore'
@@ -596,6 +597,7 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
     push({ versionPrefs: { preferred: [...preferred], excluded: [...excluded] } })
   }
   let sentLength = 0
+  let waveformFor: string | null | undefined
   const sendState = (): void => {
     const s = useStore.getState()
     const track = nowTrack(s)
@@ -621,6 +623,18 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       const cover = track?.cover ?? null
       colorsFor = cover
       void albumColorsFor(cover).then((colors) => { if (colorsFor === cover) push({ colors }) })
+    }
+    // The waveform seek bar's bars, for the player's line, under the app's own rule (components/WaveformSeek.tsx):
+    // the setting on and a comp file behind the song. The key goes at once so the line keeps its height; the bars
+    // follow once loaded. Null: the plain line.
+    const wfSource = s.waveformSeek && !s.radioFmActive ? waveformSource(s.currentTrack?.streamUrl) : null
+    const wfKey = wfSource ? `${wfSource.channel ?? ''}\u0000${wfSource.path}` : null
+    if (wfKey !== waveformFor) {
+      waveformFor = wfKey
+      push({ waveform: wfKey ? { key: wfKey, bars: null } : null })
+      if (wfSource && wfKey) void getWaveform(wfSource.path, wfSource.channel).then((wf) => {
+        if (waveformFor === wfKey && wf) push({ waveform: { key: wfKey, bars: Array.from(wf.bars) } })
+      })
     }
     // The last song's versions go at once; the new one's follow when they're known.
     const songId = !s.radioFmActive && s.currentTrack ? userApi.trackIdToSongId(s.currentTrack.id) : null
@@ -659,7 +673,8 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       || s.radioFmMatchedSong !== p.radioFmMatchedSong || s.playlists !== p.playlists || s.playHistory !== p.playHistory || s.radioFmIsLive !== p.radioFmIsLive
       || s.eqEnabled !== p.eqEnabled || s.playbackSpeed !== p.playbackSpeed || s.eqBalance !== p.eqBalance || s.eqMono !== p.eqMono
       || s.eqBoost !== p.eqBoost || s.skipSilence !== p.skipSilence || s.reverbEnabled !== p.reverbEnabled || s.audioFx !== p.audioFx
-      || s.lyricsScale !== p.lyricsScale || s.lyricsColorActive !== p.lyricsColorActive || s.lyricsColorInactive !== p.lyricsColorInactive) later()
+      || s.lyricsScale !== p.lyricsScale || s.lyricsColorActive !== p.lyricsColorActive || s.lyricsColorInactive !== p.lyricsColorInactive
+      || s.waveformSeek !== p.waveformSeek) later()
     // A song with no listed length gets one when its audio loads, which no store key says.
     else if (s.currentTime !== p.currentTime && !s.radioFmActive && playingLength(s) !== sentLength) later()
   })

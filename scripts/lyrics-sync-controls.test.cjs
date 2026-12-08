@@ -7,10 +7,13 @@ const test = require('node:test')
 const compile = source => ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText
-const model = { exports: {} }
-vm.runInNewContext(compile(fs.readFileSync('src/renderer/src/lib/syncedLyrics.ts', 'utf8')), {
-  module: model, exports: model.exports,
-})
+const load = (file, require) => {
+  const mod = { exports: {} }
+  vm.runInNewContext(compile(fs.readFileSync(file, 'utf8')), { module: mod, exports: mod.exports, require })
+  return mod.exports
+}
+const background = load('src/renderer/src/lib/lyricBackground.ts')
+const model = { exports: load('src/renderer/src/lib/syncedLyrics.ts', p => (p === './lyricBackground' ? background : require(p))) }
 const source = fs.readFileSync('src/renderer/src/components/SyncedLyricsTool.tsx', 'utf8').replaceAll('\r\n', '\n')
 const block = (start, end) => {
   const from = source.indexOf(start)
@@ -22,7 +25,7 @@ const block = (start, end) => {
 function controls(mode, text) {
   const state = {
     ...model.exports, mode, lines: model.exports.linesFromPlain(text),
-    sel: null, lastStamped: null, stampFinished: false, readOnly: false,
+    sel: null, lastStamped: null, stampFinished: false, readOnly: false, syncPass: undefined,
     time: 1.38, seeks: [], toggles: [],
     keyOwners: ['tool'], me: { current: 'tool' }, keyHandler: {},
     isTyping: () => false, flashOn: () => {},

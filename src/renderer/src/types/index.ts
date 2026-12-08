@@ -185,8 +185,14 @@ export interface SyncedLyricLine {
   time: number // seconds
   text: string
   /** Word times from enhanced LRC (`<0:06.88>No,`), when the line has them.
-   *  Joined with single spaces, the words' text is `text`. */
+   *  Joined with single spaces, the words' text is `text`. A background line
+   *  always has words, spread over it when the LRC only times the line. */
   words?: SyncedLyricWord[]
+  /** Sung over the line before it (lib/lyricBackground.ts): never the current
+   *  line, shown under the one it belongs to. */
+  background?: true
+  /** This line's background lines: indexes into the same list. */
+  backing?: number[]
 }
 
 export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'local-editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'studio' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'public-profile' | 'chat' | 'terminal' | 'track' | 'download' | 'thanks' | 'status' | 'party' | 'grails' | 'snippets' | 'footage' | 'covers' | 'groupbuys' | 'community' | 'charts' | 'dna' | 'people' | 'collabs' | 'catalogue-stats' | 'song-web' | 'lore' | 'socials' | 'explore' | 'settings' | 'not-found'
