@@ -44,7 +44,10 @@ import { useVirtualWindow, useVariableVirtualWindow } from '../hooks/useVirtualW
 import { runLog } from '../lib/runLog'
 import { showAppToast } from '../lib/appToast'
 import { formatDuration, displayDate, dateSortValue, compareDates } from '../lib/format'
-import { parseSearchQuery, matchesFieldFilters, filterApiFields, textMatches } from '../lib/trackerSearch'
+import { parseSearchQuery, matchesFieldFilters, filterApiFields, filterWants, textMatches } from '../lib/trackerSearch'
+import { TRACKER_SEARCH_EVENT, fieldToken } from '../lib/trackerNav'
+import { groupBuySongIds } from '../lib/groupBuysApi'
+import TrackerBeats from './TrackerBeats'
 import { displaySongName } from '../lib/songPrefs'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { loadEraFullNames, eraLabel, listEras } from '../lib/eras'
@@ -2279,6 +2282,20 @@ export default function ApiTrackerView(): JSX.Element {
     return () => window.removeEventListener('popstate', onPopState)
   }, [resetSongs])
 
+  // openTrackerSearch (song page beat links, the Beats strip, the terminal)
+  // while this view is already up.
+  useEffect(() => {
+    const onSearch = (e: Event): void => {
+      const q = (e as CustomEvent<string>).detail ?? ''
+      setTrackerTab('songs')
+      setSearch(q)
+      setDebouncedSearch(q)
+      resetSongs()
+    }
+    window.addEventListener(TRACKER_SEARCH_EVENT, onSearch)
+    return () => window.removeEventListener(TRACKER_SEARCH_EVENT, onSearch)
+  }, [resetSongs])
+
   useEffect(() => {
     apiFetch<JWApiStats>('/stats/').then(setStats).catch(console.error)
     // /eras/ is paginated (34 across 2 pages) - going through the shared loader
@@ -2362,12 +2379,26 @@ export default function ApiTrackerView(): JSX.Element {
     return ids.size ? (peekTrackerCatalog('') ?? []).filter((s) => ids.has(s.id)) : []
   }, [catalog, parsedSearch.freeText, searchPrefs])
 
+  // `is:liked` and `has:groupbuy` read lib/searchLookups.ts: re-filter when
+  // likes change or the group buys arrive.
+  const wantsLiked = filterWants(parsedSearch.filters, 'is', 'liked')
+  const likedForSearch = useStore((s) => (wantsLiked ? s.likedTrackIds : null))
+  const wantsGroupBuys = filterWants(parsedSearch.filters, 'has', 'groupbuy')
+  const [groupBuysLoaded, setGroupBuysLoaded] = useState(0)
+  useEffect(() => {
+    if (!wantsGroupBuys) return
+    let cancelled = false
+    groupBuySongIds().then(() => { if (!cancelled) setGroupBuysLoaded((n) => n + 1) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [wantsGroupBuys])
+
   const songs = useMemo(
     () => (renamedHits.length ? [...catalog, ...renamedHits] : catalog)
       .filter((s) => matchesFilters(s) && matchesFieldFilters(s, parsedSearch.filters)),
     // searchPrefs: a title:"..." filter matches renames too.
+    // likedForSearch / groupBuysLoaded: is:liked, has:groupbuy.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog, renamedHits, matchesFilters, parsedSearch.filters, searchPrefs],
+    [catalog, renamedHits, matchesFilters, parsedSearch.filters, searchPrefs, likedForSearch, groupBuysLoaded],
   )
 
   // Only the title sort reads the prefs, so other sorts don't re-run on every
@@ -2463,7 +2494,7 @@ export default function ApiTrackerView(): JSX.Element {
     return sorted
     // searchPrefs: the haystack's displaySongName reads renames.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, snippetFilter, matchesFilters, linkSessionEdit, searchPrefs])
+  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, snippetFilter, matchesFilters, linkSessionEdit, searchPrefs, likedForSearch, groupBuysLoaded])
 
   useEffect(() => {
     const el = listScrollRef.current
@@ -2853,6 +2884,11 @@ export default function ApiTrackerView(): JSX.Element {
               </button>
             )}
           </div>
+
+          <TrackerBeats
+            query={parsedSearch.freeText}
+            onPick={(name) => { const q = fieldToken('beat', name); setSearch(q); setDebouncedSearch(q); resetSongs() }}
+          />
 
           {/* Second row - mobile-only category select (desktop uses the filter popover above) */}
           <div className="md:hidden flex items-center gap-2 flex-wrap">

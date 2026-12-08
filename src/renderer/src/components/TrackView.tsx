@@ -10,6 +10,7 @@ import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
 import { SongGroupBuys } from './groupBuysShared'
+import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 
 // Public track page - a real, shareable URL for a single song (unlike an
@@ -109,11 +110,12 @@ export default function TrackView(): JSX.Element {
           <p className="text-subhead md:text-sm md:tracking-normal text-text-secondary md:text-text-muted truncate">{track.artist}{song.era?.name ? ` · ${song.era.name}` : ''}{duration !== '0:00' ? ` · ${duration}` : ''}</p>
           <ListeningPill songId={song.id} className="mt-2" />
 
-          {(song.album || song.producers || song.engineers) && (
+          {(song.album || song.producers || song.engineers || hasBeatCredits(song)) && (
             <div className="mt-3 pt-3 border-t border-[var(--separator)] md:border-[var(--border)] space-y-1 text-footnote md:text-xs md:tracking-normal">
               {song.album && <p className="truncate"><span className="text-text-muted">Album: </span><span className="text-text-primary">{song.album}</span></p>}
               {song.producers && <p className="truncate"><span className="text-text-muted">Producers: </span><span className="text-text-primary">{song.producers}</span></p>}
               {song.engineers && <p className="truncate"><span className="text-text-muted">Engineers: </span><span className="text-text-primary">{song.engineers}</span></p>}
+              <BeatCreditLinks song={song} compact />
             </div>
           )}
 

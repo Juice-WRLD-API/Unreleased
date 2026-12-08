@@ -49,8 +49,14 @@ export interface JWApiSong {
   recording_locations?: string | null
   record_dates?: string | null
   bitrate?: string | null
-  bpm?: number | null
+  /** Text on the server ("150", "142.5"); older payloads and forms used numbers. */
+  bpm?: string | number | null
   key?: string | null
+  /** Where bpm/key came from; see lib/bpmKey.ts (docs/40-bpm-and-key.md). */
+  bpm_source?: BpmKeySource | null
+  key_source?: BpmKeySource | null
+  bpm_confidence?: number | null
+  key_confidence?: number | null
   additional_information?: string | null
   file_names?: string | null
   instrumentals?: string | null
@@ -1066,3 +1072,5 @@ export const CATEGORY_COLORS: Record<string, string> = {
   unsurfaced:        'text-amber-400  bg-amber-400/10  border-amber-400/25',
   recording_session: 'text-purple-400 bg-purple-400/10 border-purple-400/25',
 }
+
+export type BpmKeySource = 'editor' | 'analysis' | 'filename' | ''

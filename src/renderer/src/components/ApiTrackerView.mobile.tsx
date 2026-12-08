@@ -31,7 +31,10 @@ import { triggerDownload } from '../lib/apiFilesShared'
 import { versionsEnabled, linkSongVersion, getOwnVersionMeta, setGroupVersionTitle } from '../lib/versionsApi'
 import { fetchAllCompactGroups, filterCompactGroups, invalidateCompactGroupsCache, subscribeCompactGroupsInvalidation } from '../lib/compactGroups'
 import type { CompactGroup } from '../lib/compactGroups'
-import { parseSearchQuery, matchesFieldFilters, filterApiFields, textMatches } from '../lib/trackerSearch'
+import { parseSearchQuery, matchesFieldFilters, filterApiFields, filterWants, textMatches } from '../lib/trackerSearch'
+import { TRACKER_SEARCH_EVENT, fieldToken } from '../lib/trackerNav'
+import { groupBuySongIds } from '../lib/groupBuysApi'
+import TrackerBeats from './TrackerBeats'
 import { displaySongName } from '../lib/songPrefs'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { useVirtualWindow } from '../hooks/useVirtualWindow'
@@ -909,8 +912,22 @@ export default function ApiTrackerView(): JSX.Element {
   // param - so a query using it forces fetch-all mode (below) and gets
   // filtered here instead of trusting the server to have applied it.
   const parsedSearch = useMemo(() => parseSearchQuery(debouncedSearch), [debouncedSearch])
+  // `is:liked` and `has:groupbuy` read lib/searchLookups.ts: re-filter when
+  // likes change or the group buys arrive.
+  const wantsLiked = filterWants(parsedSearch.filters, 'is', 'liked')
+  const likedForSearch = useStore((s) => (wantsLiked ? s.likedTrackIds : null))
+  const wantsGroupBuys = filterWants(parsedSearch.filters, 'has', 'groupbuy')
+  const [groupBuysLoaded, setGroupBuysLoaded] = useState(0)
+  useEffect(() => {
+    if (!wantsGroupBuys) return
+    let cancelled = false
+    groupBuySongIds().then(() => { if (!cancelled) setGroupBuysLoaded((n) => n + 1) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [wantsGroupBuys])
   const matchesSearch = useCallback((song: JWApiSong): boolean =>
-    matchesFieldFilters(song, parsedSearch.filters), [parsedSearch])
+    matchesFieldFilters(song, parsedSearch.filters),
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [parsedSearch, likedForSearch, groupBuysLoaded])
   // ?omit= for the fetch-all request below: phone list and grid rows show no
   // optional fields, so only the Detailed view's chosen fields and any field
   // filters are kept.
@@ -1077,6 +1094,21 @@ export default function ApiTrackerView(): JSX.Element {
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
+  }, [resetSongs])
+
+  // openTrackerSearch (song page beat links, the Beats strip, the terminal)
+  // while this view is already up.
+  useEffect(() => {
+    const onSearch = (e: Event): void => {
+      const q = (e as CustomEvent<string>).detail ?? ''
+      setTrackerTab('songs')
+      setDetail(null)
+      setSearch(q)
+      setDebouncedSearch(q)
+      resetSongs()
+    }
+    window.addEventListener(TRACKER_SEARCH_EVENT, onSearch)
+    return () => window.removeEventListener(TRACKER_SEARCH_EVENT, onSearch)
   }, [resetSongs])
 
   useEffect(() => {
@@ -1577,6 +1609,15 @@ export default function ApiTrackerView(): JSX.Element {
                 ) : undefined}
               />
             </div>
+          )}
+
+          {trackerTab === 'songs' && (
+            <TrackerBeats
+              scroll
+              className="px-4 pb-1"
+              query={parsedSearch.freeText}
+              onPick={(name) => { const q = fieldToken('beat', name); setSearch(q); setDebouncedSearch(q); resetSongs() }}
+            />
           )}
 
           {/* Active filter chips - individually removable, so a multi-select can

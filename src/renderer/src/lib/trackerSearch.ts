@@ -10,6 +10,7 @@
 import { JWApiSong } from './juicewrldApi'
 import { stripApostrophes } from './compactGroups'
 import { displaySongName } from './songPrefs'
+import { parseBeatCredits, parseFileNames, songTempo, parseNumberRange, keyMode, type BeatCredits } from './beatCredits'
 import { isSongLiked, songHasGroupBuy } from './searchLookups'
 
 export interface FieldFilter { field: string; label: string; value: string }
@@ -19,9 +20,98 @@ interface FieldDef {
   keys: string[]
   /** Canonical key shown in the info popover and used as the token's field name. */
   label: string
-  get: (s: JWApiSong) => string
-  /** Optional /songs/ fields `get` reads, so a bulk fetch with ?omit= keeps them. */
+  /** The text a value is looked for in (substring, apostrophes ignored). */
+  get?: (s: JWApiSong) => string
+  /** Replaces the substring test, for fields that aren't text (bpm:, has:). */
+  test?: (s: JWApiSong, value: string) => boolean
+  /** Optional /songs/ fields `get` / `test` read, so a bulk fetch with ?omit= keeps them. */
   api?: string[]
+}
+
+// ─── What a song was made from (lib/beatCredits.ts) ──────────────────────────
+// Parsed once per song object. A catalogue reload brings new objects, so
+// nothing goes stale, and typing never reparses.
+
+const creditsCache = new WeakMap<JWApiSong, BeatCredits>()
+export function songBeatCredits(s: JWApiSong): BeatCredits {
+  let c = creditsCache.get(s)
+  if (!c) { c = parseBeatCredits(s.instrumentals, s.instrumental_names); creditsCache.set(s, c) }
+  return c
+}
+
+const ogCache = new WeakMap<JWApiSong, string>()
+function ogNames(s: JWApiSong): string {
+  let v = ogCache.get(s)
+  if (v == null) { v = parseFileNames(s.file_names).map((e) => e.value).join('\n'); ogCache.set(s, v) }
+  return v
+}
+
+/** The song's tempo: its `bpm`, else the one in its beat's name ("Cite 150BPM"). */
+export function songBpm(s: JWApiSong): number | null {
+  return songTempo(s.bpm as string | number | null | undefined, songBeatCredits(s))
+}
+
+const BEAT_API = ['instrumentals', 'instrumental_names']
+const filled = (v: string | null | undefined): boolean => !!v && !/^\s*(n\/?a|none|unknown|\?)?\s*$/i.test(v)
+
+// ─── has: / is: ──────────────────────────────────────────────────────────────
+// One word each (commas mean "any of": `has:lyrics,synced`). A word that
+// isn't listed matches everything rather than nothing, so a typo doesn't
+// empty the list.
+
+const HAS_FLAGS: Record<string, (s: JWApiSong) => boolean> = {
+  snippets: (s) => !!s.snippet_count,
+  lyrics: (s) => s.has_lyrics ?? !!s.lyrics?.trim(),
+  synced: (s) => s.has_synced_lyrics ?? !!s.synced_lyrics?.trim(),
+  instrumental: (s) => songBeatCredits(s).instrumental.length > 0,
+  session: (s) => s.category === 'recording_session' || filled(s.session_titles) || filled(s.session_tracking),
+  audio: (s) => !!s.path,
+  groupbuy: (s) => songHasGroupBuy(s.id),
+}
+const HAS_ALIASES: Record<string, string> = {
+  snippet: 'snippets', video: 'snippets', videos: 'snippets',
+  lyric: 'lyrics',
+  sync: 'synced', syncedlyrics: 'synced', lrc: 'synced', timed: 'synced',
+  instrumentals: 'instrumental', inst: 'instrumental', beat: 'instrumental',
+  sessions: 'session', sessionfile: 'session', sessionfiles: 'session',
+  file: 'audio', playable: 'audio', stream: 'audio',
+  groupbuys: 'groupbuy', gb: 'groupbuy', buy: 'groupbuy', buys: 'groupbuy',
+}
+
+const IS_FLAGS: Record<string, (s: JWApiSong) => boolean> = {
+  liked: (s) => isSongLiked(s.id),
+  leaked: (s) => s.category === 'unreleased' || filled(s.date_leaked) || filled(s.leak_type),
+  unsurfaced: (s) => s.category === 'unsurfaced',
+  released: (s) => s.category === 'released',
+  unreleased: (s) => s.category === 'unreleased',
+  session: (s) => s.category === 'recording_session',
+}
+const IS_ALIASES: Record<string, string> = {
+  like: 'liked', favorite: 'liked', favourite: 'liked', favorited: 'liked', favourited: 'liked', fav: 'liked',
+  leak: 'leaked',
+  recordingsession: 'session', sessions: 'session',
+}
+
+/** The words `has:` / `is:` understand, for help and completion. */
+export const HAS_WORDS = Object.keys(HAS_FLAGS)
+export const IS_WORDS = Object.keys(IS_FLAGS)
+
+const flagWord = (raw: string, aliases: Record<string, string>): string => {
+  const w = raw.toLowerCase().replace(/[^a-z]/g, '')
+  return aliases[w] ?? w
+}
+
+function flagTest(flags: Record<string, (s: JWApiSong) => boolean>, aliases: Record<string, string>) {
+  return (s: JWApiSong, value: string): boolean => value.split(',').some((raw) => {
+    const f = flags[flagWord(raw, aliases)]
+    return f ? f(s) : true
+  })
+}
+
+/** Whether the query's has:/is: tokens name `word`, so a view loads what it needs. */
+export function filterWants(filters: FieldFilter[], label: 'has' | 'is', word: string): boolean {
+  const aliases = label === 'has' ? HAS_ALIASES : IS_ALIASES
+  return filters.some((f) => f.label === label && f.value.split(',').some((raw) => flagWord(raw, aliases) === word))
 }
 
 const FIELD_DEFS: FieldDef[] = [
@@ -43,7 +133,26 @@ const FIELD_DEFS: FieldDef[] = [
   { keys: ['info', 'additional', 'additionalinfo'],         label: 'info',       get: (s) => s.additional_information ?? '', api: ['additional_information'] },
   { keys: ['instrumental', 'instrumentals'],                label: 'instrumental', get: (s) => [s.instrumentals, s.instrumental_names].filter(Boolean).join(' '), api: ['instrumentals', 'instrumental_names'] },
   { keys: ['album'],                                        label: 'album',      get: (s) => s.album ?? '' },
-  { keys: ['key', 'originalkey'],                           label: 'key',        get: (s) => s.original_key ?? '', api: ['original_key'] },
+  // The tracker's own key for a song (original_key), not its musical key.
+  { keys: ['trackerkey', 'originalkey'],                    label: 'trackerkey', get: (s) => s.original_key ?? '', api: ['original_key'] },
+  // What it was made from, read out of `instrumentals` (lib/beatCredits.ts).
+  { keys: ['beat', 'beats'],                                label: 'beat',       get: (s) => songBeatCredits(s).instrumental.join('\n'), api: BEAT_API },
+  { keys: ['loop', 'loops'],                                label: 'loop',       get: (s) => songBeatCredits(s).loop.join('\n'), api: BEAT_API },
+  { keys: ['midi'],                                         label: 'midi',       get: (s) => songBeatCredits(s).midi.join('\n'), api: BEAT_API },
+  { keys: ['kit', 'loopkit'],                               label: 'kit',        get: (s) => songBeatCredits(s).loopKit.join('\n'), api: BEAT_API },
+  { keys: ['pack', 'beatpack'],                             label: 'pack',       get: (s) => songBeatCredits(s).beatPack.join('\n'), api: BEAT_API },
+  // An OG file's name: the values in `file_names`, without their labels.
+  { keys: ['og', 'ogfile', 'ogfiles'],                      label: 'og',         get: ogNames, api: ['file_names'] },
+  // `bpm:140-160`, `bpm:>150`, `bpm:150`. Songs with no `bpm` use the tempo
+  // in their beat's name.
+  { keys: ['bpm', 'tempo'],                                 label: 'bpm',        test: (s, v) => { const r = parseNumberRange(v); if (!r) return true; const n = songBpm(s); return n != null && n >= r.min && n <= r.max }, api: ['bpm', ...BEAT_API] },
+  { keys: ['key', 'musicalkey'],                            label: 'key',        get: (s) => s.key ?? '', api: ['key'] },
+  { keys: ['mode', 'scale'],                                label: 'mode',       test: (s, v) => { const want = /^min/i.test(v) ? 'minor' : /^maj/i.test(v) ? 'major' : null; return !want || keyMode(s.key) === want }, api: ['key'] },
+  // Flags. `is:grailed` reads your grails (docs/29-grails.md), `is:liked` your
+  // likes; `has:snippets` the linked videos (docs/47-snippets.md), `has:groupbuy`
+  // the group buys (docs/28-group-buys.md), loaded when asked for.
+  { keys: ['is'],                                           label: 'is',         test: flagTest(IS_FLAGS, IS_ALIASES), api: ['date_leaked', 'leak_type'] },
+  { keys: ['has'],                                          label: 'has',        test: flagTest(HAS_FLAGS, HAS_ALIASES), api: [...BEAT_API, 'session_titles', 'session_tracking'] },
 ]
 
 const FIELD_LOOKUP = new Map<string, FieldDef>()
@@ -57,7 +166,9 @@ export const SEARCH_FIELD_HELP: { field: string; example: string }[] = FIELD_DEF
     title: 'Lucid Dreams', artists: 'Juice WRLD', producers: 'Nick Mira', engineers: 'Max Lord',
     era: 'goodbye & good riddance', category: 'unreleased', location: 'Record One', date: '2018',
     leak: 'cdq', dateleaked: '2020', bitrate: '320', release: '2018', files: '.wav', session: 'juice1',
-    notes: 'snippet', info: 'reference', instrumental: 'yes', album: 'Legends Never Die', key: 'lucid',
+    notes: 'snippet', info: 'reference', instrumental: 'yes', album: 'Legends Never Die', trackerkey: 'lucid',
+    beat: 'Cite', loop: 'Skies', midi: 'Fleet', kit: 'Bolt', pack: 'late december', og: 'remember me',
+    bpm: '140-160', key: 'A minor', mode: 'minor', is: 'liked', has: 'synced',
   }[d.label] ?? 'value'}"`,
 }))
 
@@ -152,7 +263,8 @@ export function matchesFieldFilters(song: JWApiSong, filters: FieldFilter[]): bo
   return filters.every(({ field, value }) => {
     const def = FIELD_LOOKUP.get(field)
     if (!def) return true
-    return textMatches(def.get(song), value)
+    if (def.test) return def.test(song, value)
+    return textMatches(def.get?.(song) ?? '', value)
   })
 }
 
