@@ -47,7 +47,6 @@ const NOT_APPLICABLE = {
   'heardleMatchApi.*': 'live versus match runs over a websocket; the REST queue calls are covered by daily versus',
   'notificationSocket.*': 'live notification websocket, not a request/response call',
   'radioChatSocket.*': 'live 999 FM chat websocket; `fmchat say` posts through it',
-  'versusSocket.*': 'live 1v1 match websocket for Wordle and HiLo; the queue is covered by `games versus` and the match plays on the Games page',
   'partySocket.startPartySocket': 'app startup: rejoins the party this device was in',
   'partySocket.sendPartyState': 'sent by partySync whenever a controller plays, pauses or seeks; `party` drives the player, not the socket',
   // Loaders and wrappers over endpoints that have their own command.
@@ -81,14 +80,6 @@ const NOT_APPLICABLE = {
   'tierlistSync.fullSync': 'syncs the tier list page’s local copy through a React hook; the same endpoints are reached by the tierlist command',
   'tierlistSync.pushChanges': 'as fullSync',
   'catalogSync.initCatalogSync': 'startup hook that runs the same Sync passes as `offline now`',
-  // Studio's editor (docs/44-studio.md): its audio work happens in the view. The server calls are `studio`.
-  'sessionMaker.*': "Studio's mixer and session browser: it reads session zips by byte range, decodes takes, renders the mix and keeps downloads on the device. Its listings are Files listings (ls, find), and `studio open` / `studio remaster` open the view",
-  'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
-  'presenceApi.startPresence': "the main window's 30 s heartbeat loop; one heartbeat is `listening ping`",
-  'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
-  'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',
-  'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
-  'annotationAnchors.lyricLinesOf': 'no request: splits lyrics into lines (lyrics.parseLrc is counted as one by a false name match); annotations --lines prints them',
 }
 
 // Bare fetch() calls outside lib/ that are not calls to the app's API.

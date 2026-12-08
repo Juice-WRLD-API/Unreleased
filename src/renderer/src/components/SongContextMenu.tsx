@@ -19,11 +19,7 @@ import { lazyOverlay } from '../lib/lazyView'
 import { addSongsInBackground, addTracksInBackground } from '../lib/optimisticPlaylist'
 import { isPrivateEntry, playlistTrackIds, trackToPlaylistEntry } from '../lib/playlistItems'
 import { downloadFileSmart } from '../lib/cdn'
-import { requestOpenSession, requestRemaster } from '../lib/sessionMakerOpen'
-import { isMobileViewport } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
-import { isGrailable, useGrail } from './GrailButton'
-import { RatePanel } from './StarRating'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -31,7 +27,6 @@ const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
 // lucide's `fill` is a prop, not a class, so the filled variants need to be
 // components of their own to fit an item's `icon` slot.
 const HeartFilled = (p: ComponentProps<typeof Heart>): JSX.Element => <Heart {...p} fill="currentColor" />
-const TrophyFilled = (p: ComponentProps<typeof Trophy>): JSX.Element => <Trophy {...p} fill="currentColor" />
 const CircleArrowDownFilled = (p: ComponentProps<typeof CircleArrowDown>): JSX.Element => <CircleArrowDown {...p} fill="currentColor" />
 
 // The one context menu used everywhere a song can be right-clicked (Tracker,
@@ -176,9 +171,6 @@ export default function SongContextMenu({
   // to a pick-one page.
   const [zipCandidates, setZipCandidates] = useState<JWApiFileEntry[] | null>(null)
   const [zipPage, setZipPage] = useState(false)
-  // The candidate page serves both "Download session" and "Open in Studio".
-  const [zipMode, setZipMode] = useState<'download' | 'open'>('download')
-  const [studioLoading, setStudioLoading] = useState(false)
   const [shareOpen, setShareOpen] = useState(false)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [doneId, setDoneId] = useState<number | null>(null)
@@ -262,38 +254,8 @@ export default function SongContextMenu({
     } catch { showAppToast("Couldn't create the playlist") } finally { setBusyId(null) }
   }
 
-  const openInStudio = (zipPath: string): void => {
-    requestOpenSession(zipPath)
-    useStore.getState().setActiveView('studio')
-    onClose()
-  }
-
-  const findForStudio = async (): Promise<void> => {
-    if (studioLoading || !song) return
-    setStudioLoading(true)
-    try {
-      const candidates = await findSessionZips(song)
-      if (candidates.length === 1) { openInStudio(candidates[0].path); return }
-      setZipCandidates(candidates)
-    } catch {
-      setZipCandidates([])
-    } finally {
-      setStudioLoading(false)
-    }
-    setZipMode('open')
-    setZipPage(true)
-  }
-
-  const remasterInStudio = (): void => {
-    if (!song) return
-    requestRemaster(song.id, song.name)
-    useStore.getState().setActiveView('studio')
-    onClose()
-  }
-
   const loadSessionZips = async (): Promise<void> => {
     if (zipLoading || !song) return
-    setZipMode('download')
     setZipLoading(true)
     try {
       const candidates = await findSessionZips(song)
@@ -316,8 +278,6 @@ export default function SongContextMenu({
   // (e.g. shared-playlist placeholder rows) - treat both as invalid.
   const hasValidSong = songId != null && songId > 0
   const isUnplayable = track.genre === 'unsurfaced' || (track.genre === 'recording_session' && !track.path)
-  // Grails: unsurfaced catalogue songs only (lib/grailsApi.ts).
-  const grail = useGrail(hasValidSong && isGrailable(track.genre) ? songId : null)
   // A local library file with no matching API song - it already lives on
   // disk (so "Download" is meaningless). It can join a synced playlist (as an
   // entry only this device can play) or one of the device-local playlists.
@@ -459,9 +419,6 @@ export default function SongContextMenu({
       )
 
   const showZip = ZIP_OPERATIONS_ENABLED && !!song && !track.path && track.genre === 'recording_session'
-  // Studio needs a desktop-sized screen.
-  const showStudio = !!song && track.genre === 'recording_session' && !isMobileViewport()
-  const showRemaster = !!song && track.genre === 'unsurfaced' && !isMobileViewport()
   const showSessionLink = !!song && !!canLinkSessionFile && track.genre === 'recording_session' && !!onLinkSessionFile
   const canDownload = !!track.path && !isLocalOnly
 
@@ -477,13 +434,11 @@ export default function SongContextMenu({
       zIndex={9999}
       className="w-52"
       page={zipPage ? {
-        title: zipMode === 'open' ? 'Open in Studio' : 'Download session',
+        title: 'Download session',
         onBack: () => setZipPage(false),
         note: zipCandidates && zipCandidates.length > 0 ? 'Multiple matches found - pick one:' : undefined,
         empty: 'No matching ZIP found for this session.',
-        items: (zipCandidates ?? []).map(c => zipMode === 'open'
-          ? { label: c.name, icon: AudioWaveform, onSelect: () => openInStudio(c.path) }
-          : { label: c.name, icon: PackageOpen, onSelect: () => downloadZipEntry(c) }),
+        items: (zipCandidates ?? []).map(c => ({ label: c.name, icon: PackageOpen, onSelect: () => downloadZipEntry(c) })),
       } : null}
       items={[
         onPlay && canQueue && { icon: ListEnd, label: 'Play', onSelect: onPlay },
@@ -504,7 +459,6 @@ export default function SongContextMenu({
         canCopyLink && { icon: linkCopied ? Check : Link2, label: linkCopied ? 'Link copied' : 'Copy link', keepOpen: true, onSelect: handleCopyLink },
         onShowInFiles && !!track.path && { icon: Folder, label: 'Show in Files', onSelect: onShowInFiles },
         canEdit && hasValidSong && { icon: Pencil, label: 'Edit', onSelect: () => useStore.getState().openSongEditor(songId as number) },
-        !canEdit && !account && hasValidSong && { icon: Pencil, label: 'Sign in to suggest an edit', onSelect: () => setShowUserAuth(true) },
         onEditLocalMetadata && { icon: Pencil, label: 'Edit metadata', onSelect: onEditLocalMetadata },
         // Everything that touches the user's actual file lives in its own
         // flyout, so the destructive entries aren't one stray click away.
@@ -523,18 +477,6 @@ export default function SongContextMenu({
           ],
         },
         onToggleLike && { icon: liked ? HeartFilled : Heart, label: liked ? 'Unlike' : 'Like', active: liked, onSelect: onToggleLike },
-        hasValidSong && isGrailable(track.genre) && {
-          icon: grail.grailed ? TrophyFilled : Trophy,
-          label: grail.grailed ? 'Remove grail' : 'Grail it',
-          active: grail.grailed,
-          onSelect: grail.toggle,
-        },
-        // Opens the stars in place (docs/31-ratings-and-reviews.md).
-        hasValidSong && {
-          icon: Star,
-          label: 'Rate…',
-          panel: ({ close }) => <RatePanel songId={songId as number} base={song} onDone={close} />,
-        },
         versionsEnabled && !disableChangeVersion && hasValidSong && {
           icon: Layers,
           label: 'Change version',
@@ -546,16 +488,7 @@ export default function SongContextMenu({
             />
           ),
         },
-        (showZip || showStudio || showRemaster) && 'divider',
-        showStudio && {
-          icon: AudioWaveform,
-          label: studioLoading ? 'Finding session…' : 'Open in Studio',
-          loading: studioLoading,
-          disabled: studioLoading,
-          keepOpen: true,
-          onSelect: findForStudio,
-        },
-        showRemaster && { icon: AudioWaveform, label: 'Remaster in Studio', onSelect: remasterInStudio },
+        showZip && 'divider',
         showZip && {
           icon: PackageOpen,
           label: zipLoading ? 'Finding files…' : 'Download session (ZIP)',

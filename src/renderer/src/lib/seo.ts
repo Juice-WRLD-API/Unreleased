@@ -65,42 +65,6 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description:
       'Guess the Juice WRLD song title letter by letter. A new title every day, and every guess is a real track from the released and unreleased catalog.',
   },
-  games: {
-    path: '/games',
-    title: 'Games - Juice WRLD song games',
-    description:
-      'Daily Juice WRLD games: Heardle, Wordle, HiLo, Leaked First, Beat Credit and Buy-In, plus 1v1 matches against other fans.',
-  },
-  hilo: {
-    path: '/hilo',
-    title: 'HiLo - which Juice WRLD song has more plays?',
-    description:
-      'Two Juice WRLD songs, one question: which has been played more? Keep your streak going in the daily round or play unlimited.',
-  },
-  leakedfirst: {
-    path: '/leaked-first',
-    title: 'Leaked First - which Juice WRLD leak surfaced first?',
-    description:
-      'Pick which of two Juice WRLD leaks surfaced first. The dates get closer the longer your streak runs.',
-  },
-  beatcredit: {
-    path: '/beat-credit',
-    title: 'Beat Credit - who produced this Juice WRLD song?',
-    description:
-      'A Juice WRLD song and four producers. Pick who made the beat, round after round.',
-  },
-  buyin: {
-    path: '/buy-in',
-    title: 'Buy-In - guess the Juice WRLD group buy goal',
-    description:
-      'Guess the listed goal of finished Juice WRLD group buys. The closer your guess, the more points you score.',
-  },
-  studio: {
-    path: '/studio',
-    title: 'Studio - mix Juice WRLD studio sessions',
-    description:
-      'Open a Juice WRLD studio session, line the vocal takes up over the beat, add effects and post your own version of the song.',
-  },
   tierlist: {
     path: '/tierlist',
     title: 'Tier List - rank Juice WRLD songs',
@@ -140,90 +104,19 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Listening party',
     description: 'Listen to Juice WRLD with friends: everyone in the party hears the same song at the same moment.',
   },
-  snippets: {
-    path: '/snippets',
-    title: 'Snippets',
-    description: 'Juice WRLD snippets: short previews of songs from Instagram, lives and the studio, linked to the songs they are from.',
-  },
-  footage: {
-    path: '/snippets/footage',
-    title: 'Footage',
-    description: 'Juice WRLD footage: freestyles, Instagram lives, studio sessions, interviews and official videos.',
-  },
-  covers: {
-    path: '/covers',
-    title: 'Covers',
-    description: 'Juice WRLD cover art from the archive, fan-made and official, by song and by artist. Download any cover or use it as a song\'s cover.',
-  },
-  people: {
-    path: '/people',
-    title: 'People',
-    description: 'Everyone credited on Juice WRLD songs: producers, engineers, featured artists, leakers and cover artists, with their songs by era.',
-  },
-  collabs: {
-    path: '/collaborations',
-    title: 'Collaborations',
-    description: 'Every artist billed with Juice WRLD, ranked by songs together, with released counts and their best-known songs.',
-  },
-  'catalogue-stats': {
-    path: '/stats/catalogue',
-    title: 'Catalogue stats',
-    description: 'The Juice WRLD catalogue in numbers: songs by era and status, leaks and recordings per year, versions, top producers and engineers.',
-  },
-  'song-web': {
-    path: '/web',
-    title: 'Song web',
-    description: 'A map of every Juice WRLD song, grouped by era and linked to songs that share a producer, album, key or tempo.',
-  },
-  lore: {
-    path: '/lore',
-    title: 'Juice Lore',
-    description: "Juice WRLD's life and music, from Chicago and SoundCloud to his albums, his death and the music released since, with a source for every fact and a dated chronology.",
-  },
-  socials: {
-    path: '/socials',
-    title: 'Official socials',
-    description: "Juice WRLD's official accounts, run by his estate, and the Live Free 999 foundation's, with follower counts and the newest posts.",
-  },
-  explore: {
-    path: '/explore',
-    title: 'Explore',
-    description: 'Charts, the people behind Juice WRLD\'s songs, the most-wanted grails, the song web and his story, in one place.',
-  },
-  grails: {
-    path: '/grails',
-    title: 'Grails',
-    description: 'The unsurfaced Juice WRLD songs fans want most, ranked by how many people are waiting on each.',
-  },
   // Personal or unstable surfaces: crawlable in principle, worthless in an
   // index, and in several cases they render empty for a signed-out crawler.
   liked: { path: '/liked', title: 'Liked songs', description: 'Your liked Juice WRLD songs.', noindex: true },
   playlists: { path: '/playlists', title: 'Playlists', description: 'Your playlists and folders.', noindex: true },
   stats: { path: '/wrapped', title: 'Listening stats', description: 'Your all-time listening stats.', noindex: true },
-  charts: {
-    path: '/charts',
-    title: 'Charts',
-    description: 'The most played Juice WRLD songs this week, this month and all time, with top albums, producers, best rated and Last.fm counts.',
-  },
-  dna: { path: '/dna', title: 'Your listening DNA', description: 'Your eras, how deep you dig, your habits and the tags you earned.', noindex: true },
   settings: { path: '/settings', title: 'Settings', description: 'App settings and preferences.', noindex: true },
   editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },
   contributor: { path: '/contributor', title: 'Contributor', description: 'Contributor tools.', noindex: true },
   admin: { path: '/admin', title: 'Admin', description: 'Administration.', noindex: true },
-  groupbuys: {
-    path: '/groupbuys',
-    title: 'Group buys',
-    description: 'A history of Juice WRLD fan group buys: listed goals, dates, how each ended and whether the original file surfaced.',
-  },
-  community: {
-    path: '/community',
-    title: 'Community',
-    description: 'Help fix the Juice WRLD archive: edits waiting for review, recent changes, songs with missing info and top contributors.',
-  },
   albums: { path: '/albums', title: 'Albums', description: "Juice WRLD's albums, EPs and mixtapes." },
   'albums-admin': { title: 'Albums', description: 'Album administration.', noindex: true },
-  'editor-profile': { title: 'My proposals', description: 'Your proposals, and the review queues for trusted accounts.', noindex: true },
-  'contributor-profile': { title: 'My proposals', description: 'Your proposals, and the review queues for trusted accounts.', noindex: true },
+  'editor-profile': { title: 'Editor profile', description: 'Your editor profile.', noindex: true },
+  'contributor-profile': { title: 'Contributor profile', description: 'Your contributor profile.', noindex: true },
   // Flip noindex off with NEWS_ENABLED when the /news backend ships.
   news: { path: '/news', title: 'News', description: 'Juice WRLD news and announcements.', noindex: true },
   'shared-playlist': { title: 'Shared playlist', description: 'A playlist shared from unreleased.', noindex: true },

@@ -29,7 +29,7 @@ import { Track } from '../types'
 import * as userApi from '../lib/userApi'
 import { playlistSongIds } from '../lib/playlistItems'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
-import { useCanEdit, useCanManage, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
+import { useCanEdit, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { loadRecentlyAddedMap } from '../lib/changesApi'
 import { peekSessionEditOverride, setSessionEditOverride } from '../lib/sessionEditOverrides'
 import { resolveSongFile } from '../lib/sessionEditsApi'
@@ -42,10 +42,7 @@ import { useVirtualWindow, useVariableVirtualWindow } from '../hooks/useVirtualW
 import { runLog } from '../lib/runLog'
 import { showAppToast } from '../lib/appToast'
 import { formatDuration, displayDate, dateSortValue, compareDates } from '../lib/format'
-import { parseSearchQuery, matchesFieldFilters, filterApiFields, filterWants, textMatches } from '../lib/trackerSearch'
-import { TRACKER_SEARCH_EVENT, fieldToken } from '../lib/trackerNav'
-import { groupBuySongIds } from '../lib/groupBuysApi'
-import TrackerBeats from './TrackerBeats'
+import { parseSearchQuery, matchesFieldFilters, filterApiFields, textMatches } from '../lib/trackerSearch'
 import { displaySongName } from '../lib/songPrefs'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { loadEraFullNames, eraLabel, listEras } from '../lib/eras'
@@ -72,10 +69,6 @@ import ThemedSelect from './ThemedSelect'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton, glassPillButton } from './glassControls'
 import ApiFilesView from './ApiFilesView'
-import GrailButton, { isGrailable } from './GrailButton'
-import { RowRating } from './StarRating'
-import { ListeningDot } from './SongExtras'
-import { useGrailsStore } from '../store/grailsStore'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel'))
 
@@ -101,7 +94,7 @@ function safeSetLS(key: string, value: string): void {
   try { localStorage.setItem(key, value) } catch (e) { console.warn(`[ApiTrackerView] failed to save "${key}":`, e) }
 }
 
-type OrderField = 'name' | 'credited_artists' | 'era__name' | 'category' | 'length' | 'date_added' | 'date_leaked' | 'grails'
+type OrderField = 'name' | 'credited_artists' | 'era__name' | 'category' | 'length' | 'date_added' | 'date_leaked'
 
 // Defined at module scope (not inline in render) so React keeps a stable
 // component identity across re-renders - an inline definition gets recreated
@@ -204,7 +197,7 @@ function SidebarCheckRow({ label, count, checked, onClick }: {
 // SearchHelpPopover, and only takes up space while actually in use.
 function FilterPopover({
   stats, eras, selectedCategories, selectedEras, onCategory, onEra, onClearCategories, onClearEras, onClearAll, onClose,
-  libraryFilter, onLibraryFilter, hasLibrary, snippetFilter, onSnippetFilter,
+  libraryFilter, onLibraryFilter, hasLibrary,
 }: {
   stats: JWApiStats | null
   eras: JWApiEra[]
@@ -219,9 +212,6 @@ function FilterPopover({
   libraryFilter: 'all' | 'have' | 'missing'
   onLibraryFilter: (f: 'all' | 'have' | 'missing') => void
   hasLibrary: boolean
-  /** Only songs with linked snippets (docs/47-snippets.md). */
-  snippetFilter: boolean
-  onSnippetFilter: (on: boolean) => void
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const fullEraNames = useStore((s) => s.fullEraNames)
@@ -245,7 +235,7 @@ function FilterPopover({
     unsurfaced:        stats?.category_stats.unsurfaced,
     recording_session: stats?.category_stats.recording_session,
   }
-  const hasFilters = selectedCategories.size > 0 || selectedEras.size > 0 || libraryFilter !== 'all' || snippetFilter
+  const hasFilters = selectedCategories.size > 0 || selectedEras.size > 0 || libraryFilter !== 'all'
 
   return (
     <div
@@ -296,11 +286,6 @@ function FilterPopover({
           </div>
         </>
       )}
-
-      <p className="text-[0.625rem] font-bold uppercase tracking-widest text-text-muted pt-3 pb-1">Media</p>
-      <div className="flex flex-col gap-0.5">
-        <SidebarCheckRow label="Has snippets" checked={snippetFilter} onClick={() => onSnippetFilter(!snippetFilter)} />
-      </div>
 
       <p className="text-[0.625rem] font-bold uppercase tracking-widest text-text-muted pt-3 pb-1">Offline downloads</p>
       <div className="flex flex-col gap-0.5">
@@ -416,22 +401,14 @@ function BulkContextMenu({
 
 // ─── Action buttons (shared) ──────────────────────────────────────────────────
 function SongActions({
-  song, onInfo, onContextMenu, size = 14,
+  onInfo, onContextMenu, size = 14,
 }: {
-  /** Unsurfaced songs get the grail trophy. */
-  song?: { id: number; category: string }
   onInfo: () => void
   onContextMenu: (e: React.MouseEvent) => void
   size?: number
 }): JSX.Element {
   return (
     <>
-      {song && <ListeningDot songId={song.id} />}
-      {song && isGrailable(song.category) && (
-        <span onMouseDown={(e) => e.stopPropagation()} className="shrink-0">
-          <GrailButton songId={song.id} category={song.category} size={size} />
-        </span>
-      )}
       <button
         className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-surface-raised text-text-muted hover:text-text-primary transition-all shrink-0"
         onMouseDown={(e) => e.stopPropagation()}
@@ -641,15 +618,10 @@ const SongRow = memo(function SongRow({
 
       {/* Title */}
       <div className="flex-1 min-w-[100px]">
-        {/* The rating sits by the title: as a cell of its own it only exists on
-            rated songs, and pushed those rows out of line with the columns. */}
-        <div className="flex items-center gap-2 min-w-0">
-          <p className="text-text-primary text-sm font-medium truncate">
-            {title}
-            {versionLabel && <span className="text-text-muted font-normal"> ({versionLabel})</span>}
-          </p>
-          <RowRating song={song} className="hidden md:inline-flex shrink-0" />
-        </div>
+        <p className="text-text-primary text-sm font-medium truncate">
+          {title}
+          {versionLabel && <span className="text-text-muted font-normal"> ({versionLabel})</span>}
+        </p>
         <p className="md:hidden text-text-muted text-xs truncate mt-0.5">
           {song.credited_artists || 'Juice WRLD'}
           {song.era?.name ? ` · ${eraLabel(song.era.name, fullEraNames)}` : ''}
@@ -676,7 +648,7 @@ const SongRow = memo(function SongRow({
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center justify-end gap-0.5 shrink-0 w-14">
-          <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+          <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
         </div>
       )}
 
@@ -839,13 +811,10 @@ const DetailedSongRow = memo(function DetailedSongRow({
           >
             {CATEGORY_LABELS[song.category] ?? song.category}
           </button>
-          <span className="ml-auto flex items-center gap-2 shrink-0">
-            <RowRating song={song} showCount />
-            <span className="text-text-muted text-xs tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
-          </span>
+          <span className="ml-auto text-text-muted text-xs shrink-0 tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
           {!selectMode && (
             <div className="hidden md:flex items-center gap-0.5 shrink-0">
-              <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+              <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
             </div>
           )}
           {!selectMode && (
@@ -1375,7 +1344,6 @@ const SongCard = memo(function SongCard({
           </CardMetaLine>
           <CardMetaLine icon={<Timer size={m.iconSize} />} height={m.metaRowH}>
             <span className="tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
-            <RowRating song={song} className="ml-2" showCount />
           </CardMetaLine>
           <CardMetaLine icon={<Info size={m.iconSize} />} height={m.metaRowH}>
             {song.leak_type || <span className="text-text-muted">—</span>}
@@ -1745,7 +1713,7 @@ const LyricResultRow = memo(function LyricResultRow({
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center gap-0.5 shrink-0 pt-1">
-          <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+          <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
         </div>
       )}
 
@@ -1851,8 +1819,6 @@ export default function ApiTrackerView(): JSX.Element {
   })))
 
   const canEdit = useCanEdit()
-  // Linking versions writes straight to the catalogue: trusted only.
-  const canLinkVersions = useCanManage()
   const [sessionEditOverrideVersion, setSessionEditOverrideVersion] = useState(0)
   const [linkingSessionSong, setLinkingSessionSong] = useState<JWApiSong | null>(null)
 
@@ -2122,8 +2088,6 @@ export default function ApiTrackerView(): JSX.Element {
   }, [])
   // Electron: narrow to songs that are / aren't downloaded for offline playback.
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'have' | 'missing'>('all')
-  // Only songs with linked snippets (the list rows' snippet_count).
-  const [snippetFilter, setSnippetFilter] = useState(false)
   const songInLibrary = useCallback((song: JWApiSong): boolean => !!offlineTracks[`jw-${song.id}`], [offlineTracks])
   const matchesFilters = useCallback((song: JWApiSong): boolean => {
     if (categoryFilter.size > 0 && !categoryFilter.has(song.category as Category)) return false
@@ -2133,9 +2097,8 @@ export default function ApiTrackerView(): JSX.Element {
       if (libraryFilter === 'have' && !has) return false
       if (libraryFilter === 'missing' && has) return false
     }
-    if (snippetFilter && !song.snippet_count) return false
     return true
-  }, [categoryFilter, eraFilter, libraryFilter, songInLibrary, snippetFilter])
+  }, [categoryFilter, eraFilter, libraryFilter, songInLibrary])
 
   useEffect(() => {
     if (apiTrackerCategory) { setCategoryFilter(new Set([apiTrackerCategory as Category])); setApiTrackerCategory('') }
@@ -2317,20 +2280,6 @@ export default function ApiTrackerView(): JSX.Element {
     return () => window.removeEventListener('popstate', onPopState)
   }, [resetSongs])
 
-  // openTrackerSearch (song page beat links, the Beats strip, the terminal)
-  // while this view is already up.
-  useEffect(() => {
-    const onSearch = (e: Event): void => {
-      const q = (e as CustomEvent<string>).detail ?? ''
-      setTrackerTab('songs')
-      setSearch(q)
-      setDebouncedSearch(q)
-      resetSongs()
-    }
-    window.addEventListener(TRACKER_SEARCH_EVENT, onSearch)
-    return () => window.removeEventListener(TRACKER_SEARCH_EVENT, onSearch)
-  }, [resetSongs])
-
   useEffect(() => {
     apiFetch<JWApiStats>('/stats/').then(setStats).catch(console.error)
     // /eras/ is paginated (34 across 2 pages) - going through the shared loader
@@ -2414,33 +2363,12 @@ export default function ApiTrackerView(): JSX.Element {
     return ids.size ? (peekTrackerCatalog('') ?? []).filter((s) => ids.has(s.id)) : []
   }, [catalog, parsedSearch.freeText, searchPrefs])
 
-  // `is:grailed` and `sort:grails` read the grails store (docs/29-grails.md):
-  // load what they need and re-run when it changes.
-  const wantsGrailed = parsedSearch.filters.some((f) => f.label === 'is')
-  const grailedMap = useGrailsStore((s) => (wantsGrailed ? s.grailed : null))
-  const grailCounts = useGrailsStore((s) => (activeOrderField === 'grails' ? s.counts : null))
-  useEffect(() => { if (wantsGrailed) void useGrailsStore.getState().loadMine() }, [wantsGrailed])
-  useEffect(() => { if (activeOrderField === 'grails') void useGrailsStore.getState().loadCounts() }, [activeOrderField])
-  // `is:liked` and `has:groupbuy` read lib/searchLookups.ts: re-filter when
-  // likes change or the group buys arrive.
-  const wantsLiked = filterWants(parsedSearch.filters, 'is', 'liked')
-  const likedForSearch = useStore((s) => (wantsLiked ? s.likedTrackIds : null))
-  const wantsGroupBuys = filterWants(parsedSearch.filters, 'has', 'groupbuy')
-  const [groupBuysLoaded, setGroupBuysLoaded] = useState(0)
-  useEffect(() => {
-    if (!wantsGroupBuys) return
-    let cancelled = false
-    groupBuySongIds().then(() => { if (!cancelled) setGroupBuysLoaded((n) => n + 1) }).catch(() => {})
-    return () => { cancelled = true }
-  }, [wantsGroupBuys])
-
   const songs = useMemo(
     () => (renamedHits.length ? [...catalog, ...renamedHits] : catalog)
       .filter((s) => matchesFilters(s) && matchesFieldFilters(s, parsedSearch.filters)),
-    // searchPrefs: a title:"..." filter matches renames too. grailedMap: is:grailed.
-    // likedForSearch / groupBuysLoaded: is:liked, has:groupbuy.
+    // searchPrefs: a title:"..." filter matches renames too.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog, renamedHits, matchesFilters, parsedSearch.filters, searchPrefs, grailedMap, likedForSearch, groupBuysLoaded],
+    [catalog, renamedHits, matchesFilters, parsedSearch.filters, searchPrefs],
   )
 
   // Only the title sort reads the prefs, so other sorts don't re-run on every
@@ -2483,17 +2411,12 @@ export default function ApiTrackerView(): JSX.Element {
           av = recentlyAddedMap?.get(a.path) ?? ''
           bv = recentlyAddedMap?.get(b.path) ?? ''
           break
-        case 'grails':
-          // Songs that can't be grailed sort after every unsurfaced one.
-          av = grailCounts?.[a.id] ?? (a.category === 'unsurfaced' ? 0 : -1)
-          bv = grailCounts?.[b.id] ?? (b.category === 'unsurfaced' ? 0 : -1)
-          break
         default: return 0
       }
       const cmp = typeof av === 'number' ? av - (bv as number) : (av as string).localeCompare(bv as string)
       return orderDir === 'desc' ? -cmp : cmp
     })
-  }, [songs, activeOrderField, activeOrderDir, recentlyAddedMap, linkSessionEdit, namePrefs, grailCounts])
+  }, [songs, activeOrderField, activeOrderDir, recentlyAddedMap, linkSessionEdit, namePrefs])
 
   // fetchAllCompactGroups is independent of the search box (it has to fetch
   // every group app-wide regardless), so the search query has to be applied
@@ -2525,7 +2448,7 @@ export default function ApiTrackerView(): JSX.Element {
     // whole catalog is always fetched - see fetchAllCompactGroups above), so
     // apply them here instead. A group counts as a match if any of its
     // versions does, same as clicking a member's own category/era badge.
-    if (categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all' || snippetFilter) {
+    if (categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all') {
       filtered = filtered.filter(g => g.members.some(m => matchesFilters(m.item)))
     }
     if (!compactSort.field) return filtered
@@ -2541,7 +2464,7 @@ export default function ApiTrackerView(): JSX.Element {
     return sorted
     // searchPrefs: the haystack's displaySongName reads renames.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, libraryFilter, snippetFilter, matchesFilters, linkSessionEdit, searchPrefs, likedForSearch, groupBuysLoaded])
+  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, libraryFilter, matchesFilters, linkSessionEdit, searchPrefs])
 
   useEffect(() => {
     const el = listScrollRef.current
@@ -2861,13 +2784,13 @@ export default function ApiTrackerView(): JSX.Element {
               <button
                 onClick={() => setShowFilterMenu((v) => !v)}
                 onMouseDown={(e) => e.stopPropagation()}
-                className={glassToolButton(showFilterMenu || multiFilterActive || categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all' || snippetFilter)}
+                className={glassToolButton(showFilterMenu || multiFilterActive || categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all')}
                 title="Filters"
               >
                 <ListFilter size={15} />
-                {(categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0) + (snippetFilter ? 1 : 0)) > 0 && (
+                {(categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0)) > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-[3px] rounded-full bg-accent text-[0.5625rem] leading-[15px] font-bold text-white text-center">
-                    {categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0) + (snippetFilter ? 1 : 0)}
+                    {categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0)}
                   </span>
                 )}
               </button>
@@ -2881,13 +2804,11 @@ export default function ApiTrackerView(): JSX.Element {
                   onEra={(e) => { toggleEraFilter(e); resetSongs() }}
                   onClearCategories={() => { setCategoryFilter(new Set()); resetSongs() }}
                   onClearEras={() => { setEraFilter(new Set()); resetSongs() }}
-                  onClearAll={() => { setCategoryFilter(new Set()); setEraFilter(new Set()); setLibraryFilter('all'); setSnippetFilter(false); resetSongs() }}
+                  onClearAll={() => { setCategoryFilter(new Set()); setEraFilter(new Set()); setLibraryFilter('all'); resetSongs() }}
                   onClose={() => setShowFilterMenu(false)}
                   libraryFilter={libraryFilter}
                   onLibraryFilter={(f) => { setLibraryFilter(f); resetSongs() }}
                   hasLibrary={Object.keys(offlineTracks).length > 0}
-                  snippetFilter={snippetFilter}
-                  onSnippetFilter={(on) => { setSnippetFilter(on); resetSongs() }}
                 />
               )}
             </div>
@@ -2935,11 +2856,6 @@ export default function ApiTrackerView(): JSX.Element {
             )}
           </div>
 
-          <TrackerBeats
-            query={parsedSearch.freeText}
-            onPick={(name) => { const q = fieldToken('beat', name); setSearch(q); setDebouncedSearch(q); resetSongs() }}
-          />
-
           {/* Second row - mobile-only category select (desktop uses the filter popover above) */}
           <div className="md:hidden flex items-center gap-2 flex-wrap">
             <ThemedSelect
@@ -2959,7 +2875,7 @@ export default function ApiTrackerView(): JSX.Element {
           {/* Active filter chips - one per selected category/era, each
               individually removable so multi-select filters can be trimmed
               down one at a time instead of all-or-nothing. */}
-          {(categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all' || snippetFilter) && (
+          {(categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all') && (
             <div className="flex gap-1.5 flex-wrap">
               {[...categoryFilter].map((cat) => (
                 <button
@@ -2987,15 +2903,6 @@ export default function ApiTrackerView(): JSX.Element {
                   className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/15 text-accent text-xs font-medium"
                 >
                   {libraryFilter === 'have' ? 'Downloaded offline' : 'Not downloaded'}
-                  <X size={10} />
-                </button>
-              )}
-              {snippetFilter && (
-                <button
-                  onClick={() => { setSnippetFilter(false); resetSongs() }}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/15 text-accent text-xs font-medium"
-                >
-                  Has snippets
                   <X size={10} />
                 </button>
               )}
@@ -3650,7 +3557,7 @@ export default function ApiTrackerView(): JSX.Element {
               <Pencil size={13} /> Edit
             </button>
           )}
-          {versionsEnabled && canLinkVersions && (
+          {versionsEnabled && canEdit && (
             <button
               onClick={bulkLinkVersions}
               disabled={selected.size < 2 || bulkLinkStatus === 'linking'}
@@ -3764,7 +3671,7 @@ export default function ApiTrackerView(): JSX.Element {
           account={account}
           onAddToPlaylist={(id) => { bulkAddToPlaylist(id); setBulkContextMenu(null) }}
           onLogin={() => { setShowUserAuth(true); setBulkContextMenu(null) }}
-          canLinkVersions={versionsEnabled && canLinkVersions && selected.size >= 2}
+          canLinkVersions={versionsEnabled && canEdit && selected.size >= 2}
           onLinkVersions={() => { bulkLinkVersions(); setBulkContextMenu(null) }}
           canBulkEdit={canEdit && selected.size > 0}
           onBulkEdit={() => { openBulkEditor(selectedSongs); setBulkContextMenu(null) }}

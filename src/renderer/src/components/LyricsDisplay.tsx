@@ -3,15 +3,11 @@ import { Download, Sparkles } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { parseLrc, getCurrentLineIndex, isLrcFormat, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
-import { canPropose, trackIdToSongId } from '../lib/userApi'
+import { trackIdToSongId } from '../lib/userApi'
 import { isDonorStreamUrl } from '../lib/donorPlayback'
 import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
 import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
-import { AnnotationMarker, AnnotationPopover, annotatedLineStyle } from './LyricAnnotations'
-import { useSongAnnotations } from '../hooks/useSongAnnotations'
-import { lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
-import type { LyricAnnotation } from '../lib/annotationsApi'
 
 interface LyricsDisplayProps {
   /** Playback-clock source for synced-line highlighting. Defaults to the live
@@ -61,29 +57,6 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
     return []
   }, [rawLyrics, isSynced])
 
-  // Lyric annotations (docs/32-lyric-annotations.md) on the playing song's
-  // lines. Not over 999 FM's lyrics or in the mini player.
-  const annotationSongId = !override && !compact && currentTrackFull ? trackIdToSongId(currentTrackFull.id) : null
-  const { notes: annotations } = useSongAnnotations(annotationSongId)
-  const placed = useMemo(
-    () => (annotations.length ? placeAnnotations(lyricLinesOf(lyrics, syncedLyrics), annotations) : null),
-    [annotations, lyrics, syncedLyrics],
-  )
-  const [openNotes, setOpenNotes] = useState<{ ids: number[]; rect: DOMRect } | null>(null)
-  useEffect(() => { setOpenNotes(null) }, [annotationSongId])
-  const popNotes = openNotes
-    ? openNotes.ids.map((id) => annotations.find((n) => n.id === id)).filter((n): n is LyricAnnotation => !!n)
-    : []
-  const notesPopover = popNotes.length > 0 && openNotes
-    ? <AnnotationPopover notes={popNotes} anchor={openNotes.rect} onClose={() => setOpenNotes(null)} />
-    : null
-  const marker = (i: number, size: number): JSX.Element | null => {
-    const starting = placed?.byStart.get(i)
-    return starting
-      ? <AnnotationMarker notes={starting} size={size} onOpen={(rect) => setOpenNotes({ ids: starting.map((n) => n.id), rect })} />
-      : null
-  }
-
   // Driven by requestAnimationFrame against the LIVE audio.currentTime rather
   // than the Zustand-stored value (which only updates on the native
   // 'timeupdate' event, ~4x/sec) - that throttling is what made the active
@@ -118,8 +91,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   }, [currentLineIdx])
 
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
-  // Lyric fixes go in as proposals, which anyone signed in can send.
-  const isEditor = canPropose(account)
+  const isEditor = account?.is_editor || account?.is_administrator
   // Donors can have Whisper write them. Not in a pop-out (no dialog there) or
   // over 999 FM's lyrics, which aren't the playing track's.
   const canGenerate = !!account?.is_donor && !IS_FLOAT_WINDOW && !override && !!currentTrackFull && !currentTrackFull.lyricsPending
@@ -208,7 +180,6 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
             // one of them lingers indefinitely. Disabling the highlight outright
             // is the standard fix.
             WebkitTapHighlightColor: 'transparent',
-            ...annotatedLineStyle(placed?.byLine.get(i)),
           }
 
           return (
@@ -230,7 +201,6 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
                   ))}
                 </span>
               ))}
-              {marker(i, Math.round(14 * lyricsScale))}
               <BackingLyricLines
                 lines={syncedLines}
                 backing={line.backing}
@@ -238,14 +208,12 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
                 getTime={getTime ?? getAudioCurrentTime}
                 offset={lyricsOffset}
                 onSeek={onSeek ?? seekAudio}
-                extra={(b) => marker(b, Math.round(11 * lyricsScale))}
               />
             </div>
           )
         })}
         <div className="h-32" />
         {downloadMenu}
-        {notesPopover}
       </div>
     )
   }
@@ -266,24 +234,10 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
           textAlign: lyricsAlign,
         }}
       >
-        {placed && placed.byLine.size > 0 ? (
-          // Line by line, so annotated lines can be marked.
-          rawLyrics.split(/\r?\n/).map((line, li, all) => (
-            <span key={li}>
-              <span style={annotatedLineStyle(placed.byLine.get(li))}>
-                {splitAdLibs(line).map((seg, si) => (
-                  <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
-                ))}
-              </span>
-              {marker(li, Math.round(12 * lyricsScale))}
-              {li < all.length - 1 ? '\n' : null}
-            </span>
-          ))
-        ) : splitAdLibs(rawLyrics).map((seg, si) => (
+        {splitAdLibs(rawLyrics).map((seg, si) => (
           <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
         ))}
       </pre>
-      {notesPopover}
     </div>
   )
 })

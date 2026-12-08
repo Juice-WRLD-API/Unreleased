@@ -11,16 +11,11 @@ import { rememberTabView } from '../lib/navItems'
 import { useIsMobile } from '../hooks/useIsMobile'
 import type { ViewType } from '../types'
 
-export type GameId = Extract<ViewType, 'games' | 'heardle' | 'wordle' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'tierlist'>
+export type GameId = Extract<ViewType, 'heardle' | 'wordle' | 'tierlist'>
 
 const GAMES: { id: GameId; label: string }[] = [
-  { id: 'games', label: 'All' },
   { id: 'heardle', label: 'Heardle' },
   { id: 'wordle', label: 'Wordle' },
-  { id: 'hilo', label: 'HiLo' },
-  { id: 'leakedfirst', label: 'Leaked First' },
-  { id: 'beatcredit', label: 'Beat Credit' },
-  { id: 'buyin', label: 'Buy-In' },
   { id: 'tierlist', label: 'Tier List' },
 ]
 
@@ -36,15 +31,13 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
   // drop the row below it. (Mobile has no pill; its caller already offsets.)
   const belowPill = !isMobile && navStyle === 'pill' && sidebarPosition === 'top' && !autoHideNav
   return (
-    // Eight games don't fit a phone's width: the row scrolls sideways there
-    // and centres once it fits.
-    <div className={`flex mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar ${belowPill ? 'mt-14' : ''}`} data-native-wheel>
-      <div className="inline-flex shrink-0 mx-auto rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 p-0.5">
+    <div className={`flex justify-center mb-5 ${belowPill ? 'mt-14' : ''}`}>
+      <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 p-0.5">
         {GAMES.map((g) => (
           <button
             key={g.id}
             onClick={() => setActiveView(g.id)}
-            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
+            className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
               current === g.id
                 ? 'bg-accent text-white'
                 : 'text-text-muted hover:text-text-primary'

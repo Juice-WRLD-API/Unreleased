@@ -50,7 +50,6 @@ export interface AdminPreview {
   editors: number | null
   managers: number | null
   applicants: number | null
-  blocked: number | null
 }
 
 export function useEditorProfileView(): {
@@ -298,7 +297,7 @@ export function useEditorProfileView(): {
         totalUsers: null, totalChannels: channelsRef.current.length, totalEras: null,
         pendingCdnNodes: null, totalPending: null, otpEnabled: isAdmin ? !!account?.otp_enabled : null,
         totalProposals: null, approvedProposals: null, approvalPct: null,
-        editors: null, managers: null, applicants: null, blocked: null,
+        editors: null, managers: null, applicants: null,
       }
       setAdminPreview(null)
       let preview = initial
@@ -330,7 +329,7 @@ export function useEditorProfileView(): {
         void adminListApplications('pending').then(apps => publish({ pendingApplications: apps.length })).catch(() => {})
         void reportsApi.listSongReports('pending').then(reps => publish({ pendingReports: reps.length })).catch(() => {})
         void adminUserCounts().then(counts => publish({ totalUsers: counts.total,
-          editors: counts.editors, managers: counts.managers, applicants: counts.applicants, blocked: counts.blocked ?? null })).catch(() => {})
+          editors: counts.editors, managers: counts.managers, applicants: counts.applicants })).catch(() => {})
         void fetchEraList().then(eras => publish({ totalEras: eras.length })).catch(() => {})
         void fetchCdnStats().then(cdn => publish({ pendingCdnNodes: cdn.pending_nodes })).catch(() => {})
       }

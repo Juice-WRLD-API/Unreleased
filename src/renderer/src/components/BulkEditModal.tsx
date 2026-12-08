@@ -13,7 +13,7 @@ import { OPTIONAL_SONG_FIELDS } from '../lib/trackerFields'
 import type { JWApiSong, JWApiEra } from '../lib/juicewrldApi'
 import type { LibraryTrack } from '../types'
 import * as userApi from '../lib/userApi'
-import { useCanContribute, useCanEdit, useCanManage } from '../hooks/useChannelRoles'
+import { useCanContribute, useCanEdit } from '../hooks/useChannelRoles'
 import { broadcastLibraryTrackUpdate } from '../lib/windowSync'
 import { getVersionMetaForSongs, getOwnVersionMeta, setOwnVersionTitle, linkSongVersion, setGroupVersionTitle } from '../lib/versionsApi'
 import type { SongVersionMeta } from '../lib/versionsApi'
@@ -374,8 +374,6 @@ export default function BulkEditModal(): JSX.Element | null {
   )
   const canEdit = useCanEdit()
   const canContribute = useCanContribute()
-  // Version titles skip review (they write /versions/ directly): trusted only.
-  const canLinkVersions = useCanManage()
 
   // Comp files: their current tags, read in one request per 500 files. Null
   // while loading, which keeps every field disabled; files whose tags can't
@@ -455,13 +453,13 @@ export default function BulkEditModal(): JSX.Element | null {
     return {
       items: songs,
       groups: API_GROUPS,
-      fields: apiFields(eras, versionMeta, fetchVersionMeta).filter(f => canLinkVersions || f.group !== 'Versions'),
+      fields: apiFields(eras, versionMeta, fetchVersionMeta),
       keyOf: s => String(s.id),
       titleOf: s => s.name,
       noun: ['song', 'songs'],
       subtitle: 'Files one edit proposal per song.',
       notePlaceholder: 'Editor notes (shared by every proposal)…',
-      unavailable: canEdit ? undefined : 'Sign in to suggest an edit.',
+      unavailable: canEdit ? undefined : 'Only editors can propose changes.',
       actionLabel: n => `Submit ${n} proposal${n === 1 ? '' : 's'}`,
       doneLabel: n => `${n} proposal${n === 1 ? '' : 's'} submitted`,
       commit: async (song, patch, note) => {
@@ -492,7 +490,7 @@ export default function BulkEditModal(): JSX.Element | null {
         })
       },
     }
-  }, [target, songs, canEdit, canLinkVersions, eras, versionMeta, fetchVersionMeta, activeChannel])
+  }, [target, songs, canEdit, eras, versionMeta, fetchVersionMeta, activeChannel])
 
   const localSpec = useMemo<BulkSpec<LibraryTrack> | null>(() => {
     if (target?.kind !== 'local') return null
@@ -553,7 +551,7 @@ export default function BulkEditModal(): JSX.Element | null {
       noun: ['file', 'files'],
       subtitle: 'Proposes the tag changes as one batch; they are written when it is approved.',
       notePlaceholder: 'Notes for the reviewer…',
-      unavailable: canContribute ? undefined : 'Sign in to suggest an edit.',
+      unavailable: canContribute ? undefined : 'Only contributors can propose file changes.',
       skip: f => {
         if (!COMP_TAGGABLE.has(compExt(f.name))) return `${compExt(f.name).toUpperCase() || 'These'} files have no tags`
         if (compTags && !compTags.has(f.path)) return 'tags could not be read'

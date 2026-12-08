@@ -23,7 +23,6 @@ import {
 import type { SongPreference, SongPrefMap, SongPrefPatch, WireSongPreference } from '../lib/songPrefs'
 import { getVersionGroup } from '../lib/versionsApi'
 import type { AdminTab } from '../hooks/useAdminQueue'
-import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { advanceRotatedCover, resetCoverRotation, resetCoverCandidates } from '../lib/coverSuggestions'
 import { setEraCoverRaw, replaceEraCovers, sanitizeEraCovers } from '../lib/eraCovers'
 import { setActiveChannelCache } from '../lib/activeChannelState'
@@ -58,7 +57,7 @@ import type { TrackerFieldKey } from '../lib/trackerFields'
 import { EQ_BANDS, EQ_PRESETS, FLAT_GAINS, DEFAULT_FX, USER_PRESET_PREFIX, USER_PRESET_NAME_MAX, sanitizeFx, sanitizeUserPresets } from '../lib/audioEffects'
 import type { AudioFx, CommunityEdit, EqPreset } from '../lib/audioEffects'
 import { HOTKEY_ACTIONS, effectiveBinding, effectiveGlobalBinding, defaultGlobalBinding } from '../lib/hotkeys'
-import { DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY, DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY, withExploreTidy } from '../lib/navItems'
+import { DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY, DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY } from '../lib/navItems'
 import { DEFAULT_HOME_SECTION_VISIBILITY } from '../lib/homeSections'
 import { getLastfmSession } from '../lib/lastfm'
 import { runWhenIdle } from '../lib/platform'
@@ -68,9 +67,6 @@ import { isOfflineCopyUnreadable } from '../lib/offlineCopies'
 import { clearNotifications } from '../lib/notificationHistory'
 import { setNotificationsSignedIn } from '../lib/notificationSocket'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
-import { claimGrails } from '../lib/grailsApi'
-import { requestEditorField } from '../lib/editorFocus'
-import { setLikedSongIds } from '../lib/searchLookups'
 
 // Key used to track songs downloaded individually (song context menu ?
 // "Download offline"), rather than through a synced playlist. It's just
@@ -148,7 +144,7 @@ export type AppMenuPosition = 'title-bar' | 'sidebar' | 'hidden'
 // the target for a deep-link open (see settingsTab). Keep in sync with the
 // `tab` state there.
 // 'preferences' and 'feedback' are older names Settings still accepts (now General and About).
-export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'plugins' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
+export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
 
 // The detached ("pop-out") BrowserWindows the desktop build can open instead of
 // rendering a view inline (see FloatApp). Each can be turned off individually:
@@ -343,9 +339,6 @@ interface AppState {
   // Show eras by their full name ("WRLD On Drugs") instead of the API's
   // abbreviation ("WOD") wherever the Tracker displays one.
   fullEraNames: boolean
-  /** The star average on Tracker rows and song cards (docs/31-ratings-and-reviews.md). */
-  showRowRatings: boolean
-  setShowRowRatings: (enabled: boolean) => void
   // User-chosen Tracker field layouts (see lib/trackerFields.ts): the
   // Detailed view's metadata grid on desktop and phone, and the List view's
   // columns. Device-local - kept out of the profile push.
@@ -473,8 +466,6 @@ interface AppState {
   // Whether the "Submit a remix or edit" dialog is open. See
   // components/CommunityEditSubmitModal.
   communityEditModal: boolean
-  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
-  communityEditPrefill: CommunityEditPrefill | null
 
   // Playlist folders � a local-first grouping over both synced and local
   // playlists (keyed by "api:<id>"/"local:<id>"). Persisted to localStorage and
@@ -520,8 +511,6 @@ interface AppState {
   // The album open on the Albums page, kept here for the same reason as
   // playlistsSelectedId: switching tabs remounts the view.
   albumsSelectedId: number | null
-  /** The person open on the People page (/people/<slug>); null shows the list. */
-  peopleSlug: string | null
 
   // The open playlist's track sort � same "lives in the store, not local
   // state" reasoning as playlistsSelectedId above: without this, tabbing
@@ -863,7 +852,7 @@ interface AppActions {
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
   /** Opens / closes the "Submit a remix or edit" dialog. */
-  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
+  openCommunityEditSubmit: () => void
   closeCommunityEditSubmit: () => void
   /** Queues a general feedback report and tries to deliver it. `contact` is
    *  the optional reach-me field the endpoint accepts. Resolves once that
@@ -938,7 +927,6 @@ interface AppActions {
   setPlaylistsSelectedId: (id: number | null) => void
   setPlaylistsSelectedLocalId: (id: string | null) => void
   setAlbumsSelectedId: (id: number | null) => void
-  setPeopleSlug: (slug: string | null) => void
   setPlaylistsSort: (sort: { field: string; dir: 'asc' | 'desc' }) => void
   setPlaylistsOpenFolderId: (id: string | null) => void
 
@@ -946,8 +934,7 @@ interface AppActions {
   setPendingEditorSongId: (id: number | null) => void
   // "Edit this song" from anywhere � desktop opens the pop-out editor
   // window, web navigates to the in-app editor view.
-  /** `field`: open on that box (an API field name, e.g. "producers"). */
-  openSongEditor: (songId: number, field?: string) => void
+  openSongEditor: (songId: number) => void
   setPendingEditProposal: (p: { id: number; songId: number | null; proposedData: Record<string, unknown>; editorNotes: string } | null) => void
   setPendingLocalEditTrack: (track: LibraryTrack | null) => void
   // "Edit metadata" on a local track from anywhere � desktop opens the
@@ -1585,12 +1572,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (!saved) return DEFAULT_NAV_ORDER
     return saved.includes('home') ? saved : ['home' as ViewType, ...saved]
   })(),
-  navVisibility: (() => {
-    const saved = ls.get<Record<string, boolean>>('navVisibility')
-    const merged = withExploreTidy({ ...DEFAULT_NAV_VISIBILITY, ...(saved ?? {}) })
-    if (saved) ls.set('navVisibility', merged)
-    return merged
-  })(),
+  navVisibility: { ...DEFAULT_NAV_VISIBILITY, ...(ls.get<Record<string, boolean>>('navVisibility') ?? {}) },
   homeSectionVisibility: { ...DEFAULT_HOME_SECTION_VISIBILITY, ...(ls.get<Record<string, boolean>>('homeSectionVisibility') ?? {}) },
   navControlOrder: (() => {
     const saved = ls.get<string[]>('navControlOrder') ?? DEFAULT_NAV_CONTROL_ORDER
@@ -1604,9 +1586,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
   })(),
 
   setActiveView: (view) => {
-    // The contributor profile merged into My proposals (anyone proposes now);
-    // old links and saved views land there.
-    if (view === 'contributor-profile') view = 'editor-profile'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
@@ -1629,34 +1608,13 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'news': '/news',
       'heardle': '/heardle',
       'wordle': '/wordle',
-      'games': '/games',
-      'hilo': '/hilo',
-      'leakedfirst': '/leaked-first',
-      'beatcredit': '/beat-credit',
-      'buyin': '/buy-in',
       'tierlist': '/tierlist',
-      'studio': '/studio',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
       'thanks': '/thank-you',
       'status': '/status',
       'party': '/party',
-      'grails': '/grails',
-      'explore': '/explore',
-      'snippets': '/snippets',
-      'footage': '/snippets/footage',
-      'covers': '/covers',
-      'groupbuys': '/groupbuys',
-      'community': '/community',
-      'charts': '/charts',
-      'dna': '/dna',
-      'people': '/people',
-      'collabs': '/collaborations',
-      'catalogue-stats': '/stats/catalogue',
-      'song-web': '/web',
-      'lore': '/lore',
-      'socials': '/socials',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -1675,13 +1633,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const current = get().activeView
     if (PATH_PARAM_VIEWS.includes(current)) lastPathParamUrl[current] = window.location.pathname
     const selectedAlbumId = get().albumsSelectedId
-    const peopleSlug = get().peopleSlug
     const path = view === 'playlists' && selectedPlaylistId != null
       ? `/playlists?id=${selectedPlaylistId}`
       : view === 'albums' && selectedAlbumId != null
         ? `/albums?id=${selectedAlbumId}`
-      : view === 'people' && peopleSlug
-        ? `/people/${encodeURIComponent(peopleSlug)}`
       : view === 'admin' && activeAdminTab
         ? ADMIN_TAB_PATHS[activeAdminTab] ?? '/admin'
         : paths[view] ?? lastPathParamUrl[view] ?? '/tracker'
@@ -1980,8 +1935,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
   lyricsBlur: ls.get<boolean>('lyricsBlur') ?? true,
   lyricsOverride: ls.get<boolean>('lyricsOverride') ?? false,
   fullEraNames: ls.get<boolean>('fullEraNames') ?? false,
-  showRowRatings: ls.get<boolean>('showRowRatings') ?? true,
-  setShowRowRatings: (enabled) => { set({ showRowRatings: enabled }); ls.set('showRowRatings', enabled) },
   trackerDetailFields: sanitizeFieldKeys(ls.get('trackerDetailFields'), DEFAULT_DETAIL_FIELDS, MAX_DETAIL_FIELDS),
   trackerMobileDetailFields: sanitizeFieldKeys(ls.get('trackerMobileDetailFields'), DEFAULT_MOBILE_DETAIL_FIELDS, MAX_MOBILE_DETAIL_FIELDS),
   trackerListColumns: sanitizeFieldKeys(ls.get('trackerListColumns'), DEFAULT_LIST_COLUMNS, MAX_LIST_COLUMNS),
@@ -2436,9 +2389,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
   openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' } }),
   closeCoverArtSubmit: () => set({ coverArtModal: null }),
   communityEditModal: false,
-  communityEditPrefill: null,
-  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null }),
+  openCommunityEditSubmit: () => set({ communityEditModal: true }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false }),
 
   _enqueueReport: async (report: PendingReport) => {
     const next = [...get().pendingReports, report]
@@ -2701,15 +2653,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const path = id != null ? `/albums?id=${id}` : '/albums'
     if (path !== window.location.pathname + window.location.search) window.history.pushState({}, '', path)
   },
-  peopleSlug: null,
-  setPeopleSlug: (slug) => {
-    set({ peopleSlug: slug })
-    // /people/<slug>, like Albums, so a person's page can be shared. Only
-    // while the People page is showing; setActiveView carries it otherwise.
-    if (!window.location.pathname.startsWith('/people')) return
-    const path = slug ? `/people/${encodeURIComponent(slug)}` : '/people'
-    if (path !== window.location.pathname) window.history.pushState({ view: 'people' }, '', path)
-  },
   playlistsOpenFolderId: null,
   setPlaylistsOpenFolderId: (id) => set({ playlistsOpenFolderId: id }),
 
@@ -2737,8 +2680,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       try {
         const account = await userApi.getMe()
         set({ account })
-        // Grails made on this device while signed out move to the account.
-        void claimGrails().catch(() => undefined)
       } catch (err) {
         // Only clear token on auth errors � network/server errors should not log the user out
         const msg = String(err)
@@ -3032,11 +2973,11 @@ export const useStore = create<AppStore>((set, get, store) => ({
   closeBulkEditor: () => set({ bulkEdit: null }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
-  openSongEditor: (songId, field) => {
+  openSongEditor: (songId) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const el = (window as any).electron
     if (el?.openFloatWindow && get().popoutWindows.editor) {
-      el.openFloatWindow('editor', field ? { songId, field } : { songId })
+      el.openFloatWindow('editor', { songId })
       return
     }
     // Pop-outs render whichever view their URL names � they have no in-app
@@ -3044,11 +2985,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // how "Edit" in a pop-out song-info window used to be a dead button).
     // Hand it to the main window instead, same as the attach button does.
     if (IS_FLOAT_WINDOW) {
-      el?.windowSyncSend?.({ type: 'attach', target: { view: 'editor', songId, field } })
+      el?.windowSyncSend?.({ type: 'attach', target: { view: 'editor', songId } })
       el?.focusMainWindow?.()
       return
     }
-    requestEditorField(field ?? null, songId)
     set({ pendingEditorSongId: songId })
     get().setActiveView('editor')
   },
@@ -3816,7 +3756,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     }
     if (serverSettings.sidebar_position && serverSettings.sidebar_position !== s.sidebarPosition) s.setSidebarPosition(serverSettings.sidebar_position as SidebarPosition)
     if (serverSettings.nav_order && JSON.stringify(serverSettings.nav_order) !== JSON.stringify(s.navOrder)) s.setNavOrder(serverSettings.nav_order)
-    if (serverSettings.nav_visibility) { set({ navVisibility: { ...s.navVisibility, ...withExploreTidy(serverSettings.nav_visibility) } }); ls.set('navVisibility', get().navVisibility) }
+    if (serverSettings.nav_visibility) { set({ navVisibility: { ...s.navVisibility, ...serverSettings.nav_visibility } }); ls.set('navVisibility', get().navVisibility) }
     if (serverSettings.nav_control_order && JSON.stringify(serverSettings.nav_control_order) !== JSON.stringify(s.navControlOrder)) s.setNavControlOrder(serverSettings.nav_control_order)
     if (serverSettings.nav_control_visibility) { set({ navControlVisibility: { ...s.navControlVisibility, ...serverSettings.nav_control_visibility } }); ls.set('navControlVisibility', get().navControlVisibility) }
     if (serverSettings.home_section_visibility) { set({ homeSectionVisibility: { ...s.homeSectionVisibility, ...serverSettings.home_section_visibility } }); ls.set('homeSectionVisibility', get().homeSectionVisibility) }
@@ -3944,12 +3884,6 @@ if (import.meta.env.DEV) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(window as any).__store = useStore
 }
-
-// The Tracker search's `is:liked` (lib/searchLookups.ts) asks by song id.
-const publishLikedSongIds = (ids: string[]): void =>
-  setLikedSongIds(new Set(ids.map((id) => userApi.trackIdToSongId(id)).filter((n): n is number => n != null)))
-publishLikedSongIds(useStore.getState().likedTrackIds)
-useStore.subscribe((s, prev) => { if (s.likedTrackIds !== prev.likedTrackIds) publishLikedSongIds(s.likedTrackIds) })
 
 // Subscribe to a shallow-compared subset of the store. A bare `useStore()`
 // re-renders the component on EVERY store write � including the ~4x/sec

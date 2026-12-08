@@ -187,7 +187,6 @@ export function useHomeData() {
       { view: 'heardle', label: 'Heardle', kind: 'daily', streak: heardle.currentStreak, done: heardle.lastDay === heardleToday() },
       { view: 'wordle', label: 'Wordle', kind: 'daily', streak: wordle.currentStreak, done: wordle.lastDay === wordleToday() },
       { view: 'tierlist', label: 'Tier List', kind: 'freeform', sub: tierSub },
-      { view: 'games', label: 'More', kind: 'freeform', sub: 'HiLo, 1v1…' },
     ]
   }, [])
 

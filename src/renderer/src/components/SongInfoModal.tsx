@@ -4,8 +4,8 @@ import {
   X, Music2, Pencil, Flag,
   Clock, Hash, MicVocal, Music, Wrench, FileText, Piano, MapPin,
   Calendar, CalendarClock, CalendarDays, Droplets, Gauge, Layers,
-  GitBranch, Info, StickyNote, Copy, Download, Loader2, LucideIcon, PictureInPicture2, Minimize2,
-  Activity, ImagePlus, Clapperboard, Play, FolderOpen, Star
+  GitBranch, Info, StickyNote, Quote, Copy, Download, Loader2, LucideIcon, PictureInPicture2, Minimize2,
+  Activity, Music4, ImagePlus, Clapperboard, Play, FolderOpen, Star
 } from 'lucide-react'
 import { useStore, useStorePick, IS_FLOAT_WINDOW } from '../store/useStore'
 import { useDragToDismiss } from '../hooks/useDragToDismiss'
@@ -22,18 +22,7 @@ import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
-import SongRatings from './SongRatings'
-import { AnnotatedLyrics } from './LyricAnnotations'
-import SongSnippets from './SongSnippets'
-import SongCovers from './SongCovers'
-import GrailButton from './GrailButton'
-import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
-import { SongHistory } from './SongHistory'
-import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
-import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
-import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
-import CreditNames from './CreditNames'
 import { showAppToast } from '../lib/appToast'
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -71,18 +60,6 @@ function TextSection({ icon, label, value, mono = false }: {
     <Section icon={icon} label={label}>
       <p className={`text-text-primary leading-relaxed whitespace-pre-wrap ${mono ? 'text-[11px] font-mono' : 'text-xs'}`}>
         {value}
-      </p>
-    </Section>
-  )
-}
-
-// A credit field whose names link to their person pages (People).
-function CreditSection({ icon, label, value }: { icon: LucideIcon; label: string; value: string | null | undefined }): JSX.Element | null {
-  if (!value) return null
-  return (
-    <Section icon={icon} label={label}>
-      <p className="text-text-primary leading-relaxed whitespace-pre-wrap text-xs">
-        <CreditNames value={value} />
       </p>
     </Section>
   )
@@ -429,19 +406,11 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
                 <Minimize2 size={13} />
               </button>
             )}
-            {onEdit ? (
+            {onEdit && (
               <button
                 onClick={() => { onEdit(displaySong.id); onClose() }}
                 className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
-                title="Suggest an edit"
-              >
-                <Pencil size={13} />
-              </button>
-            ) : !signedIn && !floating && (
-              <button
-                onClick={() => useStore.getState().setShowUserAuth(true)}
-                className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
-                title="Sign in to suggest an edit"
+                title="Edit song info"
               >
                 <Pencil size={13} />
               </button>
@@ -515,8 +484,6 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
                     <Clock size={9} /> {duration}
                   </span>
                 )}
-                <GrailButton songId={displaySong.id} category={displaySong.category} variant="chip" />
-                <ListeningPill songId={displaySong.id} onDark />
               </div>
             </div>
           </div>
@@ -524,8 +491,6 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
 
         {/* Scrollable info */}
         <div className="overflow-y-auto flex-1 min-h-0 px-5 py-4">
-
-          <MissingFacts song={displaySong} onLeave={onClose} className="mb-3" />
 
           <SongPrefsSection
             songId={displaySong.id}
@@ -555,9 +520,9 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
             </div>
           )}
 
-          <CreditSection icon={MicVocal} label="Credited Artist(s)" value={displaySong.credited_artists || 'Juice WRLD'} />
-          <CreditSection icon={Music} label="Producer(s)" value={displaySong.producers} />
-          <CreditSection icon={Wrench} label="Engineer(s)" value={displaySong.engineers} />
+          <TextSection icon={MicVocal} label="Credited Artist(s)" value={displaySong.credited_artists || 'Juice WRLD'} />
+          <TextSection icon={Music} label="Producer(s)" value={displaySong.producers} />
+          <TextSection icon={Wrench} label="Engineer(s)" value={displaySong.engineers} />
 
           {displaySong.file_names && (
             <Section icon={FileText} label="File Name(s)">
@@ -569,17 +534,14 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
 
           {hasInstrumentals && (
             <Section icon={Piano} label="Instrumental Name(s)">
-              {hasBeatCredits(displaySong) ? (
-                // Parsed into beat / MIDI / loop / kit / pack, each a Tracker search.
-                <BeatCreditLinks song={displaySong} onNavigate={onClose} />
-              ) : <div className="space-y-0.5">
+              <div className="space-y-0.5">
                 {displaySong.instrumentals && (
                   <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumentals}</p>
                 )}
                 {displaySong.instrumental_names && displaySong.instrumental_names !== displaySong.instrumentals && (
                   <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumental_names}</p>
                 )}
-              </div>}
+              </div>
             </Section>
           )}
 
@@ -599,11 +561,8 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
           )}
 
           <TextSection icon={Gauge} label="Bitrate" value={displaySong.bitrate} />
-          {hasBpmKey(displaySong) && (
-            <Section icon={Activity} label="Tempo & Key">
-              <BpmKeyDetails song={displaySong} />
-            </Section>
-          )}
+          <TextSection icon={Activity} label="BPM" value={displaySong.bpm != null ? String(displaySong.bpm) : null} />
+          <TextSection icon={Music4} label="Key" value={displaySong.key} />
 
           {hasSession && (
             <Section icon={Layers} label="Session">
@@ -642,39 +601,16 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
 
           <MusicVideoSection song={displaySong} onLeave={onClose} />
 
-          <SongSnippets
-            songId={displaySong.id}
-            count={displaySong.snippet_count}
-            className="px-3 py-3 -mx-3"
-          />
-          <SongCovers songId={displaySong.id} className="px-3 py-3 -mx-3" />
-
-          <SongLinksCard key={`links-${displaySong.id}`} songId={displaySong.id} className="px-3 py-3 -mx-3" />
-
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
 
-          <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
-          <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
-
-          <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
-
-          {/* Lines are marked where people annotated them; Annotate writes a note. */}
-          <AnnotatedLyrics
-            key={`lyr-${displaySong.id}`}
-            songId={displaySong.id}
-            lyrics={displaySong.lyrics}
-            syncedLyrics={displaySong.synced_lyrics}
-            className="mt-3 pt-4 border-t border-[var(--border)]"
-          />
-
-          <SongRatings
-            key={`rt-${displaySong.id}`}
-            songId={displaySong.id}
-            base={displaySong}
-            onLeave={onClose}
-            className="mt-3 pt-4 border-t border-[var(--border)]"
-          />
+          {displaySong.lyrics && (
+            <Section icon={Quote} label="Lyrics">
+              <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
+                {displaySong.lyrics}
+              </pre>
+            </Section>
+          )}
 
           <SongComments
             key={displaySong.id}

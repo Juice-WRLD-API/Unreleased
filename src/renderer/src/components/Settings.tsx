@@ -1,10 +1,8 @@
 import { useState, useEffect, useRef, ReactNode, ElementType, CSSProperties } from 'react'
 import {
-  X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, AudioWaveform, MessageSquareQuote, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
-  Activity, Lightbulb, Headphones, Star,
+  X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
+  Activity, Lightbulb, Headphones, AudioWaveform, MessageSquareQuote, Star,
 } from 'lucide-react'
-import VstPluginSettings from './VstPluginSettings'
-import { useVstPlugins } from '../lib/vstPlugins'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
 import VizControls from './VizControls'
@@ -23,7 +21,7 @@ import { HOME_SECTIONS, DEFAULT_HOME_SECTION_VISIBILITY, isHomeSectionVisible } 
 import { hasChatAccess } from '../store/chatStore'
 import ChatDevices from './chat/ChatDevices'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
-import { DISCORD_INVITE_URL, isTrusted, staffProfileLabel, staffProfileView, showStaffProfile } from '../lib/userApi'
+import { CONTRIBUTOR_ENABLED, staffProfileLabel, staffProfileView, showStaffProfile } from '../lib/userApi'
 import { APP_VERSION, COMMIT_HASH, useCommitStatus } from '../lib/appVersion'
 import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, setServerOverride, getRouteRules, setRouteRules, cleanRouteRules, isIncompleteRouteRule, normalizeServerUrl, KNOWN_ROUTE_PREFIXES, type RouteRule } from '../lib/apiServers'
 import { NOTIFICATION_SOUNDS, getNotificationSoundId, setNotificationSoundId, playNotificationSound } from '../lib/notifications'
@@ -96,7 +94,7 @@ const POPOUT_KINDS: { key: PopoutWindowKind; label: string; sub?: string }[] = [
 ]
 
 type UpdateState = 'idle' | 'checking' | 'available' | 'latest' | 'downloading' | 'downloaded' | 'error'
-type Tab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'plugins' | 'app' | 'developer' | 'about'
+type Tab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'app' | 'developer' | 'about'
 
 // Older links name pages that were split up or merged: Feedback lives under
 // About, and Preferences became General plus Navigation.
@@ -111,7 +109,7 @@ function tabFromLink(t: string): Tab {
 // the same gates the rows themselves are rendered behind, so a search never
 // offers to jump somewhere the tab doesn't actually exist.
 // `page` is the Account sub-page a match lives on.
-const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOnly?: boolean; devOnly?: boolean; pluginsOnly?: boolean; page?: AccountPage }[] = [
+const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOnly?: boolean; devOnly?: boolean; page?: AccountPage }[] = [
   // Account
   { tab: 'account', label: 'Display name' },
   { tab: 'account', label: 'Profile photo' },
@@ -153,7 +151,6 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'lyrics', label: 'WRLD visualizer', sub: 'Visualizer, Edge light, quality, input boost, auto-switch, music videos, artwork colors' },
   // General and Navigation
   { tab: 'general', label: 'Full era names', sub: 'Show eras spelled out instead of abbreviated' },
-  { tab: 'general', label: 'Ratings on song rows', sub: 'Show the star average on Tracker rows and song cards' },
   { tab: 'general', label: 'Add song info to downloads', sub: "Write the song's name, artist, cover and lyrics into downloaded MP3s" },
   { tab: 'navigation', label: 'Auto-hide navigation', sub: 'Hide the nav menu until the pointer reaches its edge' },
   { tab: 'navigation', label: 'Navigation position', sub: 'Where the nav menu sits — left, right, top, bottom' },
@@ -187,11 +184,6 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   // Library
   { tab: 'library', label: 'Library folders', sub: 'Local folders scanned into your library', electronOnly: true },
   { tab: 'library', label: 'Auto-refresh changed files', electronOnly: true },
-  // Plug-ins (desktop builds that can host VST3, Windows for now)
-  { tab: 'plugins', label: 'VST3 plug-ins', sub: "Effects for Studio's lanes", pluginsOnly: true },
-  { tab: 'plugins', label: 'Plug-in folders', sub: 'Where the app looks for VST3 plug-ins', pluginsOnly: true },
-  { tab: 'plugins', label: 'Hidden plug-ins', sub: "Plug-ins left out of Studio's lists", pluginsOnly: true },
-  { tab: 'plugins', label: 'Rescan plug-ins', pluginsOnly: true },
   // Desktop (the light round the screen, the desktop's own windows and the
   // desk cleared are Windows only; the tab, its lyric styles, the Edge light
   // and the widgets' looks - for WRLD's Widgets layout - are everywhere)
@@ -250,8 +242,8 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'about', label: 'Discord' },
   { tab: 'about', label: 'Terms of Service' },
   { tab: 'about', label: 'Privacy Policy' },
-  { tab: 'about', label: 'Suggest an edit', sub: 'Anyone signed in can propose changes' },
-  { tab: 'about', label: 'Want to approve edits?', sub: 'Become trusted through the Discord server' },
+  { tab: 'about', label: 'Become an Editor' },
+  { tab: 'about', label: 'Become a Contributor' },
   { tab: 'about', label: 'FAQ', sub: 'What is this? Who are you? Why did you build this? Technical stuff?' },
 ]
 
@@ -569,10 +561,10 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     wrldThemeBackground, setWrldThemeBackground,
     playlistHeroEnabledDark, playlistHeroEnabledLight, setPlaylistHeroEnabled,
     refreshPlaylists,
-    fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings,
+    fullEraNames, setFullEraNames,
     autoReportErrors, setAutoReportErrors,
     embedSongInfoOnDownload, setEmbedSongInfoOnDownload,
-  } = useStorePick('setShowSettings', 'setActiveView', 'account', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'appMenuPosition', 'setAppMenuPosition', 'navStyle', 'setNavStyle', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'pauseOnDisconnect', 'setPauseOnDisconnect', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'popoutWindows', 'setPopoutWindow', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'resetGlobalHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'globalHotkeysEnabled', 'setGlobalHotkeysEnabled', 'globalHotkeyBindings', 'setGlobalHotkeyBinding', 'libraryFolders', 'addLibraryFolder', 'removeLibraryFolder', 'scanLibrary', 'libraryScanning', 'libraryLastScanned', 'libraryAutoRefresh', 'setLibraryAutoRefresh', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'wrldThemeBackground', 'setWrldThemeBackground', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'logoutAccount', 'setShowUserAuth', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
+  } = useStorePick('setShowSettings', 'setActiveView', 'account', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'appMenuPosition', 'setAppMenuPosition', 'navStyle', 'setNavStyle', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'pauseOnDisconnect', 'setPauseOnDisconnect', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'popoutWindows', 'setPopoutWindow', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'resetGlobalHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'globalHotkeysEnabled', 'setGlobalHotkeysEnabled', 'globalHotkeyBindings', 'setGlobalHotkeyBinding', 'libraryFolders', 'addLibraryFolder', 'removeLibraryFolder', 'scanLibrary', 'libraryScanning', 'libraryLastScanned', 'libraryAutoRefresh', 'setLibraryAutoRefresh', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'wrldThemeBackground', 'setWrldThemeBackground', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'logoutAccount', 'setShowUserAuth', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
   const wrldWidgets = useVizStore(s => s.wrldWidgets)
   const setWrldWidgets = useVizStore(s => s.setWrldWidgets)
   const wrldFm = useVizStore(s => s.wrldFm)
@@ -808,9 +800,6 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   const contentRef = useRef<HTMLDivElement>(null)
   // Sidebar order, iOS Settings style: a colored badge per page, and `gap`
   // starting a new cluster.
-  // Plug-ins only exist where this build can host them (Windows desktop, for now).
-  const vstHost = useVstPlugins().available
-  const vstAvailable = !!vstHost
   const tabs: { id: Tab; label: string; icon: ElementType; color: string; gap?: boolean }[] = [
     { id: 'account', label: 'Account', icon: User, color: '#64748b' },
     { id: 'general', label: 'General', icon: SlidersHorizontal, color: '#6b7280', gap: true },
@@ -822,7 +811,6 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     { id: 'desktop', label: 'Desktop', icon: Lightbulb, color: '#f59e0b', gap: true },
     { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard, color: '#475569' },
     ...(isElectron ? [{ id: 'library' as Tab, label: 'Library & storage', icon: FolderOpen, color: '#0891b2' }] : []),
-    ...(isElectron && vstAvailable ? [{ id: 'plugins' as Tab, label: 'Plug-ins', icon: AudioLines, color: '#7c3aed' }] : []),
     ...(isElectron ? [{ id: 'app' as Tab, label: 'App', icon: Monitor, color: '#4f46e5' }] : []),
     ...(isElectron && developerMode ? [{ id: 'developer' as Tab, label: 'Developer', icon: Wrench, color: '#374151' }] : []),
     { id: 'about', label: 'About', icon: Info, color: '#0ea5e9', gap: true },
@@ -831,9 +819,6 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   useEffect(() => {
     if (tab === 'developer' && !developerMode) setTab('app')
   }, [tab, developerMode, account?.is_donor])
-  useEffect(() => {
-    if (tab === 'plugins' && vstHost === false) setTab('app')
-  }, [tab, vstHost])
 
   // ── Settings search — a flat filter over SETTINGS_SEARCH_INDEX rather than
   // per-tab content, since matches can live on a tab you're not currently
@@ -846,7 +831,6 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     ? SETTINGS_SEARCH_INDEX.filter((r) =>
         (!r.electronOnly || isElectron) &&
         (!r.devOnly || developerMode) &&
-        (!r.pluginsOnly || vstAvailable) &&
         (r.label.toLowerCase().includes(settingsQueryTrimmed) || r.sub?.toLowerCase().includes(settingsQueryTrimmed))
       )
     : []
@@ -1206,14 +1190,6 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     sub='Show eras spelled out ("WRLD On Drugs") instead of abbreviated ("WOD")'
                     labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={fullEraNames} onClick={() => setFullEraNames(!fullEraNames)} /></div>}
                   />
-                  <Row
-                    icon={Star}
-                    iconColor="#f59e0b"
-                    label="Ratings on song rows"
-                    sub="Show the star average on Tracker rows and song cards"
-                  >
-                    <Toggle on={showRowRatings} onClick={() => setShowRowRatings(!showRowRatings)} />
-                  </Row>
                   <Row
                     icon={FileText}
                     iconColor="#8b5cf6"
@@ -1897,11 +1873,11 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="pl-[34px] space-y-1.5">
                         {([
-                          // Albums admin is administrator-only on the server; the
-                          // profile tab keys off the same helpers BottomNav routes
-                          // with, so the toggle can't end up pointing at a
-                          // different view than the tab it's meant to hide.
-                          ...(account?.is_administrator
+                          // Albums stays editor/admin-only; the profile tab keys
+                          // off the same helpers BottomNav routes with, so the
+                          // toggle can't end up pointing at a different view than
+                          // the tab it's meant to hide.
+                          ...((account?.is_editor || account?.is_administrator)
                             ? [{ view: 'albums-admin' as ViewType, label: 'Albums', icon: <Disc size={18} /> }]
                             : []),
                           { view: staffProfileView(account), label: staffProfileLabel(account), icon: <ShieldCheck size={18} /> },
@@ -2648,9 +2624,6 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
               </div>
             )}
 
-            {/* ── Plug-ins ── */}
-            {!settingsQueryTrimmed && tab === 'plugins' && isElectron && vstAvailable && <VstPluginSettings />}
-
             {/* ── App ── */}
             {!settingsQueryTrimmed && tab === 'app' && isElectron && (
               <div>
@@ -2926,9 +2899,11 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                 </div>
 
                 <SettingsGroup flush>
-                  <SettingsLink icon={PenLine} color="#2563eb" label="Suggest an edit" sub="Anyone signed in can fix song info and files" onClick={() => openMainView('editor')} />
-                  {!isTrusted(account) && (
-                    <SettingsLink icon={ShieldCheck} color="#d97706" label="Want to approve edits?" sub="Trusted reviewers are picked by the team. Contact us on the Discord server." onClick={() => window.open(DISCORD_INVITE_URL, '_blank', 'noopener,noreferrer')} />
+                  {(!account || (!account.is_editor && !account.is_administrator)) && (
+                    <SettingsLink icon={PenLine} color="#2563eb" label="Become an editor" sub="Help keep song info right" onClick={() => openMainView('editor')} />
+                  )}
+                  {CONTRIBUTOR_ENABLED && (!account || (!account.is_contributor && !account.is_administrator)) && (
+                    <SettingsLink icon={FolderOpen} color="#0284c7" label="Become a contributor" sub="Help keep the file archive complete" onClick={() => openMainView('contributor')} />
                   )}
                   <SettingsLink icon={BookOpen} color="#0d9488" label="API docs" onClick={() => openMainView('docs')} />
                   <SettingsLink icon={MessageCircle} color="#7c3aed" label="Send feedback" sub="Report a bug or share an idea" onClick={() => useStore.getState().openReport({ kind: 'feedback' })} />

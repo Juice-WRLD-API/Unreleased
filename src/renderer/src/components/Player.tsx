@@ -29,14 +29,12 @@ import { eventToCombo, resolveAction, getAction, effectiveGlobalBinding, comboTo
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
 import { apiFetch, fullCoverUrl, JWApiSong, fileStem } from '../lib/juicewrldApi'
-import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
+import { trackIdToSongId, showStaffProfile, staffProfileView } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
 import { FullTrack, OfflineTrackMeta, Track } from '../types'
 import SongContextMenu, { openInFiles } from './SongContextMenu'
-import { openTrackerSearch } from '../lib/trackerNav'
-import { openPerson } from '../lib/peopleNav'
 import ContextMenu from './ContextMenu'
 import EqualizerPanel from './EqualizerPanel'
 import {
@@ -2205,10 +2203,6 @@ export default function Player(): JSX.Element {
       const at = arg as { folder?: unknown; channel?: unknown } | undefined
       if (typeof at?.folder === 'string') openInFiles({ folder: at.folder, channel: typeof at.channel === 'string' ? at.channel : null })
     },
-    // Song info's beat / loop / kit links from its pop-out window.
-    'tracker-search': (arg) => { if (typeof arg === 'string') openTrackerSearch(arg) },
-    // Song info's credit links (a producer's page) from its pop-out window.
-    'open-person': (arg) => { if (typeof arg === 'string') openPerson(arg) },
   }
   useEffect(() => {
     const el = (window as any).electron
@@ -2294,7 +2288,7 @@ export default function Player(): JSX.Element {
     'view-wrld':      expandToWrld,
     'view-admin':     () => {
       // Admin tools live in the editor profile page's Admin tab now.
-      if (showStaffProfile(account) && isTrusted(account)) useStore.getState().openProfile()
+      if (showStaffProfile(account) && (account?.is_administrator || account?.is_editor || account?.is_manager)) useStore.getState().openProfile()
     },
     'open-settings':    () => useStore.getState().setShowSettings(true),
     'open-diagnostics': () => useStore.getState().setShowDiagnostics(true),
@@ -2560,7 +2554,7 @@ export default function Player(): JSX.Element {
   // above it. 0 while it's hidden: WRLD, and narrow windows (display: none
   // reads as height 0).
   const dockRef = useRef<HTMLDivElement>(null)
-  const barShown = activeView !== 'wrld' && activeView !== 'studio'
+  const barShown = activeView !== 'wrld'
   // Rows scroll under the bar in most views, so its rim bends them.
   useLiquidLens(dockRef, 'lens-player', PLAYER_LENS)
   useLayoutEffect(() => {
@@ -2649,7 +2643,7 @@ export default function Player(): JSX.Element {
 
       {/* Bottom bar hidden on the WRLD page — it has its own full playback controls.
           Audio elements above stay mounted regardless so playback is unaffected. */}
-      {activeView !== 'wrld' && activeView !== 'studio' && (
+      {activeView !== 'wrld' && (
       <>
       {/* ── Mobile player ── */}
       {/* No safe-area-inset-bottom padding here: the BottomNav sits directly

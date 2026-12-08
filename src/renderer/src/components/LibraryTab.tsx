@@ -1117,7 +1117,7 @@ export default function LibraryTab(): JSX.Element {
         <SongContextMenu
           state={{ track: toQueueTrack(ctx.track), songId: userApi.trackIdToSongId(ctx.track.id), x: ctx.x, y: ctx.y } as SongContextMenuState}
           onClose={() => setCtx(null)}
-          canEdit={userApi.canPropose(account)}
+          canEdit={!!account?.is_editor}
           onInfo={() => {}}
           onPlay={() => playTrack(toQueueTrack(ctx.track), ctx.queue.map(toQueueTrack))}
           onPlayNext={() => playNext(toQueueTrack(ctx.track))}

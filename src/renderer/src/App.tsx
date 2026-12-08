@@ -3,8 +3,7 @@ import { useStore, useStorePick } from './store/useStore'
 import { useCatalogSync } from './store/catalogSyncStore'
 import { useRadioChatStore } from './store/radioChatStore'
 import { initCatalogSync } from './lib/catalogSync'
-import { setToken, getToken, trackIdToSongId } from './lib/userApi'
-import { startPresence } from './lib/presenceApi'
+import { setToken, getToken } from './lib/userApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, ELECTRON_TITLEBAR_CLEARANCE_X } from './lib/platform'
 import { applySeo } from './lib/seo'
@@ -33,7 +32,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'snippets', 'footage', 'covers', 'groupbuys', 'community', 'charts', 'dna', 'people', 'collabs', 'catalogue-stats', 'lore', 'socials', 'explore']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
@@ -49,32 +48,11 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/news') return 'news'
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
-  if (pathname === '/games') return 'games'
-  if (pathname === '/hilo') return 'hilo'
-  if (pathname === '/leaked-first') return 'leakedfirst'
-  if (pathname === '/beat-credit') return 'beatcredit'
-  if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
-  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
-  if (pathname === '/stats/catalogue') return 'catalogue-stats'
   if (pathname === '/stats' || pathname === '/wrapped') return 'stats'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
   if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
-  if (pathname === '/grails') return 'grails'
-  if (pathname === '/snippets/footage') return 'footage'
-  if (pathname === '/snippets') return 'snippets'
-  if (pathname === '/covers') return 'covers'
-  if (pathname === '/groupbuys') return 'groupbuys'
-  if (pathname === '/community') return 'community'
-  if (pathname === '/charts') return 'charts'
-  if (pathname === '/dna') return 'dna'
-  if (pathname === '/people' || pathname.startsWith('/people/')) return 'people'
-  if (pathname === '/collaborations') return 'collabs'
-  if (pathname === '/web') return 'song-web'
-  if (pathname === '/lore') return 'lore'
-  if (pathname === '/socials') return 'socials'
-  if (pathname === '/explore') return 'explore'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -101,8 +79,6 @@ import LastfmScrobbler from './components/LastfmScrobbler'
 import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
-import SnippetViewerHost from './components/SnippetViewerHost'
-import CoverViewerHost from './components/CoverViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -114,7 +90,6 @@ import UserAuthModal from './components/UserAuthModal'
 import ReportModal from './components/ReportModal'
 import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import CommunityEditSubmitModal from './components/CommunityEditSubmitModal'
-import LibraryToolsModal from './components/LibraryToolsModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import BulkEditModal from './components/BulkEditModal'
 import UrlImportModal from './components/UrlImportModal'
@@ -154,10 +129,7 @@ const AlbumsView = lazyView(() => import('./components/AlbumsView'))
 const NewsView = lazyView(() => import('./components/NewsView'))
 const HeardleView = lazyView(() => import('./components/HeardleView'))
 const WordleView = lazyView(() => import('./components/WordleView'))
-const GamesHomeView = lazyView(() => import('./components/GamesHomeView'))
-const CatalogueGameView = lazyView(() => import('./components/CatalogueGameView'))
 const TierlistView = lazyView(() => import('./components/TierlistView'))
-const SessionMakerView = lazyView(() => import('./components/SessionMakerView'))
 const StatsView = lazyView(() => import('./components/StatsView'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
@@ -181,20 +153,6 @@ const TrackView = lazyView(() => import('./components/TrackView'))
 const ThankYouView = lazyView(() => import('./components/ThankYouView'))
 const StatusView = lazyView(() => import('./components/StatusView'))
 const PartyView = lazyView(() => import('./components/PartyView'))
-const GrailsView = lazyView(() => import('./components/GrailsView'))
-const ExploreView = lazyView(() => import('./components/ExploreView'))
-const SnippetsView = lazyView(() => import('./components/SnippetsView'))
-const CoversView = lazyView(() => import('./components/CoversView'))
-const GroupBuysView = lazyView(() => import('./components/GroupBuysView'))
-const CommunityView = lazyView(() => import('./components/CommunityView'))
-const ChartsView = lazyView(() => import('./components/ChartsView'))
-const DnaView = lazyView(() => import('./components/DnaView'))
-const PeopleView = lazyView(() => import('./components/PeopleView'))
-const CollaborationsView = lazyView(() => import('./components/CollaborationsView'))
-const CatalogueStatsView = lazyView(() => import('./components/CatalogueStatsView'))
-const SongWebView = lazyView(() => import('./components/SongWebView'))
-const LoreView = lazyView(() => import('./components/LoreView'))
-const SocialsView = lazyView(() => import('./components/SocialsView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -254,32 +212,12 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'thanks' ? <ThankYouView />
       : v === 'status' ? <StatusView />
       : v === 'party' ? <PartyView />
-      : v === 'grails' ? <GrailsView />
-      : v === 'snippets' ? <SnippetsView mode="snippets" />
-      : v === 'footage' ? <SnippetsView mode="footage" />
-      : v === 'covers' ? <CoversView />
-      : v === 'groupbuys' ? <GroupBuysView />
-      : v === 'community' ? <CommunityView />
-      : v === 'charts' ? <ChartsView />
-      : v === 'dna' ? <DnaView />
-      : v === 'people' ? <PeopleView />
-      : v === 'collabs' ? <CollaborationsView />
-      : v === 'catalogue-stats' ? <CatalogueStatsView />
-      : v === 'song-web' ? <SongWebView />
-      : v === 'lore' ? <LoreView />
-      : v === 'socials' ? <SocialsView />
-      : v === 'explore' ? <ExploreView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />
       : v === 'news' ? <NewsView />
       : v === 'heardle' ? <HeardleView />
       : v === 'wordle' ? <WordleView />
-      : v === 'games' ? <GamesHomeView />
-      : v === 'hilo' ? <CatalogueGameView game="hilo" />
-      : v === 'leakedfirst' ? <CatalogueGameView game="leaks" />
-      : v === 'beatcredit' ? <CatalogueGameView game="beats" />
-      : v === 'buyin' ? <CatalogueGameView game="buyin" />
       : v === 'tierlist' ? <TierlistView />
       : v === 'stats' ? <StatsView />
       : v === 'statistics' ? <StatisticsView />
@@ -309,19 +247,12 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
-  // Studio holds a whole open arrangement (clips, undo history, playhead,
-  // loaded audio), so once visited it stays mounted and is only hidden on
-  // other views. Set during render so leaving it never unmounts it.
-  const studioKeptRef = useRef(false)
-  if (activeView === 'studio') studioKeptRef.current = true
-  const keepStudio = studioKeptRef.current
   // The page left for WRLD, kept on screen under it while it slides up from
   // the player bar (lib/wrldExpand.ts).
   const expandUnder = useWrldExpandUnder()
   const wrldUnder = activeView === 'wrld' ? expandUnder : null
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
-  const shownViews = (HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView] as ViewType[])
-    .filter((v): v is ViewType => v !== 'studio')
+  const shownViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -407,22 +338,6 @@ export default function App(): JSX.Element {
 
   // Watches for juicewrldapi.com going down (banner, Status page).
   useEffect(() => startOutageMonitor(), [])
-
-  // Listening now: a heartbeat with the playing song, main window only
-  // (pop-outs would count twice). A song change is reported within seconds.
-  useEffect(() => {
-    const playingId = (): number | null => {
-      const s = useStore.getState()
-      return s.isPlaying && s.currentTrack ? trackIdToSongId(s.currentTrack.id) : null
-    }
-    const presence = startPresence(() => ({ songId: playingId(), view: useStore.getState().activeView }))
-    let last = playingId()
-    const unsub = useStore.subscribe(() => {
-      const id = playingId()
-      if (id !== last) { last = id; presence.nudge() }
-    })
-    return () => { unsub(); presence.stop() }
-  }, [])
 
   // Listening parties: rejoin the one this device was in, and keep the player in step.
   useEffect(() => { startPartySocket(); return startPartySync() }, [])
@@ -635,11 +550,6 @@ export default function App(): JSX.Element {
                 mounted under it while WRLD slides up (lib/wrldExpand.ts). WRLD
                 fills the box absolutely, with its own Suspense, so that page
                 stays on screen while WRLD's chunk loads. */}
-            {keepStudio && (
-              <div className={activeView === 'studio' ? 'contents' : 'hidden'}>
-                <SessionMakerView />
-              </div>
-            )}
             {shownViews.map((v) => (
             <ViewFade key={v} view={v} active swap={v === activeView ? swapDirRef.current : 0}
               wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
@@ -653,7 +563,7 @@ export default function App(): JSX.Element {
             </Suspense>
           </ErrorBoundary>
             </div>
-            <SidePanels nowPlaying={showNowPlaying && activeView !== 'wrld' && activeView !== 'studio'} queue={showQueue && activeView !== 'wrld' && activeView !== 'studio'} />
+            <SidePanels nowPlaying={showNowPlaying && activeView !== 'wrld'} queue={showQueue && activeView !== 'wrld'} />
           </div>
           {/* Inside <main>: the desktop bar floats over the bottom of this
               area (views and side panels), clear of the sidebar. The phone
@@ -676,8 +586,6 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
-      <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
-      <ErrorBoundary fallback={null}><CoverViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
@@ -709,7 +617,6 @@ export default function App(): JSX.Element {
       <ErrorBoundary variant="overlay"><ReportModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CoverArtSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CommunityEditSubmitModal /></ErrorBoundary>
-      <ErrorBoundary variant="overlay"><LibraryToolsModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><ConvertFormatModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><UrlImportModal /></ErrorBoundary>

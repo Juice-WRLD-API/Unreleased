@@ -22,7 +22,6 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: () => import('../components/HeardleView'),
   wordle: () => import('../components/WordleView'),
   tierlist: () => import('../components/TierlistView'),
-  studio: () => import('../components/SessionMakerView'),
   stats: () => import('../components/StatsView'),
   statistics: () => import('../components/StatisticsView'),
   'public-profile': () => import('../components/PublicProfileView'),
@@ -37,18 +36,6 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
   party: () => import('../components/PartyView'),
-  grails: () => import('../components/GrailsView'),
-  explore: () => import('../components/ExploreView'),
-  snippets: () => import('../components/SnippetsView'),
-  footage: () => import('../components/SnippetsView'),
-  covers: () => import('../components/CoversView'),
-  groupbuys: () => import('../components/GroupBuysView'),
-  people: () => import('../components/PeopleView'),
-  collabs: () => import('../components/CollaborationsView'),
-  'catalogue-stats': () => import('../components/CatalogueStatsView'),
-  'song-web': () => import('../components/SongWebView'),
-  lore: () => import('../components/LoreView'),
-  socials: () => import('../components/SocialsView'),
 }
 
 // Views only staff can reach. Everyone else never opens them, so loading them

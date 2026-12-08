@@ -23,9 +23,6 @@ import { usePartyStore } from '../store/partyStore'
 import { formatPartyCode } from '../lib/partyApi'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
-import GrailsHomeCard from './GrailsHomeCard'
-import { useLibraryTools } from '../store/libraryToolsStore'
-import SnippetsHomeCard from './SnippetsHomeCard'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -507,14 +504,12 @@ export default function HomeView(): JSX.Element {
   const showAlbums = HOME_ALBUMS_SHOWN && showSection('albums') && (albumRow.length > 0 || albumsPending)
   const showRadio = showSection('radio')
   const showLiked = showSection('liked') && likedTrackIds.length > 0
-  const showGrails = showSection('grails')
-  const showSnippets = showSection('snippets')
   const showGames = showSection('games')
   const showChat = showSection('chat') && hasChatAccess(account)
   const showTools = showSection('tools')
 
   const mainShown = showRecent || showOnThisDay || showPlaylists || showAlbums || showTools
-  const sideShown = showChat || showNews || showRadio || showLiked || showGrails || showSnippets || showGames
+  const sideShown = showChat || showNews || showRadio || showLiked || showGames
   const mainSections = ([
     showRecent && 'recent',
     showOnThisDay && 'onthisday',
@@ -604,24 +599,6 @@ export default function HomeView(): JSX.Element {
                       subtitle="Share your remix or stem edit in Files"
                       onClick={() => useStore.getState().openCommunityEditSubmit()}
                     />
-                    <ShortcutCard
-                      icon={<Library size={18} className="text-accent" />}
-                      title="Library tools"
-                      subtitle="Import from Spotify, back up, download everything"
-                      onClick={() => useLibraryTools.getState().openTools('spotify')}
-                    />
-                    <ShortcutCard
-                      icon={<BookOpenText size={18} className="text-accent" />}
-                      title="Juice Lore"
-                      subtitle="His life and music, with a source for every fact"
-                      onClick={() => setActiveView('lore')}
-                    />
-                    <ShortcutCard
-                      icon={<AtSign size={18} className="text-accent" />}
-                      title="Official socials"
-                      subtitle="His estate's accounts and Live Free 999"
-                      onClick={() => setActiveView('socials')}
-                    />
                   </ToolsTile>
                 )}
               </div>
@@ -666,8 +643,6 @@ export default function HomeView(): JSX.Element {
                     onClick={() => setActiveView('liked')}
                   />
                 )}
-                {showGrails && <GrailsHomeCard />}
-                {showSnippets && <SnippetsHomeCard />}
                 {showGames && (
                   <GamesCard games={games} onOpen={(view) => setActiveView(view)} />
                 )}

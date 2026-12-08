@@ -11,12 +11,10 @@ export const ALL_SONG_FIELDS = [
   'album', 'date_leaked', 'leak_type',
 ]
 
-export type ProposalSort = 'date' | 'user' | 'votes'
+export type ProposalSort = 'date' | 'user'
 
 export function sortProposals(rows: SongEditProposal[], sortBy: ProposalSort): SongEditProposal[] {
   if (sortBy === 'date') return rows
-  // Members' votes (backend docs/45-community-editing.md); ties stay newest first.
-  if (sortBy === 'votes') return [...rows].sort((a, b) => (b.vote_count ?? 0) - (a.vote_count ?? 0))
   return [...rows].sort((a, b) => {
     const byUser = a.editor_username.localeCompare(b.editor_username, undefined, { sensitivity: 'base' })
     if (byUser === 0 && a.editor_id !== b.editor_id) return a.editor_id - b.editor_id
@@ -39,5 +37,4 @@ export const PROPOSAL_FILTERS: { id: ProposalStatus | ''; label: string }[] = [
 export const PROPOSAL_SORTS: { id: ProposalSort; label: string }[] = [
   { id: 'date', label: 'Newest' },
   { id: 'user', label: 'User' },
-  { id: 'votes', label: 'Most votes' },
 ]

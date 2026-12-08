@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.130** · updated 2026-12-08. Bump the version and date whenever you
+**Version 1.128** · updated 2026-12-08. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -181,26 +181,14 @@ fails silently.
   Sign-in, terminal `username` / `password`). Renames are allowed once every
   14 days (`username_next_change_at`).
 - Two "who am I" endpoints: `/accounts/account/me/` (any user; also holds
-  preferences, settings, playlist folders) and `/accounts/me/` (staff
-  dashboards; any signed-in user can call it).
-- **Open editing** (since 2026-12-02, backend `docs/10-editor-workflow.md`):
-  anyone signed in proposes song data and comp file changes, and only
-  **trusted** accounts approve them. Trusted is the `manager` role (UI name
-  "Trusted"), globally (`is_manager`, honoured on the primary channel) or per
-  comp channel through `account.memberships`, plus administrators. Nobody
-  applies: people ask on the Discord server and an administrator grants it
-  (admin Users → Trusted, terminal `trust`). Gate propose actions on
-  `canPropose(account)` and review or direct catalogue writes (version links,
-  version titles, report review) on `isTrusted` / `isChannelManager`, all in
-  `lib/userApi.ts`. `is_editor` and `is_contributor` are retired: the server
-  reports both true for anyone who can propose (for old app versions), so
-  they never mean staff. `isChannelEditor` / `isChannelContributor` now just
-  return `canPropose`. An administrator can block an account from proposing
-  (`proposals_blocked` + reason); untrusted accounts have a pending cap,
-  a submit rate and a daily upload cap (backend `accounts/proposal_limits.py`).
-  Only artist folder applications remain (`/accounts/application/` answers
-  410 for the others). `is_administrator` and `is_news` are unchanged. Read
-  `can_propose` / `is_trusted` defensively; older payloads omit them.
+  preferences, settings, playlist folders) and `/accounts/me/` (editor/admin
+  dashboards).
+- Roles are **independent flags**, not a ladder: `is_editor` (song data
+  proposals), `is_contributor` (comp-file proposals), `is_manager` (review queues
+  only), `is_administrator` (always also editor), `is_news` (news posting). They
+  can also be granted **per comp channel** through `account.memberships`, so a
+  missing global flag means "check memberships for this channel", not "denied".
+  Read all of them defensively; older payloads omit some.
 - The server enforces roles with 403.
 - Beta builds use their own `X-Beta-Code` header, outside the token system.
 
@@ -437,21 +425,6 @@ can't go in a public one: every add-to-playlist picker checks both. List and
 detail payloads carry URL avatars only (custom avatars are 500 KB data URIs);
 the collaborators endpoint has the full ones.
 
-**Song comments.** Spotify-style comments on catalogue songs (backend
-`library/comments.py`, `docs/26-song-comments.md`; client
-`lib/songCommentsApi.ts`; UI `components/SongComments.tsx`, shown in Song
-info, on the track page and in Now Playing in place of lyrics; terminal
-`comments`). Threads are one level deep: a reply to a reply joins its thread,
-and a top-level comment deleted with replies left becomes a `deleted`
-placeholder. Reading is public; managers and administrators delete anyone's.
-Likes and posting are optimistic. Pages are cached per song at module level,
-so Now Playing reopens on them. Whether Now Playing shows comments, and which
-thread to open, lives in `lib/commentsPanel.ts` (`openComments`), shared by
-Now Playing's toggle, the player bar's `CommentsBarButton` and reply notices:
-a reply reaches the parent's author as `song_comment.reply` on the
-notifications socket, and `SongCommentNotifier`'s target plays the song and
-opens that thread (`GET /library/comments/{id}/` fetches a thread that isn't
-on a loaded page). Author avatars are URL-only, like playlist payloads.
 
 A top-level comment can carry `position_ms`. Only Now Playing's composer
 offers one (`allowTime`: the playhead when the box gets focus, removable);
@@ -476,24 +449,6 @@ settings, not on whether bars loaded. Anything with no `/files/download/`
 stream URL (local and donor files, 999 FM) keeps the plain bar
 (`waveformSource`).
 
-**Grails.** Fans mark the unsurfaced songs they want most (backend
-`library/grails.py`, `docs/29-grails.md`; client `lib/grailsApi.ts`, state
-`store/grailsStore.ts`; page `grails` at `/grails`, `GrailsView.tsx`; trophy
-`GrailButton.tsx`; terminal `grails`, `grail`, `ungrail`). Only
-`category: "unsurfaced"` songs can be grailed; `GrailButton` renders nothing
-for others. Signed out works: the device keeps a random key in
-`unreleased:grailKey` and sends it as `Authorization: Grail <key>` (not a
-custom header, so no CORS change on the server), and `loadAccount` calls
-`claimGrails` to move those grails to the account and forget the key. Toggles
-go through `useGrailsStore.toggle` (optimistic, rollback with a toast, synced
-across windows by a BroadcastChannel); don't call `setSongGrailed` from UI.
-The ranking is cached ~90 s server-side, so the page lays your own toggle
-over the cached count (`useLiveCount`). `group=song` folds a version group
-into one row counted by distinct people. The Tracker's `is:grailed` and
-`sort:grails` read the store through `isSongGrailed` / `songGrailCount`
-(`grailsApi`) so `trackerSearch` doesn't import the store; phones' Tracker
-ignores `sort:` tokens, so only `is:grailed` works there.
-
 **Admin console layout.** `AdminPage` is a grouped glass sidebar
 (`AdminSidebar.tsx`: Review / Manage / System, with pending badges) beside
 the open section. The review queues (Song edits, Cover art, Remixes &
@@ -507,228 +462,9 @@ from those, not a list-plus-detail split. A new admin tab goes into
 with a generic icon), and into `OWN_HEADER_TABS` in `AdminPage.tsx` only if
 it draws its own `QueuePage` header.
 
-**BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
-
-**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. The missing-info board is `songExtrasApi.getMissingSongs` (audio first unless `sort=era`), not a new endpoint.
-
-**Ratings and reviews.** 1-5 stars plus an optional review per (song, user) (backend `library/ratings.py`, `docs/31-ratings-and-reviews.md`; client `lib/ratingsApi.ts`, `lib/songRatings.ts`, UI `SongRatings`, `StarRating`; terminal `rate`, `unrate`, `ratings`, `rating`). `Song.rating_avg` / `rating_count` ride on every song payload, but `/songs/` is cached 5 minutes, so read a song's numbers through `useLiveRating` (it lays what this device learned over the payload), and set stars only through `rateSong` / `unrateSong` (optimistic, rollback, shared across views and tabs by a BroadcastChannel). `mine` is `undefined` until fetched (`loadMyRating`), `null` for not rated. Only ratings with text are listed as reviews; stars alone still count. Anything that changes ratings outside `ratings.py` (admin, scripts) must call `refresh_song_rating`, or the song's average goes stale. `ratings/top/` ranks by a Bayesian average; don't sort by `rating_avg` alone.
-
-**Library extras.** One dialog, Library tools (`LibraryToolsModal`, opened through `useLibraryTools` in `store/libraryToolsStore.ts` from the Tools menu, Home → Tools and the Library's Import menu; on `web` the Playlists New menu), with three tabs. **Spotify import**: `POST /library/import/spotify/` (backend `library/spotify_import.py`, `docs/42-library-import.md`) lists a public playlist's tracks with the server's own Spotify key (`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` in the server env; 501 without them, and client-credentials keys can't read private or Spotify's editorial playlists), or a CSV export is parsed on the device. Matching is `lib/spotifyImport.ts`, which imports nothing so `scripts/spotify-import.test.cjs` can run it; keep it that way. Never ask for or send a Spotify login. **Backup**: `lib/libraryBackup.ts`, a JSON file (`format: "unreleased-library"`, `version`) of likes, owned playlists as playlist item inputs, device playlists, folders and song prefs. Import only merges: a same-named playlist that already holds every entry is skipped, otherwise it becomes "(imported)"; donor and local entries never go into a public one; prefs fill empty fields only. **Download everything**: `lib/libraryZip.ts` plans the files first (count and a size guess from length and file type) and saves through `clientZip`, so call `openLibraryZipTarget` before any await. Songs with no audio go in as `.txt` facts: a `ZipItem` with a `blob` is written as is. The ZIP tab is hidden when `IS_MOBILE`. Terminal: `import spotify`, `library export|import|zip|tools`.
-
-**Charts and DNA.** Charts (`charts`, `/charts`, `ChartsView`,
-`hooks/useChartsPage.ts`; backend `docs/39-charts.md`) reads
-`/plays/top-songs|top-albums|top-producers/` (shared `range`, `era`,
-`category`), best rated from `/library/ratings/top/`, and
-`/charts/everywhere|lastfm/`, whose Last.fm and official-YouTube counts come
-from `SongExternalStats`, filled daily by `build_song_extras` from server env
-keys (`LASTFM_API_KEY`, `YOUTUBE_API_KEY`, `YOUTUBE_OFFICIAL_CHANNEL_ID`);
-Spotify has no stream counts and is skipped. Always show those counts with
-their `fetched_at`. DNA (`dna`, `/dna`, `lib/listeningDna.ts`) is built on
-the device from `listeningPlays` + `songPrefs` and never sent anywhere; the
-share card (`lib/dnaCard.ts`) is a plain canvas, so don't draw cover images
-on it (they'd taint the export). Every DNA tag must carry its `why`
-sentence. Home's Wrapped link opens DNA; `/wrapped` still opens Wrapped.
-
-**Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; Help menu, Home → Tools). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
-
-**Explore.** One bar tab (`explore`, `/explore`, `ExploreView.tsx`; terminal
-`open explore`) for the pages in `EXPLORE_VIEWS` (`lib/navItems.tsx`): Charts,
-Your DNA, Grails and Song web as cards, the rest in grouped lists. Pinning a page
-from its card is its `navVisibility` switch (terminal `nav show <page>`), and a
-pinned page keeps its own button after Explore. `activeNavTab` lights Explore for
-an Explore page that isn't on the bar; use it, not `navTabFor`, for the bar's
-highlight. A new page that belongs in Explore goes in `EXPLORE_VIEWS` and in
-`ExploreView`'s lists, defaultHidden in `NAV_ITEMS`. `withExploreTidy` took those
-pages, Studio (now Tools → Studio) and My proposals (now the avatar menu) off
-the bar once; its marker `__explore1` lives in the synced `navVisibility` map, so
-apply it to any map that comes from the server too. Home's More menu leaves
-Explore's pages out.
-
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
-
-**Group buys.** `GroupBuy` rows (backend `juicewrld/group_buys.py`,
-`group_buy_views.py`, `docs/28-group-buys.md`; client `lib/groupBuysApi.ts`,
-page `groupbuys`, song block `SongGroupBuys`, terminal `groupbuys` / `groupbuy`)
-replace `Song.groupbuy_info`, which stays on song payloads for old clients and
-is no longer read or written by the app; don't build on it. One buy can cover
-several songs. Anyone signed in changes buys only through group buy proposals
-(their own queue, `groupbuys/proposals/`, admin tab `group-buys`, not the song
-edit proposals; they count toward the open-editing pending cap); a trusted
-account's proposal applies at once. Money is what fans listed: label it
-"listed goal". Never show seller or payment links; the server strips links
-from every text field, so don't add a URL field. New songs from a sheet sync
-get buys from `manage.py import_group_buys`; the sheet has no group buy tab.
-
-**Search fields** (backend `docs/41-search.md`). The Tracker's
-`field:"value"` syntax (`lib/trackerSearch.ts`) also reads what a song was
-made from: `beat:`, `loop:`, `midi:`, `kit:`, `pack:` come from
-`instrumentals` through `lib/beatCredits.ts` (labels are often glued onto the
-previous word or run together on one line; test changes against
-`scripts/beat-credits.test.cjs` and the live `/songs/?all=true`), `og:` from
-`file_names`. `bpm:` takes ranges and falls back to the tempo in the beat's
-name, since `bpm` is empty until the BPM/key analysis runs. `key:` is the
-musical key (`song.key`); the tracker key `original_key` is `trackerkey:`.
-`has:` / `is:` are flags; `is:liked` and `has:groupbuy` read
-`lib/searchLookups.ts`, which the store and `groupBuySongIds` fill, so the
-search never imports them. Parsed credits are cached per song object
-(`songBeatCredits`), so typing never reparses. There is no app-wide search
-box: the Beats group lives in the Tracker under its search
-(`TrackerBeats`, `lib/beatIndex.ts`). To run a search from anywhere, call
-`openTrackerSearch` (`lib/trackerNav.ts`), which also works from Song info's
-pop-out. Terminal: `tracker <query>` (not `search`, a chat slash command),
-`beats [query]`.
-
-**Snippets and footage.** `SongSnippet` rows (backend
-`juicewrld/snippet_index.py`, `snippet_views.py`, `docs/47-snippets.md`;
-client `lib/snippetsApi.ts`, pages `snippets` and `footage`, song section
-`SongSnippets`, terminal `snippets` / `snippet`) index every video under
-`Snippets/` and `Footage/` in the primary channel; `Song.snippets` is unused,
-don't build on it. `manage.py index_snippets` (hourly from `run.sh` and
-`run-status.ps1`) matches a snippet's song folder to a song by title and
-leaves a folder it can't match unlinked. Trusted accounts (primary-channel
-managers, administrators) fix the song or kind with PATCH; anyone else signed
-in sends a suggestion (`/snippets/{id}/suggest/`, admin tab `snippet-fixes`,
-`snippet suggestions` / `snippet review` in the terminal). The index never
-undoes an edited row. `snippet_count` is on
-`/songs/` rows and the song detail only. Every surface opens videos through
-`openSnippet` (`lib/snippetViewer.ts`), shown by the one `SnippetViewerHost`
-(main window and the Song info pop-out), which also counts the view; cards
-never create a `<video>`, they show `/files/thumbnail/` frames (not
-`/files/image-thumbnail/`, which doesn't take videos). The viewer sits at
-`z-[175]`, over Song info. Every fix goes through `editSnippet`: optimistic
-plus `publishSnippetChange` (which every list follows) for trusted accounts,
-a suggestion with a "sent for review" note for everyone else.
-
-**Cover gallery.** `CoverImage` rows (backend `juicewrld/cover_index.py`,
-`cover_views.py`, `docs/38-cover-gallery.md`; client `lib/coverGalleryApi.ts`,
-page `covers` at `/covers`, song section `SongCovers`, admin tab
-`cover-fixes`, terminal `cover` / alias `gallery`) index every image under
-`Cover Arts/` in every channel, keyed by `(channel, path)`; `channel` is `''`
-for the primary one. `manage.py index_covers` (hourly) cuts variant words
-(`No Text`, `Alt 2`, `v2`, `[Parental Advisory]`) off the file name and
-matches the rest with the snippet index's `SongMatcher`; artist-folder
-uploads and cover art approvals re-index their channel on commit
-(`reindex_soon`). `covers <song>` is the older Files search behind the
-Personalize panel, not the gallery. Cards load `thumb_url` (a WebP the
-indexer builds) then `small=1` through `coverThumbSources`, never the full
-file. "Use as my cover" writes `songPrefs.cover_url` with `coverPrefValue`: a
-bare path for the primary channel, the full stream URL for any other (a bare
-path carries no channel). Viewer and song fixes mirror snippets
-(`openCover`, `CoverViewerHost`, `publishCoverChange`, `linkCover`).
-
-**Discovery.** People, Collaborations, Catalogue stats and the Song web
-(backend `juicewrld/people.py`, `discovery_views.py`, `docs/36-discovery.md`;
-client `lib/discoveryApi.ts`; pages `people` at `/people` and `/people/<slug>`,
-`collabs` at `/collaborations`, `catalogue-stats` at `/stats/catalogue`,
-`song-web` at `/web`; admin tab `person-fixes`; terminal `people`, `person`,
-`collabs`, `catstats`, `songweb`). `manage.py build_people` (hourly from
-`run.sh` / `run-status.ps1`) rebuilds the people index from the songs' credit
-fields and cover artists: names split on `, & / ;` and newlines and fold by
-`person_key` (NFKC, invisible characters dropped, casefold, every non-word
-character removed), so spelling twins become one person. Fix a wrong fold
-with an alias or a merge (trusted edit, or an approved suggestion), never a
-special case in the splitter; an alias change reruns the build. Credits a
-trusted account adds (`source='editor'`) survive rebuilds, the rest are rebuilt,
-and leakers come only from those (songs carry no "leaked by" text). Song pages
-and Song info link names through `CreditNames`, which looks them up in
-`/people/names/` with `personKey` from `discoveryApi.ts`; keep that in step with
-the backend's `person_key`, or names quietly stop linking. Open a person with
-`openPerson` (`lib/peopleNav.ts`): it sets `peopleSlug` before `setActiveView`,
-for the same reason as Albums, and from a pop-out asks the main window
-(`open-person`). On `file:` the slug lives only in the store. Collaborations,
-stats and the graph are cached on the server (`DISCOVERY_CACHE_KEYS`, cleared
-by the build). The song web is laid out only in `lib/songWebLayout.worker.ts`
-and cached in IndexedDB by the graph's `hash` (bump `LAYOUT_VERSION` when the
-layout changes); a worker failure shows Retry, never a main-thread layout.
-BPM and key are empty until the BPM/key analysis runs, so tempo and key links
-and charts say "data coming".
-
-**Lyric annotations.** Notes on one to four lyric lines (backend
-`library/annotations.py`, `docs/32-lyric-annotations.md`; client
-`lib/annotationsApi.ts`, `lib/annotationAnchors.ts`, state
-`hooks/useSongAnnotations.ts`, UI `components/LyricAnnotations.tsx`, admin tab
-`annotations`; terminal `annotations`, `annotate`, `annotation`). A note is
-tied to its lines' text, not their index: `placeAnnotations` finds
-`anchor_text` in the lines `lyricLinesOf` gives (synced line texts, else the
-plain lines), nearest `anchor_index` when it repeats, and a note whose text
-is gone is "detached" (listed, not marked). Index lines with `lyricLinesOf`
-everywhere, including when writing a note, or `anchor_index` drifts. Marks
-show in `LyricsDisplay` (not compact, not over 999 FM) and in
-`AnnotatedLyrics` (song page and Song info, where Annotate lives); WRLD and
-the Desktop lyric styles stay clean. Untrusted authors' notes and their edits
-wait for review; votes are optimistic.
-
-**Song page extras.** Five blocks on the track page and Song info (backend
-`juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
-`lib/presenceApi.ts`, `lib/songExtrasApi.ts`, UI `components/SongExtras.tsx`;
-terminal `listening`, `related`, `missing`, `links`, `link`). **Listening
-now**: presence lives in Redis (`juicewrld/presence.py`, 75 s TTL, memory
-fallback), fed by one heartbeat from the main window only (`startPresence`
-in `App`: every 30 s while visible, plus on song change); pop-outs and
-other surfaces read through `useListeningCount` / `useOnlineCount`, which
-share one store and batch the ids they watch. Never beat from a second
-window or a component, or a person counts twice. **Also played** comes from
-`SongRelated` rows that `manage.py build_song_extras` fills daily (started by
-`run.sh` / `run-status.ps1`); **recorded the same day** reads
-`Song.recorded_on`, which `Song.save` keeps in step with `record_dates`
-(the first exact single day, `songDates`' label rules; ranges and `[?]`
-days give none). **Missing facts** come from the song detail's `missing`
-(or `songMissingFacts` on list rows) and open the editor on that field:
-`openSongEditor(id, field)` hands the field to `lib/editorFocus.ts`, and the
-editor takes it once the song loads and focuses the row tagged
-`data-edit-field`. Give a new fact row that attribute. **Video links**
-(`SongLink`, YouTube and SoundCloud only) are proposed by anyone who can
-propose, reviewed in admin tab `song-links`, and their view counts are
-refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
-`SOUNDCLOUD_CLIENT_ID`), never from the client.
-
-**Studio.** The multitrack editor for studio sessions and fan remasters
-(`studio` view, `SessionMakerView.tsx`; engine `lib/sessionMaker.ts`; server
-`lib/studioApi.ts`, backend `accounts/studio*.py`, `docs/44-studio.md`;
-terminal `studio`). It started as beta's Session Maker, so storage keys still say
-`sessionMaker`/`session-maker`; don't rename them (saved projects live there).
-Takes come from four places, each a `Take` flag: the session zip (read by byte
-range, `remoteZip`), the user's imports (IndexedDB), and server audio
-(`SmProject.remotes`: instrumentals, snippets, separated stems), loaded by URL.
-Vocal separation runs on the server; a project keeps the jobs it asked for in
-`separations`, the editor polls them, and `applySeparation` swaps the vocal stem
-in for every clip of the separated take (one undo step). Fan remasters
-(`requestRemaster`, song menu on unsurfaced songs) start from
-`/studio/remasters/{id}/`. On Windows the desktop app mixes in the native
-`vsthost.exe` (`native/vsthost`, VST3), so a lane effect exists twice: Web Audio
-in `buildChain` and C++ in `session_dsp.h` `LaneDsp`. Change both together and
-keep them sounding the same (drive curves, doubler voice table, order). Post to
-the community renders the mix (MP3 through main's ffmpeg on desktop, WAV on
-the web) and opens `CommunityEditSubmitModal` prefilled (`communityEditPrefill`)
-as kind `studio_edit`, or `remaster` for a remaster project; the server adds
-"(Fan Remaster)" to such titles. Account copies are `cloudId` on the local
-project; the copy changed last wins when opening.
-
-**Catalogue games.** HiLo, Leaked First, Beat Credit and Buy-In (backend
-`accounts/games.py`, `games_views.py`, `docs/34-games.md`; client
-`lib/gamesApi.ts`, `lib/catalogueGames.ts`, one page `CatalogueGameView`
-per game at `/hilo`, `/leaked-first`, `/beat-credit`, `/buy-in`, the hub
-`GamesHomeView` at `/games`; terminal `hilo`, `leakedfirst`, `beatcredit`,
-`buyin`, `games`). The daily set is built once per day (`GameDaily`,
-`manage.py build_game_dailies`, also lazily on the first request) and its
-payload never holds answers: each pick goes to `games/daily/check/` and the
-result is scored again on the server from the picks. Unlimited play builds
-rounds on the client from the hour-cached pools, which do carry answers, so
-the server replays unlimited runs against the pool and never trusts a sent
-score. Streak games end at the first miss; Buy-In is five rounds of 0-100.
-Buy-In reads finished, non-fake `GroupBuy` rows only and shows "not enough
-data yet" (`available: false`) without them. There is no XP: it waits for
-XP_LEVELS_PLAN.
-
-1v1 for Wordle and HiLo shares Heardle's socket (`/ws/heardle/match/`) and
-tables: `HeardleMatch`, `HeardleQueueEntry` and `HeardleVersusStats` carry a
-`game` (default `heardle`, so older Heardle clients are unchanged), and
-`HeardleVersusStats` is one row per user per game, not one per user. The
-Wordle and HiLo client is `lib/versusSocket.ts` + `GameVersusPanel`, chosen
-through `VersusPicker` (Heardle's Versus tab and the hub). Mount one versus
-panel at a time: each opens the socket, and two would both take the pairing.
 
 ---
 
@@ -1003,12 +739,9 @@ Node 22.
   (`albums-admin`) is the staff editor. The `album` terminal command is the
   admin API, not the page.
 - **Era**: a period of Juice WRLD's work (`/eras/`), e.g. "jute", "LND".
-- **Proposal**: an edit waiting for review, either song data or a comp file,
-  sent by anyone signed in and approved by a trusted account. A comp `retag`
-  proposes tag changes; it does not write them until the batch is approved.
-- **Trusted**: the UI name for the `manager` role, the accounts that approve
-  proposals. "Editor" and "contributor" are retired roles; "My proposals"
-  (`editor-profile`) is everyone's proposals page.
+- **Proposal**: an edit waiting for review, either song data (editor) or comp
+  file (contributor). A comp `retag` proposes tag changes; it does not write
+  them until the batch is approved.
 - **News channel**: a feed tab (`/news/channels/`). Not a comp channel. The
   admin tab id is `news-channels`.
 - **999 FM**: the live radio. **WRLD**: the full-screen now-playing view.
@@ -1029,146 +762,6 @@ entries that stop being true.
   strip must step aside: App leaves its strip out on the terminal page, whose
   header is the drag strip, and Sidebar drops its strips under a fullscreen
   terminal.
-
-- 2026-12-04: `.glass-pane` sets `position: relative` outside any layer, so it
-  beats Tailwind's `fixed` / `absolute`: the lyric note popover (`fixed` plus
-  `glass-pane`) landed a screen below its line. `.glass-pane` is the docked veil;
-  a floating popover takes `glass-thick glass-specular`, like the notification
-  centre. `showAppToast` defaults to the error tone, so a success message
-  without `{ tone: 'info' }` shows (and is logged) as an error; a dozen review
-  queues and editors did that. The Song web drew nothing in dev and opened
-  unfitted otherwise: its first fit needed both the layout and the box size,
-  and a cached layout often came before the ResizeObserver, so no fit ran; and
-  its unmount cleanup cancelled the queued frame without clearing `frameRef`, so
-  after Strict Mode's remount `schedule()` thought a frame was pending forever.
-  A canvas view that schedules through a frame ref clears it in cleanup.
-
-- 2026-12-04: The backend tests can run on the staging server, which has a
-  venv and settings (see the 2026-11-22 entry): copy changed files over, run
-  `manage.py test` / `check` / `makemigrations --check --dry-run` there, then
-  `git checkout -- .` before pulling. The first full run found real bugs the
-  hand-written code hid: a 31-character index name (Django allows 30 for
-  indexes), `build_people` putting unsaved models in a set, an `annotate(Count)`
-  that dropped `Meta.ordering` (My proposals listed oldest first; order
-  explicitly after an aggregate), an audit field named `name` (reserved on
-  `LogRecord`; `audit.py` now renames such fields) and a staff query filtering
-  on the `is_manager` property. Hand-run commands there need
-  `USE_REDIS_CACHE=1`, or their cache clears miss the servers' Redis cache.
-
-- 2026-12-04: On `web`, `IS_MOBILE` is `IS_IOS || IS_ANDROID` (the native
-  builds), not phone browsers, so the first Discovery port showed phone
-  browsers the desktop layout. Phone layouts on `web` branch on
-  `useIsMobile()`. A page that draws its own phone frame (compact bar,
-  `LargeTitle inset="bar"`, a `pb-dock` scroller) must be on
-  `MOBILE_SCROLL_UNDER` and `MOBILE_BLEED_TOP` in `App.tsx`, or `main` reserves
-  the status strip and the dock height a second time. Also,
-  `terminal:check-coverage` reads `indexedDB.open(` as a call to the socket
-  modules' `open()`, so a `lib/` function that uses IndexedDB shows up as an
-  unreached request; give it a `NOT_APPLICABLE` entry, as
-  `songWeb.songWebLayout` has.
-
-- 2026-12-03: Moving a block inside `native/vsthost/session_dsp.h` by string
-  edits landed it inside `struct DelayLine`, and nothing on the JS side
-  noticed (the typecheck and `vite build` never compile the C++). The native
-  session tests build on this machine with the beta checkout's SDK and
-  objects: compile `native/vsthost/session_tests.cpp` with VS 2022's
-  `vcvars64.bat` and `/I <beta>/build/vst3sdk`, link the objects in
-  `<beta>/build/vsthost/obj` the way `build/vsthost/test-session.bat` there
-  does (its object paths point at an older folder), and run the exe. Do that
-  after any change to `native/`. Bash heredocs also turned `\\` into `\`
-  in a Node script; write scripts with the Write tool.
-
-- 2026-12-03: A custom API server set in the dev app (Settings → Developer)
-  kept resetting. The setting saved a bare host (`staging.example.com`) that
-  `apiServers` then ignored on load, and the dev seed (`electron/preload.js`)
-  clears the dev window's localStorage on every launch and handed a copy that
-  took over 5 s to the next page load (the reload after Save). Server
-  addresses now go through `normalizeServerUrl` (https, or http for local
-  hosts), the seed keeps `DEV_OWN_KEYS` and is dropped when late, and other
-  windows reload on the stored change. A dev-only setting that must survive
-  a relaunch goes in `DEV_OWN_KEYS`. Even then a server outside
-  juicewrldapi.com got nothing: the CSP's `connect-src` blocked every
-  request before it left (no Network tab entry), and the outage monitor
-  called the API down. The CSP is now written by an inline script in
-  `index.html` that adds the configured servers; edit the policy there, and
-  never add a second CSP `<meta>` (policies only narrow each other).
-
-- 2026-12-03: A Python edit passed through a Bash heredoc wrote `\b` in a
-  regex as a real backspace character (`\x08`), so the pattern silently
-  never matched. Same cause as the `\r?\n` entry below: write edit
-  scripts to the scratchpad with the Write tool and run them, and check
-  `'\x08' in s` after any scripted regex edit.
-
-- 2026-12-02: `lib/terminal/admin.ts` is cp1252 in git on `app` and `web`
-  (its `·` is byte `0xb7`), so an edit script opening it as UTF-8 dies with
-  `UnicodeDecodeError`. Open it with `encoding='latin-1', newline=''` to keep
-  the bytes. The community editing plan asked for a `history <song>` command,
-  but `history` is the terminal's own command history and a chat command;
-  a song's page history is `songhistory`.
-
-- 2026-12-02: The web phones' `Segmented` (`components/mobile/Segmented.tsx`)
-  is built for two to four choices (equal-width segments); the port first
-  put the eight-game switcher in it, where every label truncates. A row that can grow past four
-  goes in a sideways-scrolling chip row (`gameShell`'s phone `GameSwitcher`).
-  `HeardleVersusStats` became one row per user and game: a lookup by user
-  alone (`.get(user=…)`, the old OneToOne `user.heardle_versus_stats`
-  accessor) now returns several rows or a manager; filter on `game` too.
-
-- 2026-12-02: `online` looks like a free terminal name for the online count,
-  but it is a chat slash command; the count lives under `listening` instead.
-  Grep `CHAT_COMMANDS` (`lib/chatCommands.ts`) before naming a command.
-  Backend migration `juicewrld.0049_song_page_extras` is a dependency of the
-  BPM plan's `0050_song_bpm_key_source`; don't renumber or squash it.
-
-- 2026-12-02: `terminal:check-coverage` counts `lyrics.parseLrc` and
-  `debugRecorder.push` as request functions (bare name matches), so any lib
-  helper calling `parseLrc` or a local function named `push` shows up as an
-  unreached request. Every `list.push(` used to match too, which made most
-  pure helpers in `lib/` look like requests; the script now matches a request
-  function named like a built-in method (`BUILTIN_METHODS`: push, get, set,
-  add…) only where it's called bare. Don't name lib helpers `push`; a pure
-  helper that calls `parseLrc` gets a `NOT_APPLICABLE` entry saying so. Also, a Python script
-  passed through a Bash heredoc turned `\\r?\\n` in a replacement into real
-  CR/LF characters; write edit scripts to the scratchpad and run them.
-
-- 2026-12-02: Open editing made the API report `is_editor` true for every
-  signed-in account (so old app versions keep their edit buttons), and the
-  support bot's staff check (`support/catalogue.py` `staff_identity`) read
-  `is_editor` from `/accounts/me/`, which would have made anyone with a token
-  support staff. It now reads `is_trusted`. Any other tool that treats
-  `is_editor` as "staff" has the same hole: grep for it. The snippet and
-  group buy views had the same leftover (`IsEditorOrAdmin`, the editor
-  role); both now follow open editing. A new review flow outside
-  `accounts/` should still count its pending rows in
-  `proposal_limits.pending_count`, or it escapes the cap.
-
-- 2026-12-02: `terminal:check-coverage` matched a comment in `lib/userApi.ts`
-  ("keep their names (and …") against `eras.names`, so `isTrusted` and
-  everything calling it showed up as unreached request functions. The bare
-  name rule (2026-10-24) applies to comments too: in `lib/`, don't write a
-  word followed by `(` in a comment when that word is a function name
-  anywhere in `lib/`. Many unrelated helpers already showed as gaps before
-  this (likely false matches too); to find which name a function matched,
-  rerun the script's fixpoint loop printing the request names whose
-  `\bname\s*[(<]` hits that function's body.
-
-- 2026-12-02: Files folder names under `Snippets/` lost characters on disk:
-  `&` and `$` are gone ("You I" for "You & I", "Ran om" for "Ran$om"), and a
-  credit's `&` takes its bracket with it ("Feline (with Polo G ) Trippie
-  Redd"). Matching folder names to songs on exact titles alone left 90 of
-  1,384 folders unlinked; comparing titles with and without `&`, taking the
-  text before the first bracket as an alternate, and a whole-title prefix
-  brought it to 30. Match Files names to songs the way `snippet_index.py`
-  does, and test against the live `/files/list-all/` and `/songs/?all=true`
-  before trusting a matcher. Plan docs numbers can be taken already: the
-  snippets plan's doc 27 went to waveforms, so it is `47-snippets.md`.
-
-- 2026-12-02: A Python edit script opened files with no `encoding`, and on
-  Windows that is cp1252, so a replacement holding `·` or `…` failed to match
-  (and would have been written back as cp1252). Pass `encoding='utf-8'` (and
-  `newline=''` to keep CRLF) to every `open` in an edit script. Bash heredocs
-  that hold quotes and backticks also broke; write the script to the
-  scratchpad and run it.
 
 - 2026-11-30: The song dropped out for about half a second on the first visit
   to WRLD. The Edge light/widgets meter added the first AudioWorklet module

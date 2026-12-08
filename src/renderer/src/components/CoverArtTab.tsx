@@ -151,9 +151,9 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
               muted={s.status !== 'pending'}
               leading={<CoverArtImage sub={s} className="w-12 h-12 rounded-xl shrink-0" iconSize={14} />}
               eyebrow={<>
-                <span className={`font-medium ${s.submitter_is_trusted ? 'text-accent' : 'text-text-secondary'}`}
-                  title={s.submitter_is_trusted ? 'Sent in by a trusted account' : 'Sent in by a regular user'}>
-                  {s.submitter_is_trusted ? 'Trusted' : 'User'}
+                <span className={`font-medium ${s.submitter_is_editor ? 'text-accent' : 'text-text-secondary'}`}
+                  title={s.submitter_is_editor ? 'Sent in by an editor' : 'Sent in by a regular user'}>
+                  {s.submitter_is_editor ? 'Editor' : 'User'}
                 </span>
                 <span>{s.submitter_username || 'Deleted account'}</span>
                 <span>{relativeTime(s.created_at)}</span>

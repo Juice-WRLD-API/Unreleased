@@ -7,7 +7,6 @@ import { trackIdToSongId } from '../lib/userApi'
 import { orderedNavItems } from '../lib/navItems'
 import type { ViewType } from '../types'
 import { APP_VERSION } from '../lib/appVersion'
-import { useLibraryTools } from '../store/libraryToolsStore'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 
 // View tabs that have a dedicated navigation hotkey — the rest navigate via
@@ -355,17 +354,13 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     {
       id: 'tools', label: 'Tools',
       entries: [
-        { kind: 'item', label: 'Studio', onClick: run(() => setActiveView('studio')) },
         { kind: 'item', label: 'Listening party…', onClick: run(() => setActiveView('party')) },
-        { kind: 'item', label: 'Group buys', onClick: run(() => setActiveView('groupbuys')) },
-        { kind: 'item', label: 'Community edits', onClick: run(() => setActiveView('community')) },
         { kind: 'item', label: 'Identify song…', onClick: () => useStore.getState().setShowRecognition(true) },
         { kind: 'item', label: 'Convert current song…', onClick: run(() => { if (canConvert && currentTrack) openConvert({ id: currentTrack.id, path: currentTrack.path, title: currentTrack.title }) }), disabled: !canConvert },
         // Timing lyrics by hand is for everyone; its Whisper side is a donor
         // feature, and administrators also see everyone's jobs there.
         { kind: 'item', label: 'Synced lyrics…', onClick: run(() => openLyricsGen()) },
         { kind: 'item', label: 'Submit a remix or edit…', onClick: () => useStore.getState().openCommunityEditSubmit() },
-        { kind: 'item', label: 'Library tools…', onClick: () => useLibraryTools.getState().openTools('spotify') },
         { kind: 'item', label: 'Sync…', onClick: run(() => useCatalogSync.getState().setOpen(true)) },
         { kind: 'sep' },
         { kind: 'item', label: 'Mini player', hotkey: 'mini-player', onClick: hk('mini-player') },
@@ -391,10 +386,6 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
       entries: [
         { kind: 'item', label: 'API docs', onClick: run(() => setActiveView('docs')) },
         { kind: 'item', label: 'Service status', onClick: run(() => setActiveView('status')) },
-        { kind: 'sep' },
-        { kind: 'item', label: "Juice WRLD's story", onClick: run(() => setActiveView('lore')) },
-        { kind: 'item', label: 'Official socials', onClick: run(() => setActiveView('socials')) },
-        { kind: 'sep' },
         { kind: 'item', label: 'Keyboard shortcuts', onClick: run(() => openSettings('shortcuts')) },
         { kind: 'item', label: 'Send feedback…', onClick: run(() => openReport({ kind: 'feedback' })) },
         { kind: 'sep' },
