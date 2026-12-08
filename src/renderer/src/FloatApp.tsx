@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react'
 import { useStore, useStorePick } from './store/useStore'
 import { useThemeEffects } from './lib/themeEffects'
 import { getSongById, JWApiSong } from './lib/juicewrldApi'
-import { showStaffProfile, staffProfileView } from './lib/userApi'
+import { canPropose, showStaffProfile, staffProfileView } from './lib/userApi'
 import ErrorBoundary from './components/ErrorBoundary'
 import type { AdminTab } from './hooks/useAdminQueue'
 
@@ -79,7 +79,7 @@ function FloatSongInfo(): JSX.Element | null {
     return () => { stale = true }
   }, [songId])
 
-  const canEdit = !!account && (account.is_editor || account.is_administrator)
+  const canEdit = canPropose(account)
   if (!song) return null
   return (
     <SongInfoModal

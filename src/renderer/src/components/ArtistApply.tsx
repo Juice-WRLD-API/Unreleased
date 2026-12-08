@@ -23,7 +23,7 @@ export default function ArtistApply(): JSX.Element {
 
   useEffect(() => {
     let live = true
-    getMyApplication('artist')
+    getMyApplication()
       .then((r) => { if (live) setApplication(r.application) })
       .catch(() => { if (live) setApplication(null) })
     return () => { live = false }
@@ -44,7 +44,6 @@ export default function ArtistApply(): JSX.Element {
     setError(null)
     try {
       const made = await submitApplication({
-        application_type: 'artist',
         motivation: motivation.trim(),
         portfolio: portfolio.trim(),
         artist_folder: folder.trim(),

@@ -29,7 +29,7 @@ import { eventToCombo, resolveAction, getAction, effectiveGlobalBinding, comboTo
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
 import { apiFetch, fullCoverUrl, smallCoverUrl, JWApiSong, fileStem } from '../lib/juicewrldApi'
-import { trackIdToSongId, showStaffProfile, staffProfileView } from '../lib/userApi'
+import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
@@ -2288,7 +2288,7 @@ export default function Player(): JSX.Element {
     'view-wrld':      expandToWrld,
     'view-admin':     () => {
       // Admin tools live in the editor profile page's Admin tab now.
-      if (showStaffProfile(account) && (account?.is_administrator || account?.is_editor || account?.is_manager)) useStore.getState().openProfile()
+      if (showStaffProfile(account) && isTrusted(account)) useStore.getState().openProfile()
     },
     'open-settings':    () => useStore.getState().setShowSettings(true),
     'open-diagnostics': () => useStore.getState().setShowDiagnostics(true),

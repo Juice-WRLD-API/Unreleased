@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.133** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.134** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -181,14 +181,26 @@ fails silently.
   Sign-in, terminal `username` / `password`). Renames are allowed once every
   14 days (`username_next_change_at`).
 - Two "who am I" endpoints: `/accounts/account/me/` (any user; also holds
-  preferences, settings, playlist folders) and `/accounts/me/` (editor/admin
-  dashboards).
-- Roles are **independent flags**, not a ladder: `is_editor` (song data
-  proposals), `is_contributor` (comp-file proposals), `is_manager` (review queues
-  only), `is_administrator` (always also editor), `is_news` (news posting). They
-  can also be granted **per comp channel** through `account.memberships`, so a
-  missing global flag means "check memberships for this channel", not "denied".
-  Read all of them defensively; older payloads omit some.
+  preferences, settings, playlist folders) and `/accounts/me/` (staff
+  dashboards; any signed-in user can call it).
+- **Open editing** (since 2026-12-02, backend `docs/10-editor-workflow.md`):
+  anyone signed in proposes song data and comp file changes, and only
+  **trusted** accounts approve them. Trusted is the `manager` role (UI name
+  "Trusted"), globally (`is_manager`, honoured on the primary channel) or per
+  comp channel through `account.memberships`, plus administrators. Nobody
+  applies: people ask on the Discord server and an administrator grants it
+  (admin Users → Trusted, terminal `trust`). Gate propose actions on
+  `canPropose(account)` and review or direct catalogue writes (version links,
+  version titles, report review) on `isTrusted` / `isChannelManager`, all in
+  `lib/userApi.ts`. `is_editor` and `is_contributor` are retired: the server
+  reports both true for anyone who can propose (for old app versions), so
+  they never mean staff. `isChannelEditor` / `isChannelContributor` now just
+  return `canPropose`. An administrator can block an account from proposing
+  (`proposals_blocked` + reason); untrusted accounts have a pending cap,
+  a submit rate and a daily upload cap (backend `accounts/proposal_limits.py`).
+  Only artist folder applications remain (`/accounts/application/` answers
+  410 for the others). `is_administrator` and `is_news` are unchanged. Read
+  `can_propose` / `is_trusted` defensively; older payloads omit them.
 - The server enforces roles with 403.
 - Beta builds use their own `X-Beta-Code` header, outside the token system.
 
@@ -785,9 +797,12 @@ Node 22.
   (`albums-admin`) is the staff editor. The `album` terminal command is the
   admin API, not the page.
 - **Era**: a period of Juice WRLD's work (`/eras/`), e.g. "jute", "LND".
-- **Proposal**: an edit waiting for review, either song data (editor) or comp
-  file (contributor). A comp `retag` proposes tag changes; it does not write
-  them until the batch is approved.
+- **Proposal**: an edit waiting for review, either song data or a comp file,
+  sent by anyone signed in and approved by a trusted account. A comp `retag`
+  proposes tag changes; it does not write them until the batch is approved.
+- **Trusted**: the UI name for the `manager` role, the accounts that approve
+  proposals. "Editor" and "contributor" are retired roles; "My proposals"
+  (`editor-profile`) is everyone's proposals page.
 - **News channel**: a feed tab (`/news/channels/`). Not a comp channel. The
   admin tab id is `news-channels`.
 - **999 FM**: the live radio. **WRLD**: the full-screen now-playing view.
@@ -816,6 +831,16 @@ entries that stop being true.
   `HeardleVersusStats` became one row per user and game: a lookup by user
   alone (`.get(user=…)`, the old OneToOne `user.heardle_versus_stats`
   accessor) now returns several rows or a manager; filter on `game` too.
+
+- 2026-12-02: `terminal:check-coverage` matched a comment in `lib/userApi.ts`
+  ("keep their names (and …") against `eras.names`, so `isTrusted` and
+  everything calling it showed up as unreached request functions. The bare
+  name rule (2026-10-24) applies to comments too: in `lib/`, don't write a
+  word followed by `(` in a comment when that word is a function name
+  anywhere in `lib/`. Many unrelated helpers already showed as gaps before
+  this (likely false matches too); to find which name a function matched,
+  rerun the script's fixpoint loop printing the request names whose
+  `\bname\s*[(<]` hits that function's body.
 
 - 2026-11-30: The song dropped out for about half a second on the first visit
   to WRLD. The Edge light/widgets meter added the first AudioWorklet module

@@ -1594,6 +1594,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   })(),
 
   setActiveView: (view) => {
+    // The contributor profile merged into My proposals (anyone proposes now);
+    // old links and saved views land there.
+    if (view === 'contributor-profile') view = 'editor-profile'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return

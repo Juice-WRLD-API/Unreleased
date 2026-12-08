@@ -1,33 +1,29 @@
-// Admin/Manager/Editor/Contributor badge cluster - consolidated on one
-// consistent color scheme: Admin = accent, Manager = amber, Editor = neutral
-// surface, Contributor = sky.
+// Admin/Trusted badge cluster: Admin = accent, Trusted = amber, Blocked = red.
+// The editor and contributor roles are retired (anyone signed in proposes),
+// so they get no badge. "Trusted" is the manager role under its UI name.
 //
-// Callers pass raw role booleans (not pre-subtracted) - this component owns
-// the "don't show Editor/Manager/Contributor once Admin is already shown"
-// precedence.
+// Callers pass raw booleans (not pre-subtracted) - this component owns the
+// "don't show Trusted once Admin is already shown" precedence.
 export interface RoleBadgesProps {
   isAdmin: boolean
-  isManager: boolean
-  isEditor: boolean
-  isContributor: boolean
+  isTrusted: boolean
+  /** Blocked from proposing (admin views only). */
+  isBlocked?: boolean
 }
 
 const BADGE = 'px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide shrink-0'
 
-export default function RoleBadges({ isAdmin, isManager, isEditor, isContributor }: RoleBadgesProps): JSX.Element {
+export default function RoleBadges({ isAdmin, isTrusted, isBlocked }: RoleBadgesProps): JSX.Element {
   return (
     <>
       {isAdmin && (
         <span className={`${BADGE} bg-accent/15 text-accent`}>Admin</span>
       )}
-      {isManager && !isAdmin && (
-        <span className={`${BADGE} bg-amber-500/15 text-amber-400`}>Manager</span>
+      {isTrusted && !isAdmin && (
+        <span className={`${BADGE} bg-amber-500/15 text-amber-400`}>Trusted</span>
       )}
-      {isEditor && !isAdmin && (
-        <span className={`${BADGE} bg-surface-overlay text-text-secondary`}>Editor</span>
-      )}
-      {isContributor && !isAdmin && (
-        <span className={`${BADGE} bg-sky-500/15 text-sky-400`}>Contributor</span>
+      {isBlocked && (
+        <span className={`${BADGE} bg-red-500/15 text-red-400`} title="Blocked from proposing">Blocked</span>
       )}
     </>
   )

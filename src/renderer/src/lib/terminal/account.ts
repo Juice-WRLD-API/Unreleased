@@ -72,7 +72,8 @@ async function passwordSignIn(username: string, ctx: TermCtx): Promise<void> {
 }
 
 function describeMe(a: AccountUser): string {
-  const roles = [a.is_administrator && 'administrator', a.is_manager && 'manager', a.is_editor && 'editor', a.is_contributor && 'contributor', a.is_news && 'news', a.is_donor && 'donor'].filter(Boolean)
+  // Anyone signed in proposes; trusted (manager) accounts review. The old editor/contributor flags are always on now, so they say nothing.
+  const roles = [a.is_administrator && 'administrator', !a.is_administrator && (a.is_trusted || a.is_manager) && 'trusted', a.proposals_blocked && 'blocked from proposing', a.is_news && 'news', a.is_donor && 'donor'].filter(Boolean)
   return [
     `${a.display_name}  (@${who(a)})  #${a.id}`,
     `roles       ${roles.length ? roles.join(', ') : 'listener'}${a.otp_enabled ? '  ·  2FA on' : ''}`,

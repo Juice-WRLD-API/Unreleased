@@ -408,11 +408,19 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
                 <Minimize2 size={13} />
               </button>
             )}
-            {onEdit && (
+            {onEdit ? (
               <button
                 onClick={() => { onEdit(displaySong.id); onClose() }}
                 className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
-                title="Edit song info"
+                title="Suggest an edit"
+              >
+                <Pencil size={13} />
+              </button>
+            ) : !signedIn && !floating && (
+              <button
+                onClick={() => useStore.getState().setShowUserAuth(true)}
+                className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
+                title="Sign in to suggest an edit"
               >
                 <Pencil size={13} />
               </button>
