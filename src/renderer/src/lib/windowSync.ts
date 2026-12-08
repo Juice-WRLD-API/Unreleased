@@ -1,6 +1,7 @@
 import { useStore, IS_FLOAT_WINDOW, type AppStore } from '../store/useStore'
 import { staffProfileView } from './userApi'
 import { setSongPrefsCache } from './songPrefs'
+import { requestEditorField } from './editorFocus'
 import { setCustomSkinsCache } from './skins'
 import type { ViewType, LibraryTrack } from '../types'
 import type { AdminTab } from '../hooks/useAdminQueue'
@@ -86,7 +87,7 @@ type SyncPatch = Partial<Pick<AppStore, SyncKey>>
 // equivalent and the float then closes itself.
 type AttachTarget =
   | { view: 'settings' }
-  | { view: 'editor'; songId: number }
+  | { view: 'editor'; songId: number; field?: string }
   | { view: 'song-info'; songId: number }
   | { view: 'local-editor'; trackId: string }
   // The staff profile carries no target of its own — which of the two profile
@@ -246,7 +247,7 @@ export function initWindowSync(isFloat: boolean): void {
         if (t.view === 'settings') useStore.setState({ showSettings: true })
         else if (t.view === 'profile') s.setActiveView(staffProfileView(useStore.getState().account))
         else if (t.view === 'admin') { s.setActiveAdminTab(t.tab); s.setActiveView('admin') }
-        else if (t.view === 'editor') { useStore.setState({ pendingEditorSongId: t.songId }); s.setActiveView('editor') }
+        else if (t.view === 'editor') { requestEditorField(t.field ?? null, t.songId); useStore.setState({ pendingEditorSongId: t.songId }); s.setActiveView('editor') }
         else if (t.view === 'song-info') s.setInfoSongId(t.songId)
         else if (t.view === 'local-editor') {
           // The main window may not have the library loaded yet (e.g. it never

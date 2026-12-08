@@ -512,6 +512,30 @@ never create a `<video>`, they show `/files/thumbnail/` frames (not
 plus `publishSnippetChange` (which every list follows) for trusted accounts,
 a suggestion with a "sent for review" note for everyone else.
 
+**Song page extras.** Five blocks on the track page and Song info (backend
+`juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
+`lib/presenceApi.ts`, `lib/songExtrasApi.ts`, UI `components/SongExtras.tsx`;
+terminal `listening`, `related`, `missing`, `links`, `link`). **Listening
+now**: presence lives in Redis (`juicewrld/presence.py`, 75 s TTL, memory
+fallback), fed by one heartbeat from the main window only (`startPresence`
+in `App`: every 30 s while visible, plus on song change); pop-outs and
+other surfaces read through `useListeningCount` / `useOnlineCount`, which
+share one store and batch the ids they watch. Never beat from a second
+window or a component, or a person counts twice. **Also played** comes from
+`SongRelated` rows that `manage.py build_song_extras` fills daily (started by
+`run.sh` / `run-status.ps1`); **recorded the same day** reads
+`Song.recorded_on`, which `Song.save` keeps in step with `record_dates`
+(the first exact single day, `songDates`' label rules; ranges and `[?]`
+days give none). **Missing facts** come from the song detail's `missing`
+(or `songMissingFacts` on list rows) and open the editor on that field:
+`openSongEditor(id, field)` hands the field to `lib/editorFocus.ts`, and the
+editor takes it once the song loads and focuses the row tagged
+`data-edit-field`. Give a new fact row that attribute. **Video links**
+(`SongLink`, YouTube and SoundCloud only) are proposed by anyone who can
+propose, reviewed in admin tab `song-links`, and their view counts are
+refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
+`SOUNDCLOUD_CLIENT_ID`), never from the client.
+
 ---
 
 ## 5. The in-app terminal must keep up with the UI

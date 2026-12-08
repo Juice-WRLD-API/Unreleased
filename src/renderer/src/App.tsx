@@ -3,7 +3,8 @@ import { useStore, useStorePick } from './store/useStore'
 import { useCatalogSync } from './store/catalogSyncStore'
 import { useRadioChatStore } from './store/radioChatStore'
 import { initCatalogSync } from './lib/catalogSync'
-import { setToken, getToken } from './lib/userApi'
+import { setToken, getToken, trackIdToSongId } from './lib/userApi'
+import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, ELECTRON_TITLEBAR_CLEARANCE_X } from './lib/platform'
 import { applySeo } from './lib/seo'
@@ -347,6 +348,22 @@ export default function App(): JSX.Element {
 
   // Watches for juicewrldapi.com going down (banner, Status page).
   useEffect(() => startOutageMonitor(), [])
+
+  // Listening now: a heartbeat with the playing song, main window only
+  // (pop-outs would count twice). A song change is reported within seconds.
+  useEffect(() => {
+    const playingId = (): number | null => {
+      const s = useStore.getState()
+      return s.isPlaying && s.currentTrack ? trackIdToSongId(s.currentTrack.id) : null
+    }
+    const presence = startPresence(() => ({ songId: playingId(), view: useStore.getState().activeView }))
+    let last = playingId()
+    const unsub = useStore.subscribe(() => {
+      const id = playingId()
+      if (id !== last) { last = id; presence.nudge() }
+    })
+    return () => { unsub(); presence.stop() }
+  }, [])
 
   // Listening parties: rejoin the one this device was in, and keep the player in step.
   useEffect(() => { startPartySocket(); return startPartySync() }, [])

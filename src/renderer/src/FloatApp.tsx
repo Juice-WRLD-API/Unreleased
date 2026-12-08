@@ -25,6 +25,7 @@ import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import AppToastHost from './components/AppToastHost'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import { requestEditorField } from './lib/editorFocus'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const el = (window as any).electron
@@ -100,13 +101,18 @@ function FloatEditor(): JSX.Element {
   // loads then raced and the wrong song often won.
   const [bootSongId] = useState<number | null>(() => {
     const raw = initialParam('songId')
+    // A missing fact's link opens the editor on that field.
+    if (raw) requestEditorField(initialParam('field'), Number(raw))
     return raw ? Number(raw) : null
   })
 
   // Retargeting an already-open window still goes through the store, which is
   // fine — EditorPage is mounted by then and picks the change up directly.
   useEffect(() => el?.onFloatParams?.((p: Record<string, string>) => {
-    if (p?.songId) useStore.setState({ pendingEditorSongId: Number(p.songId) })
+    if (p?.songId) {
+      requestEditorField(p.field || null, Number(p.songId))
+      useStore.setState({ pendingEditorSongId: Number(p.songId) })
+    }
   }), [])
 
   // The lyrics box's Sync opens the Synced lyrics dialog, which hands its

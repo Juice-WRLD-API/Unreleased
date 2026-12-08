@@ -10,6 +10,7 @@ import { isHomeSectionVisible } from '../lib/homeSections'
 import { orderedNavItems, isNavItemVisible } from '../lib/navItems'
 import { AnchoredContextMenu } from './ContextMenu'
 import type { ViewType } from '../types'
+import { useOnlineCount } from '../lib/presenceApi'
 
 // Home's top line - greeting, the staff dashboard button, search, more, and
 // "Your listening" folded in as numbers. The staff dashboards show it too, in
@@ -201,6 +202,9 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
   // Site-wide catalog totals (GET /stats/). Stale-while-revalidate:
   // ApiTrackerView already warms this exact cache key, so most visits paint
   // it instantly from there.
+  // People on the app right now (the main window's presence heartbeat).
+  const online = useOnlineCount()
+
   const [siteStats, setSiteStats] = useState<JWApiStats | null>(() => apiPeek<JWApiStats>('/stats/') ?? null)
   useEffect(() => {
     apiFetch<JWApiStats>('/stats/').then(setSiteStats).catch(() => undefined)
@@ -283,6 +287,11 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
                 <Stat value={siteStats.total_songs.toLocaleString()} label="in the catalog" />
               </button>
             </>
+          )}
+          {online != null && online > 0 && (
+            <span title="People using Unreleased right now">
+              <Stat value={online.toLocaleString()} label="online now" />
+            </span>
           )}
           <button
             onClick={() => setActiveView('stats')}

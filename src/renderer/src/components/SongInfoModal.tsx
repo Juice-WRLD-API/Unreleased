@@ -23,6 +23,7 @@ import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
@@ -494,6 +495,7 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
                     <Clock size={9} /> {duration}
                   </span>
                 )}
+                <ListeningPill songId={displaySong.id} onDark />
               </div>
             </div>
           </div>
@@ -501,6 +503,8 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
 
         {/* Scrollable info */}
         <div className="overflow-y-auto flex-1 min-h-0 px-5 py-4">
+
+          <MissingFacts song={displaySong} onLeave={onClose} className="mb-3" />
 
           <SongPrefsSection
             songId={displaySong.id}
@@ -616,9 +620,12 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
             count={displaySong.snippet_count}
             className="px-3 py-3 -mx-3"
           />
+          <SongLinksCard key={`links-${displaySong.id}`} songId={displaySong.id} className="px-3 py-3 -mx-3" />
+
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
 
+          <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
           {displaySong.lyrics && (

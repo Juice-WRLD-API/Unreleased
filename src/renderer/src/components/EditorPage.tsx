@@ -19,6 +19,7 @@ import {
 import { useValueSuggestions, DatePickerButton } from './EditorPageParts'
 import { useEditorPageState, type LyricsTab } from '../hooks/useEditorPageState'
 import { clickable } from '../lib/a11y'
+import { focusEditorFieldBox, takeEditorField } from '../lib/editorFocus'
 
 /* ── Card - grouped section container ─────────────────────────────────────── */
 export function Card({ title, icon, action, children, className = '', overflowVisible = false }: {
@@ -97,8 +98,10 @@ function SuggestDropdown({ matches, onPick }: { matches: string[]; onPick: (v: s
 }
 
 /* ── Field ─────────────────────────────────────────────────────────────────── */
-export function FieldRow({ label, value, original, onChange, placeholder, mono = false, span, full = false, onBrowse, suggest }: {
+export function FieldRow({ label, value, original, onChange, placeholder, mono = false, span, full = false, onBrowse, suggest, field }: {
   label: string; value: string; original: string
+  /** The API field name, so a song page's missing-fact link can find this box. */
+  field?: string
   onChange: (v: string) => void; placeholder?: string; mono?: boolean
   /** Spans this many of the grid's own columns (2 of 3 pairs it with one more
    *  single-width field, rather than claiming the whole row). */
@@ -114,7 +117,7 @@ export function FieldRow({ label, value, original, onChange, placeholder, mono =
   const changed = value !== original && !(value === '' && original === '')
   const { matches, open, setOpen } = useValueSuggestions(suggest, value)
   return (
-    <label className={`flex flex-col min-w-0 ${full ? 'sm:col-span-2 lg:col-span-3' : span === 2 ? 'sm:col-span-2' : span === 3 ? 'sm:col-span-3' : ''}`}>
+    <label data-edit-field={field} className={`flex flex-col min-w-0 ${full ? 'sm:col-span-2 lg:col-span-3' : span === 2 ? 'sm:col-span-2' : span === 3 ? 'sm:col-span-3' : ''}`}>
       <FieldLabel label={label} changed={changed} />
       <div className="relative">
         <input
@@ -161,8 +164,10 @@ function SelectRow({ label, value, original, onChange, options, placeholder }: {
 }
 
 /* ── Textarea field ────────────────────────────────────────────────────────── */
-export function TextareaRow({ label, value, original, onChange, rows = 3, placeholder, mono = false, span, full = false, suggest, dateInput = false }: {
+export function TextareaRow({ label, value, original, onChange, rows = 3, placeholder, mono = false, span, full = false, suggest, dateInput = false, field }: {
   label: string; value: string; original: string
+  /** The API field name, so a song page's missing-fact link can find this box. */
+  field?: string
   onChange: (v: string) => void; rows?: number; placeholder?: string; mono?: boolean
   /** Spans this many of the grid's own columns (2 of 3 pairs it with one more
    *  single-width field, rather than claiming the whole row). */
@@ -178,7 +183,7 @@ export function TextareaRow({ label, value, original, onChange, rows = 3, placeh
   const changed = value !== original && !(value === '' && original === '')
   const { matches, open, setOpen } = useValueSuggestions(suggest, value)
   return (
-    <label className={`relative flex flex-col min-w-0 ${full ? 'sm:col-span-2 lg:col-span-3' : span === 2 ? 'sm:col-span-2' : span === 3 ? 'sm:col-span-3' : ''}`}>
+    <label data-edit-field={field} className={`relative flex flex-col min-w-0 ${full ? 'sm:col-span-2 lg:col-span-3' : span === 2 ? 'sm:col-span-2' : span === 3 ? 'sm:col-span-3' : ''}`}>
       <FieldLabel label={label} changed={changed} />
       <div className="relative">
         <textarea
@@ -214,8 +219,10 @@ const basicShellClass = (changed: boolean, roomy = false): string =>
 const basicLabelClass =
   'block text-[10px] font-semibold tracking-wide text-text-muted select-none leading-tight'
 
-export function BasicRow({ label, value, original, onChange, rows = 1, placeholder, mono = false, onBrowse, suggest, dateInput = false, trailing }: {
+export function BasicRow({ label, value, original, onChange, rows = 1, placeholder, mono = false, onBrowse, suggest, dateInput = false, trailing, field }: {
   label: string; value: string; original?: string
+  /** The API field name, so a song page's missing-fact link can find this box. */
+  field?: string
   onChange: (v: string) => void; rows?: number; placeholder?: string; mono?: boolean
   /** Extra controls shown at the end of a single-line field. */
   trailing?: React.ReactNode
@@ -229,7 +236,7 @@ export function BasicRow({ label, value, original, onChange, rows = 1, placehold
   const changed = original != null && value !== original && !(value === '' && original === '')
   const { matches, open, setOpen } = useValueSuggestions(suggest, value)
   return (
-    <label className={`${basicShellClass(changed, rows > 1)} relative ${open && matches.length > 0 ? 'z-20' : ''}`}
+    <label data-edit-field={field} className={`${basicShellClass(changed, rows > 1)} relative ${open && matches.length > 0 ? 'z-20' : ''}`}
       onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>
       <span className={basicLabelClass}>{label}</span>
       {rows > 1
@@ -364,6 +371,18 @@ export default function EditorPage({ initialSongId = null }: {
   // pop-out editor window, which reads the same key). Purely a desktop-only
   // display mode, so it stays local rather than in the shared hook.
   const [basicView, setBasicView] = useState(() => localStorage.getItem('editor:view') === 'basic')
+
+  // A song page's missing-fact link: once that song is loaded, go to the
+  // field's box (opening the section it lives in first).
+  useEffect(() => {
+    if (!song || loading) return
+    const field = takeEditorField(song.id)
+    if (!field) return
+    if (field === 'lyrics') setLyricsTab('lyrics')
+    if (!basicView && (field === 'recording_locations' || field === 'leak_type')) setShowMore(true)
+    // A frame or two for a section that just opened to reach the page.
+    window.setTimeout(() => focusEditorFieldBox(field), 80)
+  }, [song, loading, basicView, setLyricsTab, setShowMore])
 
   // Sync: the Synced lyrics dialog (Home → Tools) on this song, starting from
   // these lyrics - the synced ones, or else the plain ones to time. Its
@@ -562,11 +581,11 @@ export default function EditorPage({ initialSongId = null }: {
                 />
                 <BasicRow rows={2} label="Credited artists" value={artists} original={String(base.credited_artists || '')} onChange={setArtists} suggest="credited_artists" />
                 <div className="grid grid-cols-2 gap-1.5">
-                  <BasicRow rows={2} label="Producers" value={prod} original={String(base.producers || '')} onChange={setProd} suggest="producers" />
-                  <BasicRow rows={2} label="Engineers" value={eng} original={String(base.engineers || '')} onChange={setEng} suggest="engineers" />
+                  <BasicRow field="producers" rows={2} label="Producers" value={prod} original={String(base.producers || '')} onChange={setProd} suggest="producers" />
+                  <BasicRow field="engineers" rows={2} label="Engineers" value={eng} original={String(base.engineers || '')} onChange={setEng} suggest="engineers" />
                 </div>
-                <BasicRow label="Recording locations" value={loc} original={String(base.recording_locations || '')} onChange={setLoc} rows={2} suggest="recording_locations" />
-                <BasicRow label="Record dates" value={recDate} original={String(base.record_dates || '')} onChange={setRecDate} rows={2} dateInput />
+                <BasicRow field="recording_locations" label="Recording locations" value={loc} original={String(base.recording_locations || '')} onChange={setLoc} rows={2} suggest="recording_locations" />
+                <BasicRow field="record_dates" label="Record dates" value={recDate} original={String(base.record_dates || '')} onChange={setRecDate} rows={2} dateInput />
                 {cat === 'recording_session' && (
                   <div className="grid grid-cols-2 gap-1.5">
                     <BasicRow label="Session titles" value={sessionTitles} original={String(base.session_titles || '')} onChange={setSessionTitles} rows={2} />
@@ -575,8 +594,8 @@ export default function EditorPage({ initialSongId = null }: {
                 )}
                 <div className="grid grid-cols-3 gap-1.5">
                   <BasicRow label="Length" value={songLength} original={String(base.length || '')} onChange={setSongLength} mono />
-                  <BasicRow label="BPM" value={bpm} original={base.bpm != null ? String(base.bpm) : ''} onChange={setBpm} mono />
-                  <BasicRow label="Key" value={musicalKey} original={String(base.key || '')} onChange={setMusicalKey} placeholder="C# Minor" />
+                  <BasicRow field="bpm" label="BPM" value={bpm} original={base.bpm != null ? String(base.bpm) : ''} onChange={setBpm} mono />
+                  <BasicRow field="key" label="Key" value={musicalKey} original={String(base.key || '')} onChange={setMusicalKey} placeholder="C# Minor" />
                 </div>
                 <BasicRow label="Bitrate" value={bitrate} original={String(base.bitrate || '')} onChange={setBitrate} rows={2} mono />
                 <BasicRow label="Additional information" value={addInfo} original={String(base.additional_information || '')} onChange={setAddInfo} rows={3} />
@@ -588,10 +607,10 @@ export default function EditorPage({ initialSongId = null }: {
                   <BasicRow label="Preview date" value={previewDate} original={String(base.preview_date || '')} onChange={setPreviewDate} rows={2} mono dateInput />
                   <BasicRow label="Release date" value={relDate} original={String(base.release_date || '')} onChange={setRelDate} rows={2} mono dateInput />
                 </div>
-                <BasicRow label="Date leaked" value={dateLeaked} original={String(base.date_leaked || '')} onChange={setDateLeaked} rows={2} mono dateInput />
+                <BasicRow field="date_leaked" label="Date leaked" value={dateLeaked} original={String(base.date_leaked || '')} onChange={setDateLeaked} rows={2} mono dateInput />
                 <div className="grid grid-cols-2 gap-1.5">
                   <BasicRow label="Instrumental names" value={instrumentalNames} original={String(base.instrumental_names || '')} onChange={setInstrumentalNames} rows={2} />
-                  <BasicRow label="Leak type" value={leak} original={String(base.leak_type || '')} onChange={setLeak} rows={2} suggest="leak_type" />
+                  <BasicRow field="leak_type" label="Leak type" value={leak} original={String(base.leak_type || '')} onChange={setLeak} rows={2} suggest="leak_type" />
                 </div>
                 <BasicRow label="Notes" value={notes} original={String(base.notes || '')} onChange={setNotes} rows={2} />
                 {/* One lyrics box, toggled between plain and synced - showing both
@@ -635,6 +654,7 @@ export default function EditorPage({ initialSongId = null }: {
                         rows={12}
                         value={value}
                         onChange={e => (showSynced ? setSynced : setLyrics)(e.target.value)}
+                        data-edit-field={showSynced ? undefined : 'lyrics'}
                         placeholder={showSynced ? '[00:00.00] Line one\n[00:05.20] Line two\n…' : 'Full lyrics…'}
                         className={`${basicControlClass} resize-y mt-1 ${showSynced ? 'font-mono text-xs' : ''}`}
                       />
@@ -852,8 +872,8 @@ export default function EditorPage({ initialSongId = null }: {
                     <TextareaRow rows={2} label="Album"    value={album}    original={String(base.album || '')}   onChange={setAlbum} suggest="album" />
                     <FieldRow label="Cover URL" value={imageUrl} original={String(base.image_url || '')} onChange={setImageUrl} placeholder="https://…" mono onBrowse={() => setPickingImage(true)} />
                     <FieldRow label="Length" value={songLength} original={String(base.length || '')}  onChange={setSongLength} placeholder="3:59" mono />
-                    <FieldRow label="BPM"    value={bpm}        original={base.bpm != null ? String(base.bpm) : ''} onChange={setBpm} placeholder="140" mono />
-                    <FieldRow label="Key"    value={musicalKey} original={String(base.key || '')}      onChange={setMusicalKey} placeholder="C# Minor" />
+                    <FieldRow field="bpm" label="BPM"    value={bpm}        original={base.bpm != null ? String(base.bpm) : ''} onChange={setBpm} placeholder="140" mono />
+                    <FieldRow field="key" label="Key"    value={musicalKey} original={String(base.key || '')}      onChange={setMusicalKey} placeholder="C# Minor" />
                     <FieldRow label="File URL"  value={filePath} original={String(base.path || '')}      onChange={setFilePath} placeholder="Path/URL to the audio file" mono span={2} onBrowse={() => setPickingFile(true)} />
                     <TextareaRow label="Bitrate" value={bitrate} original={String(base.bitrate || '')} onChange={setBitrate} rows={2} placeholder="320 kbps" mono full />
                     <TextareaRow
@@ -934,17 +954,17 @@ export default function EditorPage({ initialSongId = null }: {
 
                 <Card title="Credits" overflowVisible>
                   <FieldGrid>
-                    <TextareaRow rows={2} label="Producers" value={prod} original={String(base.producers || '')} onChange={setProd} suggest="producers" />
-                    <TextareaRow rows={2} label="Engineers" value={eng}  original={String(base.engineers || '')} onChange={setEng} suggest="engineers" />
+                    <TextareaRow field="producers" rows={2} label="Producers" value={prod} original={String(base.producers || '')} onChange={setProd} suggest="producers" />
+                    <TextareaRow field="engineers" rows={2} label="Engineers" value={eng}  original={String(base.engineers || '')} onChange={setEng} suggest="engineers" />
                   </FieldGrid>
                 </Card>
 
                 <Card title="Dates">
                   <FieldGrid cols={4}>
-                    <TextareaRow label="Recorded"  value={recDate} original={String(base.record_dates || '')}  onChange={setRecDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
+                    <TextareaRow field="record_dates" label="Recorded"  value={recDate} original={String(base.record_dates || '')}  onChange={setRecDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
                     <TextareaRow label="Released"  value={relDate} original={String(base.release_date || '')}  onChange={setRelDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
                     <TextareaRow label="Preview" value={previewDate} original={String(base.preview_date || '')} onChange={setPreviewDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
-                    <TextareaRow label="Date leaked" value={dateLeaked} original={String(base.date_leaked || '')} onChange={setDateLeaked} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
+                    <TextareaRow field="date_leaked" label="Date leaked" value={dateLeaked} original={String(base.date_leaked || '')} onChange={setDateLeaked} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
                   </FieldGrid>
                 </Card>
 
@@ -959,8 +979,8 @@ export default function EditorPage({ initialSongId = null }: {
                 {showMore && (
                   <Card title="Additional details" overflowVisible>
                     <FieldGrid>
-                      <TextareaRow rows={2} label="Location"   value={loc}              original={String(base.recording_locations || '')}   onChange={setLoc} placeholder="Studio / city" suggest="recording_locations" />
-                      <TextareaRow label="Leak type" value={leak} original={String(base.leak_type || '')} onChange={setLeak} rows={2} placeholder="HQ, LQ, snippet…" suggest="leak_type" span={2} />
+                      <TextareaRow field="recording_locations" rows={2} label="Location"   value={loc}              original={String(base.recording_locations || '')}   onChange={setLoc} placeholder="Studio / city" suggest="recording_locations" />
+                      <TextareaRow field="leak_type" label="Leak type" value={leak} original={String(base.leak_type || '')} onChange={setLeak} rows={2} placeholder="HQ, LQ, snippet…" suggest="leak_type" span={2} />
                       <TextareaRow rows={2} label="File names" value={fileNames}        original={String(base.file_names || '')}            onChange={setFileNames} />
                       <TextareaRow rows={2} label="Instrumentals" value={instrumentals} original={String(base.instrumentals || '')}       onChange={setInstrumentals} placeholder="Instrumental versions available" />
                       <TextareaRow rows={2} label="Inst. names" value={instrumentalNames} original={String(base.instrumental_names || '')} onChange={setInstrumentalNames} />
@@ -1012,6 +1032,7 @@ export default function EditorPage({ initialSongId = null }: {
                     <div className="relative">
                       <textarea
                         rows={15} value={lyrics} onChange={e => setLyrics(e.target.value)}
+                        data-edit-field="lyrics"
                         onPaste={handleLyricsPaste}
                         disabled={lyricsLoading}
                         placeholder="Full lyrics… or paste a Genius URL"
