@@ -553,6 +553,7 @@ const ProposalCard = memo(function ProposalCard({ item, open, showStatus, onTogg
         {item.song_public_id != null && <span className="flex items-center gap-0.5"><Hash size={9} />{item.song_public_id}</span>}
         <span>{item.editor_username}</span>
         <span>{relativeTime(item.created_at)}</span>
+        {!!item.vote_count && <span>{item.vote_count} {item.vote_count === 1 ? 'vote' : 'votes'}</span>}
       </>}
       title={item.title || `Proposal #${item.id}`}
       meta={<FieldChips fields={Object.keys(item.proposed_data || {})} />}

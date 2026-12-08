@@ -26,6 +26,7 @@ import { AnnotatedLyrics } from './LyricAnnotations'
 import SongSnippets from './SongSnippets'
 import GrailButton from './GrailButton'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import { SongHistory } from './SongHistory'
 import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
@@ -637,6 +638,7 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
 
           <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
+          <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
 

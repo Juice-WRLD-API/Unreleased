@@ -494,6 +494,8 @@ it draws its own `QueuePage` header.
 
 **BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
 
+**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. The missing-info board is `songExtrasApi.getMissingSongs` (audio first unless `sort=era`), not a new endpoint.
+
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
@@ -914,6 +916,13 @@ entries that stop being true.
   `LogRecord`; `audit.py` now renames such fields) and a staff query filtering
   on the `is_manager` property. Hand-run commands there need
   `USE_REDIS_CACHE=1`, or their cache clears miss the servers' Redis cache.
+
+- 2026-12-02: `lib/terminal/admin.ts` is cp1252 in git on `app` and `web`
+  (its `·` is byte `0xb7`), so an edit script opening it as UTF-8 dies with
+  `UnicodeDecodeError`. Open it with `encoding='latin-1', newline=''` to keep
+  the bytes. The community editing plan asked for a `history <song>` command,
+  but `history` is the terminal's own command history and a chat command;
+  a song's page history is `songhistory`.
 
 - 2026-12-02: The web phones' `Segmented` (`components/mobile/Segmented.tsx`)
   is built for two to four choices (equal-width segments); the port first

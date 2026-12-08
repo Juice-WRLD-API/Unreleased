@@ -163,6 +163,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Group buys',
     description: 'A history of Juice WRLD fan group buys: listed goals, dates, how each ended and whether the original file surfaced.',
   },
+  community: {
+    path: '/community',
+    title: 'Community',
+    description: 'Help fix the Juice WRLD archive: edits waiting for review, recent changes, songs with missing info and top contributors.',
+  },
   albums: { path: '/albums', title: 'Albums', description: "Juice WRLD's albums, EPs and mixtapes." },
   'albums-admin': { title: 'Albums', description: 'Album administration.', noindex: true },
   'editor-profile': { title: 'My proposals', description: 'Your proposals, and the review queues for trusted accounts.', noindex: true },

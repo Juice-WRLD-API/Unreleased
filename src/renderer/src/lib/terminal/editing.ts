@@ -360,12 +360,15 @@ export const EDITING_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'leaderboard', aliases: ['lb'], group: 'Editor', usage: 'leaderboard [--json]', description: 'The editors with the most approved edits',
+    name: 'leaderboard', aliases: ['lb', 'contributors'], group: 'Editor', usage: 'leaderboard [--week] [--json]',
+    description: 'The people with the most approved edits; --week counts the last seven days only',
     covers: ['userApi.getLeaderboard'],
     run: async (args, ctx) => {
-      const rows = await getLeaderboard()
-      if (asJson(ctx, parseArgs(args).bool.has('json'), rows)) return
-      if (rows.length === 0) { ctx.print('nobody on the board yet', 'dim'); return }
+      const { bool } = parseArgs(args)
+      const week = bool.has('week')
+      const rows = await getLeaderboard(week ? 'week' : undefined)
+      if (asJson(ctx, bool.has('json'), rows)) return
+      if (rows.length === 0) { ctx.print(week ? 'no approved edits this week yet' : 'nobody on the board yet', 'dim'); return }
       ctx.print(table(rows.slice(0, 30).map((r) => [`#${r.rank}`, r.username, `${r.approved_count} approved`, r.badges.map((b) => b.name).join(', ')])))
     },
   },
