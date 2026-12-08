@@ -29,6 +29,7 @@ import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import { showAppToast } from '../lib/appToast'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import { SongHistory } from './SongHistory'
 import { AnnotatedLyrics } from './LyricAnnotations'
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -576,6 +577,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
 
           <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
+          <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
 

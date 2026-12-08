@@ -14,6 +14,7 @@ import { SongGroupBuys } from './groupBuysShared'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import { AnnotatedLyrics } from './LyricAnnotations'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import { SongHistory } from './SongHistory'
 
 // Public track page - a real, shareable URL for a single song (unlike an
 // in-app chat share card, which only ever renders inside this app). Fetched
@@ -174,6 +175,8 @@ export default function TrackView(): JSX.Element {
 
         <SongRelatedRows songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
         <SongLinksCard songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
+        <SongHistory songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
+
         {/* Comments posted from here carry no time; the player's panel offers one. */}
         <SongGroupBuys songId={song.id} songName={track.title} className="mt-4 rounded-2xl glass-card relative p-4" />
         <SongComments songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
