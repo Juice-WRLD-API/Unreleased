@@ -104,6 +104,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Listening party',
     description: 'Listen to Juice WRLD with friends: everyone in the party hears the same song at the same moment.',
   },
+  grails: {
+    path: '/grails',
+    title: 'Grails',
+    description: 'The unsurfaced Juice WRLD songs fans want most, ranked by how many people are waiting on each.',
+  },
   // Personal or unstable surfaces: crawlable in principle, worthless in an
   // index, and in several cases they render empty for a signed-out crawler.
   liked: { path: '/liked', title: 'Liked songs', description: 'Your liked Juice WRLD songs.', noindex: true },

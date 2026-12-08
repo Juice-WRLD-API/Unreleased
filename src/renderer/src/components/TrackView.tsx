@@ -9,6 +9,7 @@ import { trackShareUrl } from '../lib/platform'
 import { formatDuration } from '../lib/format'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
+import GrailButton from './GrailButton'
 
 // Public track page - a real, shareable URL for a single song (unlike an
 // in-app chat share card, which only ever renders inside this app). Fetched
@@ -123,6 +124,7 @@ export default function TrackView(): JSX.Element {
                 <Play size={17} fill="currentColor" /> Play
               </button>
             )}
+            <GrailButton songId={song.id} category={song.category} variant="pill" />
             <div className="flex gap-2">
               <button onClick={handleShare} className={btnSecondary}>
                 {copied ? <Check size={15} /> : <Share2 size={15} />} {copied ? 'Copied' : 'Copy link'}

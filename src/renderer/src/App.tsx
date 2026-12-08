@@ -32,7 +32,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
@@ -53,6 +53,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
   if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
+  if (pathname === '/grails') return 'grails'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -153,6 +154,7 @@ const TrackView = lazyView(() => import('./components/TrackView'))
 const ThankYouView = lazyView(() => import('./components/ThankYouView'))
 const StatusView = lazyView(() => import('./components/StatusView'))
 const PartyView = lazyView(() => import('./components/PartyView'))
+const GrailsView = lazyView(() => import('./components/GrailsView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -212,6 +214,7 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'thanks' ? <ThankYouView />
       : v === 'status' ? <StatusView />
       : v === 'party' ? <PartyView />
+      : v === 'grails' ? <GrailsView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />

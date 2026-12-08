@@ -69,6 +69,8 @@ import ThemedSelect from './ThemedSelect'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton, glassPillButton } from './glassControls'
 import ApiFilesView from './ApiFilesView'
+import GrailButton, { isGrailable } from './GrailButton'
+import { useGrailsStore } from '../store/grailsStore'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel'))
 
@@ -94,7 +96,7 @@ function safeSetLS(key: string, value: string): void {
   try { localStorage.setItem(key, value) } catch (e) { console.warn(`[ApiTrackerView] failed to save "${key}":`, e) }
 }
 
-type OrderField = 'name' | 'credited_artists' | 'era__name' | 'category' | 'length' | 'date_added' | 'date_leaked'
+type OrderField = 'name' | 'credited_artists' | 'era__name' | 'category' | 'length' | 'date_added' | 'date_leaked' | 'grails'
 
 // Defined at module scope (not inline in render) so React keeps a stable
 // component identity across re-renders - an inline definition gets recreated
@@ -401,14 +403,21 @@ function BulkContextMenu({
 
 // ─── Action buttons (shared) ──────────────────────────────────────────────────
 function SongActions({
-  onInfo, onContextMenu, size = 14,
+  song, onInfo, onContextMenu, size = 14,
 }: {
+  /** Unsurfaced songs get the grail trophy. */
+  song?: { id: number; category: string }
   onInfo: () => void
   onContextMenu: (e: React.MouseEvent) => void
   size?: number
 }): JSX.Element {
   return (
     <>
+      {song && isGrailable(song.category) && (
+        <span onMouseDown={(e) => e.stopPropagation()} className="shrink-0">
+          <GrailButton songId={song.id} category={song.category} size={size} />
+        </span>
+      )}
       <button
         className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-surface-raised text-text-muted hover:text-text-primary transition-all shrink-0"
         onMouseDown={(e) => e.stopPropagation()}
@@ -648,7 +657,7 @@ const SongRow = memo(function SongRow({
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center justify-end gap-0.5 shrink-0 w-14">
-          <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+          <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
         </div>
       )}
 
@@ -814,7 +823,7 @@ const DetailedSongRow = memo(function DetailedSongRow({
           <span className="ml-auto text-text-muted text-xs shrink-0 tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
           {!selectMode && (
             <div className="hidden md:flex items-center gap-0.5 shrink-0">
-              <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+              <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
             </div>
           )}
           {!selectMode && (
@@ -1713,7 +1722,7 @@ const LyricResultRow = memo(function LyricResultRow({
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center gap-0.5 shrink-0 pt-1">
-          <SongActions onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
+          <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
         </div>
       )}
 
@@ -2363,6 +2372,10 @@ export default function ApiTrackerView(): JSX.Element {
     return ids.size ? (peekTrackerCatalog('') ?? []).filter((s) => ids.has(s.id)) : []
   }, [catalog, parsedSearch.freeText, searchPrefs])
 
+  // `sort:grails` reads the grails store's counts (docs/29-grails.md): load
+  // them and re-sort when they change.
+  const grailCounts = useGrailsStore((s) => (activeOrderField === 'grails' ? s.counts : null))
+  useEffect(() => { if (activeOrderField === 'grails') void useGrailsStore.getState().loadCounts() }, [activeOrderField])
   const songs = useMemo(
     () => (renamedHits.length ? [...catalog, ...renamedHits] : catalog)
       .filter((s) => matchesFilters(s) && matchesFieldFilters(s, parsedSearch.filters)),
@@ -2411,12 +2424,17 @@ export default function ApiTrackerView(): JSX.Element {
           av = recentlyAddedMap?.get(a.path) ?? ''
           bv = recentlyAddedMap?.get(b.path) ?? ''
           break
+        case 'grails':
+          // Songs that can't be grailed sort after every unsurfaced one.
+          av = grailCounts?.[a.id] ?? (a.category === 'unsurfaced' ? 0 : -1)
+          bv = grailCounts?.[b.id] ?? (b.category === 'unsurfaced' ? 0 : -1)
+          break
         default: return 0
       }
       const cmp = typeof av === 'number' ? av - (bv as number) : (av as string).localeCompare(bv as string)
       return orderDir === 'desc' ? -cmp : cmp
     })
-  }, [songs, activeOrderField, activeOrderDir, recentlyAddedMap, linkSessionEdit, namePrefs])
+  }, [songs, activeOrderField, activeOrderDir, recentlyAddedMap, linkSessionEdit, namePrefs, grailCounts])
 
   // fetchAllCompactGroups is independent of the search box (it has to fetch
   // every group app-wide regardless), so the search query has to be applied

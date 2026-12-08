@@ -58,6 +58,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'news', label: 'News', icon: <Newspaper size={18} />, defaultHidden: true },
   // Extras - off by default, addable from Settings → Appearance → Menu items.
   { view: 'liked', label: 'Liked Songs', icon: <Heart size={18} />, defaultHidden: true },
+  { view: 'grails', label: 'Grails', icon: <Trophy size={18} />, defaultHidden: true },
   { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
   // The staff page (the sidebar's profile entry, see openProfile). Off by
   // default, addable from Settings → Menu items; desktop only (mobile's bottom
