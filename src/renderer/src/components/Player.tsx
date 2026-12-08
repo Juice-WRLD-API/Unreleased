@@ -28,7 +28,7 @@ import { registerPlayerCommandHandler, runPlayerCommand } from '../lib/windowSyn
 import { eventToCombo, resolveAction, getAction, effectiveGlobalBinding, comboToAccelerator, registerHotkeyDispatch, HOTKEY_ACTIONS } from '../lib/hotkeys'
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
-import { apiFetch, fullCoverUrl, JWApiSong, fileStem } from '../lib/juicewrldApi'
+import { apiFetch, fullCoverUrl, smallCoverUrl, JWApiSong, fileStem } from '../lib/juicewrldApi'
 import { trackIdToSongId, showStaffProfile, staffProfileView } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
@@ -2513,6 +2513,21 @@ export default function Player(): JSX.Element {
   const coverArt = currentTrackFull?.albumArt ?? currentTrack?.imageUrl
   const [coverArtError, setCoverArtError] = useState(false)
   useEffect(() => { setCoverArtError(false) }, [currentTrack?.id, coverArt])
+  // Warm the next and previous songs' covers (the small copy CoverFade tries
+  // first), so skipping either way finds the art in the cache.
+  const coverWarm = useRef<HTMLImageElement[]>([])
+  const nextCover = queue[queueIndex + 1]?.imageUrl
+  const prevCover = queueIndex > 0 ? queue[queueIndex - 1]?.imageUrl : undefined
+  useEffect(() => {
+    coverWarm.current = [nextCover, prevCover].flatMap((u) => {
+      const url = smallCoverUrl(u)
+      if (!url) return []
+      const img = new Image()
+      img.decoding = 'async'
+      img.src = url
+      return [img]
+    })
+  }, [nextCover, prevCover])
   // What the title/artist blocks animate on: the song (or the 999FM now-
   // playing line), with its queue position telling next from previous.
   const swapKey = radioFmActive ? `fm:${radioFmNowPlaying?.title ?? ''}:${radioFmNowPlaying?.artist ?? ''}` : (currentTrack?.id ?? '')
@@ -2716,9 +2731,8 @@ export default function Player(): JSX.Element {
                 ? <CoverFade src={radioFmMatchedSong.imageUrl} />
                 : <div className="w-full h-full bg-gradient-to-br from-red-900/70 to-black flex items-center justify-center"><Radio size={16} className="text-red-400 opacity-80" /></div>
             ) : (!coverArtError && coverArt) ? (
-              // Crossfades per cover - the old art fades straight out, so it
-              // never stays painted next to the new title while the new one
-              // loads.
+              // Crossfades per cover - the old art holds briefly while the new
+              // one loads (see CoverFade), so a skip doesn't flash an empty box.
               <CoverFade src={coverArt ?? ''} onError={() => setCoverArtError(true)} />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-text-muted">
@@ -2783,9 +2797,9 @@ export default function Player(): JSX.Element {
           them to it. Expanding (the chevron) grows the bar into WRLD, see
           expandToWrld; the cover opens the Now Playing panel (999 FM has none,
           so there it still opens WRLD). */}
-      <div ref={dockRef} className={`app-player hidden md:flex glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
+      <div ref={dockRef} className={`app-player player-dock hidden md:grid grid-cols-[minmax(auto,1fr)_auto_minmax(auto,1fr)] glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
         {/* Track info */}
-        <div className="flex items-center gap-3 w-72 min-w-0 shrink-0">
+        <div className="bar-song flex items-center gap-3 min-w-0">
           <button
             className="w-14 h-14 rounded-[10px] bg-surface-overlay shrink-0 overflow-hidden hover:ring-2 ring-accent transition-all"
             onClick={radioFmActive ? expandToWrld : () => setShowNowPlaying(!showNowPlaying)}
@@ -2820,7 +2834,7 @@ export default function Player(): JSX.Element {
               <div className="flex items-center gap-0 shrink-0">
                 {currentSongId != null && (
                   <button
-                    className={`p-1 rounded transition-colors ${currentTrack && likedTrackIds.includes(currentTrack.id) ? 'text-accent' : 'text-text-muted hover:text-accent'}`}
+                    className={`bar-song-action p-1 rounded ${currentTrack && likedTrackIds.includes(currentTrack.id) ? 'is-held text-accent' : 'text-text-muted hover:text-accent'}`}
                     onClick={() => currentTrack && toggleLike(currentTrack.id)}
                     title="Like"
                   >
@@ -2833,7 +2847,7 @@ export default function Player(): JSX.Element {
                 <div className="relative">
                   <button
                     ref={contextMenuBtnRef}
-                    className="p-1 rounded text-text-muted hover:text-text-primary transition-colors"
+                    className={`bar-song-action p-1 rounded text-text-muted hover:text-text-primary ${showContextMenu ? 'is-held' : ''}`}
                     onClick={() => { setCtxMenuPos(null); setShowContextMenu((v) => !v) }}
                     title="More options"
                     disabled={!currentTrack && !radioFmActive}
@@ -2901,15 +2915,16 @@ export default function Player(): JSX.Element {
             The waveform's bars fill the whole 20px, so it keeps its bottom;
             its comment lane (empty space above the bars) takes the gap under
             the buttons instead. */}
-        <div className="flex-1 flex flex-col items-center gap-1.5">
-          <div className="flex items-center gap-5">
+        <div className="w-[clamp(15rem,36vw,36rem)] flex flex-col items-center gap-1.5">
+          <div className="flex items-center gap-3">
             {!radioFmActive && <button onClick={toggleShuffle}
-              className={`transition-colors ${shuffle ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
-              <Shuffle size={18} />
+              className={`bar-tool ${shuffle ? 'is-on' : ''}`}
+              title={shuffle ? 'Shuffle on' : 'Shuffle'} aria-pressed={shuffle}>
+              <Shuffle size={17} />
             </button>}
 
-            <button onClick={handlePrev} disabled={radioFmActive} className="text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-              <SkipBack size={20} fill="currentColor" />
+            <button onClick={handlePrev} disabled={radioFmActive} className="bar-tool is-strong" title="Previous">
+              <SkipBack size={19} fill="currentColor" />
             </button>
 
             <button
@@ -2924,13 +2939,14 @@ export default function Player(): JSX.Element {
               </SwapIcon>
             </button>
 
-            <button onClick={handleNext} disabled={radioFmActive} className="text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-              <SkipForward size={20} fill="currentColor" />
+            <button onClick={handleNext} disabled={radioFmActive} className="bar-tool is-strong" title="Next">
+              <SkipForward size={19} fill="currentColor" />
             </button>
 
             {!radioFmActive && <button onClick={toggleRepeat}
-              className={`transition-colors ${repeat !== 'none' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
-              {repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
+              className={`bar-tool ${repeat !== 'none' ? 'is-on' : ''}`}
+              title={repeat === 'one' ? 'Repeat one' : repeat !== 'none' ? 'Repeat on' : 'Repeat'} aria-pressed={repeat !== 'none'}>
+              {repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}
             </button>}
           </div>
 
@@ -2963,10 +2979,16 @@ export default function Player(): JSX.Element {
         </div>
 
         {/* Right: equalizer + queue + NP + volume */}
-        <div className="flex items-center gap-3 w-72 justify-end">
+        {/* Grouped as WRLD's dock is, by thin rules: the party and comments;
+            the equalizer and queue; Now Playing and the mini player; volume.
+            A group with nothing in it for this song takes its rule with it
+            (.bar-rule in index.css). */}
+        <div className="bar-tools flex items-center gap-0.5 justify-end">
           <PartyBarButton />
 
           <CommentsBarButton />
+
+          <span className="bar-rule" aria-hidden />
 
           {/* Equalizer (EQ, balance, mono, skip silence, playback speed).
               Stays visible during FM — the effects chain applies to the live
@@ -2975,24 +2997,26 @@ export default function Player(): JSX.Element {
             ref={eqBtnRef}
             onClick={toggleEqPanel}
             title={eqPoppedOut ? 'Equalizer (open in its own window)' : 'Equalizer'}
-            className={`transition-colors ${eqActive ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`bar-tool ${eqActive ? 'is-on' : ''}`}
           >
             <SlidersHorizontal size={16} />
           </button>
 
           {!radioFmActive && <button onClick={() => setShowQueue(!showQueue)}
-            className={`relative transition-colors ${showQueue ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`bar-tool ${showQueue ? 'is-on' : ''}`}
             title="Queue">
             <ListOrdered size={16} />
             {queue.length > queueIndex + 1 && (
-              <span className="absolute -top-1.5 -right-1.5 text-[9px] font-bold bg-accent text-black rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none">
+              <span className="bar-badge">
                 {Math.min(queue.length - queueIndex - 1, 99)}
               </span>
             )}
           </button>}
 
+          <span className="bar-rule" aria-hidden />
+
           {!radioFmActive && <button onClick={() => setShowNowPlaying(!showNowPlaying)}
-            className={`transition-colors ${showNowPlaying ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`bar-tool ${showNowPlaying ? 'is-on' : ''}`}
             title="Now Playing">
             <Maximize2 size={16} />
           </button>}
@@ -3001,16 +3025,18 @@ export default function Player(): JSX.Element {
           {(window as any).electron?.openFloatWindow && (
             <button
               onClick={() => (window as any).electron.openFloatWindow('mini-player')}
-              className="text-text-secondary hover:text-text-primary transition-colors"
+              className="bar-tool"
               title="Pop out mini player"
             >
               <PictureInPicture2 size={16} />
             </button>
           )}
 
+          <span className="bar-rule" aria-hidden />
+
           {/* Volume: mute + slider + output picker */}
-          <div className="flex items-center gap-1.5">
-            <button onClick={toggleMute} className="text-text-secondary hover:text-text-primary transition-colors" title="Mute">
+          <div className="flex items-center gap-1">
+            <button onClick={toggleMute} className="bar-tool" title="Mute">
               {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
 
@@ -3030,7 +3056,7 @@ export default function Player(): JSX.Element {
                 ref={outputBtnRef}
                 onClick={openOutputPicker}
                 title="Audio output"
-                className={`transition-colors ${audioOutput ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`}
+                className={`bar-tool ${audioOutput ? 'is-on' : ''}`}
               >
                 <Volume2 size={14} />
               </button>
@@ -3041,7 +3067,7 @@ export default function Player(): JSX.Element {
             onClick={expandToWrld}
             title="Open WRLD"
             aria-label="Open WRLD"
-            className="text-text-secondary hover:text-text-primary transition-colors"
+            className="bar-tool"
           >
             <ChevronUp size={18} />
           </button>

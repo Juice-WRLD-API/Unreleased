@@ -29,6 +29,8 @@ function controls(mode, text) {
     time: 1.38, seeks: [], toggles: [],
     keyOwners: ['tool'], me: { current: 'tool' }, keyHandler: {},
     isTyping: () => false, flashOn: () => {},
+    history: { current: { undo: [], redo: [], group: null, at: 0 } }, expectedLrc: { current: '' },
+    shifted: 0, setShifted: n => { state.shifted = n }, setEditing: () => {}, HISTORY_MAX: 300, GROUP_MS: 1200,
   }
   state.clock = {
     ready: true, playing: true, now: () => state.time,
@@ -42,9 +44,11 @@ function controls(mode, text) {
   vm.runInContext(compile([
     block('const setSel =', '  const [lit,'),
     block('const hear =', '  const pick ='),
+    block('const change =', '  const stamp ='),
     block('const stamp =', '  // A nudge'),
   ].join('\n')), context)
   const render = () => vm.runInContext(compile([
+    'var rawSel = sel; var lrcNow = serializeSyncedLyrics(lines)',
     block('const cursor =', '  const order =').replaceAll('const ', 'var '),
     block('keyHandler.current =', '  useEffect(() => {\n    const id = me.current'),
   ].join('\n')), context)
@@ -88,4 +92,30 @@ test('held Space does not stamp or repeatedly toggle playback', () => {
   key(' ')
   key(' ', { repeat: true })
   assert.equal(state.toggles.length, 2)
+})
+
+test('Ctrl+Z undoes a stamp and picks it again; Ctrl+Y and Ctrl+Shift+Z redo', () => {
+  const { state, key } = controls('lines', ['First', 'Second'].join('\n'))
+  key(' ')
+  state.time = 3
+  key(' ')
+  assert.equal(state.lines[1].start, 3)
+  key('z', { ctrlKey: true })
+  assert.equal(state.lines[1].start, null)
+  assert.equal(state.lines[0].start, 1.38)
+  assert.deepEqual({ ...state.sel }, { line: 1, word: null })
+  key('z', { ctrlKey: true })
+  assert.equal(state.lines[0].start, null)
+  key('z', { ctrlKey: true })
+  assert.equal(state.lines[0].start, null)
+  key('y', { ctrlKey: true })
+  assert.equal(state.lines[0].start, 1.38)
+  key('Z', { ctrlKey: true, shiftKey: true })
+  assert.equal(state.lines[1].start, 3)
+  // A new change after an undo drops what could be redone.
+  key('z', { ctrlKey: true })
+  state.time = 4
+  key(' ')
+  key('y', { ctrlKey: true })
+  assert.equal(state.lines[1].start, 4)
 })

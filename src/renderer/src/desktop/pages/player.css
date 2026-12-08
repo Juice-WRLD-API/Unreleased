@@ -11,27 +11,31 @@
   background: rgba(40, 40, 46, 0.45); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); transition: opacity 0.3s ease-out; pointer-events: none; }
 #empty.gone { opacity: 0; }
 
-/* ---- the tools over the bar's right end: the card folded away, search, settings, the player made small ---- */
+/* ---- the tools over the bar's right end: one dock of the bar's own glass, its right edge on the bar's. The card folded
+   away first, set off by a rule; then the song's videos, 999 FM, its versions and the ⋯ menu; then, past another rule,
+   search and the player made small. Notices wait to its left. ---- */
 #tools { position: absolute; z-index: 24; left: 50%; transform: translateX(-50%); width: var(--bar-width); height: calc(42px * var(--s)); top: var(--tools-top);
   display: flex; align-items: center; justify-content: flex-end; gap: calc(10px * var(--s)); transition: opacity 0.3s; }
 #tools.gone { opacity: 0; pointer-events: none; }
 #notice-slot { flex: 1; display: flex; justify-content: flex-end; pointer-events: none; }
-.circle { position: relative; width: calc(42px * var(--s)); height: calc(42px * var(--s)); border-radius: 50%; flex: none; display: grid; place-items: center;
-  background: rgba(30, 30, 36, 0.38); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 calc(3px * var(--s)) calc(10px * var(--s)) rgba(0, 0, 0, 0.18);
-  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), background 0.2s; color: rgba(255, 255, 255, 0.85); }
-.circle:hover { transform: scale(1.06); background: rgba(50, 50, 58, 0.5); color: #fff; }
-.circle:active { transform: scale(0.9); }
-.circle.quiet { width: calc(34px * var(--s)); height: calc(34px * var(--s)); background: rgba(255, 255, 255, 0.04); box-shadow: none; color: rgba(255, 255, 255, 0.5);
-  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), background 0.2s, opacity 0.25s, scale 0.25s; }
-.circle.quiet:hover { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.85); }
-.circle.quiet.gone { opacity: 0; scale: 0.6; pointer-events: none; }
-.circle svg { width: calc(17px * var(--s)); height: calc(17px * var(--s)); }
-/* The versions button, while the song has no other versions. */
-.circle.away { display: none; }
+.dock { position: relative; height: 100%; flex: none; display: flex; align-items: center; gap: calc(2px * var(--s)); padding: 0 calc(4px * var(--s)); border-radius: 999px; }
+.dock-glass { transition: opacity 0.25s; }
+.dock-rule { position: relative; flex: none; width: 1px; height: calc(18px * var(--s)); margin: 0 calc(4px * var(--s)); background: rgba(255, 255, 255, 0.16); }
+.tool { position: relative; width: calc(34px * var(--s)); height: calc(34px * var(--s)); border-radius: 50%; flex: none; display: grid; place-items: center;
+  color: rgba(255, 255, 255, 0.72); animation: tool-in 0.35s cubic-bezier(0.4, 0, 0.2, 1) backwards;
+  transition: color 0.2s, background 0.2s, box-shadow 0.2s, transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+.tool:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
+.tool:active { transform: scale(0.9); }
+.tool svg { width: calc(16px * var(--s)); height: calc(16px * var(--s)); }
+/* Not there for this song (no other versions, one video or none), or no card beside the lyrics: out of the dock, and
+   the card's rule with it. Coming back, a button fades in (display restarts the animation). */
+.tool.away, .tool.gone, .tool.gone + .dock-rule { display: none; }
+@keyframes tool-in { from { opacity: 0; scale: 0.7; } }
 /* 999 FM: lit while it's on, faded while it's off the air. */
-.circle.on { background: rgba(255, 255, 255, 0.24); color: #fff; }
-.circle:disabled { opacity: 0.4; }
-.circle:disabled:hover { transform: none; }
+.tool.on { color: #fff; background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16); }
+.tool:disabled { opacity: 0.35; }
+.tool:disabled:hover { color: rgba(255, 255, 255, 0.72); background: none; }
+@media (prefers-reduced-motion: reduce) { .tool { animation: none; } }
 
 .notice { display: flex; align-items: center; gap: calc(10px * var(--s)); padding: calc(7px * var(--s)) calc(16px * var(--s)) calc(7px * var(--s)) calc(7px * var(--s));
   min-height: calc(42px * var(--s)); border-radius: calc(21px * var(--s)); background: rgba(10, 10, 14, 0.62); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 calc(3px * var(--s)) calc(8px * var(--s)) rgba(0, 0, 0, 0.25);
@@ -72,68 +76,78 @@
 .bar-button.active .disc { transform: scale(1); background: rgba(255, 255, 255, 0.16); }
 .bar-button:hover .glyph { transform: scale(1.12); }
 .bar-button:active { transform: scale(0.86); }
+/* Play and pause: the bar's one solid button, a white disc. */
+#bar [data-action="toggle"], #bar [data-action="toggle"]:hover { color: #121216; }
+#bar [data-action="toggle"] .disc, #bar [data-action="toggle"]:hover .disc { transform: scale(1); background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 calc(2px * var(--s)) calc(8px * var(--s)) rgba(0, 0, 0, 0.25); }
+#bar [data-action="toggle"]:hover .disc { background: #fff; }
+#bar [data-action="toggle"] .glyph { transform: scale(0.68); }
+#bar [data-action="toggle"]:hover .glyph { transform: scale(0.74); }
 
-.strip { position: relative; flex: 1; min-width: 0; margin: 0 calc(14px * var(--s)); display: flex; flex-direction: column; gap: calc(4px * var(--s)); }
-.strip-row { display: flex; align-items: center; gap: calc(10px * var(--s)); height: calc(38px * var(--s)); }
-.cover-button { position: relative; width: calc(36px * var(--s)); height: calc(36px * var(--s)); flex: none; border-radius: calc(6px * var(--s));
-  transition: transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.28s; }
-.cover-art, .cover-art img { display: block; width: 100%; height: 100%; border-radius: calc(6px * var(--s)); object-fit: cover; overflow: hidden; }
+/* The song's display between the buttons, straight on the bar's glass: the cover at its left (none in the WRLD tab,
+   whose card shows it), the title and artist centred, and the line along its foot. The heart and the menu wait until
+   it's hovered (a liked song keeps its heart), and so do the times, at the two ends of the artist's row, so the
+   resting bar shows only the song. */
+.strip { position: relative; flex: 1; min-width: 0; height: calc(50px * var(--s)); margin: 0 calc(14px * var(--s)); display: flex; align-items: center; }
+.cover-button { position: relative; height: calc(40px * var(--s)); aspect-ratio: 1; flex: none; border-radius: calc(8px * var(--s)); overflow: hidden; }
+.cover-art, .cover-art img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.cover-art { transition: filter 0.25s; }
 .cover-art .no-art { display: grid; place-items: center; width: 100%; height: 100%; background: linear-gradient(135deg, #3d3d3d, #1a1a1a); color: rgba(255, 255, 255, 0.35); }
 .cover-art .no-art svg { width: 40%; height: 40%; }
-.cover-arrow { position: absolute; left: 50%; top: 50%; width: calc(18px * var(--s)); height: calc(18px * var(--s)); margin: calc(-9px * var(--s)) 0 0 calc(-9px * var(--s));
-  border-radius: 50%; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; opacity: 0; transform: scale(0.5); transition: opacity 0.25s, transform 0.28s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.cover-arrow { position: absolute; left: 50%; top: 50%; width: calc(20px * var(--s)); height: calc(20px * var(--s)); margin: calc(-10px * var(--s)) 0 0 calc(-10px * var(--s));
+  border-radius: 50%; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; opacity: 0; transform: scale(0.6); transition: opacity 0.25s, transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
 .cover-arrow svg { width: 60%; height: 60%; }
-.cover-button:hover { transform: scale(1.08); box-shadow: 0 0 calc(8px * var(--s)) var(--glow, rgba(255, 255, 255, 0.7)); }
+.cover-button:hover .cover-art { filter: brightness(0.75); }
 .cover-button:hover .cover-arrow { opacity: 1; transform: scale(1); }
-.cover-button:active { transform: scale(0.94); }
-.strip-texts { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(2px * var(--s)); }
-.marquee { position: relative; overflow: hidden; white-space: nowrap; }
+.lcd { --pad: calc(48px * var(--s)); position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center;
+  padding: 0 calc(10px * var(--s)); }
+.lcd-row { position: relative; padding: 0 var(--pad); }
+.marquee { position: relative; overflow: hidden; white-space: nowrap; text-align: center; line-height: 1.25; }
 .marquee.title { font-size: calc(13.5px * var(--s)); font-weight: 600; }
-.marquee.subtitle { font-size: calc(12px * var(--s)); color: rgba(255, 255, 255, 0.6); }
+.marquee.subtitle { font-size: calc(11.5px * var(--s)); color: rgba(255, 255, 255, 0.58); }
 .marquee span { display: inline-block; }
-.marquee.overflowing { -webkit-mask: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); }
+.marquee.overflowing { text-align: left; -webkit-mask: linear-gradient(90deg, transparent 0, #000 6px, #000 calc(100% - 14px), transparent 100%); }
 .marquee .copy { margin-left: 40px; }
 .marquee.overflowing.running span { animation: marquee var(--duration) linear 1.5s infinite; }
 @keyframes marquee { from { transform: translateX(0); } to { transform: translateX(calc(var(--travel) * -1)); } }
-.time-left { font-size: calc(11.5px * var(--s)); font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.7); flex: none;
-  opacity: 0; transform: scale(0.8); transform-origin: right center; transition: opacity 0.25s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); width: 0; overflow: hidden; }
-.time-left.shown { opacity: 1; transform: scale(1); width: auto; }
-.time-left.scrubbing { color: #fff; }
+.time-at, .time-left { position: absolute; top: 50%; font-size: calc(10.5px * var(--s)); font-weight: 600; font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.6);
+  opacity: 0; transform: translateY(-50%); transition: opacity 0.25s; pointer-events: none; }
+.time-at { left: 0; }
+.time-left { right: 0; }
+.strip.hot .time-at, .strip.hot .time-left { opacity: 1; }
+.strip.scrubbing .time-at, .strip.scrubbing .time-left { color: #fff; }
+.lcd-actions { position: absolute; right: calc(-4px * var(--s)); top: 50%; transform: translateY(-50%); display: flex; align-items: center; }
 /* The heart: there where the song can be liked; filled in the song's color, glowing, when it is. */
-.heart { width: 0; height: calc(24px * var(--s)); flex: none; display: grid; place-items: center; border-radius: 50%; color: rgba(255, 255, 255, 0.7);
-  opacity: 0; transform: scale(0.6); overflow: hidden; transition: opacity 0.25s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), width 0.3s, color 0.2s; }
-.heart.shown { width: calc(24px * var(--s)); opacity: 1; transform: scale(1); }
-.heart:hover { color: rgba(255, 255, 255, 0.95); }
-.heart svg { grid-area: 1 / 1; width: calc(14px * var(--s)); height: calc(14px * var(--s)); transition: opacity 0.2s, transform 0.25s; }
+.heart, .more { width: calc(22px * var(--s)); height: calc(22px * var(--s)); flex: none; display: grid; place-items: center; border-radius: 50%;
+  color: rgba(255, 255, 255, 0.6); opacity: 0; transition: opacity 0.25s, color 0.2s, background 0.2s, transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+.heart { display: none; }
+.heart.shown { display: grid; }
+.strip:hover .heart, .strip:hover .more, .heart.liked, .heart:focus-visible, .more:focus-visible { opacity: 1; }
+.heart:hover, .more:hover { color: rgba(255, 255, 255, 0.95); background: rgba(255, 255, 255, 0.1); }
+.heart:active, .more:active { transform: scale(0.88); }
+.more.gone { display: none; }
+.heart svg, .more svg { grid-area: 1 / 1; width: calc(13px * var(--s)); height: calc(13px * var(--s)); }
+.heart svg { transition: opacity 0.2s, transform 0.25s; }
 .heart svg + svg { opacity: 0; transform: scale(0.5); }
-.heart.liked { color: var(--like, #fff); filter: drop-shadow(0 0 calc(6px * var(--s)) var(--like, #fff)); }
+.heart.liked { color: var(--like, #fff); filter: drop-shadow(0 0 calc(5px * var(--s)) var(--like, #fff)); }
 .heart.liked svg:first-child { opacity: 0; }
 .heart.liked svg + svg { opacity: 1; transform: scale(1); }
 .heart.beat svg + svg { animation: heart-beat 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
 @keyframes heart-beat { 0% { transform: scale(0.5); } 55% { transform: scale(1.3); } 100% { transform: scale(1); } }
-/* The song's own menu, beside the heart. */
-.more { width: calc(24px * var(--s)); height: calc(24px * var(--s)); flex: none; display: grid; place-items: center; border-radius: 50%;
-  color: rgba(255, 255, 255, 0.6); transition: color 0.2s, background 0.2s, transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1); }
-.more:hover { color: rgba(255, 255, 255, 0.95); background: rgba(255, 255, 255, 0.1); }
-.more:active { transform: scale(0.88); }
-.more.gone { display: none; }
-.more svg { width: calc(14px * var(--s)); height: calc(14px * var(--s)); }
-.progress { position: relative; height: calc(6px * var(--s)); }
-.progress .rail, .progress .fill { position: absolute; left: 0; bottom: 0; width: 100%; height: calc(2px * var(--s)); border-radius: 99px; transition: height 0.22s ease-out; }
+/* No pointer to hover with: the heart and the menu stay. */
+@media (hover: none) { .heart, .more { opacity: 1; } }
+.progress { position: relative; height: calc(6px * var(--s)); margin-top: calc(3px * var(--s)); }
+.progress .rail, .progress .fill { position: absolute; left: 0; top: 50%; width: 100%; height: calc(2px * var(--s)); margin-top: calc(-1px * var(--s)); border-radius: 99px;
+  transition: height 0.22s ease-out, margin 0.22s ease-out; }
 .progress .rail { background: rgba(255, 255, 255, 0.16); }
 .progress .fill { background: rgba(255, 255, 255, 0.9); transform-origin: left center; transform: scaleX(0); }
-.progress.thick .rail, .progress.thick .fill { height: calc(4px * var(--s)); }
-/* The waveform (the app's waveform seek bar): a taller line, the row above it a little shorter so the bar keeps its
-   height. Until the bars are in, the plain line waits in the middle of the box. */
+.progress.thick .rail, .progress.thick .fill { height: calc(4px * var(--s)); margin-top: calc(-2px * var(--s)); }
+/* The waveform (the app's waveform seek bar) takes the line's place, a little taller. Until the bars are in, the plain
+   line waits in the middle of its box. */
 .progress .wave { position: absolute; inset: 0; width: 100%; height: 100%; display: none; pointer-events: none; }
 .progress .wave.rest { opacity: 0.3; transition: opacity 0.22s ease-out; }
 .progress .wave.played { opacity: 0.92; }
-#bar.has-wave .strip { gap: calc(2px * var(--s)); }
-#bar.has-wave .strip-row { height: calc(32px * var(--s)); }
-#bar.has-wave .cover-button { width: calc(30px * var(--s)); height: calc(30px * var(--s)); }
-#bar.has-wave .progress { height: calc(14px * var(--s)); cursor: pointer; }
-#bar.has-wave .progress .rail, #bar.has-wave .progress .fill { bottom: calc(6px * var(--s)); }
-#bar.has-wave .progress.thick .rail, #bar.has-wave .progress.thick .fill { bottom: calc(5px * var(--s)); }
+#bar.has-wave .progress { height: calc(12px * var(--s)); margin-top: calc(2px * var(--s)); cursor: pointer; }
 #bar.has-wave .progress.drawn .wave { display: block; }
 #bar.has-wave .progress.drawn .rail, #bar.has-wave .progress.drawn .fill { display: none; }
 #bar.has-wave .progress.drawn.thick .wave.rest { opacity: 0.45; }
@@ -169,10 +183,12 @@
 #lyrics .quiet.gone { display: none; }
 #lyrics .quiet-icon svg { width: calc(30px * var(--s)); height: calc(30px * var(--s)); }
 
-/* ---- search: the magnifier springs open into a glass bar as wide as the player's; its results take the cards' place ---- */
-#searchbar { width: calc(42px * var(--s)); border-radius: 999px; justify-content: start; display: flex; align-items: center; overflow: hidden;
-  transition: width 0.5s cubic-bezier(0.3, 1.25, 0.4, 1), transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), background 0.2s; }
-#searchbar .mag { width: calc(42px * var(--s)); height: calc(42px * var(--s)); flex: none; display: grid; place-items: center; color: rgba(255, 255, 255, 0.72); }
+/* ---- search: the dock's magnifier opens into a glass bar as wide as the player's, the dock's other buttons and its
+   glass stepping aside; its results take the cards' place ---- */
+#searchbar { justify-content: start; display: flex; align-items: center; overflow: hidden; border-radius: 999px;
+  transition: width 0.45s cubic-bezier(0.4, 0, 0.2, 1), height 0.3s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s, box-shadow 0.2s, transform 0.25s cubic-bezier(0.4, 0, 0.2, 1); }
+#searchbar .mag { width: calc(34px * var(--s)); height: 100%; flex: none; display: grid; place-items: center; color: rgba(255, 255, 255, 0.72); transition: margin 0.3s; }
+#searchbar.open .mag { margin-left: calc(4px * var(--s)); }
 #searchbar:hover .mag, #searchbar.open .mag { color: rgba(255, 255, 255, 0.92); }
 #searchbar .mag svg { width: calc(17px * var(--s)); height: calc(17px * var(--s)); }
 #searchbar input { flex: 1; min-width: 0; height: 100%; border: none; outline: none; background: none; color: #fff; caret-color: #fff;
@@ -182,12 +198,15 @@
   border: calc(2px * var(--s)) solid rgba(255, 255, 255, 0.2); border-top-color: rgba(255, 255, 255, 0.8); animation: turn 0.8s linear infinite; display: none; }
 #searchbar .clear { width: calc(18px * var(--s)); height: calc(18px * var(--s)); margin-right: calc(14px * var(--s)); color: rgba(255, 255, 255, 0.5); display: none; flex: none; }
 #searchbar .clear svg { width: 100%; height: 100%; display: block; }
-#searchbar.open { width: var(--bar-width); background: rgba(30, 30, 36, 0.5); }
-#searchbar.open:hover { transform: none; }
+#searchbar.open, #searchbar.open:hover { width: var(--bar-width); height: calc(42px * var(--s)); background: rgba(30, 30, 36, 0.55);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 calc(3px * var(--s)) calc(10px * var(--s)) rgba(0, 0, 0, 0.18); }
+#searchbar.open:active { transform: none; }
 #searchbar.open input { opacity: 1; pointer-events: auto; transition-delay: 0.14s; }
 #searchbar.open.busy .spin { display: block; }
 #searchbar.open .clear { display: grid; place-items: center; }
-#tools.searching .circle:not(#searchbar), #tools.searching #notice-slot:empty { display: none; }
+#tools.searching .dock > :not(#searchbar):not(.dock-glass), #tools.searching #notice-slot:empty { display: none; }
+#tools.searching .dock { flex: 0 1 auto; min-width: 0; padding: 0; }
+#tools.searching .dock-glass { opacity: 0; }
 #tools.searching #searchbar.open { flex: 0 1 auto; min-width: 0; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
@@ -269,9 +288,9 @@
 #menu button.menu-title:hover { color: rgba(255, 255, 255, 0.85); }
 #menu .menu-note { padding: calc(7px * var(--s)) calc(10px * var(--s)); font-size: calc(12px * var(--s)); color: rgba(255, 255, 255, 0.45); }
 
-/* In the WRLD tab: no desk to clear, and the app it would open is the one it's in. */
-.in-tab [data-action="clear"], .in-tab .cover-arrow { display: none; }
-.in-tab .cover-button { pointer-events: none; }
+/* In the WRLD tab: no desk to clear, the app it would open is the one it's in, and the card above already shows the
+   cover. */
+.in-tab [data-action="clear"], .in-tab .cover-button { display: none; }
 
 #menu .version-row { display: flex; align-items: center; }
 #menu .video-row { display: flex; align-items: baseline; gap: calc(6px * var(--s)); }

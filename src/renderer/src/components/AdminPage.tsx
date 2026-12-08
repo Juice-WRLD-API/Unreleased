@@ -31,6 +31,7 @@ import LogsTab from './LogsTab'
 import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
 import WrldFootageAdminTab from './WrldFootageAdminTab'
+import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import AdminSidebar from './AdminSidebar'
 import {
   BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
@@ -351,6 +352,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('wrld-footage') && (
           <div className={tab === 'wrld-footage' ? 'h-full' : 'hidden'}>
             <WrldFootageAdminTab />
+          </div>
+        )}
+        {visited.has('ip-blocklist') && (
+          <div className={tab === 'ip-blocklist' ? 'h-full' : 'hidden'}>
+            <IpBlocklistAdminTab />
           </div>
         )}
         {visited.has('logs') && (

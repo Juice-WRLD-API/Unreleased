@@ -27,7 +27,7 @@ import { adminCommunityEditCounts } from '../lib/communityEditsApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'ip-blocklist' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -53,6 +53,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   lyrics: '/lyrics-gen',
   thanks: '/admin-thanks',
   'wrld-footage': '/admin-wrld-footage',
+  'ip-blocklist': '/admin-ip-blocklist',
   logs: '/logs',
 }
 
@@ -67,7 +68,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'ip-blocklist' | 'logs'
   badge?: number
 }
 
@@ -250,6 +251,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     { id: 'lyrics',       label: 'Lyrics',       iconKey: 'lyrics' },
     { id: 'thanks',       label: 'Thank you',    iconKey: 'thanks' },
     { id: 'wrld-footage', label: 'WRLD footage', iconKey: 'wrld-footage' },
+    { id: 'ip-blocklist', label: 'IP blocklist', iconKey: 'ip-blocklist' },
     { id: 'logs',         label: 'Logs',         iconKey: 'logs' },
   ]
   const nav = isFullAdmin ? fullNav : fullNav.filter(n => managerNavIds.includes(n.id))

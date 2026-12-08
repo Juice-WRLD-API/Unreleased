@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { smallCoverUrl } from '../lib/juicewrldApi'
 import { FallbackImg } from './ProgressiveCover'
@@ -58,22 +58,46 @@ export function TrackSwap({ swapKey, order, className, children }: {
 /** A cover request that hasn't answered by now moves on to the next copy. */
 const COVER_STALL_MS = 4000
 
-/** Cover art that crossfades between songs: the old cover fades out at once
- *  (so it never lingers next to the new title) and the new one fades in as
- *  soon as it has loaded. At most two layers; the outgoing one is dropped when
- *  its fade ends. Fills its parent. `src` is the cover as the track holds it:
+/** How long the previous song's cover stays up while the new one loads. Past
+ *  this it fades out, so a slow cover doesn't leave old art beside the new
+ *  title for long. */
+const COVER_HOLD_MS = 900
+
+/** Cover art that crossfades between songs: the old cover stays put while the
+ *  new one loads, then the new one fades in over it and the old layer is
+ *  dropped once that fade ends. Fading the old one out at once left a gray box
+ *  on every skip (and a dip mid-crossfade even for cached art). If the new
+ *  cover takes longer than COVER_HOLD_MS the old one fades out anyway. At most
+ *  two layers. Fills its parent. `src` is the cover as the track holds it:
  *  the small copy is tried first, then the sized one, so one stalled or failed
  *  `small=1` request doesn't leave the box blank (Now Playing loads both, which
  *  is why it showed the art while the bar didn't). onError fires only once
  *  every copy has failed. */
 export function CoverFade({ src, alt = '', onError }: { src: string; alt?: string; onError?: () => void }): JSX.Element {
   const [layers, setLayers] = useState([{ src, ready: false }])
+  const [holdOver, setHoldOver] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const top = layers[layers.length - 1]
-  if (top.src !== src) setLayers(top.ready ? [top, { src, ready: false }] : [{ src, ready: false }])
-  const markReady = (s: string): void => setLayers((ls) => ls.some((x) => x.src === s && !x.ready)
-    ? ls.map((x) => (x.src === s ? { ...x, ready: true } : x))
-    : ls)
+  if (top.src !== src) {
+    // Keep the newest cover that has actually shown, so quick skips past
+    // covers that never loaded still have something under the incoming one.
+    const shown = [...layers].reverse().find((l) => l.ready)
+    setLayers(!shown ? [{ src, ready: false }] : shown.src === src ? [shown] : [shown, { src, ready: false }])
+  }
+  const markReady = (s: string): void => setLayers((ls) => {
+    if (!ls.some((x) => x.src === s && !x.ready)) return ls
+    const next = ls.map((x) => (x.src === s ? { ...x, ready: true } : x))
+    // No transition runs under reduced motion, so nothing would drop the old layer.
+    return reducedMotion() && next[next.length - 1].src === s ? next.slice(-1) : next
+  })
+  const waiting = layers.length > 1 && !top.ready
+  useEffect(() => {
+    if (!waiting) return
+    const t = setTimeout(() => setHoldOver(top.src), COVER_HOLD_MS)
+    return () => clearTimeout(t)
+  }, [waiting, top.src])
+  // Stays set once the new cover lands, so an old one already faded out doesn't come back.
+  const dropOld = layers.length > 1 && holdOver === top.src
   // An image that has already loaded fires no load event. When the src flips A -> B -> A
   // before B loads (offline cover vs. API cover as a song starts), React keeps A's <img>
   // by key, so it never became ready and the cover stayed invisible.
@@ -92,19 +116,24 @@ export function CoverFade({ src, alt = '', onError }: { src: string; alt?: strin
         const isTop = i === layers.length - 1
         return (
           // Fades itself (below) - data-no-fade keeps it out of lib/imageFade's
-          // load fade. transitionend bubbles up from the <img> to here.
+          // load fade. transitionend bubbles up from the <img> to here: the top
+          // layer finishing its fade-in drops everything under it; an old layer
+          // finishing its fade-out (held too long) drops itself.
           <span
             key={l.src}
             data-cover={l.src}
             data-no-fade
-            onTransitionEnd={() => setLayers(ls => (ls[ls.length - 1].src === l.src || !ls.some(x => x.src === l.src)
-              ? ls : ls.filter(x => x.src !== l.src)))}
+            onTransitionEnd={() => setLayers((ls) => {
+              const t = ls[ls.length - 1]
+              if (t.src === l.src) return t.ready && ls.length > 1 ? [t] : ls
+              return ls.some((x) => x.src === l.src) ? ls.filter((x) => x.src !== l.src) : ls
+            })}
           >
             <FallbackImg
               sources={[smallCoverUrl(l.src), l.src]}
               alt={isTop ? alt : ''}
               className="cover-fade absolute inset-0 w-full h-full object-cover"
-              style={{ opacity: isTop && l.ready ? 1 : 0 }}
+              style={{ opacity: isTop ? (l.ready ? 1 : 0) : (dropOld ? 0 : 1) }}
               stallMs={COVER_STALL_MS}
               onLoad={() => markReady(l.src)}
               onError={isTop ? onError : undefined}

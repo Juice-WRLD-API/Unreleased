@@ -52,11 +52,17 @@ function Progressive({ src: rawSrc, alt = '', className = '', onError, lazy = fa
     // swapping src directly blanks the element while the new one loads.
     const img = new Image()
     let cancelled = false
-    img.onload = () => {
+    const swap = (): void => {
       fullyLoadedSrcs.add(src)
       markImageLoaded(src)
       if (!cancelled) setFullLoaded(true)
     }
+    // Decoded before the swap, off the main thread. Swapping on load alone
+    // left the decode to the paint - with decoding="sync", since the copy now
+    // counts as seen - so a 1024px cover decoded mid-frame a moment after every
+    // skip (a visible hitch in WRLD).
+    img.decoding = 'async'
+    img.onload = () => { if (!cancelled) img.decode().then(swap, swap) }
     // A failed full load is not an error state: the placeholder is a perfectly
     // good cover, so leave it up and let the caller's onError stay unfired.
     img.src = src

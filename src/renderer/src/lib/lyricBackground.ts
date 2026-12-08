@@ -21,6 +21,24 @@ export function isBackgroundText(text: string): boolean {
   return t.replace(/\([^)\r\n]*\)/g, '').trim() === ''
 }
 
+/**
+ * Which words of a line sit inside brackets: "I'm still here (yeah)" ->
+ * [false, false, false, true]. The players' rule (wordRuns): balanced pairs
+ * on the joined words, a word counting by its first character, so a stray
+ * "(" stays a lyric. A line wholly in brackets is all true.
+ */
+export function bracketedWords(words: readonly string[]): boolean[] {
+  const text = words.join(' ')
+  const inside = new Array<boolean>(text.length).fill(false)
+  for (const m of text.matchAll(/\([^)\r\n]*\)/g)) inside.fill(true, m.index ?? 0, (m.index ?? 0) + m[0].length)
+  let at = 0
+  return words.map((w) => {
+    const r = inside[at] ?? false
+    at += w.length + 1
+    return r
+  })
+}
+
 /** Seconds a word takes when nothing says when it ends. */
 export const WORD_PACE = 0.45
 /** Extra time a line counts as still sung after its words, for a held note. */

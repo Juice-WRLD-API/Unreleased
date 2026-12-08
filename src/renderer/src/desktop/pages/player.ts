@@ -23,14 +23,17 @@ document.body.innerHTML = `<div id="player" data-clear>
   <div id="lyrics" class="gone" data-clear><div class="lyric-host"></div><div class="quiet gone"><div class="quiet-icon"></div><div class="quiet-text"></div></div></div>
   <div id="search-grid" class="gone"><div class="glass"></div><div class="scroll"><div class="content"></div></div><div class="note"></div></div>
   <div id="tools" data-clear>
-    <button class="circle quiet gone" data-tool="lyricsCard" aria-label="Hide the card"></button>
     <div id="notice-slot" data-clear></div>
-    <button class="circle away" data-tool="videos" data-menu-button aria-label="Videos" title="Videos: the song's music video, visualizer or lyric video"></button>
-    <button class="circle" data-tool="fm" aria-label="999 FM"></button>
-    <button class="circle away" data-tool="versions" data-menu-button aria-label="Other versions" title="Other versions"></button>
-    <button class="circle" data-tool="more" data-menu-button aria-label="More options" title="More options"></button>
-    <div id="searchbar" class="circle"><span class="mag"></span><input type="text" placeholder="Search songs and eras" spellcheck="false" aria-label="Search"><span class="spin"></span><button class="clear" aria-label="Clear"></button></div>
-    <button class="circle" data-tool="mini" aria-label="Make the player small" title="Make the player small"></button>
+    <div class="dock"><div class="bar-glass dock-glass"></div>
+      <button class="tool gone" data-tool="lyricsCard" aria-label="Hide the card"></button><span class="dock-rule"></span>
+      <button class="tool away" data-tool="videos" data-menu-button aria-label="Videos" title="Videos: the song's music video, visualizer or lyric video"></button>
+      <button class="tool" data-tool="fm" aria-label="999 FM"></button>
+      <button class="tool away" data-tool="versions" data-menu-button aria-label="Other versions" title="Other versions"></button>
+      <button class="tool" data-tool="more" data-menu-button aria-label="More options" title="More options"></button>
+      <span class="dock-rule"></span>
+      <div id="searchbar" class="tool"><span class="mag"></span><input type="text" placeholder="Search songs and eras" spellcheck="false" aria-label="Search"><span class="spin"></span><button class="clear" aria-label="Clear"></button></div>
+      <button class="tool" data-tool="mini" aria-label="Make the player small" title="Make the player small"></button>
+    </div>
   </div>
   <div id="bar"></div>
   <div id="mini" class="gone"></div>
@@ -140,11 +143,13 @@ class Bar {
   title: HTMLElement
   subtitle: HTMLElement
   cover: HTMLElement
+  timeAt: HTMLElement
   timeLeft: HTMLElement
   progress: HTMLElement
   fill: HTMLElement
   slider: HTMLInputElement
   heart: HTMLElement
+  strip: HTMLElement
   hovered = false
   scrub: number | null = null
   volumeOpen = false
@@ -165,14 +170,13 @@ class Bar {
       <div class="bar-glass"></div>
       <div class="bar-left">${button('shuffle', 13, { quiet: true, label: 'Shuffle' })}${button('previous', 16)}${button('toggle', 22)}${button('next', 16)}${button('repeat', 13, { quiet: true })}</div>
       <div class="strip">
-        <div class="strip-row">
-          <button class="cover-button" data-action="open" aria-label="Open Unreleased"><span class="cover-art"></span><span class="cover-arrow">${icons.arrowOut}</span></button>
-          <div class="strip-texts"><div class="marquee title"><span></span></div><div class="marquee subtitle"><span></span></div></div>
-          <div class="time-left"></div>
-          <button class="heart" data-action="like" aria-label="Like">${icons.heart}${icons.heartFill}</button>
-          <button class="more" data-action="more" data-menu-button aria-label="More options" title="More options">${icons.ellipsis}</button>
+        <button class="cover-button" data-action="open" aria-label="Open Unreleased"><span class="cover-art"></span><span class="cover-arrow">${icons.arrowOut}</span></button>
+        <div class="lcd">
+          <div class="lcd-row"><div class="marquee title"><span></span></div>
+            <div class="lcd-actions"><button class="heart" data-action="like" aria-label="Like">${icons.heart}${icons.heartFill}</button><button class="more" data-action="more" data-menu-button aria-label="More options" title="More options">${icons.ellipsis}</button></div></div>
+          <div class="lcd-row"><span class="time-at"></span><div class="marquee subtitle"><span></span></div><span class="time-left"></span></div>
+          <div class="progress"><div class="rail"></div><div class="fill"></div><canvas class="wave rest"></canvas><canvas class="wave played"></canvas></div>
         </div>
-        <div class="progress"><div class="rail"></div><div class="fill"></div><canvas class="wave rest"></canvas><canvas class="wave played"></canvas></div>
       </div>
       <div class="bar-right">${button('equalizer', 15, { label: 'Equalizer' })}${button('lyrics', 15, { label: 'Lyrics' })}${button('clear', 14, { label: 'Clear the desk' })}<div class="volume"><input type="range" min="0" max="1" step="0.01" value="0.5" aria-label="Volume">${button('volume', 15, { label: 'Volume' })}</div></div>`
     sizeButtons(host)
@@ -187,6 +191,7 @@ class Bar {
     this.title = $('.marquee.title', host)
     this.subtitle = $('.marquee.subtitle', host)
     this.cover = $('.cover-art', host)
+    this.timeAt = $('.time-at', host)
     this.timeLeft = $('.time-left', host)
     this.progress = $('.progress', host)
     this.fill = $('.fill', host)
@@ -225,9 +230,9 @@ class Bar {
         this.pendingVolume = window.setTimeout(() => { this.volumeTouched = false }, 400)
       }, 80)
     })
-    const strip = $('.strip', host)
-    strip.addEventListener('pointerenter', () => { this.hovered = true; this.paintTime(); this.timeLeft.classList.add('shown'); this.progress.classList.add('thick') })
-    strip.addEventListener('pointerleave', () => { this.hovered = false; if (this.scrub == null) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') } })
+    const strip = this.strip = $('.strip', host)
+    strip.addEventListener('pointerenter', () => { this.hovered = true; this.paintTime(); this.showTimes(true) })
+    strip.addEventListener('pointerleave', () => { this.hovered = false; if (this.scrub == null) this.showTimes(false) })
     this.progress.addEventListener('pointerdown', (event) => {
       if (!((live.state.track?.duration ?? 0) > 0)) return
       event.stopPropagation()
@@ -240,7 +245,7 @@ class Bar {
       const fraction = this.scrub
       this.scrub = null
       page.command('seek', fraction)
-      if (!this.hovered) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') }
+      if (!this.hovered) this.showTimes(false)
       this.paintTime()
     })
     // A drag the window lost (a cancelled pointer) leaves the song where it was; without this the line stayed
@@ -248,11 +253,17 @@ class Bar {
     this.progress.addEventListener('lostpointercapture', () => {
       if (this.scrub == null) return
       this.scrub = null
-      if (!this.hovered) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') }
+      if (!this.hovered) this.showTimes(false)
       this.restartLine()
       this.paintTime()
     })
     window.setInterval(() => { if (this.hovered || this.scrub != null) this.paintTime() }, 1000)
+  }
+
+  /** The display hovered or scrubbed: the times at the line's ends, the line thicker. */
+  showTimes(on: boolean): void {
+    this.strip.classList.toggle('hot', on)
+    this.progress.classList.toggle('thick', on)
   }
 
   dragTo(event: PointerEvent): void {
@@ -394,11 +405,12 @@ class Bar {
 
   paintTime(): void {
     const duration = live.state.track?.duration || 0
-    if (!(duration > 0)) { this.timeLeft.textContent = '--:--'; return }
+    if (!(duration > 0)) { this.timeAt.textContent = ''; this.timeLeft.textContent = '--:--'; return }
     const clock = live.state.clock
-    const at = clock ? clockTime(clock) : 0
-    this.timeLeft.textContent = this.scrub != null ? clockText(this.scrub * duration) : '-' + clockText(Math.max(duration - at, 0))
-    this.timeLeft.classList.toggle('scrubbing', this.scrub != null)
+    const at = Math.min(Math.max(this.scrub != null ? this.scrub * duration : clock ? clockTime(clock) : 0, 0), duration)
+    this.timeAt.textContent = clockText(at)
+    this.timeLeft.textContent = '-' + clockText(duration - at)
+    this.strip.classList.toggle('scrubbing', this.scrub != null)
   }
 }
 
@@ -1018,6 +1030,8 @@ $('[data-tool="versions"]').innerHTML = icons.stack
 $('[data-tool="videos"]').innerHTML = icons.film
 $('[data-tool="more"]').innerHTML = icons.ellipsis
 $('[data-tool="mini"]').innerHTML = icons.mini
+// The dock is the bar's glass, frosted the same.
+frosted($('.dock-glass'), live, () => live.settings?.player.frost ?? 0.35)
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && search.isOpen) search.close() })
 window.addEventListener('blur', () => { if (search.isOpen && !search.query) search.close() })
 
@@ -1027,7 +1041,7 @@ seeThrough((x, y) => {
   return (!!el && el !== document.body && el !== document.documentElement && !el.hasAttribute('data-clear')) || onLyrics(x, y)
 })
 // The bar's and the capsule's empty glass, and the cards, move the player.
-dragToMove((target) => !!target.closest('.bar-glass, .strip-texts, #mini, .dk-card, #empty') && !target.closest('button, input, .progress'))
+dragToMove((target) => !!target.closest('.bar-glass, .lcd, #mini, .dk-card, #empty') && !target.closest('button, input, .progress'))
 // The lyrics have their own menu.
 menuOnRightClick((x, y) => (onLyrics(x, y) ? 'lyrics' : null))
 

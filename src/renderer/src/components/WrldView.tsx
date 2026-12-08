@@ -838,7 +838,7 @@ export default function WrldView(): JSX.Element {
                   ? FmRadioPanel()
                   : radioFmActive && fmTab === 'chat'
                   ? <RadioChatPanel />
-                  : <LyricsPanel rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} artUrl={artSrc} />}
+                  : <LyricsPanel rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} textIsDark={textIsDark} artUrl={artSrc} />}
               </div>
             )}
 
@@ -1341,7 +1341,7 @@ export default function WrldView(): JSX.Element {
               )}
               {lyricsPresence.mounted && (
                 <WrldPanelLayer exiting={lyricsPresence.exiting} animateIn={viewCrossfade} className="absolute inset-0 flex flex-col">
-                  <LyricsPanel padded rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} artUrl={artSrc} />
+                  <LyricsPanel padded rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} textIsDark={textIsDark} artUrl={artSrc} />
                 </WrldPanelLayer>
               )}
             </div>
@@ -2130,14 +2130,52 @@ interface LyricsPanelProps {
   currentTrack: Track | null
   isEditor: boolean | null | undefined
   txtPri: string; txtSec: string; txtTer: string; txtFaint: string
+  /** The tab's text is dark (light art or a light skin). Picks the halo color. */
+  textIsDark: boolean
   /** The cover shown, for the iJWA lyric styles' colors. */
   artUrl?: string | null
+}
+
+/** Whether a hex or rgb() color is dark; null for anything else (a CSS variable). */
+function cssColorIsDark(value: string): boolean | null {
+  const v = value.trim()
+  let r: number, g: number, b: number
+  const rgb = v.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i)
+  if (rgb) { r = +rgb[1]; g = +rgb[2]; b = +rgb[3] }
+  else {
+    const hex = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i)?.[1]
+    if (!hex) return null
+    const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
+    r = parseInt(full.slice(0, 2), 16); g = parseInt(full.slice(2, 4), 16); b = parseInt(full.slice(4, 6), 16)
+  }
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
+}
+
+/**
+ * Text shadows that keep lyric lines readable over whatever WRLD draws behind
+ * them. The tab's text color is picked from the cover, but the visualizer can
+ * put a bright shape (a sun, a flash) right behind the column, and a faded
+ * white line on a pale background disappears. A tight halo in the opposite
+ * tone outlines the glyphs without darkening the panel as a box would; on a
+ * background that already contrasts it doesn't show.
+ *
+ * The halo sits inside the line's own opacity, so the dimmer lines get a
+ * dimmer halo too: it is stacked to near-solid so it still carries at 0.25.
+ */
+function lyricHalo(textDark: boolean): { active: string; inactive: string } {
+  const h = textDark ? '255,255,255' : '0,0,0'
+  return {
+    active: textDark
+      ? `0 0 2px rgba(${h},0.45), 0 1px 6px rgba(${h},0.35)`
+      : `0 0 2px rgba(${h},0.35), 0 1px 6px rgba(${h},0.3), 0 0 30px rgba(255,255,255,0.12)`,
+    inactive: `0 0 1px rgba(${h},0.9), 0 0 3px rgba(${h},0.8), 0 1px 10px rgba(${h},0.6)`,
+  }
 }
 
 const LyricsPanel = memo(function LyricsPanel({
   rawLyrics, isSynced, syncedLines, padded,
   radioFmActive, currentTrack, isEditor,
-  txtPri, txtSec, txtTer, artUrl,
+  txtPri, txtSec, txtTer, textIsDark, artUrl,
 }: LyricsPanelProps) {
   // Settings > Desktop > Lyric style: 'classic' is this list, anything else an iJWA style.
   const lyricLook = useStore(s => s.desktop.lyrics.look)
@@ -2150,6 +2188,11 @@ const LyricsPanel = memo(function LyricsPanel({
   // null = auto, i.e. the art-derived text colors this tab already picks.
   const activeColor   = lyricsColorActive ?? txtPri
   const inactiveColor = lyricsColorInactive ?? txtSec
+  // A picked color decides its own halo; the auto colors follow the tab's.
+  const halo = useMemo(
+    () => lyricHalo(lyricsColorInactive ? (cssColorIsDark(lyricsColorInactive) ?? textIsDark) : textIsDark),
+    [lyricsColorInactive, textIsDark],
+  )
 
   // Driven by requestAnimationFrame against the LIVE audio.currentTime rather
   // than the Zustand-stored value (which only updates on the native
@@ -2410,14 +2453,14 @@ const LyricsPanel = memo(function LyricsPanel({
                   fontWeight: isActive ? 800 : 500,
                   lineHeight: 1.25,
                   color:      isActive ? activeColor : inactiveColor,
-                  opacity:    isActive ? 1 : dist === 1 ? 0.55 : dist === 2 ? 0.35 : 0.2,
+                  opacity:    isActive ? 1 : dist === 1 ? 0.6 : dist === 2 ? 0.42 : 0.28,
                   // Every line except the one playing - played and upcoming
                   // alike - so the active line is the only sharp thing on
                   // screen.
                   filter:     (!isActive && lyricsBlur) ? `blur(${(0.6 * lyricsBlurAmount).toFixed(2)}px)` : 'none',
                   transform:  `scale(${scale})`,
                   transition: 'opacity 0.4s cubic-bezier(0.4,0,0.2,1), color 0.4s cubic-bezier(0.4,0,0.2,1), transform 0.4s cubic-bezier(0.4,0,0.2,1), filter 0.4s cubic-bezier(0.4,0,0.2,1)',
-                  textShadow: isActive ? '0 0 30px rgba(255,255,255,0.12)' : 'none',
+                  textShadow: isActive ? halo.active : halo.inactive,
                 }}
               >
                 {line.words ? (

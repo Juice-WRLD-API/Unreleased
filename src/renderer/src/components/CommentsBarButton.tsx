@@ -17,13 +17,13 @@ export default function CommentsBarButton(): JSX.Element | null {
   return (
     <button
       onClick={toggleComments}
-      className={`relative transition-colors ${active ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+      className={`bar-tool ${active ? 'is-on' : ''}`}
       title={total ? `${total} comment${total === 1 ? '' : 's'}` : 'Comments'}
       aria-pressed={active}
     >
       <MessageCircle size={16} />
       {total > 0 && (
-        <span className="absolute -top-1.5 -right-2 min-w-3.5 h-3.5 px-0.5 text-[9px] font-bold bg-accent text-black rounded-full flex items-center justify-center leading-none tabular-nums">
+        <span className="bar-badge">
           {total > 99 ? '99+' : total}
         </span>
       )}
