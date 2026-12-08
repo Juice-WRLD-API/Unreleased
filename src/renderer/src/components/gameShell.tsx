@@ -10,13 +10,17 @@ import { useStorePick } from '../store/useStore'
 import { rememberTabView } from '../lib/navItems'
 import type { ViewType } from '../types'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { Segmented as IosSegmented } from './mobile/Segmented'
 
-export type GameId = Extract<ViewType, 'heardle' | 'wordle' | 'tierlist'>
+export type GameId = Extract<ViewType, 'games' | 'heardle' | 'wordle' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'tierlist'>
 
 const GAMES: { id: GameId; label: string }[] = [
+  { id: 'games', label: 'All' },
   { id: 'heardle', label: 'Heardle' },
   { id: 'wordle', label: 'Wordle' },
+  { id: 'hilo', label: 'HiLo' },
+  { id: 'leakedfirst', label: 'Leaked First' },
+  { id: 'beatcredit', label: 'Beat Credit' },
+  { id: 'buyin', label: 'Buy-In' },
   { id: 'tierlist', label: 'Tier List' },
 ]
 
@@ -28,28 +32,38 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
   const isMobile = useIsMobile()
   // Whichever game is on screen is the one the Games tab reopens on.
   useEffect(() => { rememberTabView(current) }, [current])
-  // Phones get the iOS segmented control the rest of the mobile UI uses.
+  // Phones: eight games are too many for the iOS segmented control (it is
+  // for two to four), so they get a row of chips that scrolls sideways.
   if (isMobile) {
     return (
-      <div className="mb-6">
-        <IosSegmented
-          value={current}
-          options={GAMES.map((g) => ({ value: g.id, label: g.label }))}
-          onChange={(id) => setActiveView(id)}
-        />
+      <div className="flex gap-1.5 mb-6 -mx-4 px-4 overflow-x-auto no-scrollbar" data-native-wheel>
+        {GAMES.map((g) => (
+          <button
+            key={g.id}
+            onClick={() => setActiveView(g.id)}
+            aria-pressed={current === g.id}
+            className={`shrink-0 h-8 px-3.5 rounded-full whitespace-nowrap text-footnote transition-opacity ${
+              current === g.id
+                ? 'bg-accent text-white font-semibold'
+                : 'glass-track text-text-primary font-medium active:opacity-60'
+            }`}
+          >
+            {g.label}
+          </button>
+        ))}
       </div>
     )
   }
   // No offset for the floating nav pill: it always auto-hides on desktop
   // (see App.tsx), so it never covers this row.
   return (
-    <div className="flex justify-center mb-5">
-      <div className="inline-flex rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 p-0.5">
+    <div className="flex mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar" data-native-wheel>
+      <div className="inline-flex shrink-0 mx-auto rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 p-0.5">
         {GAMES.map((g) => (
           <button
             key={g.id}
             onClick={() => setActiveView(g.id)}
-            className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
+            className={`px-3.5 py-1.5 rounded-full whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
               current === g.id
                 ? 'bg-accent text-white'
                 : 'text-text-muted hover:text-text-primary'
