@@ -35,6 +35,7 @@ import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
 import { FullTrack, OfflineTrackMeta, Track } from '../types'
 import SongContextMenu, { openInFiles } from './SongContextMenu'
+import { openTrackerSearch } from '../lib/trackerNav'
 import ContextMenu from './ContextMenu'
 import EqualizerPanel from './EqualizerPanel'
 import {
@@ -2201,6 +2202,9 @@ export default function Player(): JSX.Element {
       const at = arg as { folder?: unknown; channel?: unknown } | undefined
       if (typeof at?.folder === 'string') openInFiles({ folder: at.folder, channel: typeof at.channel === 'string' ? at.channel : null })
     },
+    // Song info's beat / loop / kit links from its pop-out window.
+    'tracker-search': (arg) => { if (typeof arg === 'string') openTrackerSearch(arg) },
+    // Song info's credit links (a producer's page) from its pop-out window.
   }
   useEffect(() => {
     const el = (window as any).electron

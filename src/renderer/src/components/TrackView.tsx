@@ -12,6 +12,7 @@ import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
 import { SongGroupBuys } from './groupBuysShared'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 
 // Public track page - a real, shareable URL for a single song (unlike an
 // in-app chat share card, which only ever renders inside this app). Fetched
@@ -110,11 +111,12 @@ export default function TrackView(): JSX.Element {
           <p className="text-text-muted text-sm truncate">{track.artist}{song.era?.name ? ` · ${song.era.name}` : ''}{duration !== '0:00' ? ` · ${duration}` : ''}</p>
           <ListeningPill songId={song.id} className="mt-2" />
 
-          {(song.album || song.producers || song.engineers) && (
+          {(song.album || song.producers || song.engineers || hasBeatCredits(song)) && (
             <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-1 text-xs">
               {song.album && <p className="truncate"><span className="text-text-muted">Album: </span><span className="text-text-primary">{song.album}</span></p>}
               {song.producers && <p className="truncate"><span className="text-text-muted">Producers: </span><span className="text-text-primary">{song.producers}</span></p>}
               {song.engineers && <p className="truncate"><span className="text-text-muted">Engineers: </span><span className="text-text-primary">{song.engineers}</span></p>}
+              <BeatCreditLinks song={song} compact />
             </div>
           )}
 

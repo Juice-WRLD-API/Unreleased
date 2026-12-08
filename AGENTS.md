@@ -474,6 +474,8 @@ from those, not a list-plus-detail split. A new admin tab goes into
 with a generic icon), and into `OWN_HEADER_TABS` in `AdminPage.tsx` only if
 it draws its own `QueuePage` header.
 
+**BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
+
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
@@ -490,6 +492,25 @@ account's proposal applies at once. Money is what fans listed: label it
 "listed goal". Never show seller or payment links; the server strips links
 from every text field, so don't add a URL field. New songs from a sheet sync
 get buys from `manage.py import_group_buys`; the sheet has no group buy tab.
+
+**Search fields** (backend `docs/41-search.md`). The Tracker's
+`field:"value"` syntax (`lib/trackerSearch.ts`) also reads what a song was
+made from: `beat:`, `loop:`, `midi:`, `kit:`, `pack:` come from
+`instrumentals` through `lib/beatCredits.ts` (labels are often glued onto the
+previous word or run together on one line; test changes against
+`scripts/beat-credits.test.cjs` and the live `/songs/?all=true`), `og:` from
+`file_names`. `bpm:` takes ranges and falls back to the tempo in the beat's
+name, since `bpm` is empty until the BPM/key analysis runs. `key:` is the
+musical key (`song.key`); the tracker key `original_key` is `trackerkey:`.
+`has:` / `is:` are flags; `is:liked` and `has:groupbuy` read
+`lib/searchLookups.ts`, which the store and `groupBuySongIds` fill, so the
+search never imports them. Parsed credits are cached per song object
+(`songBeatCredits`), so typing never reparses. There is no app-wide search
+box: the Beats group lives in the Tracker under its search
+(`TrackerBeats`, `lib/beatIndex.ts`). To run a search from anywhere, call
+`openTrackerSearch` (`lib/trackerNav.ts`), which also works from Song info's
+pop-out. Terminal: `tracker <query>` (not `search`, a chat slash command),
+`beats [query]`.
 
 **Snippets and footage.** `SongSnippet` rows (backend
 `juicewrld/snippet_index.py`, `snippet_views.py`, `docs/47-snippets.md`;
@@ -811,6 +832,36 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-04: `.glass-pane` sets `position: relative` outside any layer, so it
+  beats Tailwind's `fixed` / `absolute`: the lyric note popover (`fixed` plus
+  `glass-pane`) landed a screen below its line. `.glass-pane` is the docked veil;
+  a floating popover takes `glass-thick glass-specular`, like the notification
+  centre. `showAppToast` defaults to the error tone, so a success message
+  without `{ tone: 'info' }` shows (and is logged) as an error; a dozen review
+  queues and editors did that. The Song web drew nothing in dev and opened
+  unfitted otherwise: its first fit needed both the layout and the box size,
+  and a cached layout often came before the ResizeObserver, so no fit ran; and
+  its unmount cleanup cancelled the queued frame without clearing `frameRef`, so
+  after Strict Mode's remount `schedule()` thought a frame was pending forever.
+  A canvas view that schedules through a frame ref clears it in cleanup.
+
+- 2026-12-02: `online` looks like a free terminal name for the online count,
+  but it is a chat slash command; the count lives under `listening` instead.
+  Grep `CHAT_COMMANDS` (`lib/chatCommands.ts`) before naming a command.
+  Backend migration `juicewrld.0049_song_page_extras` is a dependency of the
+  BPM plan's `0050_song_bpm_key_source`; don't renumber or squash it.
+
+- 2026-12-02: `terminal:check-coverage` counts `lyrics.parseLrc` and
+  `debugRecorder.push` as request functions (bare name matches), so any lib
+  helper calling `parseLrc` or a local function named `push` shows up as an
+  unreached request. Every `list.push(` used to match too, which made most
+  pure helpers in `lib/` look like requests; the script now matches a request
+  function named like a built-in method (`BUILTIN_METHODS`: push, get, set,
+  add…) only where it's called bare. Don't name lib helpers `push`; a pure
+  helper that calls `parseLrc` gets a `NOT_APPLICABLE` entry saying so. Also, a Python script
+  passed through a Bash heredoc turned `\\r?\\n` in a replacement into real
+  CR/LF characters; write edit scripts to the scratchpad and run them.
 
 - 2026-12-02: Open editing made the API report `is_editor` true for every
   signed-in account (so old app versions keep their edit buttons), and the
