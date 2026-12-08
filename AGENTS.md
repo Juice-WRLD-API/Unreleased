@@ -461,6 +461,24 @@ settings, not on whether bars loaded. Anything with no `/files/download/`
 stream URL (local and donor files, 999 FM) keeps the plain bar
 (`waveformSource`).
 
+**Grails.** Fans mark the unsurfaced songs they want most (backend
+`library/grails.py`, `docs/29-grails.md`; client `lib/grailsApi.ts`, state
+`store/grailsStore.ts`; page `grails` at `/grails`, `GrailsView.tsx`; trophy
+`GrailButton.tsx`; terminal `grails`, `grail`, `ungrail`). Only
+`category: "unsurfaced"` songs can be grailed; `GrailButton` renders nothing
+for others. Signed out works: the device keeps a random key in
+`unreleased:grailKey` and sends it as `Authorization: Grail <key>` (not a
+custom header, so no CORS change on the server), and `loadAccount` calls
+`claimGrails` to move those grails to the account and forget the key. Toggles
+go through `useGrailsStore.toggle` (optimistic, rollback with a toast, synced
+across windows by a BroadcastChannel); don't call `setSongGrailed` from UI.
+The ranking is cached ~90 s server-side, so the page lays your own toggle
+over the cached count (`useLiveCount`). `group=song` folds a version group
+into one row counted by distinct people. The Tracker's `is:grailed` and
+`sort:grails` read the store through `isSongGrailed` / `songGrailCount`
+(`grailsApi`) so `trackerSearch` doesn't import the store; phones' Tracker
+ignores `sort:` tokens, so only `is:grailed` works there.
+
 **Admin console layout.** `AdminPage` is a grouped glass sidebar
 (`AdminSidebar.tsx`: Review / Manage / System, with pending badges) beside
 the open section. The review queues (Song edits, Cover art, Remixes &

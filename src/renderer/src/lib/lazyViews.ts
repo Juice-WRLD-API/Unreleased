@@ -36,6 +36,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
   party: () => import('../components/PartyView'),
+  grails: () => import('../components/GrailsView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
   groupbuys: () => import('../components/GroupBuysView'),

@@ -23,6 +23,7 @@ import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import GrailButton from './GrailButton'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
@@ -497,6 +498,7 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
                     <Clock size={9} /> {duration}
                   </span>
                 )}
+                <GrailButton songId={displaySong.id} category={displaySong.category} variant="chip" />
                 <ListeningPill songId={displaySong.id} onDark />
               </div>
             </div>

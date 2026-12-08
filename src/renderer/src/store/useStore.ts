@@ -67,6 +67,7 @@ import { isOfflineCopyUnreadable } from '../lib/offlineCopies'
 import { clearNotifications } from '../lib/notificationHistory'
 import { setNotificationsSignedIn } from '../lib/notificationSocket'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
+import { claimGrails } from '../lib/grailsApi'
 import { requestEditorField } from '../lib/editorFocus'
 import { setLikedSongIds } from '../lib/searchLookups'
 
@@ -1626,6 +1627,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'thanks': '/thank-you',
       'status': '/status',
       'party': '/party',
+      'grails': '/grails',
       'snippets': '/snippets',
       'footage': '/snippets/footage',
       'groupbuys': '/groupbuys',
@@ -2694,6 +2696,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       try {
         const account = await userApi.getMe()
         set({ account })
+        // Grails made on this device while signed out move to the account.
+        void claimGrails().catch(() => undefined)
       } catch (err) {
         // Only clear token on auth errors � network/server errors should not log the user out
         const msg = String(err)
