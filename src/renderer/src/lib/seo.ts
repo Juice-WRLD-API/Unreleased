@@ -185,6 +185,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Official socials',
     description: "Juice WRLD's official accounts, run by his estate, and the Live Free 999 foundation's, with follower counts and the newest posts.",
   },
+  explore: {
+    path: '/explore',
+    title: 'Explore',
+    description: 'Charts, the people behind Juice WRLD\'s songs, the most-wanted grails, the song web and his story, in one place.',
+  },
   grails: {
     path: '/grails',
     title: 'Grails',

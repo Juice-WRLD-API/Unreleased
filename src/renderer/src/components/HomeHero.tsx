@@ -7,7 +7,7 @@ import { filterListeningPlaysByDays } from '../lib/listeningPlays'
 import { allTimePrefs } from '../lib/listeningStats'
 import { apiFetch, apiPeek, type JWApiStats } from '../lib/juicewrldApi'
 import { isHomeSectionVisible } from '../lib/homeSections'
-import { orderedNavItems, isNavItemVisible } from '../lib/navItems'
+import { orderedNavItems, isNavItemVisible, EXPLORE_VIEWS } from '../lib/navItems'
 import { AnchoredContextMenu } from './ContextMenu'
 import type { ViewType } from '../types'
 import { useOnlineCount } from '../lib/presenceApi'
@@ -187,7 +187,8 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
   const [showMore, setShowMore] = useState(false)
   const moreBtnRef = useRef<HTMLButtonElement>(null)
   const moreItems: { view: ViewType; label: string; icon: React.ReactNode }[] = [
-    ...orderedNavItems(navOrder).filter((i) => i.defaultHidden && !isNavItemVisible(i, navVisibility, true)),
+    // Explore's pages are one click away in Explore, so they aren't repeated here.
+    ...orderedNavItems(navOrder).filter((i) => i.defaultHidden && !EXPLORE_VIEWS.includes(i.view) && !isNavItemVisible(i, navVisibility, true)),
     { view: 'download', label: 'Download app', icon: <Download size={18} /> },
   ]
   const showListening = isHomeSectionVisible('listening', homeSectionVisibility)

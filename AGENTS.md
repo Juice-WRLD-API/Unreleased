@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.127** · updated 2026-12-04. Bump the version and date whenever you
+**Version 1.128** · updated 2026-12-07. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -530,6 +530,19 @@ on it (they'd taint the export). Every DNA tag must carry its `why`
 sentence. Home's Wrapped link opens DNA; `/wrapped` still opens Wrapped.
 
 **Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; Help menu, Home → Tools). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
+
+**Explore.** One bar tab (`explore`, `/explore`, `ExploreView.tsx`; terminal
+`open explore`) for the pages in `EXPLORE_VIEWS` (`lib/navItems.tsx`): Charts,
+Your DNA, Grails and Song web as cards, the rest in grouped lists. Pinning a page
+from its card is its `navVisibility` switch (terminal `nav show <page>`), and a
+pinned page keeps its own button after Explore. `activeNavTab` lights Explore for
+an Explore page that isn't on the bar; use it, not `navTabFor`, for the bar's
+highlight. A new page that belongs in Explore goes in `EXPLORE_VIEWS` and in
+`ExploreView`'s lists, defaultHidden in `NAV_ITEMS`. `withExploreTidy` took those
+pages, Studio (now Tools → Studio) and My proposals (now the avatar menu) off
+the bar once; its marker `__explore1` lives in the synced `navVisibility` map, so
+apply it to any map that comes from the server too. Home's More menu leaves
+Explore's pages out.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is

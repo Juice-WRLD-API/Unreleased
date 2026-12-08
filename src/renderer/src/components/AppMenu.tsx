@@ -355,6 +355,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     {
       id: 'tools', label: 'Tools',
       entries: [
+        { kind: 'item', label: 'Studio', onClick: run(() => setActiveView('studio')) },
         { kind: 'item', label: 'Listening party…', onClick: run(() => setActiveView('party')) },
         { kind: 'item', label: 'Group buys', onClick: run(() => setActiveView('groupbuys')) },
         { kind: 'item', label: 'Community edits', onClick: run(() => setActiveView('community')) },

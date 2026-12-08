@@ -33,7 +33,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'snippets', 'footage', 'covers', 'groupbuys', 'community', 'charts', 'dna', 'people', 'collabs', 'catalogue-stats', 'lore', 'socials']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'snippets', 'footage', 'covers', 'groupbuys', 'community', 'charts', 'dna', 'people', 'collabs', 'catalogue-stats', 'lore', 'socials', 'explore']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
@@ -74,6 +74,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/web') return 'song-web'
   if (pathname === '/lore') return 'lore'
   if (pathname === '/socials') return 'socials'
+  if (pathname === '/explore') return 'explore'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -181,6 +182,7 @@ const ThankYouView = lazyView(() => import('./components/ThankYouView'))
 const StatusView = lazyView(() => import('./components/StatusView'))
 const PartyView = lazyView(() => import('./components/PartyView'))
 const GrailsView = lazyView(() => import('./components/GrailsView'))
+const ExploreView = lazyView(() => import('./components/ExploreView'))
 const SnippetsView = lazyView(() => import('./components/SnippetsView'))
 const CoversView = lazyView(() => import('./components/CoversView'))
 const GroupBuysView = lazyView(() => import('./components/GroupBuysView'))
@@ -266,6 +268,7 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'song-web' ? <SongWebView />
       : v === 'lore' ? <LoreView />
       : v === 'socials' ? <SocialsView />
+      : v === 'explore' ? <ExploreView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />

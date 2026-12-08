@@ -1,4 +1,4 @@
-import { AtSign, AudioWaveform, BarChart3, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Bell, Dna, TrendingUp, BookOpen, Clapperboard, Image as ImageIcon, Download, Gamepad2, HardDrive, Heart, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, HandCoins, Trophy, Upload, User, Users } from 'lucide-react'
+import { AtSign, AudioWaveform, BarChart3, BookOpenText, ChartPie, Compass, Contact, Handshake, Waypoints, Bell, Dna, TrendingUp, BookOpen, Clapperboard, Image as ImageIcon, Download, Gamepad2, HardDrive, Heart, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, HandCoins, Trophy, Upload, User, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -52,6 +52,9 @@ export const NAV_ITEMS: NavItemDef[] = [
   // timeline editor (MOBILE_HIDDEN_VIEWS in useMobileNavTabs).
   { view: 'studio', label: 'Studio', icon: <AudioWaveform size={18} />, defaultHidden: true },
   { view: 'chat', label: 'Chat', icon: <ChatNavIcon size={18} />, staffOnly: true },
+  // One tab for the pages below it in EXPLORE_VIEWS (ExploreView). Each of
+  // them can still be pinned to the bar on its own, after this tab.
+  { view: 'explore', label: 'Explore', icon: <Compass size={18} /> },
   // Off by default, addable from Settings → Menu items - same as Liked/Docs
   // below. (No mobileOverflow: that flag forces a tab into the "More" sheet
   // even once the user has explicitly turned it on, which reads as "I
@@ -100,11 +103,41 @@ const TAB_OF: Partial<Record<ViewType, ViewType>> = {
   buyin: 'heardle',
   // openProfile lands contributor-only accounts here instead.
   'contributor-profile': 'editor-profile',
+  footage: 'snippets',
 }
 
 /** The nav tab `view` belongs to - itself, unless it's a sub-view. */
 export function navTabFor(view: ViewType): ViewType {
   return TAB_OF[view] ?? view
+}
+
+/** The pages the Explore tab holds (ExploreView). Each one lights Explore in
+ *  the bar unless it is pinned there itself. */
+export const EXPLORE_VIEWS: ViewType[] = [
+  'charts', 'dna', 'grails', 'song-web', 'people', 'collabs', 'catalogue-stats',
+  'covers', 'snippets', 'community', 'groupbuys', 'lore', 'socials',
+]
+
+/** The bar button that reads as current for `view`. `onBar` says whether a
+ *  view has a button of its own in the bar right now. */
+export function activeNavTab(view: ViewType, onBar: (view: ViewType) => boolean): ViewType {
+  const tab = navTabFor(view)
+  return EXPLORE_VIEWS.includes(tab) && !onBar(tab) ? 'explore' : tab
+}
+
+// When Explore arrived the bar had grown to 16 buttons, mostly pages Explore
+// now holds. They (plus Studio, now under Tools, and My proposals, now under
+// the avatar) come off the bar once. The marker rides in the visibility map,
+// so it is synced with the account: a map that already has it is the user's
+// own choice (a page pinned again) and is left alone.
+const EXPLORE_TIDY_MARK = '__explore1'
+const EXPLORE_TIDY_VIEWS: ViewType[] = [...EXPLORE_VIEWS, 'studio', 'editor-profile']
+
+export function withExploreTidy<T extends Record<string, boolean> | undefined>(map: T): T {
+  if (!map || map[EXPLORE_TIDY_MARK]) return map
+  const out: Record<string, boolean> = { ...map, [EXPLORE_TIDY_MARK]: true }
+  for (const view of EXPLORE_TIDY_VIEWS) out[view] = false
+  return out as T
 }
 
 const LS_LAST_GAME = 'unreleased:games:last'
