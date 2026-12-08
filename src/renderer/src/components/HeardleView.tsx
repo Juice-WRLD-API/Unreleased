@@ -29,7 +29,7 @@ import {
   submitResult, flushResults, startTodayPuzzle, absoluteClipUrl,
 } from '../lib/heardleApi'
 import type { LeaderboardBoard, LeaderboardEntry, PuzzleResponse } from '../lib/heardleApi'
-import HeardleVersusPanel from './HeardleVersusPanel'
+import VersusPicker from './VersusPicker'
 import { GameSwitcher, GameBackdrop, Field, Segmented, numberInput } from './gameShell'
 import {
   type Mode, MODES, formatSeconds, formatCountdown, secLabel, formatClock,
@@ -849,7 +849,7 @@ export default function HeardleView(): JSX.Element {
           </div>
 
           {mode === 'versus' ? (
-            <HeardleVersusPanel embedded onClose={() => setMode('daily')} />
+            <VersusPicker initial="heardle" onClose={() => setMode('daily')} />
           ) : poolLoading ? (
             <div className="flex flex-col items-center gap-3 py-24 text-text-muted">
               <Loader2 size={20} className="animate-spin" />
