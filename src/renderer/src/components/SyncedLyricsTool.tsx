@@ -1024,20 +1024,23 @@ const Row = memo(function Row({
               const next = cursor === j
               const out = wordsOut?.has(j)
               const moved = wordsMoved?.has(j)
-              const sung = now && j <= litWord
+              // The word being sung is a solid chip, so it's easy to follow;
+              // the ones sung before it stay in the accent color.
+              const current = now && j === litWord
+              const sung = now && j < litWord
               // Dimmed the way the players dim adlibs, and faded when out of the pass.
-              const dim = (w.start === null ? 0.55 : 1) * (adlib[j] ? ADLIB_OPACITY : 1) * (!faded && outOfPass(j) ? 0.45 : 1)
+              const dim = current ? 1 : (w.start === null ? 0.55 : 1) * (adlib[j] ? ADLIB_OPACITY : 1) * (!faded && outOfPass(j) ? 0.45 : 1)
               return (
                 <span key={j}>
                   <span
                     onClick={(e) => { e.stopPropagation(); actions.pick({ line: i, word: j }) }}
                     title={`${adlib[j] ? 'Adlib · ' : ''}${w.start === null ? 'No time yet' : `${lrcStamp(w.start)}${w.estimated ? ' · estimated' : ''}${out ? ' · before a word above it' : ''}`}`}
                     style={dim < 1 ? { opacity: dim } : undefined}
-                    className={`rounded-sm px-px transition-colors duration-200 hover:bg-surface-raised ${
-                      sung ? 'text-accent' : now ? 'text-text-secondary' : ''
+                    className={`rounded-sm px-px transition-colors duration-100 ${
+                      current ? 'bg-accent text-white ring-2 ring-accent' : `hover:bg-surface-raised ${sung ? 'text-accent' : now ? 'text-text-secondary' : ''}`
                     } ${
                       out ? ORDER_MARK : moved ? MOVED_MARK : w.estimated ? ESTIMATED_MARK : ''
-                    } ${picked ? 'bg-accent/20 ring-1 ring-accent/60 !text-text-primary !opacity-100' : next ? 'outline outline-1 outline-dashed outline-accent/50' : ''} ${
+                    } ${picked && current ? '!ring-white/80' : picked ? 'bg-accent/20 ring-1 ring-accent/60 !text-text-primary !opacity-100' : next ? 'outline outline-1 outline-dashed outline-accent/50' : ''} ${
                       flash === j ? '!bg-accent/30' : ''
                     }`}
                   >
