@@ -46,6 +46,7 @@ import type {
 import * as foldersApi from '../lib/foldersApi'
 import { ADMIN_TAB_PATHS } from '../hooks/useAdminQueue'
 import type { AdminTab } from '../hooks/useAdminQueue'
+import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { foldersMatchServer, newFolderId, normalizeFolderName, pruneFolders } from '../lib/playlistFolders'
 import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolders'
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
@@ -432,6 +433,8 @@ interface AppState {
 
   // Whether the "Submit a remix or edit" dialog is open.
   communityEditModal: boolean
+  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
+  communityEditPrefill: CommunityEditPrefill | null
   // Whether ErrorBoundary auto-submits a crash report the moment it catches
   // an error, through the same feedback pipeline (submitFeedback) the manual
   // "Report this error" button uses. On by default; Settings can turn it off
@@ -873,7 +876,7 @@ interface AppActions {
   /** Opens / closes the "Submit cover art" dialog for a song. */
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
-  openCommunityEditSubmit: () => void
+  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
   closeCommunityEditSubmit: () => void
 
 
@@ -1466,6 +1469,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'heardle': '/heardle',
       'wordle': '/wordle',
       'tierlist': '/tierlist',
+      'studio': '/studio',
+      'games': '/games',
+      'hilo': '/hilo',
+      'leakedfirst': '/leaked-first',
+      'beatcredit': '/beat-credit',
+      'buyin': '/buy-in',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
@@ -2837,8 +2846,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' } }),
   closeCoverArtSubmit: () => set({ coverArtModal: null }),
   communityEditModal: false,
-  openCommunityEditSubmit: () => set({ communityEditModal: true }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  communityEditPrefill: null,
+  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
   openSongEditor: (songId, field) => {

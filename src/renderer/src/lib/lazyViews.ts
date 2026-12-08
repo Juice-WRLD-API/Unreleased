@@ -38,6 +38,7 @@ export {
 }
 
 export const SharedPlaylistView = lazyView(() => import('../components/SharedPlaylistView'))
+export const SessionMakerView = lazyView(() => import('../components/SessionMakerView'))
 export const TrackView = lazyView(() => import('../components/TrackView'))
 export const PublicProfileView = lazyView(() => import('../components/PublicProfileView'))
 export const NotFoundView = lazyView(() => import('../components/NotFoundView'))
@@ -95,6 +96,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: HeardleView.preload,
   wordle: WordleView.preload,
   tierlist: TierlistView.preload,
+  studio: () => import('../components/SessionMakerView'),
   games: () => import('../components/GamesHomeView'),
   hilo: () => import('../components/CatalogueGameView'),
   leakedfirst: () => import('../components/CatalogueGameView'),

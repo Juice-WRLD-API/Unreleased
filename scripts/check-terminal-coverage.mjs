@@ -27,6 +27,11 @@ const LIB = join(SRC, 'lib')
 const NOT_APPLICABLE = {
   'lazyViews.*': 'no request: the code-split page components (web only), matched by name; `open <view>` opens each one',
   'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
+  // Studio's editor (docs/44-studio.md): its audio work happens in the view. The server calls are `studio`.
+  'sessionMaker.*': "Studio's mixer and session browser: it reads session zips by byte range, decodes takes, renders the mix and keeps downloads on the device. Its listings are Files listings (ls, find), and `studio open` / `studio remaster` open the view",
+  'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
+  'nativeSession.*': "the desktop app's native mixer; the website never has it",
+  'vstPlugins.*': "VST3 plug-ins run in the desktop app's native host only",
   'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',

@@ -77,6 +77,12 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
   if (pathname === '/tierlist') return 'tierlist'
+  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
+  if (pathname === '/games') return 'games'
+  if (pathname === '/hilo') return 'hilo'
+  if (pathname === '/leaked-first') return 'leakedfirst'
+  if (pathname === '/beat-credit') return 'beatcredit'
+  if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/wrapped') return 'stats'
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
@@ -146,7 +152,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 // chunk on hover/tap without importing this file; preloadView is the warmer.
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
-  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
+  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView, SessionMakerView,
   StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GrailsView, GroupBuysView, CommunityView, ChartsView, DnaView, PeopleView, CollaborationsView, CatalogueStatsView, SongWebView, LoreView, SocialsView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
@@ -515,6 +521,7 @@ export default function App(): JSX.Element {
               : bgView === 'heardle' ? <HeardleView />
               : bgView === 'wordle' ? <WordleView />
               : bgView === 'tierlist' ? <TierlistView />
+              : bgView === 'studio' ? <SessionMakerView />
               : bgView === 'games' ? <GamesHomeView />
               : bgView === 'hilo' ? <CatalogueGameView game="hilo" />
               : bgView === 'leakedfirst' ? <CatalogueGameView game="leaks" />

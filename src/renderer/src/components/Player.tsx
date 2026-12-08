@@ -2729,7 +2729,8 @@ export default function Player(): JSX.Element {
   // above it. 0 while it's hidden: WRLD, and narrow windows (display: none
   // reads as height 0).
   const dockRef = useRef<HTMLDivElement>(null)
-  const barShown = activeView !== 'wrld'
+  // Studio has its own transport.
+  const barShown = activeView !== 'wrld' && activeView !== 'studio'
   // Rows scroll under the bar in most views, so its rim bends them.
   useLiquidLens(dockRef, 'lens-player', PLAYER_LENS)
   useLayoutEffect(() => {

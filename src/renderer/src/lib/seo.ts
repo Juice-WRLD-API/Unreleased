@@ -91,6 +91,12 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description:
       'Guess the listed goal of finished Juice WRLD group buys. The closer your guess, the more points you score.',
   },
+  studio: {
+    path: '/studio',
+    title: 'Studio - mix Juice WRLD studio sessions',
+    description:
+      'Open a Juice WRLD studio session, line the vocal takes up over the beat, add effects and post your own version of the song.',
+  },
   tierlist: {
     path: '/tierlist',
     title: 'Tier List - rank Juice WRLD songs',

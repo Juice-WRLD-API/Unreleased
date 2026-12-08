@@ -21,7 +21,7 @@ const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
 const VIEWS: Record<string, ViewType> = {
   home: 'home', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics', download: 'download',
-  heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', thanks: 'thanks', editor: 'editor', contributor: 'contributor',
+  heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', studio: 'studio', 'session-maker': 'studio', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', thanks: 'thanks', editor: 'editor', contributor: 'contributor',
   albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails', snippets: 'snippets', footage: 'footage', covers: 'covers', 'cover-gallery': 'covers', groupbuys: 'groupbuys', 'group-buys': 'groupbuys', community: 'community', charts: 'charts', dna: 'dna',
   people: 'people', collabs: 'collabs', collaborations: 'collabs', 'catalogue-stats': 'catalogue-stats', catstats: 'catalogue-stats', 'song-web': 'song-web', songweb: 'song-web',
   lore: 'lore', story: 'lore', socials: 'socials',
