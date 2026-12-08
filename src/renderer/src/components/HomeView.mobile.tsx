@@ -17,6 +17,7 @@ import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPas
 import { useOnlineCount } from '../lib/presenceApi'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
 import { useGrailsStore } from '../store/grailsStore'
+import { useLibraryTools } from '../store/libraryToolsStore'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -453,6 +454,20 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Submit a remix or edit"
                   sub="Share your remix or stem edit in Files"
                   onClick={() => useStore.getState().openCommunityEditSubmit()}
+                />
+                <GroupedRow
+                  icon={Library}
+                  iconColor={PURPLE}
+                  label="Library tools"
+                  sub="Import from Spotify, back up your library"
+                  onClick={() => useLibraryTools.getState().openTools('spotify')}
+                />
+                <GroupedRow
+                  icon={Users}
+                  iconColor={PURPLE}
+                  label="Community edits"
+                  sub="Vote on edits, fill in missing info"
+                  onClick={() => setActiveView('community')}
                 />
                 </>
               )}

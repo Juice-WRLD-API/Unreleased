@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
 import { useRadioChatStore } from './store/radioChatStore'
+import { useLibraryTools } from './store/libraryToolsStore'
 import { setToken, getToken, trackIdToSongId } from './lib/userApi'
 import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
@@ -169,6 +170,7 @@ const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPro
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
+const LibraryToolsModal = lazyOverlay(() => import('./components/LibraryToolsModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
@@ -231,6 +233,7 @@ export default function App(): JSX.Element {
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
   const coverArtOpen = useStore((s) => s.coverArtModal !== null)
+  const libraryToolsOpen = useLibraryTools((s) => s.open !== null)
   useThemeEffects()
   useChatBootstrap()
   // Seed auth token from env in local dev only - import.meta.env.DEV is false in production
@@ -664,6 +667,11 @@ export default function App(): JSX.Element {
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}
+      {libraryToolsOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useLibraryTools.getState().close()}>
+          <LibraryToolsModal />
+        </ErrorBoundary>
+      )}
       <ErrorBoundary fallback={null}><InstallPrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><CookieNotice /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DonationNotice /></ErrorBoundary>

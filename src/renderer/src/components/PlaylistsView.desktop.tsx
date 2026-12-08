@@ -19,6 +19,7 @@ import {
 import { PlaylistCollaboratorsModal, PlaylistJoinModal, PeopleStack } from './PlaylistCollaborators'
 import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvitePending'
 import { useStore, useStorePick } from '../store/useStore'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import * as userApi from '../lib/userApi'
 import { addTracksInBackground, addEntriesInBackground, addPlaylistInBackground, setPlaylistPublic, PRIVATE_PLAYLIST_REASON } from '../lib/optimisticPlaylist'
 import { playlistItemsToTracks, playlistSongIds, playlistItemToEntry, isServerFileTrack } from '../lib/playlistItems'
@@ -3245,6 +3246,9 @@ export default function PlaylistsView(): JSX.Element {
                     { icon: ListMusic, label: 'Playlist', onSelect: () => setCreating(true) },
                     { icon: FolderPlus, label: 'Folder', onSelect: () => { setCreatingFolder(true); setNewFolderName('') } },
                     { icon: UserPlus, label: 'Join with a link', hint: "Join someone's collaborative playlist from their invite link", onSelect: () => setJoinToken('') },
+                    { icon: Music2, label: 'From Spotify', hint: 'Turn a Spotify playlist into a playlist of the matching songs', onSelect: () => useLibraryTools.getState().openTools('spotify') },
+                    { icon: Archive, label: 'Library backup', hint: 'Export your library to a file, or merge a backup back in', onSelect: () => useLibraryTools.getState().openTools('backup') },
+                    { icon: Download, label: 'Download everything', hint: 'One ZIP of your liked songs and playlists', onSelect: () => useLibraryTools.getState().openTools('zip') },
                   ]}
                 />
               )}
