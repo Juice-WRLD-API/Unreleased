@@ -301,6 +301,15 @@ interface AppState {
   // Pause when the output device disconnects mid-song and play again when it
   // is back (Player.tsx, lib/outputDisconnect). Device-local, like audioOutput.
   pauseOnDisconnect: boolean
+  // The player bar's seek bar as a waveform (WaveformSeek, lib/waveformApi),
+  // with the playing song's timed comments above it and popping up as the
+  // song reaches them. Per device.
+  waveformSeek: boolean
+  seekBarComments: boolean
+  commentPopups: boolean
+  setWaveformSeek: (enabled: boolean) => void
+  setSeekBarComments: (enabled: boolean) => void
+  setCommentPopups: (enabled: boolean) => void
   // Liquid glass refraction on the player bar and pill nav (lib/liquidLens).
   // Per device: it costs GPU time, and only Chromium draws it.
   glassRefraction: boolean
@@ -1910,6 +1919,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   crossfadeDuration: ls.get<number>('crossfadeDuration') ?? 5,
   pauseFadeEnabled: ls.get<boolean>('pauseFadeEnabled') ?? false,
   pauseOnDisconnect: ls.get<boolean>('pauseOnDisconnect') ?? true,
+  waveformSeek: ls.get<boolean>('waveformSeek') ?? true,
+  seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
+  commentPopups: ls.get<boolean>('commentPopups') ?? true,
   glassRefraction: ls.get<boolean>('glassRefraction') ?? true,
   sleepTimerEnd: null,
   audioOutput: ls.get<string>('audioOutput') ?? '',
@@ -1955,6 +1967,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
   setPauseFade: (enabled) => { set({ pauseFadeEnabled: enabled }); ls.set('pauseFadeEnabled', enabled); get()._scheduleProfilePush(['userSettings']) },
   setPauseOnDisconnect: (enabled) => { set({ pauseOnDisconnect: enabled }); ls.set('pauseOnDisconnect', enabled) },
+  setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
+  setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },
+  setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },
   setGlassRefraction: (enabled) => { set({ glassRefraction: enabled }); ls.set('glassRefraction', enabled) },
   setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd }),
   setAudioOutput: (deviceId) => { set({ audioOutput: deviceId }); ls.set('audioOutput', deviceId) },

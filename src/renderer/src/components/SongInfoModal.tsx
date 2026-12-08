@@ -21,6 +21,7 @@ import { useVersionEntries } from '../hooks/useSongVersions'
 import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
+import SongComments from './SongComments'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
 
@@ -610,6 +611,13 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
               </pre>
             </Section>
           )}
+
+          <SongComments
+            key={displaySong.id}
+            songId={displaySong.id}
+            onLeave={onClose}
+            className="mt-3 pt-4 border-t border-[var(--border)]"
+          />
 
           <button
             onClick={() => openReport({ kind: 'song', songId: displaySong.id, songName: apiPrimaryTitle })}

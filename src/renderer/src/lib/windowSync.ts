@@ -31,6 +31,8 @@ const SYNC_KEYS = [
   'popoutWindows',
   'hotkeyBindings', 'hotkeySeekSeconds', 'globalHotkeysEnabled',
   'playbackSpeed', 'lyricsOffset', 'audioOutput', 'pauseOnDisconnect', 'sleepTimerEnd', 'coversFromAllComps',
+  // Settings changes these; the main window's player bar reads them.
+  'waveformSeek', 'seekBarComments', 'commentPopups',
   // Full equalizer/effects state, so the EQ pop-out window's controls drive
   // the main window's audio chain (only the main window owns audio elements).
   'eqEnabled', 'eqGains', 'eqPreset', 'eqBalance', 'eqMono', 'eqBoost', 'audioFx', 'eqUserPresets', 'skipSilence',

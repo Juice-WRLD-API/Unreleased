@@ -425,6 +425,30 @@ can't go in a public one: every add-to-playlist picker checks both. List and
 detail payloads carry URL avatars only (custom avatars are 500 KB data URIs);
 the collaborators endpoint has the full ones.
 
+
+A top-level comment can carry `position_ms`. Only Now Playing's composer
+offers one (`allowTime`: the playhead when the box gets focus, removable);
+the track page and Song info post without. The count and the timed comments
+come from one call per track change, `GET .../comments/summary/`, held by
+`useCommentSummary`; call `refreshCommentSummary` after anything that changes
+a song's comments. `playSongAt` seeks if the song is on, or plays it and seeks
+once the new audio has loaded (it waits for the loading state, so the old
+song's length is never used).
+
+**Waveform seek bar.** `components/WaveformSeek.tsx` wraps the player bar's
+`SeekRange` (Settings → Playback → Seek bar; `set waveform-seek`,
+`seek-comments`, `comment-popups`; all in `SYNC_KEYS`). Bars come from the
+server (`GET /files/waveform/`, backend `juicewrld/waveforms.py`,
+`docs/27-waveforms.md`, prebuilt by `manage.py build_waveforms`), never from
+the audio in the app. They are drawn once per width into a mask
+(`--wf-mask`) under two color layers; the played layer's clip is written from
+a store subscription, and pop-ups watch the playhead in their own subscriber,
+so playback re-renders neither the bar nor the Player. The range input stays
+on top, invisible once the bars are in. The row's height depends only on the
+settings, not on whether bars loaded. Anything with no `/files/download/`
+stream URL (local and donor files, 999 FM) keeps the plain bar
+(`waveformSource`).
+
 **Admin console layout.** `AdminPage` is a grouped glass sidebar
 (`AdminSidebar.tsx`: Review / Manage / System, with pending badges) beside
 the open section. The review queues (Song edits, Cover art, Remixes &
