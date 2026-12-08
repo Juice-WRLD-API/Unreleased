@@ -56,6 +56,7 @@ import { BackButton, BarButton, LargeTitle } from './mobile/NavBar'
 import { ListRow, RowDuration, RowMenuButton } from './mobile/ListRow'
 import { SearchField } from './mobile/SearchField'
 import GrailButton, { isGrailable } from './GrailButton'
+import { RowRating } from './StarRating'
 import { useGrailsStore } from '../store/grailsStore'
 import { ListeningDot } from './SongExtras'
 
@@ -219,6 +220,7 @@ const SongRow = memo(function SongRow({
             <GrailButton songId={song.id} category={song.category} size={17} />
           </span>
         )}
+        <RowRating song={song} className="shrink-0 text-[11px]" />
         <RowDuration>{formatDuration(parseDuration(song.length), '--:--')}</RowDuration>
         {!selectMode ? <RowMenuButton onClick={(e) => onMenu(song, e)} /> : <span className="w-2 shrink-0" />}
       </>}
@@ -280,6 +282,7 @@ const DetailedSongRow = memo(function DetailedSongRow({
           <p className="text-text-secondary text-xs truncate mt-0.5">{songSubtitle(song, fullEraNames)}</p>
         </div>
         {isCurrent && <EqBars paused={!isPlaying} />}
+        <RowRating song={song} className="shrink-0 text-[11px]" />
         <span className="text-text-muted text-[11px] tabular-nums shrink-0">{formatDuration(parseDuration(song.length), '--:--')}</span>
         {!selectMode && (
           <button

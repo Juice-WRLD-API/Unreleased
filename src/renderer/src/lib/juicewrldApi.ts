@@ -37,6 +37,10 @@ export interface JWApiSong {
   /** Videos under Snippets/ linked to the song (song list and detail reads
    *  only; absent elsewhere and from older servers). docs/47-snippets.md. */
   snippet_count?: number
+  /** Star ratings (docs/31-ratings-and-reviews.md); null average when nobody rated it.
+   *  Older servers leave both out. Read live values through lib/songRatings. */
+  rating_avg?: number | null
+  rating_count?: number
   /** Song detail only: facts the page still lacks (docs/33-song-page-extras.md). */
   missing?: string[]
   original_key?: string | null

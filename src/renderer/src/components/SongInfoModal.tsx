@@ -21,6 +21,7 @@ import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
+import SongRatings from './SongRatings'
 import SongSnippets from './SongSnippets'
 import SongCovers from './SongCovers'
 import GrailButton from './GrailButton'
@@ -590,6 +591,14 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
             songId={displaySong.id}
             lyrics={displaySong.lyrics}
             syncedLyrics={displaySong.synced_lyrics}
+            className="mt-3 pt-4 border-t border-[var(--border)]"
+          />
+
+          <SongRatings
+            key={`rt-${displaySong.id}`}
+            songId={displaySong.id}
+            base={displaySong}
+            onLeave={onClose}
             className="mt-3 pt-4 border-t border-[var(--border)]"
           />
 

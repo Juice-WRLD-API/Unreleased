@@ -72,6 +72,7 @@ import { useFieldDrag } from '../hooks/useFieldDrag'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton, glassPillButton } from './glassControls'
 import GrailButton, { isGrailable } from './GrailButton'
+import { RowRating } from './StarRating'
 import { useGrailsStore } from '../store/grailsStore'
 import { ListeningDot } from './SongExtras'
 
@@ -655,6 +656,8 @@ const SongRow = memo(function SongRow({
         />
       ))}
 
+      <RowRating song={song} className="hidden md:inline-flex shrink-0" />
+
       {/* Desktop action buttons */}
       {!selectMode && (
         <div className="hidden md:flex items-center gap-0.5 shrink-0">
@@ -821,7 +824,10 @@ const DetailedSongRow = memo(function DetailedSongRow({
           >
             {CATEGORY_LABELS[song.category] ?? song.category}
           </button>
-          <span className="ml-auto text-text-muted text-xs shrink-0 tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
+          <span className="ml-auto flex items-center gap-2 shrink-0">
+            <RowRating song={song} showCount />
+            <span className="text-text-muted text-xs tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
+          </span>
           {!selectMode && (
             <div className="hidden md:flex items-center gap-0.5 shrink-0">
               <SongActions song={song} onInfo={() => onInfo(song)} onContextMenu={(e) => onContextMenu(song, e)} />
@@ -1354,6 +1360,7 @@ const SongCard = memo(function SongCard({
           </CardMetaLine>
           <CardMetaLine icon={<Timer size={m.iconSize} />} height={m.metaRowH}>
             <span className="tabular-nums">{formatDuration(parseDuration(song.length), '--:--')}</span>
+            <RowRating song={song} className="ml-2" showCount />
           </CardMetaLine>
           <CardMetaLine icon={<Info size={m.iconSize} />} height={m.metaRowH}>
             {song.leak_type || <span className="text-text-muted">—</span>}

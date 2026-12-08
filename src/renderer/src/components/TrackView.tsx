@@ -8,6 +8,7 @@ import { trackShareUrl } from '../lib/platform'
 import { formatDuration } from '../lib/format'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
+import SongRatings from './SongRatings'
 import SongSnippets from './SongSnippets'
 import SongCovers from './SongCovers'
 import GrailButton from './GrailButton'
@@ -185,6 +186,7 @@ export default function TrackView(): JSX.Element {
 
         {/* Comments posted from here carry no time; the player's panel offers one. */}
         <SongGroupBuys songId={song.id} songName={track.title} className="mt-4 rounded-2xl glass-card relative p-4" />
+        <SongRatings songId={song.id} base={song} className="mt-4 rounded-2xl glass-card relative p-4" />
         <SongComments songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
       </div>
     </div>
