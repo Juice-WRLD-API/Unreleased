@@ -1,3 +1,4 @@
+import { API_HOST } from '../lib/apiServers'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { CheckCircle2, X } from 'lucide-react'
@@ -416,7 +417,7 @@ export default function RunnerGame(): JSX.Element | null {
           <div className="min-w-0">
             <p className="text-text-primary text-sm font-semibold leading-tight">Offline Run</p>
             <p className="text-text-secondary text-xs mt-0.5">
-              {back ? 'juicewrldapi.com is back. Finish your run or close this.' : down ? 'juicewrldapi.com is down. Run while it comes back.' : 'Space or ↑ to jump, ↓ to duck.'}
+              {back ? `${API_HOST} is back. Finish your run or close this.` : down ? `${API_HOST} is down. Run while it comes back.` : 'Space or ↑ to jump, ↓ to duck.'}
             </p>
           </div>
           {back && <CheckCircle2 size={16} className="text-green-400 shrink-0" />}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, ReactNode, ElementType, CSSProperties } from 'react'
 import {
   X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
-  Activity, Lightbulb, 
+  Activity, Lightbulb, AudioWaveform, MessageSquareQuote, Star,
 } from 'lucide-react'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
@@ -27,7 +27,7 @@ import ApiKeys from './ApiKeys'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
 import { CONTRIBUTOR_ENABLED, staffProfileLabel, staffProfileView, showStaffProfile } from '../lib/userApi'
 import { APP_VERSION, COMMIT_HASH, useCommitStatus } from '../lib/appVersion'
-import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, setServerOverride, getRouteRules, setRouteRules, cleanRouteRules, KNOWN_ROUTE_PREFIXES, type RouteRule } from '../lib/apiServers'
+import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, setServerOverride, getRouteRules, setRouteRules, cleanRouteRules, isIncompleteRouteRule, normalizeServerUrl, KNOWN_ROUTE_PREFIXES, type RouteRule } from '../lib/apiServers'
 import { NOTIFICATION_SOUNDS, getNotificationSoundId, setNotificationSoundId, playNotificationSound } from '../lib/notifications'
 import { useLastfmConnect } from '../hooks/useLastfmConnect'
 import { lastfmConfigured } from '../lib/lastfm'
@@ -257,6 +257,11 @@ const SERVER_GHOST_CLASS = 'px-3 py-1.5 rounded-lg bg-[var(--surface-raised)] ho
 function ApiServerRow(): JSX.Element {
   const [value, setValue] = useState(() => getServerOverride() ?? '')
   const current = getServerOverride() ?? ''
+  const typed = value.trim().replace(/\/+$/, '')
+  // A bare host is saved with a scheme added; show that before saving rather
+  // than letting the reload surprise anyone.
+  const next = typed ? normalizeServerUrl(typed) : ''
+  const invalid = next === null
   return (
     <div>
       <p className="text-text-muted text-[11px] font-medium mb-1">Main API</p>
@@ -267,11 +272,11 @@ function ApiServerRow(): JSX.Element {
           onChange={(e) => setValue(e.target.value)}
           placeholder={DEFAULT_JWAPI_BASE}
           spellCheck={false}
-          className={`flex-1 ${SERVER_INPUT_CLASS}`}
+          className={`flex-1 ${SERVER_INPUT_CLASS}${invalid ? ' !border-red-500/60' : ''}`}
         />
         <button
           onClick={() => setServerOverride(value)}
-          disabled={value.trim().replace(/\/+$/, '') === current}
+          disabled={invalid || next === current}
           className={SERVER_SAVE_CLASS}
         >
           Save &amp; reload
@@ -282,6 +287,11 @@ function ApiServerRow(): JSX.Element {
           </button>
         )}
       </div>
+      {invalid ? (
+        <p className="text-red-400 text-[11px] mt-1">Not a server address. Try https://staging.example.com/juicewrld</p>
+      ) : next && next !== typed ? (
+        <p className="text-text-muted text-[11px] mt-1">Saves as <span className="font-mono">{next}</span></p>
+      ) : null}
     </div>
   )
 }
@@ -293,6 +303,9 @@ function RouteRulesEditor(): JSX.Element {
   const [saved] = useState(getRouteRules)
   const [draft, setDraft] = useState<RouteRule[]>(saved)
   const dirty = JSON.stringify(cleanRouteRules(draft)) !== JSON.stringify(saved)
+  // Rows that would be dropped on save: keep Save off and say why, instead of
+  // the rule silently disappearing after the reload.
+  const incomplete = draft.some(isIncompleteRouteRule)
   const update = (i: number, patch: Partial<RouteRule>): void =>
     setDraft((d) => d.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   return (
@@ -321,7 +334,7 @@ function RouteRulesEditor(): JSX.Element {
               onChange={(e) => update(i, { base: e.target.value })}
               placeholder={JWAPI_BASE}
               spellCheck={false}
-              className={`flex-1 ${SERVER_INPUT_CLASS}`}
+              className={`flex-1 ${SERVER_INPUT_CLASS}${isIncompleteRouteRule(rule) ? ' !border-red-500/60' : ''}`}
             />
             <button
               onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}
@@ -344,10 +357,13 @@ function RouteRulesEditor(): JSX.Element {
             Discard
           </button>
         )}
-        <button onClick={() => setRouteRules(draft)} disabled={!dirty} className={SERVER_SAVE_CLASS}>
+        <button onClick={() => setRouteRules(draft)} disabled={!dirty || incomplete} className={SERVER_SAVE_CLASS}>
           Save &amp; reload
         </button>
       </div>
+      {incomplete && (
+        <p className="text-red-400 text-[11px] mt-1">Each rule needs a path (/cdn) and a server address (https://cdn.example.com/juicewrld).</p>
+      )}
     </div>
   )
 }

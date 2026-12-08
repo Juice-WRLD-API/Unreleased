@@ -1,4 +1,4 @@
-import { SearchCode, SquareTerminal, HardDrive, ListMusic, Heart, BookOpen, Newspaper, Gamepad2, BarChart3, Shield, House, User, Download, Upload, Info, Settings, Bell, MessagesSquare } from 'lucide-react'
+import { SearchCode, SquareTerminal, HardDrive, ListMusic, Heart, BookOpen, Newspaper, Gamepad2, BarChart3, Shield, House, User, Download, Upload, Info, Settings, Bell, MessagesSquare, AtSign, BookOpenText, Clapperboard, Dna, TrendingUp, Image as ImageIcon, Trophy, HandCoins, Users, AudioWaveform, ChartPie, Contact, Handshake, Waypoints } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'

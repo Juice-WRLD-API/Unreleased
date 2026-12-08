@@ -131,6 +131,14 @@ for (const f of libFiles) {
   for (const fn of functionsOf(read(join(LIB, f)))) fns.set(`${mod}.${fn.name}`, { mod, ...fn })
 }
 
+// Array / Map / Set / string / Promise method names. A lib function that
+// happens to share one is matched only where it's called bare.
+const BUILTIN_METHODS = new Set([
+  'push', 'pop', 'shift', 'unshift', 'get', 'set', 'has', 'add', 'delete', 'clear', 'map', 'filter', 'find',
+  'some', 'every', 'forEach', 'includes', 'join', 'slice', 'splice', 'sort', 'keys', 'values', 'entries',
+  'reduce', 'flat', 'flatMap', 'concat', 'indexOf', 'replace', 'split', 'trim', 'test', 'exec', 'then',
+  'catch', 'finally', 'at', 'fill', 'reverse',
+])
 const requests = new Set()
 for (const [key, fn] of fns) if (PRIMITIVES.test(fn.body.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))) requests.add(key)
 // Follow calls to functions already known to request, within the same file or
@@ -141,7 +149,10 @@ for (let grew = true; grew;) {
     if (requests.has(key)) continue
     const calls = [...requests].some((r) => {
       const [, name] = r.split('.')
-      return name !== fn.name && new RegExp(`\\b${name}\\s*[(<]`).test(fn.body)
+      // A request function named like a built-in method (debugRecorder.push)
+      // only counts as a bare call, or every \`list.push(\` would match it.
+      const re = BUILTIN_METHODS.has(name) ? `(?<![.\\w])${name}\\s*[(<]` : `\\b${name}\\s*[(<]`
+      return name !== fn.name && new RegExp(re).test(fn.body)
     })
     if (calls) { requests.add(key); grew = true }
   }

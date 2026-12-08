@@ -9,7 +9,7 @@
 // History lives on the server (lib/statusApi, the backend's status monitor).
 // This only knows what is true now, which the server can't say while it's down.
 import { useSyncExternalStore } from 'react'
-import { JWAPI_BASE, routeUrl } from './apiServers'
+import { API_HOST, JWAPI_BASE, routeUrl } from './apiServers'
 import { showAppToast } from './appToast'
 
 export type LiveState = 'unknown' | 'up' | 'down' | 'offline'
@@ -109,7 +109,7 @@ function goUp(): void {
   failures = []
   const wasDown = snap.state === 'down'
   publish({ state: 'up', downSince: null, nextCheckAt: null })
-  if (wasDown && monitoring) showAppToast('juicewrldapi.com is back up', { tone: 'info' })
+  if (wasDown && monitoring) showAppToast(`${API_HOST} is back up`, { tone: 'info' })
 }
 
 /** Asks /health/ now. Overlapping calls share one request. */

@@ -63,19 +63,17 @@
          community nodes' per-node tunnel hosts (cdn-node-<id>.thesongapi.net);
          without them the HTTPS tunnel fetch is blocked and every file falls
          back to the slower WebRTC path. -->
-    <meta http-equiv="Content-Security-Policy" content="
-      default-src 'self';
-      script-src 'self' 'wasm-unsafe-eval' 'sha256-xjpTVCo7o4K9QG8ZmAgfjVUbc2OdYbdKgT/ClSf5AWE=' 'sha256-b1jw+VU6Z+2+MRzlWRKIER82x08obZjR7Y3a9A7hu74=' 'sha256-DalSI+ICv7kcV+43N8QN6XuXql+ZJwy3Yj2YOF8AtBA=' https://static.cloudflareinsights.com;
-      style-src 'self';
-      img-src 'self' data: blob: local-media: https:;
-      media-src 'self' blob: local-media: https:;
-      font-src 'self';
-      connect-src 'self' data: blob: https://juicewrldapi.com https://*.juicewrldapi.com wss://juicewrldapi.com wss://*.juicewrldapi.com https://ws.audioscrobbler.com https://api.allorigins.win https://corsproxy.io https://images.weserv.nl https://api.github.com https://cloudflareinsights.com https://tenor.googleapis.com https://*.tenor.com https://api.giphy.com https://*.giphy.com https://*.thesongapi.net wss://*.thesongapi.net local-media:;
-      worker-src 'self';
-      object-src 'none';
-      base-uri 'self';
-      form-action 'self';
-    " />
+    <!-- The policy is written by the script below rather than sitting here as a
+         plain <meta>, so it can let in the API servers set in Settings ->
+         Developer (lib/apiServers.ts: jwapi_base_override, jwapi_route_rules).
+         A second policy can only narrow the first, so this has to be the only
+         one. The script runs before any policy exists (like the <base> script
+         above), adds each server's origin plus its ws(s) twin to connect-src,
+         and a plain-http (local) server to img-src and media-src too, which
+         already take any https: host. Without this, requests to a server outside
+         juicewrldapi.com were blocked before leaving (nothing in the Network tab)
+         and the outage monitor reported the API as down. -->
+    <script>(function(){var c='',h='',seen={};function add(u){if(typeof u!=='string'||!(u=u.trim()))return;if(!/^[a-z][a-z\d+.-]*:\/\//i.test(u))u=(/^(localhost|127(\.\d+){3}|\[::1\]|[^\/:]+\.(localhost|local|test))(:\d+)?(\/|$)/i.test(u)?'http://':'https://')+u;try{var x=new URL(u)}catch(e){return}if(x.protocol!=='https:'&&x.protocol!=='http:')return;var o=x.origin;if(seen[o]||!/^https?:\/\/[a-z0-9.\-\[\]:]+$/i.test(o))return;seen[o]=1;c+=' '+o+' '+(x.protocol==='https:'?'wss://':'ws://')+x.host;if(x.protocol==='http:')h+=' '+o}try{add(localStorage.getItem('jwapi_base_override'));var r=JSON.parse(localStorage.getItem('jwapi_route_rules')||'[]');if(r&&r.forEach)r.forEach(function(x){add(x&&x.base)})}catch(e){}document.write('<meta http-equiv="Content-Security-Policy" content="'+'default-src \'self\''+'; '+'script-src \'self\' \'wasm-unsafe-eval\' \'sha256-xjpTVCo7o4K9QG8ZmAgfjVUbc2OdYbdKgT/ClSf5AWE=\' \'sha256-b1jw+VU6Z+2+MRzlWRKIER82x08obZjR7Y3a9A7hu74=\' \'sha256-DalSI+ICv7kcV+43N8QN6XuXql+ZJwy3Yj2YOF8AtBA=\' https://static.cloudflareinsights.com'+'; '+'style-src \'self\''+'; '+'img-src \'self\' data: blob: local-media: https:'+h+'; '+'media-src \'self\' blob: local-media: https:'+h+'; '+'font-src \'self\''+'; '+'connect-src \'self\' data: blob: https://juicewrldapi.com https://*.juicewrldapi.com wss://juicewrldapi.com wss://*.juicewrldapi.com https://ws.audioscrobbler.com https://api.allorigins.win https://corsproxy.io https://images.weserv.nl https://api.github.com https://cloudflareinsights.com https://tenor.googleapis.com https://*.tenor.com https://api.giphy.com https://*.giphy.com https://*.thesongapi.net wss://*.thesongapi.net local-media:'+c+'; '+'worker-src \'self\''+'; '+'object-src \'none\''+'; '+'base-uri \'self\''+'; '+'form-action \'self\''+'" />')})()</script>
 
     <!-- SEO - web build only in effect, though the tags ship in the packaged
          HTML too (same bundle, same index.html; they are inert there, exactly
