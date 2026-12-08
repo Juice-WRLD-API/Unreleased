@@ -8,6 +8,7 @@ import { trackShareUrl } from '../lib/platform'
 import { formatDuration } from '../lib/format'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
+import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 
 // Public track page - a real, shareable URL for a single song (unlike an
@@ -151,6 +152,7 @@ export default function TrackView(): JSX.Element {
           </div>
         </div>
         {/* Comments posted from here carry no time; the player's panel offers one. */}
+        <SongRatings songId={song.id} base={song} className="mt-4 rounded-2xl glass-card relative p-4" />
         <SongComments songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
       </div>
     </div>

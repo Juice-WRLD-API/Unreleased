@@ -21,6 +21,7 @@ import { isPrivateEntry, playlistTrackIds, trackToPlaylistEntry } from '../lib/p
 import { downloadFileSmart } from '../lib/cdn'
 import { showAppToast } from '../lib/appToast'
 import { isGrailable, useGrail } from './GrailButton'
+import { RatePanel } from './StarRating'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -464,6 +465,12 @@ export default function SongContextMenu({
           label: grail.grailed ? 'Remove grail' : 'Grail it',
           active: grail.grailed,
           onSelect: grail.toggle,
+        },
+        // Opens the stars in place (docs/31-ratings-and-reviews.md).
+        hasValidSong && {
+          icon: Star,
+          label: 'Rate…',
+          panel: ({ close }) => <RatePanel songId={songId as number} base={song} onDone={close} />,
         },
         versionsEnabled && !disableChangeVersion && hasValidSong && {
           icon: Layers,
