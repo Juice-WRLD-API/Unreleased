@@ -169,6 +169,16 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Song web',
     description: 'A map of every Juice WRLD song, grouped by era and linked to songs that share a producer, album, key or tempo.',
   },
+  lore: {
+    path: '/lore',
+    title: 'Juice Lore',
+    description: "Juice WRLD's life and music, from Chicago and SoundCloud to his albums, his death and the music released since, with a source for every fact and a dated chronology.",
+  },
+  socials: {
+    path: '/socials',
+    title: 'Official socials',
+    description: "Juice WRLD's official accounts, run by his estate, and the Live Free 999 foundation's, with follower counts and the newest posts.",
+  },
   grails: {
     path: '/grails',
     title: 'Grails',

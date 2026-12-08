@@ -70,6 +70,8 @@ export const NAV_ITEMS: NavItemDef[] = [
   // The map needs room and a pointer; phones get a note instead (SongWebView).
   { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
+  { view: 'lore', label: 'Juice Lore', icon: <BookOpenText size={18} />, defaultHidden: true },
+  { view: 'socials', label: 'Official socials', icon: <AtSign size={18} />, defaultHidden: true },
   { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →

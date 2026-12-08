@@ -1645,6 +1645,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'collabs': '/collaborations',
       'catalogue-stats': '/stats/catalogue',
       'song-web': '/web',
+      'lore': '/lore',
+      'socials': '/socials',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
