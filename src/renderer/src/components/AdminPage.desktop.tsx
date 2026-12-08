@@ -34,6 +34,7 @@ import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
 import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
+import CoverSuggestionsTab from './CoverSuggestionsTab'
 import AdminSidebar from './AdminSidebar'
 import {
   BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
@@ -60,7 +61,7 @@ import { useContentMotion } from '../hooks/useContentMotion'
 type Tab = AdminTab
 
 // Sections that draw their own page header (the review queues and Replace comp).
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'group-buys', 'snippet-fixes', 'annotations', 'song-links'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'group-buys', 'snippet-fixes', 'cover-fixes', 'annotations', 'song-links'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -117,7 +118,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'snippet-fixes', 'annotations', 'song-links', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'snippet-fixes', 'cover-fixes', 'annotations', 'song-links', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -326,6 +327,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('snippet-fixes') && (
           <div className={tab === 'snippet-fixes' ? 'h-full' : 'hidden'}>
             <SnippetSuggestionsTab />
+          </div>
+        )}
+        {visited.has('cover-fixes') && (
+          <div className={tab === 'cover-fixes' ? 'h-full' : 'hidden'}>
+            <CoverSuggestionsTab />
           </div>
         )}
         {visited.has('annotations') && (

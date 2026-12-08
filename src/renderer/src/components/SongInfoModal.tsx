@@ -22,6 +22,7 @@ import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import SongCovers from './SongCovers'
 import GrailButton from './GrailButton'
 import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
@@ -571,6 +572,8 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
             count={displaySong.snippet_count}
             className="px-3 py-3 -mx-3"
           />
+          <SongCovers songId={displaySong.id} className="px-3 py-3 -mx-3" />
+
           <SongLinksCard key={`links-${displaySong.id}`} songId={displaySong.id} className="px-3 py-3 -mx-3" />
 
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />

@@ -60,6 +60,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
   { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
+  { view: 'covers', label: 'Covers', icon: <ImageIcon size={18} />, defaultHidden: true },
   { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →

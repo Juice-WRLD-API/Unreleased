@@ -9,6 +9,7 @@ import { formatDuration } from '../lib/format'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import SongCovers from './SongCovers'
 import GrailButton from './GrailButton'
 import { SongGroupBuys } from './groupBuysShared'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
@@ -166,6 +167,11 @@ export default function TrackView(): JSX.Element {
           count={song.snippet_count}
           className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4"
         />
+        <SongCovers
+          songId={song.id}
+          className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4"
+        />
+
         <AnnotatedLyrics
           songId={song.id}
           lyrics={song.lyrics}

@@ -140,6 +140,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Footage',
     description: 'Juice WRLD footage: freestyles, Instagram lives, studio sessions, interviews and official videos.',
   },
+  covers: {
+    path: '/covers',
+    title: 'Covers',
+    description: 'Juice WRLD cover art from the archive, fan-made and official, by song and by artist. Download any cover or use it as a song\'s cover.',
+  },
   grails: {
     path: '/grails',
     title: 'Grails',

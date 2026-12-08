@@ -413,6 +413,13 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => useStore.getState().setShowRecognition(true)}
                 />
                 <GroupedRow
+                  icon={ImageIcon}
+                  iconColor={PURPLE}
+                  label="Covers"
+                  sub="Fan-made and official cover art, by song and artist"
+                  onClick={() => setActiveView('covers')}
+                />
+                <GroupedRow
                   icon={ImagePlus}
                   iconColor={PURPLE}
                   label="Submit cover art"

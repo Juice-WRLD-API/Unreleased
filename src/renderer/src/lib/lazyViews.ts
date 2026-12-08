@@ -48,6 +48,7 @@ export const StatusView = lazyView(() => import('../components/StatusView'))
 export const PartyView = lazyView(() => import('../components/PartyView'))
 export const GrailsView = lazyView(() => import('../components/GrailsView'))
 export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
+export const CoversView = lazyView(() => import('../components/CoversView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const CommunityView = lazyView(() => import('../components/CommunityView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
@@ -100,6 +101,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   grails: () => import('../components/GrailsView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
+  covers: () => import('../components/CoversView'),
   groupbuys: () => import('../components/GroupBuysView'),
   community: () => import('../components/CommunityView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
