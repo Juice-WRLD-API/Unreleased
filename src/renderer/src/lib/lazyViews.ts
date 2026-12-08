@@ -47,6 +47,7 @@ export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
 export const PartyView = lazyView(() => import('../components/PartyView'))
 export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
+export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
@@ -89,6 +90,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   party: () => import('../components/PartyView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
+  groupbuys: () => import('../components/GroupBuysView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),

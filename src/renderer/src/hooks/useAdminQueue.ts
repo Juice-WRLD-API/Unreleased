@@ -27,7 +27,7 @@ import { adminCommunityEditCounts } from '../lib/communityEditsApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'snippet-fixes' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'snippet-fixes' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -53,6 +53,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   lyrics: '/lyrics-gen',
   thanks: '/admin-thanks',
   'wrld-footage': '/admin-wrld-footage',
+  'group-buys': '/admin-group-buys',
   'snippet-fixes': '/admin-snippet-fixes',
   logs: '/logs',
 }
@@ -68,7 +69,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'snippet-fixes' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'snippet-fixes' | 'logs'
   badge?: number
 }
 
@@ -229,6 +230,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     ...(canReviewCoverArt ? [
       { id: 'cover-art' as const, label: 'Cover art', iconKey: 'cover-art' as const, badge: pendingCoverArt || undefined },
       { id: 'community-edits' as const, label: 'Remixes & edits', iconKey: 'community-edits' as const, badge: pendingCommunityEdits || undefined },
+      { id: 'group-buys' as const, label: 'Group buys', iconKey: 'group-buys' as const },
       { id: 'snippet-fixes' as const, label: 'Snippet fixes', iconKey: 'snippet-fixes' as const },
     ] : []),
     ...(CONTRIBUTOR_ENABLED ? [

@@ -22,6 +22,7 @@ import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import { SongGroupBuys } from './groupBuysShared'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
 
@@ -557,6 +558,8 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
 
+
+          <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
           {displaySong.lyrics && (
             <Section icon={Quote} label="Lyrics">
               <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">

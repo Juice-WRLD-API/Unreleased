@@ -12,6 +12,7 @@ import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
 import { signInWithPasskey } from '../lib/passkeyApi'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
+import { setLikedSongIds } from '../lib/searchLookups'
 import type { AccountUser, PlaylistSummary, UserSettings } from '../lib/userApi'
 import type { GifResult } from '../lib/gifApi'
 import * as preferencesApi from '../lib/preferencesApi'
@@ -1464,6 +1465,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'party': '/party',
       'snippets': '/snippets',
       'footage': '/snippets/footage',
+      'groupbuys': '/groupbuys',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -3227,6 +3229,12 @@ if (import.meta.env.DEV) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(window as any).__store = useStore
 }
+
+// The Tracker search's `is:liked` (lib/searchLookups.ts) asks by song id.
+const publishLikedSongIds = (ids: string[]): void =>
+  setLikedSongIds(new Set(ids.map((id) => userApi.trackIdToSongId(id)).filter((n): n is number => n != null)))
+publishLikedSongIds(useStore.getState().likedTrackIds)
+useStore.subscribe((s, prev) => { if (s.likedTrackIds !== prev.likedTrackIds) publishLikedSongIds(s.likedTrackIds) })
 
 // Subscribe to a shallow-compared subset of the store. A bare `useStore()`
 // re-renders the component on EVERY store write - including the ~4x/sec

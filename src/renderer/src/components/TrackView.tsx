@@ -9,6 +9,7 @@ import { formatDuration } from '../lib/format'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import { SongGroupBuys } from './groupBuysShared'
 
 // Public track page - a real, shareable URL for a single song (unlike an
 // in-app chat share card, which only ever renders inside this app). Fetched
@@ -156,6 +157,7 @@ export default function TrackView(): JSX.Element {
           className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4"
         />
         {/* Comments posted from here carry no time; the player's panel offers one. */}
+        <SongGroupBuys songId={song.id} songName={track.title} className="mt-4 rounded-2xl glass-card relative p-4" />
         <SongComments songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
       </div>
     </div>
