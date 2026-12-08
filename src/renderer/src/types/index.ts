@@ -189,4 +189,4 @@ export interface SyncedLyricLine {
   words?: SyncedLyricWord[]
 }
 
-export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'local-editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'stats' | 'statistics' | 'public-profile' | 'chat' | 'terminal' | 'track' | 'download' | 'thanks' | 'status' | 'party' | 'snippets' | 'footage' | 'settings' | 'not-found'
+export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'local-editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'stats' | 'statistics' | 'public-profile' | 'chat' | 'terminal' | 'track' | 'download' | 'thanks' | 'status' | 'party' | 'snippets' | 'footage' | 'groupbuys' | 'settings' | 'not-found'

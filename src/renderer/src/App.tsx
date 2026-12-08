@@ -32,7 +32,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'snippets', 'footage', 'groupbuys']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
@@ -55,6 +55,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
+  if (pathname === '/groupbuys') return 'groupbuys'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -157,6 +158,7 @@ const ThankYouView = lazyView(() => import('./components/ThankYouView'))
 const StatusView = lazyView(() => import('./components/StatusView'))
 const PartyView = lazyView(() => import('./components/PartyView'))
 const SnippetsView = lazyView(() => import('./components/SnippetsView'))
+const GroupBuysView = lazyView(() => import('./components/GroupBuysView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -218,6 +220,7 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'party' ? <PartyView />
       : v === 'snippets' ? <SnippetsView mode="snippets" />
       : v === 'footage' ? <SnippetsView mode="footage" />
+      : v === 'groupbuys' ? <GroupBuysView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />

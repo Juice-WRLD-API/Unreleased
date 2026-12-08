@@ -39,6 +39,7 @@ import { LOG_COMMANDS } from './logs'
 import { PLAYER_COMMANDS } from './player'
 import { RECOGNITION_COMMANDS } from './recognition'
 import { RADIO_CHAT_COMMANDS } from './radioChat'
+import { GROUP_BUY_COMMANDS } from './groupBuys'
 import { SETTINGS_COMMANDS, searchSettings } from './settings'
 import { profileLink, type TermCommand, type TermGroup } from './types'
 import { directory, matchUsers, USER_COMMANDS } from './users'
@@ -127,6 +128,7 @@ export const TERM_COMMANDS: TermCommand[] = [
   ...LYRICS_GEN_COMMANDS,
   ...THANKS_COMMANDS,
   ...STATUS_COMMANDS,
+  ...GROUP_BUY_COMMANDS,
   ...PARTY_COMMANDS,
   ...INTEGRATION_COMMANDS,
   ...ADMIN_EXTRA_COMMANDS,

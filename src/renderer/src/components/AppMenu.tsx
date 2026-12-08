@@ -355,6 +355,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
       id: 'tools', label: 'Tools',
       entries: [
         { kind: 'item', label: 'Listening party…', onClick: run(() => setActiveView('party')) },
+        { kind: 'item', label: 'Group buys', onClick: run(() => setActiveView('groupbuys')) },
         { kind: 'item', label: 'Identify song…', onClick: () => useStore.getState().setShowRecognition(true) },
         { kind: 'item', label: 'Convert current song…', onClick: run(() => { if (canConvert && currentTrack) openConvert({ id: currentTrack.id, path: currentTrack.path, title: currentTrack.title }) }), disabled: !canConvert },
         // Timing lyrics by hand is for everyone; its Whisper side is a donor

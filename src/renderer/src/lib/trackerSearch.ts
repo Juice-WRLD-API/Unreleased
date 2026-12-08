@@ -9,6 +9,7 @@
 // into (same as sort/multi-category search already does).
 import { JWApiSong } from './juicewrldApi'
 import { displaySongName } from './songPrefs'
+import { isSongLiked, songHasGroupBuy } from './searchLookups'
 
 export interface FieldFilter { field: string; label: string; value: string }
 

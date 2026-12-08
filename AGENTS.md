@@ -478,6 +478,19 @@ it draws its own `QueuePage` header.
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
 
+**Group buys.** `GroupBuy` rows (backend `juicewrld/group_buys.py`,
+`group_buy_views.py`, `docs/28-group-buys.md`; client `lib/groupBuysApi.ts`,
+page `groupbuys`, song block `SongGroupBuys`, terminal `groupbuys` / `groupbuy`)
+replace `Song.groupbuy_info`, which stays on song payloads for old clients and
+is no longer read or written by the app; don't build on it. One buy can cover
+several songs. Anyone signed in changes buys only through group buy proposals
+(their own queue, `groupbuys/proposals/`, admin tab `group-buys`, not the song
+edit proposals; they count toward the open-editing pending cap); a trusted
+account's proposal applies at once. Money is what fans listed: label it
+"listed goal". Never show seller or payment links; the server strips links
+from every text field, so don't add a URL field. New songs from a sheet sync
+get buys from `manage.py import_group_buys`; the sheet has no group buy tab.
+
 **Snippets and footage.** `SongSnippet` rows (backend
 `juicewrld/snippet_index.py`, `snippet_views.py`, `docs/47-snippets.md`;
 client `lib/snippetsApi.ts`, pages `snippets` and `footage`, song section
@@ -774,6 +787,17 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-02: Open editing made the API report `is_editor` true for every
+  signed-in account (so old app versions keep their edit buttons), and the
+  support bot's staff check (`support/catalogue.py` `staff_identity`) read
+  `is_editor` from `/accounts/me/`, which would have made anyone with a token
+  support staff. It now reads `is_trusted`. Any other tool that treats
+  `is_editor` as "staff" has the same hole: grep for it. The snippet and
+  group buy views had the same leftover (`IsEditorOrAdmin`, the editor
+  role); both now follow open editing. A new review flow outside
+  `accounts/` should still count its pending rows in
+  `proposal_limits.pending_count`, or it escapes the cap.
 
 - 2026-12-02: `terminal:check-coverage` matched a comment in `lib/userApi.ts`
   ("keep their names (and …") against `eras.names`, so `isTrusted` and
