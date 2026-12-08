@@ -31,7 +31,7 @@ import { Track } from '../types'
 import * as userApi from '../lib/userApi'
 import { playlistSongIds } from '../lib/playlistItems'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
-import { useCanEdit, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
+import { useCanEdit, useCanManage, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { loadRecentlyAddedMap } from '../lib/changesApi'
 import { peekSessionEditOverride, setSessionEditOverride } from '../lib/sessionEditOverrides'
 import { resolveSongFile } from '../lib/sessionEditsApi'
@@ -1825,6 +1825,8 @@ export default function ApiTrackerView(): JSX.Element {
   })))
 
   const canEdit = useCanEdit()
+  // Linking versions writes straight to the catalogue: trusted only.
+  const canLinkVersions = useCanManage()
   const [sessionEditOverrideVersion, setSessionEditOverrideVersion] = useState(0)
   const [linkingSessionSong, setLinkingSessionSong] = useState<JWApiSong | null>(null)
 
@@ -3554,7 +3556,7 @@ export default function ApiTrackerView(): JSX.Element {
               <Pencil size={13} /> Edit
             </button>
           )}
-          {versionsEnabled && canEdit && (
+          {versionsEnabled && canLinkVersions && (
             <button
               onClick={bulkLinkVersions}
               disabled={selected.size < 2 || bulkLinkStatus === 'linking'}
@@ -3668,7 +3670,7 @@ export default function ApiTrackerView(): JSX.Element {
           account={account}
           onAddToPlaylist={(id) => { bulkAddToPlaylist(id); setBulkContextMenu(null) }}
           onLogin={() => { setShowUserAuth(true); setBulkContextMenu(null) }}
-          canLinkVersions={versionsEnabled && canEdit && selected.size >= 2}
+          canLinkVersions={versionsEnabled && canLinkVersions && selected.size >= 2}
           onLinkVersions={() => { bulkLinkVersions(); setBulkContextMenu(null) }}
           canBulkEdit={canEdit && selected.size > 0}
           onBulkEdit={() => { openBulkEditor(selectedSongs); setBulkContextMenu(null) }}

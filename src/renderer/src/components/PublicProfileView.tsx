@@ -576,8 +576,13 @@ export default function PublicProfileView(): JSX.Element {
         <div className="flex-1 min-w-0">
           <h1 className="text-title1 md:text-2xl md:font-bold md:tracking-normal text-text-primary truncate">{profile.display_name}</h1>
           <p className="text-subhead md:text-sm md:tracking-normal text-text-secondary md:text-text-muted truncate">@{profile.username}</p>
-          {(profile.is_editor || profile.is_contributor || profile.is_artist || profile.is_donor) && (
+          {(profile.is_trusted || profile.is_editor || profile.is_contributor || profile.is_artist || profile.is_donor) && (
             <div className="flex items-center gap-2 mt-1">
+              {profile.is_trusted && (
+                <span className="flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                  <ShieldCheck size={12} /> Trusted
+                </span>
+              )}
               {profile.is_editor && (
                 <span className="flex items-center gap-1 text-xs font-semibold text-accent bg-accent/10 px-2 py-0.5 rounded-full">
                   <ShieldCheck size={12} /> Editor

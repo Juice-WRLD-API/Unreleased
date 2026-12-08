@@ -27,6 +27,8 @@ export interface CoverArtSubmission {
   submitter_username: string | null
   /** The sender is an editor or admin (globally or on any channel). Older servers omit it. */
   submitter_is_editor?: boolean
+  /** Sent in by a trusted account (manager anywhere, or administrator). */
+  submitter_is_trusted?: boolean
   /** Site-relative, like a song's image_url. Public only once approved. */
   image_url: string
   mime: string
