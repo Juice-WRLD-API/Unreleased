@@ -498,6 +498,20 @@ it draws its own `QueuePage` header.
 
 **Ratings and reviews.** 1-5 stars plus an optional review per (song, user) (backend `library/ratings.py`, `docs/31-ratings-and-reviews.md`; client `lib/ratingsApi.ts`, `lib/songRatings.ts`, UI `SongRatings`, `StarRating`; terminal `rate`, `unrate`, `ratings`, `rating`). `Song.rating_avg` / `rating_count` ride on every song payload, but `/songs/` is cached 5 minutes, so read a song's numbers through `useLiveRating` (it lays what this device learned over the payload), and set stars only through `rateSong` / `unrateSong` (optimistic, rollback, shared across views and tabs by a BroadcastChannel). `mine` is `undefined` until fetched (`loadMyRating`), `null` for not rated. Only ratings with text are listed as reviews; stars alone still count. Anything that changes ratings outside `ratings.py` (admin, scripts) must call `refresh_song_rating`, or the song's average goes stale. `ratings/top/` ranks by a Bayesian average; don't sort by `rating_avg` alone.
 
+**Charts and DNA.** Charts (`charts`, `/charts`, `ChartsView`,
+`hooks/useChartsPage.ts`; backend `docs/39-charts.md`) reads
+`/plays/top-songs|top-albums|top-producers/` (shared `range`, `era`,
+`category`), best rated from `/library/ratings/top/`, and
+`/charts/everywhere|lastfm/`, whose Last.fm and official-YouTube counts come
+from `SongExternalStats`, filled daily by `build_song_extras` from server env
+keys (`LASTFM_API_KEY`, `YOUTUBE_API_KEY`, `YOUTUBE_OFFICIAL_CHANNEL_ID`);
+Spotify has no stream counts and is skipped. Always show those counts with
+their `fetched_at`. DNA (`dna`, `/dna`, `lib/listeningDna.ts`) is built on
+the device from `listeningPlays` + `songPrefs` and never sent anywhere; the
+share card (`lib/dnaCard.ts`) is a plain canvas, so don't draw cover images
+on it (they'd taint the export). Every DNA tag must carry its `why`
+sentence. Home's Wrapped link opens DNA; `/wrapped` still opens Wrapped.
+
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.

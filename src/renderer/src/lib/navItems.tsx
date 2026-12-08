@@ -55,6 +55,8 @@ export const NAV_ITEMS: NavItemDef[] = [
   // enabled this and it still isn't in the bar." Once shown, these behave
   // like any other optional tab - a direct bar slot, subject to the cap.)
   { view: 'stats', label: 'Wrapped', icon: <BarChart3 size={18} />, defaultHidden: true },
+  { view: 'charts', label: 'Charts', icon: <TrendingUp size={18} />, defaultHidden: true },
+  { view: 'dna', label: 'Your DNA', icon: <Dna size={18} />, defaultHidden: true },
   { view: 'news', label: 'News', icon: <Newspaper size={18} />, defaultHidden: true },
   // Extras - off by default, addable from Settings → Appearance → Menu items.
   { view: 'liked', label: 'Liked Songs', icon: <Heart size={18} />, defaultHidden: true },
