@@ -54,6 +54,7 @@ import { useMultiSelect } from '../hooks/useMultiSelect'
 import ContextMenu, { AnchoredContextMenu, type ContextMenuEntry } from './ContextMenu'
 import type { PlaylistFolder } from '../lib/playlistFolders'
 import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import { useGrailsStore } from '../store/grailsStore'
 import { loadEraFullNames, eraLabel } from '../lib/eras'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
@@ -3521,6 +3522,9 @@ export default function PlaylistsView(): JSX.Element {
                       items={[
                         { icon: FileUp, label: 'M3U', hint: 'Import an .m3u/.m3u8 playlist into your library', onSelect: handleImportM3u, disabled: m3uImporting, loading: m3uImporting },
                         { icon: FileText, label: 'Titles', hint: 'Import a text file of song titles as a synced playlist', onSelect: handleImportTitles, disabled: titlesImport?.state === 'loading', loading: titlesImport?.state === 'loading' },
+                        { icon: Music2, label: 'Spotify', hint: 'Turn a Spotify playlist into a playlist of the matching songs', onSelect: () => useLibraryTools.getState().openTools('spotify') },
+                        { icon: Archive, label: 'Library backup', hint: 'Export your library to a file, or merge a backup back in', onSelect: () => useLibraryTools.getState().openTools('backup') },
+                        { icon: Download, label: 'Download everything', hint: 'One ZIP of your liked songs and playlists', onSelect: () => useLibraryTools.getState().openTools('zip') },
                       ]}
                     />
                   )}

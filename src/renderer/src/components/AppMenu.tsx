@@ -7,6 +7,7 @@ import { trackIdToSongId } from '../lib/userApi'
 import { orderedNavItems } from '../lib/navItems'
 import type { ViewType } from '../types'
 import { APP_VERSION } from '../lib/appVersion'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 
 // View tabs that have a dedicated navigation hotkey — the rest navigate via
@@ -363,6 +364,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
         // feature, and administrators also see everyone's jobs there.
         { kind: 'item', label: 'Synced lyrics…', onClick: run(() => openLyricsGen()) },
         { kind: 'item', label: 'Submit a remix or edit…', onClick: () => useStore.getState().openCommunityEditSubmit() },
+        { kind: 'item', label: 'Library tools…', onClick: () => useLibraryTools.getState().openTools('spotify') },
         { kind: 'item', label: 'Sync…', onClick: run(() => useCatalogSync.getState().setOpen(true)) },
         { kind: 'sep' },
         { kind: 'item', label: 'Mini player', hotkey: 'mini-player', onClick: hk('mini-player') },

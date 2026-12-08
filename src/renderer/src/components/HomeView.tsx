@@ -24,6 +24,7 @@ import { formatPartyCode } from '../lib/partyApi'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import GrailsHomeCard from './GrailsHomeCard'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import SnippetsHomeCard from './SnippetsHomeCard'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
@@ -602,6 +603,24 @@ export default function HomeView(): JSX.Element {
                       title="Submit a remix or edit"
                       subtitle="Share your remix or stem edit in Files"
                       onClick={() => useStore.getState().openCommunityEditSubmit()}
+                    />
+                    <ShortcutCard
+                      icon={<Library size={18} className="text-accent" />}
+                      title="Library tools"
+                      subtitle="Import from Spotify, back up, download everything"
+                      onClick={() => useLibraryTools.getState().openTools('spotify')}
+                    />
+                    <ShortcutCard
+                      icon={<BookOpenText size={18} className="text-accent" />}
+                      title="Juice Lore"
+                      subtitle="His life and music, with a source for every fact"
+                      onClick={() => setActiveView('lore')}
+                    />
+                    <ShortcutCard
+                      icon={<AtSign size={18} className="text-accent" />}
+                      title="Official socials"
+                      subtitle="His estate's accounts and Live Free 999"
+                      onClick={() => setActiveView('socials')}
                     />
                   </ToolsTile>
                 )}

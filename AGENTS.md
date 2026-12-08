@@ -437,6 +437,21 @@ can't go in a public one: every add-to-playlist picker checks both. List and
 detail payloads carry URL avatars only (custom avatars are 500 KB data URIs);
 the collaborators endpoint has the full ones.
 
+**Song comments.** Spotify-style comments on catalogue songs (backend
+`library/comments.py`, `docs/26-song-comments.md`; client
+`lib/songCommentsApi.ts`; UI `components/SongComments.tsx`, shown in Song
+info, on the track page and in Now Playing in place of lyrics; terminal
+`comments`). Threads are one level deep: a reply to a reply joins its thread,
+and a top-level comment deleted with replies left becomes a `deleted`
+placeholder. Reading is public; managers and administrators delete anyone's.
+Likes and posting are optimistic. Pages are cached per song at module level,
+so Now Playing reopens on them. Whether Now Playing shows comments, and which
+thread to open, lives in `lib/commentsPanel.ts` (`openComments`), shared by
+Now Playing's toggle, the player bar's `CommentsBarButton` and reply notices:
+a reply reaches the parent's author as `song_comment.reply` on the
+notifications socket, and `SongCommentNotifier`'s target plays the song and
+opens that thread (`GET /library/comments/{id}/` fetches a thread that isn't
+on a loaded page). Author avatars are URL-only, like playlist payloads.
 
 A top-level comment can carry `position_ms`. Only Now Playing's composer
 offers one (`allowTime`: the playhead when the box gets focus, removable);
@@ -497,6 +512,8 @@ it draws its own `QueuePage` header.
 **Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. The missing-info board is `songExtrasApi.getMissingSongs` (audio first unless `sort=era`), not a new endpoint.
 
 **Ratings and reviews.** 1-5 stars plus an optional review per (song, user) (backend `library/ratings.py`, `docs/31-ratings-and-reviews.md`; client `lib/ratingsApi.ts`, `lib/songRatings.ts`, UI `SongRatings`, `StarRating`; terminal `rate`, `unrate`, `ratings`, `rating`). `Song.rating_avg` / `rating_count` ride on every song payload, but `/songs/` is cached 5 minutes, so read a song's numbers through `useLiveRating` (it lays what this device learned over the payload), and set stars only through `rateSong` / `unrateSong` (optimistic, rollback, shared across views and tabs by a BroadcastChannel). `mine` is `undefined` until fetched (`loadMyRating`), `null` for not rated. Only ratings with text are listed as reviews; stars alone still count. Anything that changes ratings outside `ratings.py` (admin, scripts) must call `refresh_song_rating`, or the song's average goes stale. `ratings/top/` ranks by a Bayesian average; don't sort by `rating_avg` alone.
+
+**Library extras.** One dialog, Library tools (`LibraryToolsModal`, opened through `useLibraryTools` in `store/libraryToolsStore.ts` from the Tools menu, Home → Tools and the Library's Import menu; on `web` the Playlists New menu), with three tabs. **Spotify import**: `POST /library/import/spotify/` (backend `library/spotify_import.py`, `docs/42-library-import.md`) lists a public playlist's tracks with the server's own Spotify key (`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` in the server env; 501 without them, and client-credentials keys can't read private or Spotify's editorial playlists), or a CSV export is parsed on the device. Matching is `lib/spotifyImport.ts`, which imports nothing so `scripts/spotify-import.test.cjs` can run it; keep it that way. Never ask for or send a Spotify login. **Backup**: `lib/libraryBackup.ts`, a JSON file (`format: "unreleased-library"`, `version`) of likes, owned playlists as playlist item inputs, device playlists, folders and song prefs. Import only merges: a same-named playlist that already holds every entry is skipped, otherwise it becomes "(imported)"; donor and local entries never go into a public one; prefs fill empty fields only. **Download everything**: `lib/libraryZip.ts` plans the files first (count and a size guess from length and file type) and saves through `clientZip`, so call `openLibraryZipTarget` before any await. Songs with no audio go in as `.txt` facts: a `ZipItem` with a `blob` is written as is. The ZIP tab is hidden when `IS_MOBILE`. Terminal: `import spotify`, `library export|import|zip|tools`.
 
 **Charts and DNA.** Charts (`charts`, `/charts`, `ChartsView`,
 `hooks/useChartsPage.ts`; backend `docs/39-charts.md`) reads
