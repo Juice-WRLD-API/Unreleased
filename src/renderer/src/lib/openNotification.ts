@@ -5,11 +5,30 @@
 import { useChatStore } from '../store/chatStore'
 import { useStore } from '../store/useStore'
 import type { NotificationTarget } from './notificationHistory'
+import { openComments } from './commentsPanel'
+import { getSongById, songToTrack } from './juicewrldApi'
 
 export function openNotificationTarget(target: NotificationTarget): void {
   if (target.view === 'lyrics') {
     // A finished lyrics job: the Synced lyrics dialog, open on that job.
     useStore.getState().openLyricsGen({ tab: 'jobs', jobId: target.jobId })
+    return
+  }
+  if (target.view === 'song') {
+    // A reply to a song comment: play the song (unless it's on already) and
+    // open Now Playing's comments on that thread. Older entries carry no
+    // comment and open Song info, where the comments also are.
+    if (target.commentId == null) {
+      useStore.getState().setInfoSongId(target.songId)
+      return
+    }
+    const st = useStore.getState()
+    const playing = st.currentTrack?.id === `jw-${target.songId}` && !st.radioFmActive
+    const open = (): void => openComments({ songId: target.songId, commentId: target.commentId as number })
+    if (playing) { open(); return }
+    getSongById(target.songId)
+      .then((song) => { useStore.getState().playTrack(songToTrack(song)); open() })
+      .catch(() => useStore.getState().setInfoSongId(target.songId))
     return
   }
   if (target.view === 'news') {

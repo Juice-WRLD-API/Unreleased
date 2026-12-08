@@ -249,6 +249,15 @@ interface AppState {
   // Ramp volume down briefly on pause (and back up on resume) instead of
   // cutting the audio off instantly.
   pauseFadeEnabled: boolean
+  // The player bar's seek bar as a waveform (WaveformSeek, lib/waveformApi),
+  // with the playing song's timed comments above it and popping up as the
+  // song reaches them. Phones show the markers on WRLD's scrubber only.
+  waveformSeek: boolean
+  seekBarComments: boolean
+  commentPopups: boolean
+  setWaveformSeek: (enabled: boolean) => void
+  setSeekBarComments: (enabled: boolean) => void
+  setCommentPopups: (enabled: boolean) => void
   sleepTimerEnd: number | null
   audioOutput: string
   accentColor: string
@@ -1653,6 +1662,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   crossfadeEnabled: ls.get<boolean>('crossfadeEnabled') ?? false,
   crossfadeDuration: ls.get<number>('crossfadeDuration') ?? 5,
   pauseFadeEnabled: ls.get<boolean>('pauseFadeEnabled') ?? false,
+  waveformSeek: ls.get<boolean>('waveformSeek') ?? true,
+  seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
+  commentPopups: ls.get<boolean>('commentPopups') ?? true,
   sleepTimerEnd: null,
   audioOutput: ls.get<string>('audioOutput') ?? '',
   accentColor: ls.get<string>('accentColor') ?? '#1db954',
@@ -1696,6 +1708,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
     get()._scheduleProfilePush(['userSettings'])
   },
   setPauseFade: (enabled) => { set({ pauseFadeEnabled: enabled }); ls.set('pauseFadeEnabled', enabled); get()._scheduleProfilePush(['userSettings']) },
+  setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
+  setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },
+  setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },
   setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd }),
   setAudioOutput: (deviceId) => { set({ audioOutput: deviceId }); ls.set('audioOutput', deviceId) },
   setPreferOgVersion: (enabled) => { set({ preferOgVersion: enabled }); ls.set('preferOgVersion', enabled); get()._scheduleProfilePush(['userSettings']) },

@@ -63,6 +63,7 @@ const NOT_APPLICABLE = {
   'juicewrldApi.loadAllSongs': 'bulk /songs/ load behind song, find and lookup',
   'juicewrldApi.matchLocalSongCover': 'client-side cover matching',
   'appVersion.useCommitStatus': 'React hook over the /changelog data',
+  'commentsPanel.useCommentSummary': 'React hook over loadCommentSummary; comments post refreshes the same summary',
   'serviceStatus.startOutageMonitor': 'starts the background monitor in the main window; its /health/ check is `downtime retry`',
   'serviceStatus.noteApiResult': 'apiClient reports each request to the outage monitor; its /health/ check is `downtime retry`',
   'clientZip.*': 'client-side zipping behind get',

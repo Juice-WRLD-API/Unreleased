@@ -6,6 +6,9 @@ import LyricsDisplay from './LyricsDisplay'
 import { smallCoverUrl } from '../lib/juicewrldApi'
 import { ProgressiveCover } from './ProgressiveCover'
 import { useLyricsVisible, lyricsLoading } from '../lib/lyrics'
+import { trackIdToSongId } from '../lib/userApi'
+import SongComments from './SongComments'
+import { clearCommentFocus, useCommentsPanel } from '../lib/commentsPanel'
 
 export default function NowPlaying(): JSX.Element {
   const {
@@ -27,6 +30,13 @@ export default function NowPlaying(): JSX.Element {
 
   const hasLyricsNatural = !!(currentTrackFull?.lyrics || currentTrackFull?.syncedLyrics)
   const hasLyrics = useLyricsVisible(hasLyricsNatural, lyricsOverride, lyricsLoading(currentTrack, currentTrackFull))
+  // Comments are on catalogue songs only; files and local tracks have none.
+  const songId = currentTrack ? trackIdToSongId(currentTrack.id) : null
+  // Shared with the player bar's comment button and reply notices.
+  const showComments = useCommentsPanel((s) => s.open)
+  const focus = useCommentsPanel((s) => s.focus)
+  const setShowComments = (open: boolean): void => useCommentsPanel.setState({ open, focus: null })
+  const commentsOpen = showComments && songId != null
 
   return (
     <div
@@ -52,6 +62,16 @@ export default function NowPlaying(): JSX.Element {
         <div className="flex items-center justify-between px-5 pb-3 pt-5 shrink-0">
           <h2 className="text-text-primary font-semibold text-sm uppercase tracking-widest truncate min-w-0">Now Playing</h2>
           <div className="flex items-center gap-2 shrink-0">
+            {songId != null && (
+              <button
+                onClick={() => setShowComments(!showComments)}
+                className={`transition-colors ${showComments ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`}
+                title={showComments ? (hasLyrics ? 'Show lyrics' : 'Hide comments') : 'Comments'}
+                aria-pressed={showComments}
+              >
+                <MessageCircle size={16} />
+              </button>
+            )}
             {currentTrack && (
               <button
                 onClick={() => setArtCollapsed(!artCollapsed)}
@@ -78,7 +98,7 @@ export default function NowPlaying(): JSX.Element {
             <p className="text-text-muted text-sm text-center">Play a track to see it here</p>
           </div>
         ) : (
-          <div className={hasLyrics ? 'contents' : 'flex-1 min-h-0 flex flex-col justify-center'}>
+          <div className={hasLyrics || commentsOpen ? 'contents' : 'flex-1 min-h-0 flex flex-col justify-center'}>
             {(() => {
               const artSrc = currentTrackFull?.albumArt ?? currentTrack.imageUrl
               return !artCollapsed && (
@@ -118,7 +138,17 @@ export default function NowPlaying(): JSX.Element {
                 </div>
               )
             })()}
-            {hasLyrics && (
+            {commentsOpen ? (
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
+                <SongComments
+                  key={songId}
+                  songId={songId}
+                  allowTime
+                  focusCommentId={focus && focus.songId === songId ? focus.commentId : null}
+                  onFocused={clearCommentFocus}
+                />
+              </div>
+            ) : hasLyrics && (
               <div className="flex-1 min-h-0 overflow-hidden">
                 <LyricsDisplay />
               </div>

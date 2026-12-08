@@ -30,6 +30,9 @@ import RadioChatPanel from './RadioChatPanel'
 import { getSkin } from '../lib/skins'
 import { IS_IOS } from '../lib/platform'
 import { Sheet, SheetItem, SheetDivider } from './mobile/Sheet'
+import SongComments from './SongComments'
+import { SeekCommentMarkers } from './WaveformSeek'
+import { clearCommentFocus, closeComments, useCommentsPanel } from '../lib/commentsPanel'
 import { useDragReorder } from './mobile/useDragReorder'
 import { useLongPress } from './mobile/useLongPress'
 import { useBackToClose } from '../hooks/useBackToClose'
@@ -112,7 +115,16 @@ export default function WrldView(): JSX.Element {
   // "is this a dark look" - Ocean, Mocha, etc. need the dark treatment too.
   const isDarkSkin = getSkin(theme).dark
 
-  const [sheet, setSheet] = useState<'radio' | 'versions' | null>(null)
+  const [sheet, setSheet] = useState<'radio' | 'versions' | 'comments' | null>(null)
+  // Song comments in a sheet: from the Comments chip, or a reply notice
+  // (openComments in lib/commentsPanel brings phones here).
+  const commentsWanted = useCommentsPanel((s) => s.open)
+  const commentFocus = useCommentsPanel((s) => s.focus)
+  const commentSongId = !radioFmActive && currentTrack ? userApi.trackIdToSongId(currentTrack.id) : null
+  useEffect(() => {
+    if (commentsWanted && commentSongId != null) setSheet('comments')
+  }, [commentsWanted, commentSongId])
+  const closeCommentsSheet = (): void => { setSheet(null); closeComments() }
   // Which tab of the 999 FM sheet is showing. The Chat chip opens it straight on chat.
   const [fmSheetTab, setFmSheetTab] = useState<'radio' | 'chat'>('radio')
   const openFmSheet = (tab: 'radio' | 'chat'): void => { setFmSheetTab(tab); setSheet('radio') }
@@ -507,6 +519,9 @@ export default function WrldView(): JSX.Element {
               shows in red. Each keeps its name as its accessible label. */}
           <div className="flex items-stretch justify-evenly">
             <ActionChip icon={MicVocal} label="Lyrics" onClick={() => setLyricsOpen(true)} light={textIsDark} />
+            {commentSongId != null && (
+              <ActionChip icon={MessageSquareText} label="Comments" onClick={() => setSheet('comments')} light={textIsDark} />
+            )}
             {!radioFmActive && songVersions.length > 0 && (
               <ActionChip icon={Layers} label="Versions" onClick={() => setSheet('versions')} light={textIsDark} />
             )}
@@ -666,6 +681,21 @@ export default function WrldView(): JSX.Element {
       )}
 
       {/* ── Other versions ───────────────────────────────────────────────── */}
+      {sheet === 'comments' && commentSongId != null && (
+        <Sheet onClose={closeCommentsSheet} title="Comments">
+          <div className="px-5 pb-4">
+            <SongComments
+              key={commentSongId}
+              songId={commentSongId}
+              allowTime
+              focusCommentId={commentFocus && commentFocus.songId === commentSongId ? commentFocus.commentId : null}
+              onFocused={clearCommentFocus}
+              onLeave={closeCommentsSheet}
+            />
+          </div>
+        </Sheet>
+      )}
+
       {sheet === 'versions' && (
         <Sheet onClose={() => setSheet(null)} title="Other versions">
           {songVersions.map((v, i) => (
@@ -1665,6 +1695,7 @@ const ProgressBar = memo(function ProgressBar({ txtPri, txtSec, trackBg }: { txt
           document.addEventListener('touchcancel', onCancel)
         }}
       >
+        <SeekCommentMarkers className="absolute inset-x-0 -top-1.5 h-2.5" />
         {/* Apple Music's scrubber: no thumb at rest, just a thin line that
             swells under the finger (scaleY, so nothing reflows) and brightens
             from its resting dim. */}

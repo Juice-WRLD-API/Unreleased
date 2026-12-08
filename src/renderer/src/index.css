@@ -421,6 +421,82 @@ input[type='range']:active::-moz-range-thumb {
   background: linear-gradient(to right, var(--accent) var(--val, 0%), var(--surface-overlay) var(--val, 0%));
 }
 
+/* Waveform seek bar (components/WaveformSeek.tsx). The bars are a mask
+   (--wf-mask, drawn once per width) over two color layers, so skin changes
+   need no redraw; the played layer is clipped from a store subscription. Once
+   the bars are in, the range input stays on top, invisible, for seeking. */
+.waveform-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-mask-image: var(--wf-mask);
+  mask-image: var(--wf-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+.waveform-layer--rest { background: color-mix(in srgb, var(--text-primary) 26%, transparent); }
+.waveform-layer--played { background: var(--accent); will-change: transform; }
+.waveform-seek .progress-track input[type='range'] { width: 100%; }
+.waveform-seek.is-ready .progress-track input[type='range'] { opacity: 0; }
+/* The loading sweep runs along the bars instead of the line. */
+.waveform-seek.is-ready .player-loading--range {
+  top: 0;
+  height: 100%;
+  margin-top: 0;
+  border-radius: 0;
+  -webkit-mask-image: var(--wf-mask);
+  mask-image: var(--wf-mask);
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+}
+.waveform-seek.is-ready .waveform-wave:has(input:focus-visible) {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.55);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.waveform-hover-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--text-primary);
+  opacity: 0.55;
+  pointer-events: none;
+}
+.waveform-marker {
+  transform: translateX(-50%);
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+.waveform-marker:hover,
+.waveform-marker:focus-visible { transform: translateX(-50%) scale(1.25); }
+/* A timed comment popping up as the song reaches it: a small rise and fade,
+   transform and opacity only. The tail points at the comment's time. */
+.waveform-popup {
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1), transform 0.5s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+.waveform-popup.is-visible { opacity: 1; transform: none; pointer-events: auto; }
+.waveform-popup::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: var(--tail, 50%);
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--border);
+}
+@media (prefers-reduced-motion: reduce) {
+  .waveform-popup { transition: opacity 0.2s linear; transform: none; }
+  .waveform-marker { transition: none; }
+  .waveform-marker:hover, .waveform-marker:focus-visible { transform: translateX(-50%); }
+}
+
 /* Song still loading: a soft highlight sweeps along the player's progress
    line. Sits over the line, so the bar itself keeps its position. --sweep is
    the highlight's color: the accent by default, the line's own color on the

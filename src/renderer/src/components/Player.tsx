@@ -53,6 +53,8 @@ import { SessionEditNotFoundError, peekSessionEditFile } from '../lib/sessionEdi
 import { showPlaybackNotice } from '../lib/playbackNotice'
 import { showQueueEndedToast } from '../lib/queueEndedToast'
 import PartyBarButton from './PartyBarButton'
+import CommentsBarButton from './CommentsBarButton'
+import WaveformSeek from './WaveformSeek'
 import PlaybackNotice from './PlaybackNotice'
 import { ensureDonorCover } from '../lib/donorCoverArt'
 import { showAppToast } from '../lib/appToast'
@@ -3122,7 +3124,9 @@ export default function Player(): JSX.Element {
                 ? <FmElapsedTime />
                 : <ElapsedTime />}
             </span>
-            <div className="flex-1 progress-track relative">
+            {/* A waveform with the song's timed comments when that's on;
+                the plain range otherwise (and for FM, local and donor files). */}
+            <WaveformSeek seekDrag={seekDrag} radioFmActive={radioFmActive}>
               <SeekRange
                 seekDrag={seekDrag} radioFmActive={radioFmActive}
                 onMouseDown={radioFmActive ? undefined : handleSeekMouseDown}
@@ -3138,7 +3142,7 @@ export default function Player(): JSX.Element {
                 disabled={!currentTrack}
               />
               <span className={`player-loading player-loading--range ${audioLoading ? 'on' : ''}`} />
-            </div>
+            </WaveformSeek>
             <span className="text-text-muted text-xs w-10 tabular-nums">
               {radioFmActive ? formatDuration(Math.floor(fmDurationMs / 1000)) : formatDuration(duration)}
             </span>
@@ -3148,6 +3152,8 @@ export default function Player(): JSX.Element {
         {/* Right: equalizer + queue + NP + volume */}
         <div className="flex items-center gap-2 xl:gap-3 shrink-0 justify-end">
           <PartyBarButton />
+
+          <CommentsBarButton />
 
           {/* Equalizer (EQ, balance, mono, skip silence, playback speed).
               Stays visible during FM - the effects chain applies to the live
