@@ -7,27 +7,70 @@ import {
 import { isAbortError } from '../lib/apiClient'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
+import { getSongById, songToTrack, type JWApiSong } from '../lib/juicewrldApi'
+import { lazyOverlay } from '../lib/lazyView'
+import { useStore } from '../store/useStore'
+import { useCanEdit } from '../hooks/useChannelRoles'
 import { useListMotion } from '../hooks/useListMotion'
 import ThemedSelect from './ThemedSelect'
+import type { SongContextMenuState } from './SongContextMenu'
 import { relativeTime } from './adminShared'
 import { ConfirmButton, MODE_INFO, ModeTile, StatusPill, sourceHint } from './lyricsGenShared'
 
 // The "Your jobs" and "All jobs" tabs of the Synced lyrics dialog. Rows open
 // the job in the dialog's job view; finished jobs can be deleted from here,
-// and administrators can cancel anyone's running job.
+// and administrators can cancel anyone's running job. A row made from a
+// catalogue song right-clicks to the usual song menu.
+
+// Right-click only, so it loads on the first right-click.
+const SongContextMenu = lazyOverlay(() => import('./SongContextMenu'))
 
 const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const ADMIN_PAGE = 25
 const ADMIN_POLL_MS = 5000
 
-function JobRow({ job, user, onOpen, action }: {
+// A job only names its song (id, name, path), and the menu needs the whole
+// Track, so the song is fetched on right-click (cached after the first time).
+function useJobSongMenu(): { open: (job: LyricsGenJobSummary, e: React.MouseEvent) => void; menu: JSX.Element | null } {
+  const canEdit = useCanEdit()
+  const [state, setState] = useState<(SongContextMenuState & { song: JWApiSong }) | null>(null)
+  // Only the latest right-click opens, if an earlier lookup answers late.
+  const reqRef = useRef(0)
+
+  const open = (job: LyricsGenJobSummary, e: React.MouseEvent): void => {
+    const songId = job.source?.song?.id
+    if (songId == null) return
+    e.preventDefault()
+    const { clientX: x, clientY: y } = e
+    const req = ++reqRef.current
+    getSongById(songId).then(
+      (song) => { if (req === reqRef.current) setState({ track: songToTrack(song), songId, x, y, song }) },
+      (err) => { if (req === reqRef.current) showAppToast(errorMessage(err, 'Could not load this song')) },
+    )
+  }
+
+  const menu = state && (
+    <SongContextMenu
+      state={state}
+      song={state.song}
+      onClose={() => setState(null)}
+      canEdit={canEdit}
+      onInfo={() => useStore.getState().setInfoSongId(state.songId as number)}
+      onPlay={() => useStore.getState().playTrack(state.track)}
+    />
+  )
+  return { open, menu }
+}
+
+function JobRow({ job, user, onOpen, onMenu, action }: {
   job: LyricsGenJobSummary
   user?: string
   onOpen: () => void
+  onMenu: (e: React.MouseEvent) => void
   action?: React.ReactNode
 }): JSX.Element {
   return (
-    <div data-flip-key={job.id} className="flex items-center gap-1 pr-2 rounded-xl hover:bg-surface-overlay/70 transition-colors">
+    <div data-flip-key={job.id} onContextMenu={onMenu} className="flex items-center gap-1 pr-2 rounded-xl hover:bg-surface-overlay/70 transition-colors">
       <button onClick={onOpen} className="flex-1 min-w-0 flex items-center gap-3 pl-2.5 py-2.5 text-left">
         <ModeTile mode={job.mode} status={job.status} />
         <span className="flex-1 min-w-0">
@@ -58,6 +101,7 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
 }): JSX.Element {
   const listRef = useRef<HTMLDivElement>(null)
   useListMotion(listRef)
+  const songMenu = useJobSongMenu()
   const [deleting, setDeleting] = useState<string | null>(null)
 
   const remove = async (id: string): Promise<void> => {
@@ -108,6 +152,7 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
             key={j.id}
             job={j}
             onOpen={() => onOpen(j.id)}
+            onMenu={(e) => songMenu.open(j, e)}
             action={isFinished(j) && (
               <ConfirmButton iconOnly icon={Trash2} label="Delete" confirmLabel="Delete?" busy={deleting === j.id} onConfirm={() => void remove(j.id)} />
             )}
@@ -129,6 +174,7 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
           </button>
         </div>
       )}
+      {songMenu.menu}
     </div>
   )
 }
@@ -206,6 +252,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
   const [cancelling, setCancelling] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   useListMotion(listRef)
+  const songMenu = useJobSongMenu()
 
   useEffect(() => {
     const t = window.setTimeout(() => setUser(userQuery.trim()), 350)
@@ -317,6 +364,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
               job={j}
               user={j.user.username}
               onOpen={() => onOpen(j.id)}
+              onMenu={(e) => songMenu.open(j, e)}
               action={!isFinished(j) && (
                 <ConfirmButton iconOnly icon={CircleStop} label="Cancel" confirmLabel="Cancel?" busy={cancelling === j.id} onConfirm={() => void cancel(j.id)} />
               )}
@@ -335,6 +383,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
           </button>
         )}
       </div>
+      {songMenu.menu}
     </div>
   )
 }

@@ -19,8 +19,11 @@
 // only along their own kind of line), never becomes the lit line while it
 // plays over another, and in word mode it is timed in a pass of its own
 // (SyncPass), since it's sung while the line above is still being tapped.
+// Words in brackets inside a line ("I'm still here (yeah)") are adlibs too:
+// that pass taps them, the lyrics pass skips them, but they keep the line's
+// order, since the players light a line's words one after another.
 import type { LyricsSegment } from './lyricsGenApi'
-import { isBackgroundText, leadLineEnd } from './lyricBackground'
+import { bracketedWords, isBackgroundText, leadLineEnd } from './lyricBackground'
 
 export interface SyncWord { text: string; start: number | null; estimated?: boolean }
 
@@ -158,9 +161,27 @@ const visible = (l: SyncLine | undefined): boolean => !!l && !l.hidden
 /** Lines that have words to time in word mode. */
 const wordy = (l: SyncLine | undefined): boolean => visible(l) && !!l!.text
 
-/** A shown line wholly in brackets: what an adlib pass times. */
+/** A shown line wholly in brackets. */
 export const isAdlibLine = (l: SyncLine | undefined): boolean => wordy(l) && isBackgroundText(l!.text)
-const inPass = (l: SyncLine | undefined, pass?: SyncPass): boolean => !pass || (pass === 'adlibs') === isAdlibLine(l)
+
+/** Which words of a line are adlibs: the ones in brackets. */
+export const adlibWords = (l: SyncLine | undefined): boolean[] => (wordy(l) ? bracketedWords(wordsOf(l!).map((w) => w.text)) : [])
+
+/** Adlibs in the lyrics: runs of bracketed words, a whole bracketed line being one. */
+export function adlibCount(lines: SyncLine[]): number {
+  let n = 0
+  for (const l of lines) adlibWords(l).forEach((a, j, all) => { if (a && !all[j - 1]) n++ })
+  return n
+}
+
+/** The words of line `i` a pass taps (all of them with no pass), in order. */
+function passWords(lines: SyncLine[], i: number, pass?: SyncPass): number[] {
+  const l = lines[i]
+  if (!wordy(l)) return []
+  const ws = wordsOf(l)
+  if (!pass) return ws.map((_, j) => j)
+  return adlibWords(l).flatMap((a, j) => (a === (pass === 'adlibs') ? [j] : []))
+}
 
 /**
  * The background lines, each with the line it's sung over: bracketed lines
@@ -231,10 +252,14 @@ export function stepTarget(lines: SyncLine[], t: SyncTarget, by: 1 | -1, mode: S
     return t
   }
   // From a whole line, down is its first word and up the last word above.
-  const j = t.word === null ? (by > 0 ? 0 : -1) : t.word + by
-  if (j >= 0 && j < wordsOf(lines[t.line]).length && wordy(lines[t.line])) return { line: t.line, word: j }
+  const here = passWords(lines, t.line, pass)
+  const j = t.word === null
+    ? (by > 0 ? here[0] : undefined)
+    : by > 0 ? here.find((k) => k > t.word!) : here.filter((k) => k < t.word!).pop()
+  if (j !== undefined) return { line: t.line, word: j }
   for (let i = t.line + by; i >= 0 && i < lines.length; i += by) {
-    if (wordy(lines[i]) && inPass(lines[i], pass)) return { line: i, word: by > 0 ? 0 : wordsOf(lines[i]).length - 1 }
+    const ws = passWords(lines, i, pass)
+    if (ws.length) return { line: i, word: by > 0 ? ws[0] : ws[ws.length - 1] }
   }
   return t
 }
@@ -250,10 +275,12 @@ export function firstTarget(lines: SyncLine[], mode: SyncMode, untimed = true, p
       first ??= { line: i, word: null }
       if (untimed && lineStart(l) === null) return { line: i, word: null }
     } else {
-      if (!wordy(l) || !inPass(l, pass)) continue
-      first ??= { line: i, word: 0 }
-      const j = wordsOf(l).findIndex((w) => w.start === null)
-      if (untimed && j >= 0) return { line: i, word: j }
+      const js = passWords(lines, i, pass)
+      if (!js.length) continue
+      first ??= { line: i, word: js[0] }
+      const ws = wordsOf(l)
+      const j = js.find((k) => ws[k].start === null)
+      if (untimed && j !== undefined) return { line: i, word: j }
     }
   }
   return untimed ? null : first
@@ -263,17 +290,19 @@ export function firstTarget(lines: SyncLine[], mode: SyncMode, untimed = true, p
 export function syncProgress(lines: SyncLine[], mode: SyncMode, pass?: SyncPass): { done: number; total: number } {
   let done = 0
   let total = 0
-  for (const l of lines) {
+  lines.forEach((l, i) => {
     if (mode === 'lines') {
-      if (!visible(l)) continue
+      if (!visible(l)) return
       total++
       if (lineStart(l) !== null) done++
-    } else if (wordy(l) && inPass(l, pass)) {
-      const ws = wordsOf(l)
-      total += ws.length
-      done += ws.filter((w) => w.start !== null).length
+      return
     }
-  }
+    const ws = wordsOf(l)
+    for (const j of passWords(lines, i, pass)) {
+      total++
+      if (ws[j].start !== null) done++
+    }
+  })
   return { done, total }
 }
 
@@ -531,6 +560,37 @@ export function setAdlib(lines: SyncLine[], i: number, on: boolean): SyncLine[] 
       carry = null
     }
     if (!next.length) return lines
+  }
+  const text = next.map((w) => w.text).join(' ')
+  return put(lines, i, touch(l, { text, words: l.words ? next : null }))
+}
+
+/** Makes one word of a line an adlib (puts it in brackets), or takes away
+ *  the brackets around it, from the whole run it's in. Times stay. A line
+ *  left wholly in brackets is an adlib line, the same as setAdlib makes. */
+export function setWordAdlib(lines: SyncLine[], i: number, j: number, on: boolean): SyncLine[] {
+  const l = lines[i]
+  const ws = l ? wordsOf(l) : []
+  const marks = adlibWords(l)
+  if (!ws[j] || on === marks[j]) return lines
+  const next = ws.slice()
+  if (on) {
+    next[j] = { ...ws[j], text: `(${ws[j].text})` }
+  } else {
+    let a = j
+    while (a > 0 && marks[a - 1] && !ws[a].text.startsWith('(')) a--
+    let b = j
+    while (b < ws.length - 1 && marks[b + 1] && !ws[b].text.includes(')')) b++
+    next[a] = { ...next[a], text: next[a].text.replace('(', '') }
+    next[b] = { ...next[b], text: next[b].text.replace(/\)(?!.*\))/, '') }
+    // A bracket that stood on its own goes; its time goes to the word after it.
+    for (const k of a === b ? [a] : [b, a]) {
+      if (next[k].text || next.length < 2) continue
+      const carry = next[k].start
+      next.splice(k, 1)
+      if (next[k] && next[k].start === null) next[k] = { ...next[k], start: carry }
+    }
+    if (next.some((w) => !w.text)) return lines
   }
   const text = next.map((w) => w.text).join(' ')
   return put(lines, i, touch(l, { text, words: l.words ? next : null }))

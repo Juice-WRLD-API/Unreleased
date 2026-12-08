@@ -114,3 +114,41 @@ test('setAdlib puts a line in brackets and back, keeping word times', () => {
   assert.deepEqual(plain(off[0].words.map(w => w.start)), [1, 1.4])
   assert.equal(sync.setAdlib(off, 0, false), off)
 })
+
+test("bracketedWords: words inside balanced brackets, the players' rule", () => {
+  assert.deepEqual(plain(background.bracketedWords(["I'm", 'still', 'here', '(yeah)'])), [false, false, false, true])
+  assert.deepEqual(plain(background.bracketedWords(['(oh', 'yeah)', 'I', 'know'])), [true, true, false, false])
+  assert.deepEqual(plain(background.bracketedWords(['a', '(stray', 'bracket'])), [false, false, false])
+})
+
+test('sync model: words in brackets inside a line are tapped with the adlibs', () => {
+  const lines = sync.linesFromPlain(["I'm still here (yeah)", '(adlib line)', 'Next (uh) one'].join('\n'))
+  assert.equal(sync.adlibCount(lines), 3)
+  assert.deepEqual(plain(sync.stepTarget(lines, { line: 0, word: 2 }, 1, 'words', 'lead')), { line: 2, word: 0 })
+  assert.deepEqual(plain(sync.stepTarget(lines, { line: 2, word: 0 }, 1, 'words', 'lead')), { line: 2, word: 2 })
+  assert.deepEqual(plain(sync.firstTarget(lines, 'words', true, 'adlibs')), { line: 0, word: 3 })
+  assert.deepEqual(plain(sync.stepTarget(lines, { line: 0, word: 3 }, 1, 'words', 'adlibs')), { line: 1, word: 0 })
+  assert.deepEqual(plain(sync.stepTarget(lines, { line: 1, word: 1 }, 1, 'words', 'adlibs')), { line: 2, word: 1 })
+  assert.deepEqual(plain(sync.stepTarget(lines, { line: 2, word: 1 }, -1, 'words', 'adlibs')), { line: 1, word: 1 })
+  assert.deepEqual(plain(sync.syncProgress(lines, 'words', 'adlibs')), { done: 0, total: 4 })
+  assert.deepEqual(plain(sync.syncProgress(lines, 'words', 'lead')), { done: 0, total: 5 })
+})
+
+test('setWordAdlib brackets one word and takes the brackets back, keeping times', () => {
+  const lines = sync.parseSyncedLyrics('[0:01.00] <0:01.00>still <0:01.40>here <0:01.80>yeah<0:02.00>')
+  const on = sync.setWordAdlib(lines, 0, 2, true)
+  assert.equal(on[0].text, 'still here (yeah)')
+  assert.deepEqual(plain(on[0].words.map(w => w.start)), [1, 1.4, 1.8])
+  assert.equal(sync.setWordAdlib(on, 0, 2, true), on)
+  assert.equal(sync.setWordAdlib(on, 0, 2, false)[0].text, 'still here yeah')
+  // Off on any word of a run takes the run's brackets away.
+  const run = sync.linesFromPlain('I know (oh yeah) (uh)')
+  assert.equal(sync.setWordAdlib(run, 0, 3, false)[0].text, 'I know oh yeah (uh)')
+  // Bracketing every word one by one leaves a whole adlib line.
+  const all = sync.setWordAdlib(sync.linesFromPlain('yeah'), 0, 0, true)
+  assert.equal(sync.isAdlibLine(all[0]), true)
+  // A bracket standing on its own goes, its time to the word after it.
+  const loose = sync.parseSyncedLyrics('[0:01.00] <0:01.00>go <0:01.20>( <0:01.30>yeah )<0:02.00>')
+  const off = sync.setWordAdlib(loose, 0, 2, false)
+  assert.deepEqual(plain(off[0].words.map(w => [w.text, w.start])), [['go', 1], ['yeah', 1.3]])
+})

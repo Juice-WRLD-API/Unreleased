@@ -17,13 +17,13 @@ export default function PartyBarButton(): JSX.Element | null {
       onClick={() => useStore.getState().setActiveView('party')}
       title={`Listening party ${formatPartyCode(party.code)} · ${listening} listening${following ? '' : ' · not in sync'}`}
       aria-label="Open the listening party"
-      className={`relative transition-colors ${onPage || following ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+      className={`bar-tool ${onPage || following ? 'is-on' : ''}`}
     >
       <Users size={16} />
-      <span className="absolute -top-1.5 -right-1.5 text-[9px] font-bold bg-accent text-black rounded-full min-w-3.5 h-3.5 px-0.5 flex items-center justify-center leading-none">
+      <span className="bar-badge">
         {Math.min(listening, 99)}
       </span>
-      {unread > 0 && !onPage && <span className="absolute -bottom-1 -right-1 w-2 h-2 rounded-full bg-red-500" aria-label="New messages" />}
+      {unread > 0 && !onPage && <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-red-500" aria-label="New messages" />}
     </button>
   )
 }

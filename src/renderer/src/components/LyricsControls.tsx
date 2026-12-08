@@ -150,6 +150,10 @@ export default function LyricsControls(): JSX.Element {
           </>
         )}
 
+      {/* The fisheye is always in the cover's colors. */}
+      {fisheye ? (
+        <p className="text-text-muted text-xs">Fisheye takes its colors from the cover.</p>
+      ) : (
       <div className="flex flex-col gap-3">
         <p className="text-text-secondary text-xs -mb-1">Colors</p>
         <LyricColorRow
@@ -167,6 +171,7 @@ export default function LyricsControls(): JSX.Element {
           onChange={setLyricsColorInactive}
         />
       </div>
+      )}
     </div>
   )
 }

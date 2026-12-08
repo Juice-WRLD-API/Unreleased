@@ -438,6 +438,45 @@ input[type='range']:active::-moz-range-thumb {
 }
 .waveform-layer--rest { background: color-mix(in srgb, var(--text-primary) 26%, transparent); }
 .waveform-layer--played { background: var(--accent); will-change: transform; }
+
+/* The desktop player bar (Player.tsx), in the look of WRLD's player dock
+   (desktop/pages/player.css): round buttons that take a fill on hover and stay
+   lit while on, groups set apart by thin rules, and the played part of the
+   seek line and the volume in the skin's text color rather than the accent.
+   A rule with nothing before it (a group with no buttons for this song) or
+   right after another rule isn't drawn. */
+.bar-tool {
+  position: relative; flex: none; display: grid; place-items: center;
+  width: 2rem; height: 2rem; border-radius: 9999px; color: var(--text-secondary);
+  transition: color 0.2s, background-color 0.2s, transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.bar-tool:hover { color: var(--text-primary); background: var(--fill); }
+.bar-tool:active { transform: scale(0.9); }
+.bar-tool.is-strong { color: var(--text-primary); }
+.bar-tool.is-on { color: var(--text-primary); background: var(--fill-strong); }
+.bar-tool:disabled { opacity: 0.3; cursor: not-allowed; background: none; transform: none; }
+.bar-badge {
+  position: absolute; top: 0; right: -0.125rem; min-width: 0.875rem; height: 0.875rem; padding: 0 0.125rem;
+  display: flex; align-items: center; justify-content: center; border-radius: 9999px;
+  font-size: 9px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+  background: var(--accent); color: #000; pointer-events: none;
+}
+.bar-rule { flex: none; width: 1px; height: 1rem; margin: 0 0.25rem; background: var(--fill-strong); }
+.bar-tools > .bar-rule:first-child, .bar-rule + .bar-rule { display: none; }
+/* The heart and the ⋯ beside the title wait for a hover over the song (a
+   liked song keeps its heart, an open menu keeps its button). */
+.bar-song-action { opacity: 0; transition: opacity 0.25s, color 0.2s; }
+.bar-song:hover .bar-song-action, .bar-song-action:focus-visible, .bar-song-action.is-held { opacity: 1; }
+@media (hover: none) { .bar-song-action { opacity: 1; } }
+.player-dock .waveform-layer--played { background: color-mix(in srgb, var(--text-primary) 88%, transparent); }
+.player-dock .progress-track input[type='range']::-webkit-slider-runnable-track,
+.player-dock .progress-track input[type='range']:disabled::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, color-mix(in srgb, var(--text-primary) 88%, transparent) var(--val, 0%), var(--fill-strong) var(--val, 0%));
+}
+.player-dock .progress-track input[type='range']::-moz-range-track,
+.player-dock .progress-track input[type='range']:disabled::-moz-range-track {
+  background: linear-gradient(to right, color-mix(in srgb, var(--text-primary) 88%, transparent) var(--val, 0%), var(--fill-strong) var(--val, 0%));
+}
 .waveform-seek .progress-track input[type='range'] { width: 100%; }
 .waveform-seek.is-ready .progress-track input[type='range'] { opacity: 0; }
 /* The loading sweep runs along the bars instead of the line. */

@@ -4,7 +4,7 @@
 import type { ReactNode } from 'react'
 import {
   BarChart2, Captions, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
-  Image as ImageIcon, AudioLines, MessageSquare, Newspaper, Radio, ScrollText, Server, UserCheck, Users, Clapperboard, Contact, HandCoins, Link2, MessageSquareQuote,
+  Image as ImageIcon, AudioLines, MessageSquare, Newspaper, Radio, ScrollText, Server, ShieldBan, UserCheck, Users, Clapperboard, Contact, HandCoins, Link2, MessageSquareQuote,
   type LucideIcon,
 } from 'lucide-react'
 import type { AdminNavItem, AdminTab } from '../hooks/useAdminQueue'
@@ -28,6 +28,7 @@ const ICONS: Partial<Record<AdminTab, LucideIcon>> = {
   lyrics: Captions,
   thanks: Heart,
   'wrld-footage': Film,
+  'ip-blocklist': ShieldBan,
   logs: ScrollText,
 }
 
@@ -35,7 +36,7 @@ const ICONS: Partial<Record<AdminTab, LucideIcon>> = {
 const GROUPS: { label: string; ids: AdminTab[] }[] = [
   { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'applications', 'reports', 'feedback'] },
   { label: 'Manage', ids: ['users', 'channels', 'news-channels', 'eras', 'comp-replace', 'beta', 'thanks', 'wrld-footage'] },
-  { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'logs'] },
+  { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'ip-blocklist', 'logs'] },
 ]
 
 export function adminTabIcon(id: AdminTab): LucideIcon {
