@@ -16,6 +16,7 @@ import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
 import { useOnlineCount } from '../lib/presenceApi'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
+import { useGrailsStore } from '../store/grailsStore'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -143,6 +144,7 @@ export default function HomeViewMobile(): JSX.Element {
   const staffLink = account && userApi.showStaffProfile(account)
 
   const showLiked = showSection('liked') && likedTrackIds.length > 0
+  const showGrails = showSection('grails')
   const showSnippets = showSection('snippets')
   const showTools = showSection('tools')
 
@@ -364,7 +366,7 @@ export default function HomeViewMobile(): JSX.Element {
             </Section>
           )}
 
-          {(showLiked || showSnippets || showTools) && (
+          {(showLiked || showGrails || showSnippets || showTools) && (
             <GroupedSection className="px-4 mb-7">
               {showLiked && (
                 <GroupedRow
@@ -373,6 +375,15 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Liked Songs"
                   sub={`${likedTrackIds.length} song${likedTrackIds.length === 1 ? '' : 's'}`}
                   onClick={() => setActiveView('liked')}
+                />
+              )}
+              {showGrails && (
+                <GroupedRow
+                  icon={Trophy}
+                  iconColor="#f59e0b"
+                  label="Grails"
+                  sub="The unsurfaced songs fans want most"
+                  onClick={() => { useGrailsStore.getState().setTab('top'); setActiveView('grails') }}
                 />
               )}
               {showSnippets && (

@@ -10,6 +10,7 @@
 import { JWApiSong } from './juicewrldApi'
 import { stripApostrophes } from './compactGroups'
 import { displaySongName } from './songPrefs'
+import { isSongGrailed } from './grailsApi'
 import { parseBeatCredits, parseFileNames, songTempo, parseNumberRange, keyMode, type BeatCredits } from './beatCredits'
 import { isSongLiked, songHasGroupBuy } from './searchLookups'
 
@@ -79,6 +80,7 @@ const HAS_ALIASES: Record<string, string> = {
 }
 
 const IS_FLAGS: Record<string, (s: JWApiSong) => boolean> = {
+  grailed: (s) => isSongGrailed(s.id),
   liked: (s) => isSongLiked(s.id),
   leaked: (s) => s.category === 'unreleased' || filled(s.date_leaked) || filled(s.leak_type),
   unsurfaced: (s) => s.category === 'unsurfaced',
@@ -87,6 +89,7 @@ const IS_FLAGS: Record<string, (s: JWApiSong) => boolean> = {
   session: (s) => s.category === 'recording_session',
 }
 const IS_ALIASES: Record<string, string> = {
+  grail: 'grailed',
   like: 'liked', favorite: 'liked', favourite: 'liked', favorited: 'liked', favourited: 'liked', fav: 'liked',
   leak: 'leaked',
   recordingsession: 'session', sessions: 'session',
@@ -190,7 +193,7 @@ const AND_OPERATOR_RE = /(?:^|\s)&{1,2}(?=\s|$)/g
 // by that column for as long as the token is in the query, over the header
 // sort. Dates start newest-first and everything else ascending, like the
 // header buttons.
-export type SortField = 'name' | 'credited_artists' | 'era__name' | 'category' | 'length' | 'date_added' | 'date_leaked'
+export type SortField = 'name' | 'credited_artists' | 'era__name' | 'category' | 'length' | 'date_added' | 'date_leaked' | 'grails'
 export interface SortSpec { field: SortField; dir: 'asc' | 'desc' }
 
 const SORT_KEYS: Record<string, SortField> = {
@@ -200,8 +203,9 @@ const SORT_KEYS: Record<string, SortField> = {
   length: 'length', duration: 'length', time: 'length',
   added: 'date_added', dateadded: 'date_added',
   leaked: 'date_leaked', dateleaked: 'date_leaked', leak: 'date_leaked', date: 'date_leaked',
+  grails: 'grails', grail: 'grails', wanted: 'grails',
 }
-export const SORT_HELP_KEYS = ['title', 'artist', 'era', 'category', 'length', 'added', 'leaked']
+export const SORT_HELP_KEYS = ['title', 'artist', 'era', 'category', 'length', 'added', 'leaked', 'grails']
 
 function parseSort(value: string): SortSpec | null {
   let v = value.toLowerCase().replace(/[\s_-]+(?=asc$|desc$)/, ':')
@@ -211,7 +215,7 @@ function parseSort(value: string): SortSpec | null {
   if (m) { v = m[1]; dir = m[2] as 'asc' | 'desc' }
   const field = SORT_KEYS[v]
   if (!field) return null
-  return { field, dir: dir ?? (field === 'date_leaked' || field === 'date_added' ? 'desc' : 'asc') }
+  return { field, dir: dir ?? (field === 'date_leaked' || field === 'date_added' || field === 'grails' ? 'desc' : 'asc') }
 }
 
 export interface ParsedSearch { freeText: string; filters: FieldFilter[]; sort: SortSpec | null }

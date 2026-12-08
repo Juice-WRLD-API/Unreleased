@@ -1,3 +1,4 @@
+import { useGrailsStore } from '../../store/grailsStore'
 import { loadAllSongs, type JWApiSong } from '../juicewrldApi'
 import { parseSearchQuery, matchesFieldFilters, filterWants, textMatches, songBpm, HAS_WORDS, IS_WORDS } from '../trackerSearch'
 import { displaySongName } from '../songPrefs'
@@ -32,6 +33,7 @@ export const TRACKER_SEARCH_COMMANDS: TermCommand[] = [
       // Flags that read outside the song rows load first.
       await Promise.all([
         filterWants(filters, 'has', 'groupbuy') ? groupBuySongIds() : null,
+        filterWants(filters, 'is', 'grailed') ? useGrailsStore.getState().loadMine() : null,
       ])
       const words = freeText.split(/\s+/).filter(Boolean)
       const text = (s: JWApiSong): string => [displaySongName(s), s.name, s.credited_artists, s.producers, s.era?.name ?? ''].join(' ')

@@ -140,6 +140,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Footage',
     description: 'Juice WRLD footage: freestyles, Instagram lives, studio sessions, interviews and official videos.',
   },
+  grails: {
+    path: '/grails',
+    title: 'Grails',
+    description: 'The unsurfaced Juice WRLD songs fans want most, ranked by how many people are waiting on each.',
+  },
 
   // Personal or unstable surfaces: crawlable in principle, worthless in an
   // index, and in several cases they render empty for a signed-out crawler.

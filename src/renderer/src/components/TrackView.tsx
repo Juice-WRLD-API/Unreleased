@@ -9,6 +9,7 @@ import { formatDuration } from '../lib/format'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
 import SongSnippets from './SongSnippets'
+import GrailButton from './GrailButton'
 import { SongGroupBuys } from './groupBuysShared'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
@@ -128,6 +129,7 @@ export default function TrackView(): JSX.Element {
                 <Play size={17} fill="currentColor" /> Play
               </button>
             )}
+            <GrailButton songId={song.id} category={song.category} variant="pill" />
             <div className="flex gap-2">
               <button onClick={handleShare} className={btnSecondary}>
                 {copied ? <Check size={15} /> : <Share2 size={15} />} {copied ? 'Copied' : 'Copy link'}

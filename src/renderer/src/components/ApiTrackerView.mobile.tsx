@@ -55,6 +55,8 @@ import { useLyricSearch } from '../lib/useLyricSearch'
 import { BackButton, BarButton, LargeTitle } from './mobile/NavBar'
 import { ListRow, RowDuration, RowMenuButton } from './mobile/ListRow'
 import { SearchField } from './mobile/SearchField'
+import GrailButton, { isGrailable } from './GrailButton'
+import { useGrailsStore } from '../store/grailsStore'
 import { ListeningDot } from './SongExtras'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel.mobile'))
@@ -212,6 +214,11 @@ const SongRow = memo(function SongRow({
       trailing={<>
         {isCurrent && <EqBars paused={!isPlaying} />}
         {!selectMode && <ListeningDot songId={song.id} />}
+        {!selectMode && isGrailable(song.category) && (
+          <span className="shrink-0" onPointerDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}>
+            <GrailButton songId={song.id} category={song.category} size={17} />
+          </span>
+        )}
         <RowDuration>{formatDuration(parseDuration(song.length), '--:--')}</RowDuration>
         {!selectMode ? <RowMenuButton onClick={(e) => onMenu(song, e)} /> : <span className="w-2 shrink-0" />}
       </>}
@@ -912,6 +919,11 @@ export default function ApiTrackerView(): JSX.Element {
   // param - so a query using it forces fetch-all mode (below) and gets
   // filtered here instead of trusting the server to have applied it.
   const parsedSearch = useMemo(() => parseSearchQuery(debouncedSearch), [debouncedSearch])
+  // `is:grailed` reads the grails store (docs/29-grails.md): load it and
+  // re-filter when it changes.
+  const wantsGrailed = parsedSearch.filters.some((f) => f.label === 'is')
+  const grailedMap = useGrailsStore((s) => (wantsGrailed ? s.grailed : null))
+  useEffect(() => { if (wantsGrailed) void useGrailsStore.getState().loadMine() }, [wantsGrailed])
   // `is:liked` and `has:groupbuy` read lib/searchLookups.ts: re-filter when
   // likes change or the group buys arrive.
   const wantsLiked = filterWants(parsedSearch.filters, 'is', 'liked')
@@ -927,7 +939,7 @@ export default function ApiTrackerView(): JSX.Element {
   const matchesSearch = useCallback((song: JWApiSong): boolean =>
     matchesFieldFilters(song, parsedSearch.filters),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [parsedSearch, likedForSearch, groupBuysLoaded])
+  [parsedSearch, grailedMap, likedForSearch, groupBuysLoaded])
   // ?omit= for the fetch-all request below: phone list and grid rows show no
   // optional fields, so only the Detailed view's chosen fields and any field
   // filters are kept.
