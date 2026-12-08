@@ -340,6 +340,9 @@ interface AppState {
   // Show eras by their full name ("WRLD On Drugs") instead of the API's
   // abbreviation ("WOD") wherever the Tracker displays one.
   fullEraNames: boolean
+  /** The star average on Tracker rows and song cards (docs/31-ratings-and-reviews.md). */
+  showRowRatings: boolean
+  setShowRowRatings: (enabled: boolean) => void
   // User-chosen Tracker field layouts (see lib/trackerFields.ts): the
   // Detailed view's metadata grid on desktop and phone, and the List view's
   // columns. Device-local - kept out of the profile push.
@@ -1937,6 +1940,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
   lyricsBlur: ls.get<boolean>('lyricsBlur') ?? true,
   lyricsOverride: ls.get<boolean>('lyricsOverride') ?? false,
   fullEraNames: ls.get<boolean>('fullEraNames') ?? false,
+  showRowRatings: ls.get<boolean>('showRowRatings') ?? true,
+  setShowRowRatings: (enabled) => { set({ showRowRatings: enabled }); ls.set('showRowRatings', enabled) },
   trackerDetailFields: sanitizeFieldKeys(ls.get('trackerDetailFields'), DEFAULT_DETAIL_FIELDS, MAX_DETAIL_FIELDS),
   trackerMobileDetailFields: sanitizeFieldKeys(ls.get('trackerMobileDetailFields'), DEFAULT_MOBILE_DETAIL_FIELDS, MAX_MOBILE_DETAIL_FIELDS),
   trackerListColumns: sanitizeFieldKeys(ls.get('trackerListColumns'), DEFAULT_LIST_COLUMNS, MAX_LIST_COLUMNS),

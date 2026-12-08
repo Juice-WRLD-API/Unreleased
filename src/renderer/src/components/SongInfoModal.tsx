@@ -22,6 +22,7 @@ import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
+import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
@@ -613,6 +614,14 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
               </pre>
             </Section>
           )}
+
+          <SongRatings
+            key={`rt-${displaySong.id}`}
+            songId={displaySong.id}
+            base={displaySong}
+            onLeave={onClose}
+            className="mt-3 pt-4 border-t border-[var(--border)]"
+          />
 
           <SongComments
             key={displaySong.id}

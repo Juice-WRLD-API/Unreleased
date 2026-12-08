@@ -66,6 +66,10 @@ export interface JWApiSong {
   leak_type: string | null
   date_leaked: string | null
   album?: string | null
+  /** Star ratings (docs/31-ratings-and-reviews.md); null average when nobody rated it.
+   *  Older servers leave both out. Read live values through lib/songRatings. */
+  rating_avg?: number | null
+  rating_count?: number
 }
 
 export interface JWApiPaginatedResponse {
