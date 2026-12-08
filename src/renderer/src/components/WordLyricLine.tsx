@@ -1,6 +1,6 @@
-import { Fragment, memo, useLayoutEffect, useMemo, useState } from 'react'
+import { Fragment, memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
 import { ADLIB_OPACITY, wordRuns } from '../lib/lyrics'
-import type { SyncedLyricWord } from '../types'
+import type { SyncedLyricLine, SyncedLyricWord } from '../types'
 
 /** How bright a word of the playing line is before it is sung. */
 const UNSUNG_OPACITY = 0.4
@@ -20,7 +20,7 @@ interface Props {
  * word lights up as it is sung. Only this line re-renders as words change;
  * the list around it keeps following lines.
  */
-export default memo(function WordLyricLine({ words, active, getTime, offset }: Props): JSX.Element {
+const WordLyricLineMemo = memo(function WordLyricLine({ words, active, getTime, offset }: Props): JSX.Element {
   const runs = useMemo(() => wordRuns(words), [words])
   const sungAt = (): number => {
     const t = getTime() - offset
@@ -59,3 +59,40 @@ export default memo(function WordLyricLine({ words, active, getTime, offset }: P
     </>
   )
 })
+export default WordLyricLineMemo
+
+/**
+ * A line's background lines (lib/lyricBackground.ts), under it in its own
+ * row: smaller, dimmed like any adlib, each lighting its own words while the
+ * line above is the one playing. A click seeks to that background line.
+ */
+export function BackingLyricLines({ lines, backing, active, getTime, offset, onSeek, extra }: {
+  lines: SyncedLyricLine[]
+  backing: number[] | undefined
+  active: boolean
+  getTime: () => number
+  offset: number
+  onSeek: (time: number) => void
+  /** Anything to show after a background line's words (an annotation mark), by its index. */
+  extra?: (index: number) => ReactNode
+}): JSX.Element | null {
+  if (!backing?.length) return null
+  return (
+    <>
+      {backing.map((b) => {
+        const line = lines[b]
+        if (!line?.words) return null
+        return (
+          <div
+            key={b}
+            onClick={(e) => { e.stopPropagation(); onSeek(line.time) }}
+            className="mt-1 text-[0.7em] font-semibold leading-snug"
+          >
+            <WordLyricLineMemo words={line.words} active={active} getTime={getTime} offset={offset} />
+            {extra?.(b)}
+          </div>
+        )
+      })}
+    </>
+  )
+}

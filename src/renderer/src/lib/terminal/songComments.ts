@@ -22,7 +22,7 @@ const USAGE = [
   'comments summary [<song>] [--json]             the count and the timed comments (seek-bar markers)',
   'comments post [--at 1:23] <text> [-- <song>]   comment on the playing song, or the one after --; --at pins it to a time',
   'comments reply <id> <text>',
-  'comments edit <id> <text>                      your own comment',
+  'comments edit <id> <text>                      your own comment, up to 5 min after posting',
   'comments delete|rm <id> [-y]                   yours, or anyone\'s as a manager',
   'comments like <id> · comments unlike <id>',
   'comments open [<song>]                         Song info, where the comments are',

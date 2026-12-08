@@ -17,7 +17,8 @@ export type CommentSort = 'top' | 'new'
 export interface CommentAuthor {
   id: number
   display_name: string
-  /** URL avatars only; '' when the account has a custom (data URI) one. */
+  /** An image URL or ''. Custom avatars come as the site-relative
+   *  `/juicewrld/accounts/avatar/<id>/?v=` (PersonAvatar resolves it). */
   avatar: string
 }
 
@@ -34,12 +35,25 @@ export interface SongComment {
   like_count: number
   liked: boolean
   is_mine: boolean
+  /** The author, inside the edit window. Older servers leave it out. */
+  can_edit?: boolean
+  /** When editing closes (ISO). Older servers leave it out. */
+  editable_until?: string | null
   can_delete: boolean
   /** Top-level comments only: the moment in the song it's about, or null. */
   position_ms?: number | null
   /** Top-level comments only. */
   reply_count?: number
   replies?: SongComment[]
+}
+
+/** Authors can edit a comment this long after posting (the server's EDIT_WINDOW). */
+export const COMMENT_EDIT_WINDOW_MS = 5 * 60_000
+
+/** Epoch ms when the comment stops being editable. */
+export function commentEditableUntil(c: Pick<SongComment, 'created_at' | 'editable_until'>): number {
+  const until = c.editable_until ? Date.parse(c.editable_until) : NaN
+  return Number.isFinite(until) ? until : Date.parse(c.created_at) + COMMENT_EDIT_WINDOW_MS
 }
 
 export interface SongCommentsPage {

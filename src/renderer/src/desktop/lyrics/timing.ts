@@ -67,23 +67,36 @@ export function separate(words: TimedWord[]): { words: TimedWord[]; adlibs: Time
 }
 
 /** Line-timed lyrics (the app's SyncedLyricLine), shifted by the lyrics offset, timed word by word. A line with word
- *  times of its own (enhanced LRC) keeps them; the rest are spread. */
-export function timedFromLines(lines: readonly { time: number; text: string; words?: readonly TimedWord[] }[], offset = 0): TimedLyrics {
+ *  times of its own (enhanced LRC) keeps them; the rest are spread. A background line (sung over the line before it,
+ *  see lib/lyricBackground.ts) is no line of its own here: its words join that line's adlibs, which the styles leave
+ *  out, so it never takes the line's place. */
+export function timedFromLines(
+  lines: readonly { time: number; text: string; words?: readonly TimedWord[]; background?: boolean }[],
+  offset = 0,
+): TimedLyrics {
   const sorted = lines
     .map((l) => ({
       time: l.time + offset,
       text: l.text,
       words: l.words?.length ? l.words.map((w) => ({ text: w.text, start: w.start + offset, end: w.end + offset })) : null,
+      background: !!l.background,
     }))
     .sort((a, b) => a.time - b.time)
-  return {
-    isSynced: true,
-    lines: sorted.map((line, i) => {
-      const next = sorted[i + 1] ? sorted[i + 1].time : null
-      const all = line.words ?? spread(line.text, line.time, next)
-      return { time: line.time, text: line.text, all, ...separate(all), ...(line.words ? { wordTimed: true } : {}) }
-    }),
+  const leads = sorted.filter((l) => !l.background)
+  const out: TimedLine[] = leads.map((line, i) => {
+    const next = leads[i + 1] ? leads[i + 1].time : null
+    const all = line.words ?? spread(line.text, line.time, next)
+    return { time: line.time, text: line.text, all, ...separate(all), ...(line.words ? { wordTimed: true } : {}) }
+  })
+  let lead = -1
+  for (const line of sorted) {
+    if (!line.background) { lead++; continue }
+    const owner = out[lead]
+    if (!owner) continue
+    const { words, adlibs } = separate(line.words ?? spread(line.text, line.time, null))
+    owner.adlibs = [...owner.adlibs, ...adlibs, ...words].sort((a, b) => a.start - b.start)
   }
+  return { isSynced: true, lines: out }
 }
 
 /** Lyrics with no timing, given an even pace over a song this long, so they can be shown word by word all the same. */

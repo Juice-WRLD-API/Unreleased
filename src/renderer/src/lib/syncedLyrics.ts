@@ -13,7 +13,14 @@
 // marks those). Nudging keeps the order by pushing: a word moved into the
 // next one pushes it along, and that one the next, on into the lines below
 // (or back up, moving earlier).
+//
+// Adlibs: a line wholly in brackets sung over the line above is a background
+// line (lyricBackground.ts). It keeps its own place in the order (nudges push
+// only along their own kind of line), never becomes the lit line while it
+// plays over another, and in word mode it is timed in a pass of its own
+// (SyncPass), since it's sung while the line above is still being tapped.
 import type { LyricsSegment } from './lyricsGenApi'
+import { isBackgroundText, leadLineEnd } from './lyricBackground'
 
 export interface SyncWord { text: string; start: number | null; estimated?: boolean }
 
@@ -35,6 +42,9 @@ export interface SyncLine {
 /** A word of a line, or (`word` null) the whole line. Indexes from 0 into the full list. */
 export interface SyncTarget { line: number; word: number | null }
 export type SyncMode = 'lines' | 'words'
+/** Which lines tapping goes through in word mode: the lyrics, skipping lines
+ *  wholly in brackets, or only those (the adlibs). Absent: every line. */
+export type SyncPass = 'lead' | 'adlibs'
 
 const TIME = String.raw`(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)`
 const LINE_RE = new RegExp(String.raw`^\s*\[${TIME}\][ \t]?(.*)$`)
@@ -148,14 +158,56 @@ const visible = (l: SyncLine | undefined): boolean => !!l && !l.hidden
 /** Lines that have words to time in word mode. */
 const wordy = (l: SyncLine | undefined): boolean => visible(l) && !!l!.text
 
-/** The line sung at `t`: the one with the latest start at or before it. */
-export function lineAt(lines: SyncLine[], t: number): number {
+/** A shown line wholly in brackets: what an adlib pass times. */
+export const isAdlibLine = (l: SyncLine | undefined): boolean => wordy(l) && isBackgroundText(l!.text)
+const inPass = (l: SyncLine | undefined, pass?: SyncPass): boolean => !pass || (pass === 'adlibs') === isAdlibLine(l)
+
+/**
+ * The background lines, each with the line it's sung over: bracketed lines
+ * starting while the word-timed line above is still sung. The players' rule
+ * (parseLrc), on the tool's lines: an untimed line counts for nothing, since
+ * it's written out without a time.
+ */
+export function backgroundLines(lines: SyncLine[]): Map<number, number> {
+  const out = new Map<number, number>()
+  let lead = -1
+  lines.forEach((l, i) => {
+    const s = visible(l) ? lineStart(l) : null
+    if (s === null) return
+    const owner = lines[lead]
+    const ws = owner?.words
+    const last = ws ? ws.map((w) => w.start !== null).lastIndexOf(true) : -1
+    const from = owner ? lineStart(owner) : null
+    if (owner?.text && ws && last >= 0 && from !== null && isBackgroundText(l.text)
+      && s >= from && s < leadLineEnd(ws[last].start!, ws.length - last, owner.end)) {
+      out.set(i, lead)
+      return
+    }
+    lead = i
+  })
+  return out
+}
+
+/** The line sung at `t`: the one with the latest start at or before it.
+ *  Background lines (`skip`) never are: the line they're sung over stays lit. */
+export function lineAt(lines: SyncLine[], t: number, skip?: { has: (line: number) => boolean }): number {
   let lit = -1
   let best = -Infinity
   lines.forEach((l, i) => {
-    const s = visible(l) ? lineStart(l) : null
+    const s = visible(l) && !skip?.has(i) ? lineStart(l) : null
     if (s !== null && s <= t && s >= best) { best = s; lit = i }
   })
+  return lit
+}
+
+/** The background line of `lead` sung at `t`, or -1. */
+export function backgroundAt(lines: SyncLine[], t: number, background: Map<number, number>, lead: number): number {
+  let lit = -1
+  let best = -Infinity
+  for (const [i, owner] of background) {
+    const s = owner === lead ? lineStart(lines[i]) : null
+    if (s !== null && s <= t && s >= best) { best = s; lit = i }
+  }
   return lit
 }
 
@@ -171,8 +223,9 @@ export function wordAt(l: SyncLine, t: number): number {
   return lit
 }
 
-/** The next or previous line (lines mode) or word, words running on across lines. */
-export function stepTarget(lines: SyncLine[], t: SyncTarget, by: 1 | -1, mode: SyncMode): SyncTarget {
+/** The next or previous line (lines mode) or word, words running on across
+ *  lines; in word mode, only into lines of `pass`. */
+export function stepTarget(lines: SyncLine[], t: SyncTarget, by: 1 | -1, mode: SyncMode, pass?: SyncPass): SyncTarget {
   if (mode === 'lines') {
     for (let i = t.line + by; i >= 0 && i < lines.length; i += by) if (visible(lines[i])) return { line: i, word: null }
     return t
@@ -181,13 +234,14 @@ export function stepTarget(lines: SyncLine[], t: SyncTarget, by: 1 | -1, mode: S
   const j = t.word === null ? (by > 0 ? 0 : -1) : t.word + by
   if (j >= 0 && j < wordsOf(lines[t.line]).length && wordy(lines[t.line])) return { line: t.line, word: j }
   for (let i = t.line + by; i >= 0 && i < lines.length; i += by) {
-    if (wordy(lines[i])) return { line: i, word: by > 0 ? 0 : wordsOf(lines[i]).length - 1 }
+    if (wordy(lines[i]) && inPass(lines[i], pass)) return { line: i, word: by > 0 ? 0 : wordsOf(lines[i]).length - 1 }
   }
   return t
 }
 
-/** Where tapping starts: the first line or word without a time, else the first. */
-export function firstTarget(lines: SyncLine[], mode: SyncMode, untimed = true): SyncTarget | null {
+/** Where tapping starts: the first line or word without a time, else the
+ *  first; in word mode, in a line of `pass`. */
+export function firstTarget(lines: SyncLine[], mode: SyncMode, untimed = true, pass?: SyncPass): SyncTarget | null {
   let first: SyncTarget | null = null
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i]
@@ -196,7 +250,7 @@ export function firstTarget(lines: SyncLine[], mode: SyncMode, untimed = true): 
       first ??= { line: i, word: null }
       if (untimed && lineStart(l) === null) return { line: i, word: null }
     } else {
-      if (!wordy(l)) continue
+      if (!wordy(l) || !inPass(l, pass)) continue
       first ??= { line: i, word: 0 }
       const j = wordsOf(l).findIndex((w) => w.start === null)
       if (untimed && j >= 0) return { line: i, word: j }
@@ -205,8 +259,8 @@ export function firstTarget(lines: SyncLine[], mode: SyncMode, untimed = true): 
   return untimed ? null : first
 }
 
-/** How much is timed: lines in lines mode, words in word mode. */
-export function syncProgress(lines: SyncLine[], mode: SyncMode): { done: number; total: number } {
+/** How much is timed: lines in lines mode, words in word mode (in lines of `pass`). */
+export function syncProgress(lines: SyncLine[], mode: SyncMode, pass?: SyncPass): { done: number; total: number } {
   let done = 0
   let total = 0
   for (const l of lines) {
@@ -214,7 +268,7 @@ export function syncProgress(lines: SyncLine[], mode: SyncMode): { done: number;
       if (!visible(l)) continue
       total++
       if (lineStart(l) !== null) done++
-    } else if (wordy(l)) {
+    } else if (wordy(l) && inPass(l, pass)) {
       const ws = wordsOf(l)
       total += ws.length
       done += ws.filter((w) => w.start !== null).length
@@ -225,21 +279,25 @@ export function syncProgress(lines: SyncLine[], mode: SyncMode): { done: number;
 
 export const targetKey = (t: SyncTarget): string => (t.word === null ? `${t.line}` : `${t.line}.${t.word}`)
 
-/** Stamps that start before one above them: their keys (see targetKey). */
+/** Stamps that start before one above them: their keys (see targetKey).
+ *  Background lines keep an order of their own: they start before the end of
+ *  the line they're sung over, and that's no mistake. */
 export function outOfOrder(lines: SyncLine[]): Set<string> {
   const out = new Set<string>()
-  let latest = -Infinity
+  const background = backgroundLines(lines)
+  const latest = { lead: -Infinity, bg: -Infinity }
   lines.forEach((l, i) => {
     if (!visible(l)) return
+    const kind = background.has(i) ? 'bg' : 'lead'
     const s = lineStart(l)
     if (s !== null) {
-      if (s < latest - 0.005) out.add(`${i}`)
-      latest = Math.max(latest, s)
+      if (s < latest[kind] - 0.005) out.add(`${i}`)
+      latest[kind] = Math.max(latest[kind], s)
     }
     l.words?.forEach((w, j) => {
       if (w.start === null) return
-      if (w.start < latest - 0.005) out.add(`${i}.${j}`)
-      latest = Math.max(latest, w.start)
+      if (w.start < latest[kind] - 0.005) out.add(`${i}.${j}`)
+      latest[kind] = Math.max(latest[kind], w.start)
     })
   })
   return out
@@ -291,12 +349,13 @@ export function stampTarget(lines: SyncLine[], t: SyncTarget, time: number): Syn
 /** One time in the lyrics: a line's own start, or a word's. */
 interface Slot { line: number; word: number | null }
 
-/** Every time, in order: each shown line's own start, then its timed words. */
-function slotsOf(lines: SyncLine[]): { slots: Slot[]; times: number[] } {
+/** Every time, in order: each shown line's own start, then its timed words.
+ *  Only lines `keep` takes, when given. */
+function slotsOf(lines: SyncLine[], keep?: (line: number) => boolean): { slots: Slot[]; times: number[] } {
   const slots: Slot[] = []
   const times: number[] = []
   lines.forEach((l, i) => {
-    if (!visible(l)) return
+    if (!visible(l) || (keep && !keep(i))) return
     if (l.start !== null) { slots.push({ line: i, word: null }); times.push(l.start) }
     l.words?.forEach((w, j) => { if (w.start !== null) { slots.push({ line: i, word: j }); times.push(w.start) } })
   })
@@ -315,7 +374,11 @@ const gapAfter = (a: Slot, b: Slot): number => (a.word === null && b.line === a.
 export function nudgeTarget(lines: SyncLine[], t: SyncTarget, delta: number): { lines: SyncLine[]; stopped: boolean } {
   const l = lines[t.line]
   if (!l || targetStart(lines, t) === null || !delta) return { lines, stopped: false }
-  const { slots, times } = slotsOf(lines)
+  // A background line pushes only background lines, and a lyric only lyrics:
+  // the two overlap on purpose.
+  const background = backgroundLines(lines)
+  const mine = background.has(t.line)
+  const { slots, times } = slotsOf(lines, (i) => background.has(i) === mine)
   // What moves by `delta`: the word (with the line's start when the two are
   // tied and it's the line's first timed word), or the whole line.
   const firstTimed = l.words?.findIndex((w) => w.start !== null) ?? -1
@@ -446,6 +509,31 @@ export function setLineText(lines: SyncLine[], i: number, text: string): SyncLin
   while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail].text === next[next.length - 1 - tail]) tail++
   const words = next.map((w, k) => (k < head ? old[k] : k >= next.length - tail ? old[old.length - (next.length - k)] : { text: w, start: null }))
   return put(lines, i, touch(l, { text: next.join(' '), words: words.some((w) => w.start !== null) ? words : null }))
+}
+
+/** Makes a line an adlib (wholly in brackets) or a lyric again (brackets
+ *  taken out). Its words keep their times. */
+export function setAdlib(lines: SyncLine[], i: number, on: boolean): SyncLine[] {
+  const l = lines[i]
+  if (!l || !l.text || on === isBackgroundText(l.text)) return lines
+  const ws = wordsOf(l)
+  let next: SyncWord[]
+  if (on) {
+    next = ws.map((w, k) => ({ ...w, text: `${k === 0 ? '(' : ''}${w.text}${k === ws.length - 1 ? ')' : ''}` }))
+  } else {
+    next = []
+    let carry: number | null = null
+    for (const w of ws) {
+      const text = w.text.replace(/[()]/g, '')
+      // A bracket on its own goes; its time goes to the word after it.
+      if (!text) { carry ??= w.start; continue }
+      next.push({ ...w, text, start: w.start ?? carry })
+      carry = null
+    }
+    if (!next.length) return lines
+  }
+  const text = next.map((w) => w.text).join(' ')
+  return put(lines, i, touch(l, { text, words: l.words ? next : null }))
 }
 
 export const insertLine = (lines: SyncLine[], at: number, text = ''): SyncLine[] =>

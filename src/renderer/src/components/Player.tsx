@@ -569,6 +569,8 @@ export default function Player(): JSX.Element {
   // iOS ignores element volume and suspends RAF while locked, so its two-slot
   // fade cannot provide a reliable background transition.
   const crossfadeEnabled = requestedCrossfade && !IS_IOS
+  const waveformSeekOn = useStore((s) => s.waveformSeek)
+  const seekCommentsOn = useStore((s) => s.seekBarComments)
   // The bar grows into WRLD (lib/wrldExpand.ts).
   const expandToWrld = useCallback(() => runWrldExpand(() => setActiveView('wrld'), useStore.getState().activeView), [setActiveView])
 
@@ -3083,7 +3085,10 @@ export default function Player(): JSX.Element {
         {/* Center: controls + progress */}
         {/* The seek row is 20px tall for grabbing but its line is 4px, so
             -mb-2 drops the dead space under it: the buttons' top and the
-            line's bottom then sit the same distance from the bar's edges. */}
+            line's bottom then sit the same distance from the bar's edges.
+            The waveform's bars fill the whole 20px, so it keeps its bottom;
+            its comment lane (empty space above the bars) takes the gap under
+            the buttons instead. */}
         <div className="flex-1 flex flex-col items-center gap-1.5">
           <div className="flex items-center gap-5">
             {!radioFmActive && <button onClick={toggleShuffle} title={shuffleTitle}
@@ -3119,7 +3124,7 @@ export default function Player(): JSX.Element {
           </div>
 
           {/* Progress bar */}
-          <div className="flex items-center gap-2 w-full max-w-xl -mb-2">
+          <div className={`flex items-center gap-2 w-full max-w-xl ${waveformSeekOn && !radioFmActive ? (seekCommentsOn ? '-mt-1.5' : '') : '-mb-2'}`}>
             <span className="text-text-muted text-xs w-10 text-right tabular-nums">
               {radioFmActive
                 ? <FmElapsedTime />

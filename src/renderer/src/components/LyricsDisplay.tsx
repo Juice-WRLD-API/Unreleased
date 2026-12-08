@@ -7,7 +7,7 @@ import { canPropose, trackIdToSongId } from '../lib/userApi'
 import { isDonorStreamUrl } from '../lib/donorPlayback'
 import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
-import WordLyricLine from './WordLyricLine'
+import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
 import { AnnotationMarker, AnnotationPopover, annotatedLineStyle } from './LyricAnnotations'
 import { useSongAnnotations } from '../hooks/useSongAnnotations'
 import { lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
@@ -185,6 +185,8 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
           if (!line.text) {
             return <div key={i} className="h-4" />
           }
+          // Shown under the line it's sung over.
+          if (line.background) return null
 
           // Every line except the one playing - played and upcoming alike.
           const isBlurred = !isActive && lyricsBlur
@@ -229,6 +231,15 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
                 </span>
               ))}
               {marker(i, Math.round(14 * lyricsScale))}
+              <BackingLyricLines
+                lines={syncedLines}
+                backing={line.backing}
+                active={isActive}
+                getTime={getTime ?? getAudioCurrentTime}
+                offset={lyricsOffset}
+                onSeek={onSeek ?? seekAudio}
+                extra={(b) => marker(b, Math.round(11 * lyricsScale))}
+              />
             </div>
           )
         })}

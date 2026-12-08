@@ -12,6 +12,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { seekAudio, getAudioDuration, getAudioCurrentTime, runPlayerCommand, usePlayerLoading } from './Player'
+import { BackingLyricLines } from './WordLyricLine'
 import { apiFetch, getSongsByIds, fullCoverUrl, smallCoverUrl } from '../lib/juicewrldApi'
 import { getActiveRadioClient } from '../lib/radioSocketService'
 import { EFFECTS_SUPPORTED, fxInUse } from '../lib/audioEffects'
@@ -2100,8 +2101,8 @@ const LyricsPanel = memo(function LyricsPanel({
   const viewportRef = useRef<HTMLDivElement>(null)
   const linesRef    = useRef<HTMLDivElement>(null)
   const activeRef   = useRef<HTMLDivElement>(null)
-  const { lyricsScale, lyricsAlign, lyricsBlur, lyricsBlurAmount, lyricsColorActive, lyricsColorInactive } = useStorePick(
-    'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'lyricsBlurAmount', 'lyricsColorActive', 'lyricsColorInactive')
+  const { lyricsScale, lyricsAlign, lyricsBlur, lyricsBlurAmount, lyricsColorActive, lyricsColorInactive, lyricsOffset } = useStorePick(
+    'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'lyricsBlurAmount', 'lyricsColorActive', 'lyricsColorInactive', 'lyricsOffset')
 
   const currentLineIdx = useActiveSyncedLine(isSynced, syncedLines)
 
@@ -2251,6 +2252,8 @@ const LyricsPanel = memo(function LyricsPanel({
           <div style={{ height: vpHalf }} />
           {syncedLines.map((line, i) => {
             if (!line.text) return <div key={i} className="h-3" />
+            // Shown under the line it's sung over.
+            if (line.background) return null
             const isActive = i === currentLineIdx
             const isPast   = i < currentLineIdx
             const dist     = Math.abs(i - currentLineIdx)
@@ -2307,6 +2310,14 @@ const LyricsPanel = memo(function LyricsPanel({
                     ))}
                   </span>
                 ))}
+                <BackingLyricLines
+                  lines={syncedLines}
+                  backing={line.backing}
+                  active={isActive}
+                  getTime={getAudioCurrentTime}
+                  offset={lyricsOffset}
+                  onSeek={(t) => { if (!longPressFiredRef.current) seekAudio(t) }}
+                />
               </div>
             )
           })}

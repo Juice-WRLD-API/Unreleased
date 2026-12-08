@@ -3,6 +3,7 @@ import { findChatCommand } from '../../lib/chatHelp'
 import { hasChatAccess } from '../../lib/chatAccess'
 import { canRun, chatCommandsFor, moderationChatCommandsFor, plainChatCommandsFor, juicesayText, directory, findTermCommand, resolveHandles, termUserName, TERM_COMMANDS, TERM_GROUPS, type TermCommand, type TermScreen } from '../../lib/terminal'
 import { termThemeVars, useTermTheme } from '../../lib/terminal/themeStore'
+import { setTermFullscreen, useTermFullscreen } from '../../lib/terminal/fullscreenStore'
 import { plainOutput, PROFILE_LINK_RE } from '../../lib/terminal/types'
 import { catFile, diskUsage, grepFiles, headTailFile, locateName, searchTree, treeView, wcFile } from '../../lib/terminalFileTools'
 import { commandCardText } from '../../lib/commandCardText'
@@ -420,6 +421,16 @@ function LinkedText({ text, onPick }: { text: string; onPick: (command: string) 
 
 const MONO ="'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, 'DejaVu Sans Mono', ui-monospace, monospace"
 
+// One macOS-style window dot; its glyph shows while the pointer is over the group.
+function TermDot({ color, glyph, label, onClick }: { color: string; glyph: string; label: string; onClick: () => void }): JSX.Element {
+  return (
+    <button type="button" onClick={onClick} title={label} aria-label={label}
+      className={`w-3 h-3 rounded-full ${color} flex items-center justify-center text-[9px] leading-none font-bold text-black/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--t-fg)]`}>
+      <span aria-hidden className="opacity-0 group-hover/dots:opacity-100 group-focus-within/dots:opacity-100">{glyph}</span>
+    </button>
+  )
+}
+
 // A Linux-style console, open to everyone; what it offers depends on the
 // account (lib/terminal/access). It does not reimplement any chat command:
 // input goes to the same runner the composer uses (see chatTerminalBridge), so
@@ -429,6 +440,7 @@ const MONO ="'JetBrains Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Deja
 // sent by accident. Without chat (it's staff-only) the shell stays in the file
 // tree and the chat commands aren't offered.
 export default function TerminalPanel({ room, onClose }: { room: RoomRef; onClose: () => void }): JSX.Element {
+  const full = useTermFullscreen()
   const me = useChatStore((s) => s.me)
   const account = useStore((s) => s.account)
   const hasChat = hasChatAccess(account)
@@ -1076,6 +1088,11 @@ export default function TerminalPanel({ room, onClose }: { room: RoomRef; onClos
     </>
   )
 
+  const minimize = (): void => {
+    if (full) setTermFullscreen(false)
+    else onClose()
+  }
+
   const leaveScreen = (message?: string): void => {
     setScreen(null)
     if (message) print(message, 'ok')
@@ -1089,12 +1106,15 @@ export default function TerminalPanel({ room, onClose }: { room: RoomRef; onClos
       aria-label="Terminal"
     >
       <header className="h-9 shrink-0 flex items-center gap-3 px-3 bg-[var(--t-bar)] border-b border-[color:var(--t-border)] text-[11px] text-[color:var(--t-dim)]">
-        <button type="button" onClick={onClose} title="Close terminal (exit)" aria-label="Close terminal" className="h-6 flex items-center gap-1.5 rounded transition-opacity hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--t-fg)]">
-          <span aria-hidden className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]" />
-          <span aria-hidden className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]" />
-          <span aria-hidden className="w-2.5 h-2.5 rounded-full bg-[#27c93f]" />
-        </button>
-        <span className="flex-1 min-w-0 truncate text-center">{user}@unreleased: {path}</span>
+        {/* Red closes the terminal, yellow leaves fullscreen (or closes when
+            not fullscreen; a browser has no window to minimize), green toggles
+            fullscreen like `full`. */}
+        <div className="group/dots flex items-center gap-2">
+          <TermDot color="bg-[#ff5f56]" glyph="×" label="Close terminal" onClick={onClose} />
+          <TermDot color="bg-[#ffbd2e]" glyph="−" label={full ? 'Leave fullscreen' : 'Close terminal'} onClick={minimize} />
+          <TermDot color="bg-[#27c93f]" glyph={full ? '↙' : '↗'} label={full ? 'Leave fullscreen' : 'Fullscreen terminal'} onClick={() => setTermFullscreen(!full)} />
+        </div>
+        <span className="flex-1 min-w-0 truncate text-center select-none">{user}@unreleased: {path}</span>
       </header>
 
       {screen ? (

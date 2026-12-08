@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FullTrack, SyncedLyricLine, SyncedLyricWord, Track } from '../types'
+import { isBackgroundText, leadLineEnd, WORD_PACE } from './lyricBackground'
 
 /**
  * True while the playing track's lyrics aren't known yet: Player hasn't built
@@ -99,19 +100,42 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
   }
 
   lines.sort((a, b) => a.time - b.time)
+
+  // Background lines (see lyricBackground.ts): a bracketed line that starts
+  // while the word-timed line above is still sung belongs to that line.
+  const background = new Set<number>()
+  const backing = new Map<number, number[]>()
+  let lead = -1
+  lines.forEach((line, i) => {
+    const owner = lines[lead]
+    const last = owner?.chunks?.[owner.chunks.length - 1]
+    if (owner?.text && last && isBackgroundText(line.text) && line.time >= owner.time
+      && line.time < leadLineEnd(last.at, last.text.trim().split(/\s+/).length, owner.until ?? null)) {
+      background.add(i)
+      backing.set(lead, [...(backing.get(lead) ?? []), i])
+      // Its words light on their own even when only the line is timed.
+      line.chunks ??= [{ text: line.text, at: line.time }]
+    } else lead = i
+  })
+
   return lines.map((line, i) => {
     const { chunks, until, ...rest } = line
-    if (!chunks?.length) return rest
-    const next = lines[i + 1]?.time
+    const tie = background.has(i) ? { background: true as const } : backing.has(i) ? { backing: backing.get(i) } : null
+    if (!chunks?.length) return tie ? { ...rest, ...tie } : rest
+    // A word with no end of its own ends by the next line, not counting
+    // background lines: they're sung over this one.
+    let n = i + 1
+    while (background.has(n)) n++
+    const next = lines[n]?.time
     const words: SyncedLyricWord[] = []
     chunks.forEach((chunk, ci) => {
       const parts = chunk.text.trim().split(/\s+/)
       const last = chunks[ci + 1]?.at ?? until
-        ?? Math.min(next ?? Infinity, chunk.at + 0.45 * parts.length)
+        ?? Math.min(next ?? Infinity, chunk.at + WORD_PACE * parts.length)
       const step = Math.max(last - chunk.at, 0) / parts.length
       parts.forEach((p, pi) => words.push({ text: p, start: chunk.at + pi * step, end: chunk.at + (pi + 1) * step }))
     })
-    return { ...rest, words }
+    return { ...rest, words, ...tie }
   })
 }
 
@@ -125,7 +149,8 @@ export function isLrcFormat(text: string): boolean {
 /**
  * Find current lyric line index for given time. `lines` are sorted by time
  * (parseLrc sorts them), so this is a binary search: the lyric views call it
- * every frame.
+ * every frame. A background line never is the current line: the line it is
+ * sung over stays current.
  */
 export function getCurrentLineIndex(lines: SyncedLyricLine[], currentTime: number): number {
   let low = 0
@@ -135,7 +160,9 @@ export function getCurrentLineIndex(lines: SyncedLyricLine[], currentTime: numbe
     if (lines[mid].time <= currentTime) low = mid + 1
     else high = mid
   }
-  return low - 1
+  let i = low - 1
+  while (i >= 0 && lines[i].background) i--
+  return i
 }
 
 /** Ad-libs render at the same size as the line around them, just dimmer.
