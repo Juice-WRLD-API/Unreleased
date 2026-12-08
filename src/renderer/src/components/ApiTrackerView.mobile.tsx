@@ -25,7 +25,7 @@ import { openZipTarget, saveItems } from '../lib/clientZip'
 import { Track } from '../types'
 import * as userApi from '../lib/userApi'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
-import { useCanEdit, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
+import { useCanEdit, useCanManage, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { resolveSongFile } from '../lib/sessionEditsApi'
 import { triggerDownload } from '../lib/apiFilesShared'
 import { versionsEnabled, linkSongVersion, getOwnVersionMeta, setGroupVersionTitle } from '../lib/versionsApi'
@@ -717,6 +717,8 @@ export default function ApiTrackerView(): JSX.Element {
   })))
 
   const canEdit = useCanEdit()
+  // Linking versions writes straight to the catalogue: trusted only.
+  const canLinkVersions = useCanManage()
   const playingId = currentTrack?.id ?? null
 
   // Full era names aren't in the offline cache seed for every session - fetch
@@ -2128,7 +2130,7 @@ export default function ApiTrackerView(): JSX.Element {
                     sub="Across every selected song"
                     onClick={() => { openBulkEditor(selectedSongs); closeSheet() }}
                   />
-                  {versionsEnabled && (
+                  {versionsEnabled && canLinkVersions && (
                     <SheetItem
                       icon={bulkLinkStatus === 'linking' ? Loader2 : Link2}
                       label={

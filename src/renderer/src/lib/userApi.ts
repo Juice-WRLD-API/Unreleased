@@ -51,10 +51,20 @@ export interface AccountUser {
   public_playlists?: boolean
   public_now_playing?: boolean
   now_playing?: NowPlayingState | Record<string, never>
+  // Retired roles. The server reports both true for anyone who can propose
+  // (for older app versions); gate on canPropose()/isTrusted() instead.
   is_editor: boolean
   is_contributor: boolean
+  // Anyone signed in and not blocked can propose edits; only trusted accounts
+  // (managers anywhere, administrators) review them. Older servers and cached
+  // profiles omit these, so read them through canPropose()/isTrusted().
+  can_propose?: boolean
+  is_trusted?: boolean
+  proposals_blocked?: boolean
+  proposals_blocked_reason?: string
   // Optional: the API only started returning this with the manager role, so
   // older responses and anything replayed from cache simply omit it.
+  // The UI calls it "Trusted".
   is_manager?: boolean
   // Grants News write access (create/edit-own/delete-own posts) - separate
   // from is_editor. Admins can write News regardless of this flag.
@@ -213,27 +223,46 @@ export function channelMembership(
   return null
 }
 
-// The global is_editor/is_contributor/is_manager booleans are an unscoped
-// grant that predates per-channel memberships - but the backend only ever
-// honours it on the *primary* channel (legacy accounts never got a membership
-// row, so their global flag has to keep covering the one channel that existed
-// before channels did). On any other channel, the global flag alone isn't
-// enough - the account needs an explicit membership row for that channel, or
+/** Discord server people contact to become trusted. A 410 from the old
+ *  application endpoint carries the server's own `discord_url`. */
+export const DISCORD_INVITE_URL = 'https://discord.gg/jwa'
+
+/** Anyone signed in proposes edits (song data and comp files) unless an
+ *  administrator blocked them. Older servers omit `can_propose`: treat a
+ *  signed-in account as able to propose. */
+export function canPropose(account: AccountUser | null | undefined): boolean {
+  if (!account) return false
+  if (account.is_administrator) return true
+  if (account.proposals_blocked) return false
+  return account.can_propose ?? true
+}
+
+/** Trusted accounts approve proposals and change catalogue data directly.
+ *  Trusted is the manager role, on any channel, or administrator. */
+export function isTrusted(account: AccountUser | null | undefined): boolean {
+  if (!account) return false
+  if (account.is_trusted !== undefined) return account.is_trusted
+  return !!(account.is_administrator || account.is_manager || account.memberships?.some((m) => m.is_manager))
+}
+
+// The editor and contributor roles are retired: proposing is open to anyone
+// who canPropose. These keep their old names and channel parameters because
+// so many views gate their propose actions on them; review rights are
+// isChannelManager/isTrusted, never these.
+export function isChannelEditor(account: AccountUser | null, _slug?: string | null, _isPrimary = true): boolean {
+  return canPropose(account)
+}
+
+export function isChannelContributor(account: AccountUser | null, _slug?: string | null, _isPrimary = true): boolean {
+  if (!CONTRIBUTOR_ENABLED) return false
+  return canPropose(account)
+}
+
+// The global is_manager boolean is an unscoped grant that predates per-channel
+// memberships - but the backend only ever honours it on the *primary* channel.
+// On any other channel the account needs a membership row with is_manager, or
 // admin. `isPrimary` defaults true so call sites that can't yet determine it
 // (e.g. before the channel list has loaded) keep the old, safe behavior.
-export function isChannelEditor(account: AccountUser | null, slug: string | null | undefined, isPrimary = true): boolean {
-  if (account?.is_administrator) return true
-  if (account?.is_editor && isPrimary) return true
-  return !!channelMembership(account, slug)?.is_editor
-}
-
-export function isChannelContributor(account: AccountUser | null, slug: string | null | undefined, isPrimary = true): boolean {
-  if (!CONTRIBUTOR_ENABLED) return false
-  if (account?.is_administrator) return true
-  if (account?.is_contributor && isPrimary) return true
-  return !!channelMembership(account, slug)?.is_contributor
-}
-
 export function isChannelManager(account: AccountUser | null, slug: string | null | undefined, isPrimary = true): boolean {
   if (account?.is_administrator) return true
   if (account?.is_manager && isPrimary) return true
@@ -346,8 +375,11 @@ export interface PublicProfile {
   display_name: string
   avatar: string
   bio: string
+  // The retired roles, kept for profiles that held them.
   is_editor: boolean
   is_contributor: boolean
+  /** Approves proposals (manager anywhere, or administrator). Older servers omit it. */
+  is_trusted?: boolean
   is_artist?: boolean
   is_donor: boolean
   donor_since: string | null
@@ -1472,6 +1504,11 @@ export interface AdminUser {
   otp_enabled: boolean
   auto_approve_proposals: boolean
   auto_approve_comp_proposals: boolean
+  // Blocked from proposing, with the reason shown to them. Older servers omit these.
+  proposals_blocked?: boolean
+  proposals_blocked_reason?: string
+  proposals_blocked_at?: string | null
+  is_trusted?: boolean
   date_joined: string
   last_login: string | null
   proposal_count: number
@@ -1496,25 +1533,18 @@ export function applicationType(app: Pick<EditorApplication, 'application_type'>
   return type === 'contributor' || type === 'artist' ? type : 'editor'
 }
 
-/** The caller's application *of one kind*.
- *
- *  `type` is sent as a query param for a backend that can narrow, and the
- *  result is filtered client-side regardless - the endpoint historically
- *  returned "the" single application, and a page that blocks on the wrong kind
- *  strands the user (an editor rejection is not a reason to refuse a
- *  contributor application, and vice versa). Filtering here means the worst
- *  case is an apply form whose POST fails with the server's own message,
- *  rather than a dead end with no controls. */
-export async function getMyApplication(type?: ApplicationType, channel?: string): Promise<{ application: EditorApplication | null }> {
+/** The caller's latest artist cover-folder application. Editor and contributor
+ *  applications are closed (the server answers 410): anyone signed in
+ *  proposes, and trusted reviewers are picked by the team on Discord. */
+export async function getMyApplication(): Promise<{ application: EditorApplication | null }> {
   const url = new URL(`${ACCOUNT_BASE}/application/`)
-  if (type) url.searchParams.set('type', type)
-  // The artist role is account-wide, so artist applications have no channel.
-  if (channel && type !== 'artist') url.searchParams.set('channel', channel)
+  url.searchParams.set('type', 'artist')
   const res = await request<{ application: EditorApplication | null }>(url.toString(), { method: 'GET' })
-  if (type && res.application && applicationType(res.application) !== type) return { application: null }
+  if (res.application && applicationType(res.application) !== 'artist') return { application: null }
   return res
 }
 
+/** Apply for an artist cover folder (the only application left). */
 export async function submitApplication(payload: {
   display_name?: string
   contact?: string
@@ -1523,12 +1553,10 @@ export async function submitApplication(payload: {
   areas?: string
   portfolio?: string
   artist_folder?: string
-  application_type?: ApplicationType
-  channel?: string
 }): Promise<EditorApplication> {
   return request(`${ACCOUNT_BASE}/application/`, {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, application_type: 'artist' }),
   })
 }
 
@@ -1776,8 +1804,8 @@ export async function adminReviewApplication(id: number, payload: {
   })
 }
 
-export async function adminUserCounts(): Promise<{ total: number; editors: number; managers: number; applicants: number }> {
-  const data = await request<{ total: number; editors: number; managers: number; applicants: number }>(`${ACCOUNT_BASE}/admin/users/?counts=1`, { method: 'GET' })
+export async function adminUserCounts(): Promise<{ total: number; editors: number; managers: number; applicants: number; blocked?: number }> {
+  const data = await request<{ total: number; editors: number; managers: number; applicants: number; blocked?: number }>(`${ACCOUNT_BASE}/admin/users/?counts=1`, { method: 'GET' })
   // Older servers ignore counts and return the full list. Don't treat that as totals.
   if (Array.isArray(data)) throw new Error('User counts require an updated server')
   return data
@@ -1804,6 +1832,10 @@ export async function adminUpdateUser(userId: number, payload: {
   is_active?: boolean
   auto_approve_proposals?: boolean
   auto_approve_comp_proposals?: boolean
+  /** Stop (or allow again) this account proposing edits. */
+  proposals_blocked?: boolean
+  /** Shown to the user while blocked. */
+  proposals_blocked_reason?: string
 }): Promise<AdminUser> {
   return request(`${ACCOUNT_BASE}/admin/users/${userId}/`, {
     method: 'PATCH',
@@ -1879,9 +1911,9 @@ export async function deleteApiKey(id: string): Promise<void> {
 // of leading users to forms that fail on submit.
 export const CONTRIBUTOR_ENABLED = true
 
+/** Anyone who can propose: the editor role is retired (see canPropose). */
 export function isEditorAnywhere(account: AccountUser | null): boolean {
-  if (!account) return false
-  return !!account.is_editor || !!account.memberships?.some((m) => m.is_editor)
+  return canPropose(account)
 }
 
 export function isManagerAnywhere(account: AccountUser | null): boolean {
@@ -1889,41 +1921,31 @@ export function isManagerAnywhere(account: AccountUser | null): boolean {
   return !!account.is_manager || !!account.memberships?.some((m) => m.is_manager)
 }
 
+/** Anyone who can propose: the contributor role is retired (see canPropose). */
 export function isContributorAnywhere(account: AccountUser | null): boolean {
-  if (!account || !CONTRIBUTOR_ENABLED) return false
-  return !!account.is_contributor || !!account.memberships?.some((m) => m.is_contributor)
+  if (!CONTRIBUTOR_ENABLED) return false
+  return canPropose(account)
 }
 
+/** Everyone signed in has the My proposals page; trusted accounts get the
+ *  review queues on it too. */
 export function showStaffProfile(account: AccountUser | null): boolean {
-  if (!account) return false
-  return !!(account.is_administrator || isEditorAnywhere(account) || isManagerAnywhere(account) || isContributorAnywhere(account))
+  return !!account
 }
 
 export function staffProfileView(account: AccountUser | null): ViewType {
   if (!account) return 'api-tracker'
-  // Everyone with review duties lands on the editor profile - it's the personal
-  // page (your own song edits, your own comp files) and it embeds the review
-  // queue as a tab. Pointing managers straight at the review panel instead cost
-  // them any way to reach their own proposals, since this is the single profile
-  // entry in the sidebar and bottom bar. It also carries a Comp tab of its own,
-  // so contributors who also hold one of these roles lose nothing here.
-  if (account.is_administrator || isEditorAnywhere(account) || isManagerAnywhere(account)) return 'editor-profile'
-  if (isContributorAnywhere(account)) return 'contributor-profile'
+  // One page for everyone: your own song edits and comp files, plus the review
+  // queue as a tab for trusted accounts. 'contributor-profile' only survives
+  // as an old link that setActiveView sends here.
   return 'editor-profile'
 }
 
 export function staffProfileLabel(account: AccountUser | null): string {
   if (!account) return 'Profile'
   if (account.is_administrator) return 'Admin'
-  const isContributor = isContributorAnywhere(account)
-  const isEditor = isEditorAnywhere(account)
-  const isManager = isManagerAnywhere(account)
-  if (isEditor && isManager) return 'Staff'
-  if (isManager) return 'Manager'
-  if (isEditor && isContributor) return 'Staff'
-  if (isEditor) return 'Editor'
-  if (isContributor) return 'Contributor'
-  return 'Profile'
+  if (isTrusted(account)) return 'Trusted'
+  return 'My proposals'
 }
 
 function assertContributorApi(): void {

@@ -454,6 +454,7 @@ export default function SongContextMenu({
         canCopyLink && { icon: linkCopied ? Check : Link2, label: linkCopied ? 'Link copied' : 'Copy link', keepOpen: true, onSelect: handleCopyLink },
         onShowInFiles && !!track.path && { icon: Folder, label: 'Show in Files', onSelect: onShowInFiles },
         canEdit && hasValidSong && { icon: Pencil, label: 'Edit', onSelect: () => useStore.getState().openSongEditor(songId as number) },
+        !canEdit && !account && hasValidSong && { icon: Pencil, label: 'Sign in to suggest an edit', onSelect: () => setShowUserAuth(true) },
         onToggleLike && { icon: liked ? HeartFilled : Heart, label: liked ? 'Unlike' : 'Like', active: liked, onSelect: onToggleLike },
         versionsEnabled && !disableChangeVersion && hasValidSong && {
           icon: Layers,

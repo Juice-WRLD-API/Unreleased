@@ -10,7 +10,7 @@ import { apiFetch, JWApiSong, JWApiEra, buildImageUrl, toSiteRelativeImageUrl, s
 import * as userApi from '../lib/userApi'
 import { isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { invalidateLyricsCache } from './Player'
-import type { EditorApplication } from '../lib/userApi'
+import { ProposalsBlocked } from './TrustedInvite'
 import {
   versionsEnabled, getOwnVersionMeta, setSongVersion, setGroupVersionTitle, setOwnVersionTitle,
   searchVersionTitles, joinVersionGroup, getVersionGroup,
@@ -289,7 +289,7 @@ export default function EditorPage({ initialSongId = null }: {
 } = {}): JSX.Element {
   const {
     account, isAdmin, canEdit, backView, setActiveView, activeChannel, channels,
-    application, appLoading, onSubmitted, onSignOut, setShowUserAuth, logoutAccount,
+    setShowUserAuth, logoutAccount,
     song, loading, loadError, lastLoadIdRef, loadSong, eras,
     isNewSongDraft, editingPropId, cancelEditProposal, closeSong,
     name, setName, artists, setArtists, album, setAlbum, cat, setCat, eraId, setEraId,
@@ -342,8 +342,8 @@ export default function EditorPage({ initialSongId = null }: {
         <LogIn size={24} className="text-text-muted" />
       </div>
       <div className="space-y-1.5">
-        <p className="text-title3 text-text-primary">Log in to contribute</p>
-        <p className="text-subhead text-text-secondary max-w-[240px]">Editors propose corrections to song entries.</p>
+        <p className="text-title3 text-text-primary">Sign in to suggest an edit</p>
+        <p className="text-subhead text-text-secondary max-w-[240px]">Anyone signed in can propose corrections to song entries. Trusted reviewers check them.</p>
       </div>
       <button onClick={() => setShowUserAuth(true)}
         className="flex items-center gap-2.5 px-6 h-12 rounded-full bg-[#5865F2] active:bg-[#4752c4] text-white text-headline transition-colors">
@@ -353,12 +353,8 @@ export default function EditorPage({ initialSongId = null }: {
     </div>
   )
 
-  if (!canEdit) return (
-    <ApplicationView
-      application={application} loading={appLoading}
-      onSubmitted={onSubmitted} onSignOut={onSignOut} channel={activeChannel}
-    />
-  )
+  // Anyone signed in proposes; only an account an administrator blocked lands here.
+  if (!canEdit) return <ProposalsBlocked account={account} />
 
   const showFooter = (song || isNewSongDraft) && !loading
 
@@ -510,7 +506,7 @@ export default function EditorPage({ initialSongId = null }: {
               </div>
             </Card>
 
-            {versionsEnabled && song && (
+            {versionsEnabled && song && userApi.isTrusted(account) && (
               <Card title="Versions" overflowVisible>
                 <FieldGrid>
                   <FieldRow label="Version" value={versionNum} original={versionNum} onChange={setVersionNum} placeholder="v1, TV Mix" />
@@ -759,93 +755,3 @@ export default function EditorPage({ initialSongId = null }: {
 }
 
 /* ── Application view ─────────────────────────────────────────────────────── */
-const ApplicationView = memo(function ApplicationView({ application, loading, onSubmitted, onSignOut, channel }: {
-  application: EditorApplication | null
-  loading: boolean
-  onSubmitted: (a: EditorApplication) => void
-  onSignOut: () => void
-  channel?: string
-}): JSX.Element {
-  const [displayName, setDisplayName] = useState('')
-  const [contact,     setContact]     = useState('')
-  const [experience,  setExperience]  = useState('')
-  const [motivation,  setMotivation]  = useState('')
-  const [areas,       setAreas]       = useState('')
-  const [submitting,  setSubmitting]  = useState(false)
-  const [error,       setError]       = useState<string | null>(null)
-
-    const submit = async (): Promise<void> => {
-    setError(null)
-    if (motivation.trim().length < 20) { setError('Motivation must be at least 20 characters.'); return }
-    setSubmitting(true)
-    try { onSubmitted(await userApi.submitApplication({ display_name: displayName, contact, experience, motivation, areas, channel })) }
-    catch (e) { setError(errorMessage(e, 'Submission failed')) }
-    finally { setSubmitting(false) }
-  }
-
-  if (loading) return <div className="flex-1 flex items-center justify-center"><Loader2 size={18} className="animate-spin text-text-muted" /></div>
-
-  if (application?.status === 'pending') return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="w-14 h-14 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center">
-        <Clock size={22} className="text-yellow-400" />
-      </div>
-      <div className="space-y-1.5">
-        <p className="text-text-primary font-bold">Application pending</p>
-        <p className="text-text-muted text-sm max-w-[220px] leading-relaxed">Your application is under review. You'll be notified on Discord.</p>
-      </div>
-      <button onClick={onSignOut} className="text-xs text-text-muted opacity-65 active:text-text-muted transition-colors mt-1">Sign out</button>
-    </div>
-  )
-
-  if (application?.status === 'rejected') return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
-        <X size={22} className="text-red-400" />
-      </div>
-      <div className="space-y-1.5">
-        <p className="text-text-primary font-bold">Not approved</p>
-        {application.review_notes && <p className="text-text-muted text-sm max-w-[220px] italic leading-relaxed">"{application.review_notes}"</p>}
-      </div>
-      <button onClick={onSignOut} className="text-xs text-text-muted opacity-65 active:text-text-muted transition-colors mt-1">Sign out</button>
-    </div>
-  )
-
-  return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-      <div className="w-full px-4 py-6">
-        <div className="rounded-2xl border border-[var(--separator)] bg-surface-raised/50 overflow-hidden">
-          <div className="px-5 pt-5 pb-4 border-b border-[var(--separator)] flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-              <Award size={19} className="text-accent" />
-            </div>
-            <div>
-              <p className="text-text-primary font-bold text-[15px]">Become an editor</p>
-              <p className="text-text-muted opacity-75 text-xs mt-0.5">Propose corrections. Admins review and apply them.</p>
-            </div>
-          </div>
-          <div className="px-5 py-5 space-y-3.5">
-            <AppField label="Display name"      value={displayName} onChange={setDisplayName} placeholder="How you want to be credited" />
-            <AppField label="Contact"           value={contact}     onChange={setContact}     placeholder="Discord, email…" />
-            <AppField label="Areas of focus"    value={areas}       onChange={setAreas}       placeholder="Lyrics, sessions, recording dates…" />
-            <AppField label="Experience"        value={experience}  onChange={setExperience}  rows={3}
-              placeholder="Other databases you've contributed to, sources you have access to…" />
-            <AppField label="Motivation"        value={motivation}  onChange={setMotivation}  rows={4} hint="min. 20 chars"
-              placeholder="Why do you want to be an editor and what can you contribute?" />
-            {error && (
-              <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 text-red-500 text-footnote">
-                <AlertCircle size={13} className="shrink-0" /> {error}
-              </div>
-            )}
-            <button onClick={submit} disabled={submitting}
-              className="w-full py-3 rounded-xl bg-accent text-white active:bg-accent/90 text-sm font-bold transition-colors flex items-center justify-center gap-2 shadow-lg shadow-accent/20">
-              {submitting && <Loader2 size={14} className="animate-spin" />}
-              Submit application
-            </button>
-            <button onClick={onSignOut} className="w-full text-xs text-text-muted opacity-65 active:opacity-100 transition-colors py-1">Sign out</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-})

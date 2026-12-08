@@ -127,7 +127,7 @@ export function useWrldLyricsSource(
     ? (radioFmMatchedSong?.syncedLyrics || radioFmMatchedSong?.lyrics || null)
     : (currentTrackFull?.syncedLyrics || currentTrackFull?.lyrics || null)
   const isSynced = rawLyrics ? isLrcFormat(rawLyrics) : false
-  const isEditor = !!(account?.is_editor || account?.is_administrator)
+  const isEditor = userApi.canPropose(account)
   // The same lines until the lyrics change: a new array every render set the lyric styles and the lyrics list going
   // again each time WRLD re-rendered (every 999 FM broadcast, among others).
   const syncedLines = useMemo(() => (rawLyrics && isSynced ? parseLrc(rawLyrics) : []), [rawLyrics, isSynced])

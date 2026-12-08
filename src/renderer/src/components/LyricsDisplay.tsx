@@ -3,7 +3,7 @@ import { Download, Sparkles } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { parseLrc, getCurrentLineIndex, isLrcFormat, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
-import { trackIdToSongId } from '../lib/userApi'
+import { canPropose, trackIdToSongId } from '../lib/userApi'
 import { isDonorStreamUrl } from '../lib/donorPlayback'
 import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
@@ -91,7 +91,8 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   }, [currentLineIdx])
 
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
-  const isEditor = account?.is_editor || account?.is_administrator
+  // Lyric fixes go in as proposals, which anyone signed in can send.
+  const isEditor = canPropose(account)
   // Donors can have Whisper write them. Not in a pop-out (no dialog there) or
   // over 999 FM's lyrics, which aren't the playing track's.
   const canGenerate = !!account?.is_donor && !IS_FLOAT_WINDOW && !override && !!currentTrackFull && !currentTrackFull.lyricsPending

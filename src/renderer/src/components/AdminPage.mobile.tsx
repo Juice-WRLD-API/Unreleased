@@ -39,7 +39,8 @@ import { useOtpGate } from '../hooks/useOtpGate'
 import { useVisitedTabs } from '../hooks/useVisitedTabs'
 import { useReviseProposalForm } from '../hooks/useReviseProposalForm'
 import { useProposalsTabData } from '../hooks/useProposalsTabData'
-import { useAdminUsersList } from '../hooks/useAdminUsersList'
+import { isTrustedUser, useAdminUsersList } from '../hooks/useAdminUsersList'
+import { ChannelTrustToggles, ProposalBlockField } from './AdminUserTrust'
 import { useAdminStats } from '../hooks/useAdminStats'
 import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PROPOSAL_PAGE } from '../lib/proposalRevise'
 import RoleBadges from './RoleBadges'
@@ -1038,11 +1039,7 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
                     {u.user_id === currentUserId && <span className="text-[10px] text-text-muted italic font-normal shrink-0">you</span>}
                   </p>
                   <div className="flex gap-1 flex-wrap mt-0.5">
-                    <RoleBadges isAdmin={u.role === 'administrator'} isManager={!!u.manager_enabled}
-                      isEditor={u.role === 'editor'} isContributor={u.contributor_enabled} />
-                    {u.role === 'applicant' && !u.contributor_enabled && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide text-text-muted bg-surface-raised">Applicant</span>
-                    )}
+                    <RoleBadges isAdmin={u.role === 'administrator'} isTrusted={isTrustedUser(u)} isBlocked={!!u.proposals_blocked} />
                     {!u.is_active && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded text-red-400 bg-red-500/15">disabled</span>}
                   </div>
                 </div>
@@ -1053,7 +1050,7 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
                 <div className="px-3 pb-3 space-y-3">
                   <p className="text-text-muted text-xs">
                     Joined {shortDate(u.date_joined)} · {u.approved_count} approved · {u.proposal_count} props
-                    {u.contributor_enabled && <> · {u.comp_approved_count} comp approved · {u.comp_proposal_count} comp props</>}
+                    {u.comp_proposal_count > 0 && <> · {u.comp_approved_count} comp approved · {u.comp_proposal_count} comp props</>}
                   </p>
                   <p className="text-text-muted text-xs">Last seen {relativeTime(u.last_login)}</p>
 
@@ -1070,43 +1067,46 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
 
                   {canAct(u) ? (
                     <>
-                      {(u.role === 'editor' || u.contributor_enabled) && (
-                        <div className="space-y-1.5">
-                          <p className="text-footnote font-semibold text-text-secondary">Auto-approve</p>
-                          {u.role === 'editor' && (
-                            <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
-                              Song edit proposals
-                              <ThemedCheckbox variant="switch" checked={u.auto_approve_proposals}
-                                onChange={v => doUpdate(u.user_id, { auto_approve_proposals: v })} />
-                            </label>
-                          )}
-                          {u.contributor_enabled && (
-                            <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
-                              Comp file proposals
-                              <ThemedCheckbox variant="switch" checked={u.auto_approve_comp_proposals}
-                                onChange={v => doUpdate(u.user_id, { auto_approve_comp_proposals: v })} />
-                            </label>
-                          )}
-                        </div>
-                      )}
+                      <div className="space-y-1.5">
+                        <p className="text-footnote font-semibold text-text-secondary">Auto-approve</p>
+                        <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
+                          Song edit proposals
+                          <ThemedCheckbox variant="switch" checked={u.auto_approve_proposals}
+                            onChange={v => doUpdate(u.user_id, { auto_approve_proposals: v })} />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
+                          Comp file proposals
+                          <ThemedCheckbox variant="switch" checked={u.auto_approve_comp_proposals}
+                            onChange={v => doUpdate(u.user_id, { auto_approve_comp_proposals: v })} />
+                        </label>
+                      </div>
 
                       <div className="space-y-1.5 mb-3">
                         <p className="text-footnote font-semibold text-text-secondary">Roles</p>
                         {([
-                          ['Editor', u.role === 'editor', (on: boolean) => ({ role: on ? 'editor' : 'applicant' } as const)],
-                          ['Contributor', !!u.contributor_enabled, (on: boolean) => ({ contributor_enabled: on })],
-                          ['Manager', !!u.manager_enabled, (on: boolean) => ({ manager_enabled: on })],
-                          ['News', !!u.news_enabled, (on: boolean) => ({ news_enabled: on })],
-                          ['Artist', !!u.artist_enabled, (on: boolean) => ({ artist_enabled: on })],
-                        ] as const).map(([label, checked, payload]) => (
+                          ['Trusted', 'Approves proposals on every channel', !!u.manager_enabled, (on: boolean) => ({ manager_enabled: on })],
+                          ['News', 'Posts news', !!u.news_enabled, (on: boolean) => ({ news_enabled: on })],
+                          ['Artist', 'Uploads covers to their own folder', !!u.artist_enabled, (on: boolean) => ({ artist_enabled: on })],
+                          // The retired roles grant nothing new; they only skip the
+                          // proposal limits. Shown while set so they can be cleared.
+                          ...(u.role === 'editor' ? [['Former editor', 'Skips proposal limits', true, (on: boolean) => ({ role: on ? 'editor' : 'applicant' } as const)] as const] : []),
+                          ...(u.contributor_enabled ? [['Former contributor', 'Skips proposal limits', true, (on: boolean) => ({ contributor_enabled: on })] as const] : []),
+                        ] as const).map(([label, sub, checked, payload]) => (
                           <label key={label} className="flex items-center justify-between gap-2 text-sm text-text-secondary cursor-pointer">
-                            {label}
+                            <span className="min-w-0">
+                              {label}
+                              <span className="block text-[11px] text-text-muted">{sub}</span>
+                            </span>
                             <ThemedCheckbox variant="switch" checked={checked}
                               onChange={v => doUpdate(u.user_id, payload(v))} />
                           </label>
                         ))}
+                        <ChannelTrustToggles userId={u.user_id} />
                         <ArtistFolderField user={u} onSave={folder => doUpdate(u.user_id, { artist_folder: folder })} />
                       </div>
+                      <ProposalBlockField user={u} onSave={(blocked, reason) => doUpdate(u.user_id, {
+                        proposals_blocked: blocked, ...(blocked ? { proposals_blocked_reason: reason } : {}),
+                      })} />
                       <div className="grid grid-cols-2 gap-2">
                         <button onClick={() => doUpdate(u.user_id, { is_active: !u.is_active })}
                           className="col-span-2 h-11 rounded-full text-subhead font-semibold text-text-primary bg-[var(--fill)] active:bg-[var(--fill-strong)] transition-colors">
@@ -1138,12 +1138,12 @@ function StatsTab({ applications, proposals, users }: {
 
   const metrics = [
     { label: 'Total users',       value: users.length,        color: 'text-accent',        icon: <Users size={16} /> },
-    { label: 'Editors',           value: editors.length,      color: 'text-emerald-400',   icon: <UserCheck size={16} /> },
-    { label: 'Managers',          value: managers.length,     color: 'text-amber-400',     icon: <Shield size={16} /> },
+    { label: 'Trusted',           value: managers.length,     color: 'text-amber-400',     icon: <Shield size={16} /> },
+    { label: 'Former editors',    value: editors.length,      color: 'text-emerald-400',   icon: <UserCheck size={16} /> },
     { label: 'Total proposals',   value: proposals.length,    color: 'text-blue-400',      icon: <FileEdit size={16} /> },
     { label: 'Approved',          value: approved,            color: 'text-emerald-400',   icon: <FileCheck size={16} /> },
     { label: 'Pending proposals', value: pendingProposals,    color: 'text-amber-400',     icon: <Clock size={16} /> },
-    { label: 'Pending apps',      value: pendingApplications, color: 'text-amber-400',     icon: <Clock size={16} /> },
+    { label: 'Artist apps',       value: pendingApplications, color: 'text-amber-400',     icon: <Clock size={16} /> },
     { label: 'Approval rate',     value: `${approvalPct}%`,   color: 'text-purple-400',    icon: <Activity size={16} /> },
     { label: 'Applicants',        value: applicants,          color: 'text-text-muted',    icon: <Users size={16} /> },
   ]
@@ -1162,7 +1162,7 @@ function StatsTab({ applications, proposals, users }: {
 
       {topEditors.length > 0 && (
         <div>
-          <p className="text-footnote font-semibold text-text-secondary mb-3">Top editors by approvals</p>
+          <p className="text-footnote font-semibold text-text-secondary mb-3">Top proposers by approvals</p>
           <div className="grid grid-cols-1 gap-2">
             {topEditors.map((u, i) => (
               <div key={u.user_id} className="flex items-center gap-3 px-4 py-3 bg-surface-overlay border border-[var(--separator)] rounded-xl">

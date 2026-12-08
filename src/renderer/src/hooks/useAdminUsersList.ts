@@ -8,25 +8,38 @@ import { buildHaystack, matchesHaystack } from '../components/adminShared'
 import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 
-export type UsersFilter = 'all' | 'admins' | 'editors' | 'contributors' | 'managers' | 'artists' | 'applicants'
+// 'former' = accounts that held the retired editor or contributor role, the
+// pool `manage.py list_proposers` prints for picking the first trusted people.
+export type UsersFilter = 'all' | 'admins' | 'trusted' | 'blocked' | 'former' | 'artists'
 
 type UserPatch = Parameters<typeof userApi.adminUpdateUser>[1]
 
 // The row fields a patch changes, including the server's knock-on resets (an
-// applicant loses auto-approve, a non-contributor loses comp auto-approve).
+// applicant loses auto-approve, a non-contributor loses comp auto-approve,
+// unblocking clears the reason).
 function patchedFields(payload: UserPatch): Partial<AdminUser> {
   const out: Partial<AdminUser> = { ...payload }
   if (payload.role === 'applicant') out.auto_approve_proposals = false
   if (payload.contributor_enabled === false) out.auto_approve_comp_proposals = false
+  if (payload.proposals_blocked === false) out.proposals_blocked_reason = ''
+  if (payload.manager_enabled !== undefined) out.is_trusted = payload.manager_enabled || undefined
   return out
 }
 
-// Which auto-approve switches mean something for a user: edits for editors,
-// comp for contributors, both for administrators (who are both). Unlike the
-// role switches these are open for your own row and other admins too.
-export function autoApproveApplies(u: Pick<AdminUser, 'role' | 'contributor_enabled'>): { edits: boolean; comp: boolean } {
-  const admin = u.role === 'administrator'
-  return { edits: admin || u.role === 'editor', comp: admin || !!u.contributor_enabled }
+/** Held the retired editor or contributor role. */
+export function isFormerProposer(u: Pick<AdminUser, 'role' | 'contributor_enabled'>): boolean {
+  return u.role === 'editor' || !!u.contributor_enabled
+}
+
+export function isTrustedUser(u: Pick<AdminUser, 'role' | 'manager_enabled' | 'is_trusted'>): boolean {
+  return u.role === 'administrator' || !!u.manager_enabled || !!u.is_trusted
+}
+
+// Auto-approve is a perk an administrator can give any account now that
+// anyone proposes. Unlike the role switches these are open for your own row
+// and other admins too.
+export function autoApproveApplies(_u: Pick<AdminUser, 'role' | 'contributor_enabled'>): { edits: boolean; comp: boolean } {
+  return { edits: true, comp: true }
 }
 
 export function useAdminUsersList(users: AdminUser[], setUsers: React.Dispatch<React.SetStateAction<AdminUser[]>>, currentUserId: number | undefined): {
@@ -70,14 +83,10 @@ export function useAdminUsersList(users: AdminUser[], setUsers: React.Dispatch<R
   const filters: { id: UsersFilter; label: string; count: number }[] = [
     { id: 'all', label: 'All', count: users.length },
     { id: 'admins', label: 'Admins', count: users.filter(u => u.role === 'administrator').length },
-    { id: 'editors', label: 'Editors', count: users.filter(u => u.role === 'editor').length },
-    // Contributors cuts across the role buckets rather than being one of them
-    // - contributor_enabled is a flag on top of a role, so a contributor is
-    // still counted under whichever of Admins/Editors/Applicants they are.
-    { id: 'contributors', label: 'Contributors', count: users.filter(u => u.contributor_enabled).length },
-    { id: 'managers', label: 'Managers', count: users.filter(u => !!u.manager_enabled).length },
+    { id: 'trusted', label: 'Trusted', count: users.filter(u => u.role !== 'administrator' && isTrustedUser(u)).length },
+    { id: 'blocked', label: 'Blocked', count: users.filter(u => !!u.proposals_blocked).length },
+    { id: 'former', label: 'Former editors', count: users.filter(isFormerProposer).length },
     { id: 'artists', label: 'Artists', count: users.filter(u => !!u.artist_enabled).length },
-    { id: 'applicants', label: 'Applicants', count: users.filter(u => u.role === 'applicant').length },
   ]
 
   // One haystack per user, built once per users-array change rather than
@@ -87,7 +96,8 @@ export function useAdminUsersList(users: AdminUser[], setUsers: React.Dispatch<R
   const haystack = useMemo(() => new Map(users.map(u => [u.user_id,
     buildHaystack(u.discord_username, u.username, u.role,
       u.contributor_enabled ? 'contributor' : undefined,
-      u.manager_enabled ? 'manager' : undefined,
+      u.manager_enabled ? 'manager trusted' : undefined,
+      u.proposals_blocked ? 'blocked' : undefined,
       u.artist_enabled ? 'artist' : undefined, u.artist_folder),
   ])), [users])
 
@@ -96,15 +106,13 @@ export function useAdminUsersList(users: AdminUser[], setUsers: React.Dispatch<R
       ? true
       : filter === 'admins'
         ? u.role === 'administrator'
-        : filter === 'editors'
-          ? u.role === 'editor'
-          : filter === 'contributors'
-            ? u.contributor_enabled
-            : filter === 'managers'
-              ? !!u.manager_enabled
-              : filter === 'artists'
-                ? !!u.artist_enabled
-                : u.role === 'applicant'
+        : filter === 'trusted'
+          ? u.role !== 'administrator' && isTrustedUser(u)
+          : filter === 'blocked'
+            ? !!u.proposals_blocked
+            : filter === 'former'
+              ? isFormerProposer(u)
+              : !!u.artist_enabled
     return ok && matchesHaystack(search, haystack.get(u.user_id))
   }), [users, filter, search, haystack])
 
