@@ -21,6 +21,7 @@ import { formatDuration, displayDate } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
 import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
+import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { ProgressiveCover } from './ProgressiveCover'
@@ -554,6 +555,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
 
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
+          <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           {displaySong.lyrics && (
             <Section icon={Quote} label="Lyrics">
