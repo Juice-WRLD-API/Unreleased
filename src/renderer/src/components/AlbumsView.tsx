@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X } from 'lucide-react'
+import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X, Layers, Star } from 'lucide-react'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useStore, useStorePick } from '../store/useStore'
 import * as albumsApi from '../lib/albumsApi'
 import type { Album, AlbumSongEntry } from '../lib/albumsApi'
 import { loadAllSongs, songToTrack, parseDuration, type JWApiSong } from '../lib/juicewrldApi'
-import { formatDuration } from '../lib/format'
+import { errorMessage, formatDuration } from '../lib/format'
+import { showAppToast } from '../lib/appToast'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { useMultiSelect } from '../hooks/useMultiSelect'
@@ -76,9 +77,11 @@ function AlbumCover({ url, title, className = '' }: { url?: string; title: strin
   )
 }
 
-function AlbumCard({ album, cover, onOpen, onPlay }: { album: Album; cover?: string; onOpen: () => void; onPlay: () => void }): JSX.Element {
+function AlbumCard({ album, cover, onOpen, onPlay, onMenu }: {
+  album: Album; cover?: string; onOpen: () => void; onPlay: () => void; onMenu: (x: number, y: number) => void
+}): JSX.Element {
   return (
-    <div className="group min-w-0">
+    <div className="group min-w-0" onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY) }}>
       <div className="relative">
         <button onClick={onOpen} className="block w-full text-left" aria-label={album.title}>
           <AlbumCover url={cover} title={album.title} className="rounded-lg shadow-sm ring-1 ring-[var(--border)]" />
@@ -101,8 +104,9 @@ function AlbumCard({ album, cover, onOpen, onPlay }: { album: Album; cover?: str
 }
 
 /** A titled horizontal row of covers ("More by Juice WRLD", "Other Versions"). */
-function Shelf({ title, albums, coverOf, onOpen, onPlay }: {
+function Shelf({ title, albums, coverOf, onOpen, onPlay, onMenu }: {
   title: string; albums: Album[]; coverOf: (a: Album) => string | undefined; onOpen: (a: Album) => void; onPlay: (a: Album) => void
+  onMenu: (a: Album, x: number, y: number) => void
 }): JSX.Element | null {
   if (albums.length === 0) return null
   return (
@@ -111,7 +115,7 @@ function Shelf({ title, albums, coverOf, onOpen, onPlay }: {
       <div className="flex gap-5 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1 snap-x">
         {albums.map((a) => (
           <div key={a.id} className="w-[160px] md:w-[180px] shrink-0 snap-start">
-            <AlbumCard album={a} cover={coverOf(a)} onOpen={() => onOpen(a)} onPlay={() => onPlay(a)} />
+            <AlbumCard album={a} cover={coverOf(a)} onOpen={() => onOpen(a)} onPlay={() => onPlay(a)} onMenu={(x, y) => onMenu(a, x, y)} />
           </div>
         ))}
       </div>
@@ -131,6 +135,9 @@ export default function AlbumsView(): JSX.Element {
   const [ctxMenu, setCtxMenu] = useState<SongContextMenuState | null>(null)
   // The "…" actions menu, for the whole album or for the selected tracks.
   const [albumMenu, setAlbumMenu] = useState<{ x: number; y: number; anchor?: { top: number; bottom: number }; scope: 'album' | 'selection' } | null>(null)
+  // Right-click on an album card (grid or shelf).
+  const [cardMenu, setCardMenu] = useState<{ x: number; y: number; id: number } | null>(null)
+  const isAdmin = !!account?.is_administrator
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
@@ -248,6 +255,39 @@ export default function AlbumsView(): JSX.Element {
   }, [listed])
   const shown = listed.filter((a) => type === 'All' || a.type === type)
 
+  // ── version groups (administrators) ────────────────────────────────────────
+  // Optimistic: the grid and shelves regroup at once, and roll back with a
+  // toast if the server refuses.
+  const rolledBack = (previous: Album[], e: unknown): void => {
+    setAlbums(previous)
+    showAppToast(errorMessage(e, "Couldn't change the album's versions"))
+  }
+  const regroup = (id: number, target: number | null): void => {
+    if (albums) setAlbums(albumsApi.setAlbumEditionOf(albums, id, target, rolledBack).albums)
+  }
+  const makeDefault = (id: number): void => {
+    if (albums) setAlbums(albumsApi.makeAlbumDefault(albums, id, rolledBack).albums)
+  }
+  const versionItems = (o: Album): ContextMenuEntry[] => (!isAdmin || !albums ? [] : [
+    'divider',
+    {
+      label: 'Version of',
+      icon: Layers,
+      children: [
+        { label: 'None (default version)', checked: o.edition_of == null, onSelect: () => regroup(o.id, null) },
+        'divider',
+        ...albums
+          .filter((x) => x.id !== o.id && x.edition_of == null)
+          .sort((x, y) => x.title.localeCompare(y.title))
+          .map((x): ContextMenuEntry => ({ label: x.title, hint: year(x), checked: o.edition_of === x.id, onSelect: () => regroup(o.id, x.id) })),
+      ],
+    },
+    o.edition_of != null && { label: 'Make default version', icon: Star, onSelect: () => makeDefault(o.id) },
+  ])
+
+  const cardMenuAlbum = cardMenu ? albums?.find((x) => x.id === cardMenu.id) ?? null : null
+  const openCardMenu = (o: Album, x: number, y: number): void => { setAlbumMenu(null); setCardMenu({ x, y, id: o.id }) }
+
   const back = (): void => {
     if (album) setSelectedId(null)
     else setActiveView(previousView && previousView !== 'albums' ? previousView : 'home')
@@ -277,7 +317,7 @@ export default function AlbumsView(): JSX.Element {
       {albums !== null && (
         <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-5 gap-y-7 mt-6">
           {shown.map((a) => (
-            <AlbumCard key={a.id} album={a} cover={coverOf(a)} onOpen={() => setSelectedId(a.id)} onPlay={() => playAlbum(a)} />
+            <AlbumCard key={a.id} album={a} cover={coverOf(a)} onOpen={() => setSelectedId(a.id)} onPlay={() => playAlbum(a)} onMenu={(x, y) => openCardMenu(a, x, y)} />
           ))}
         </div>
       )}
@@ -316,8 +356,8 @@ export default function AlbumsView(): JSX.Element {
                   <Shuffle size={14} /> Shuffle
                 </button>
                 <button
-                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setAlbumMenu({ x: r.left, y: r.bottom + 6, scope: 'album' }) }}
-                  disabled={playable === 0}
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setCardMenu(null); setAlbumMenu({ x: r.left, y: r.bottom + 6, scope: 'album' }) }}
+                  disabled={playable === 0 && !isAdmin}
                   aria-label="More"
                   className="hidden md:flex ml-auto w-9 h-9 rounded-full bg-surface-raised text-accent items-center justify-center hover:bg-surface-overlay transition-colors disabled:opacity-40"
                 >
@@ -405,8 +445,8 @@ export default function AlbumsView(): JSX.Element {
             {a.release_date && <p>℗ {year(a)} {a.artist?.name || 'Juice WRLD'}</p>}
           </footer>
 
-          <Shelf title="Other Versions" albums={versions} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} />
-          <Shelf title={`More by ${a.artist?.name || 'Juice WRLD'}`} albums={more} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} />
+          <Shelf title="Other Versions" albums={versions} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
+          <Shelf title={`More by ${a.artist?.name || 'Juice WRLD'}`} albums={more} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
         </div>
 
         {albumMenu && (
@@ -418,7 +458,7 @@ export default function AlbumsView(): JSX.Element {
             title={albumMenu.scope === 'selection' ? `${selectedTracks.length} ${selectedTracks.length === 1 ? 'song' : 'songs'}` : a.title}
             items={albumMenu.scope === 'selection'
               ? menuItems(selectedTracks, selectedSongIds, exitSelectMode)
-              : menuItems(tracksOf(a), songIdsOf(a), () => undefined)}
+              : [...menuItems(tracksOf(a), songIdsOf(a), () => undefined), ...versionItems(a)]}
           />
         )}
       </>
@@ -487,6 +527,21 @@ export default function AlbumsView(): JSX.Element {
             <X size={15} className="text-text-muted" />
           </button>
         </div>
+      )}
+
+      {cardMenu && cardMenuAlbum && (
+        <ContextMenu
+          x={cardMenu.x}
+          y={cardMenu.y}
+          onClose={() => setCardMenu(null)}
+          title={cardMenuAlbum.title}
+          items={[
+            { label: 'Play', icon: Play, disabled: tracksOf(cardMenuAlbum).length === 0, onSelect: () => playAlbum(cardMenuAlbum) },
+            { label: 'Shuffle', icon: Shuffle, disabled: tracksOf(cardMenuAlbum).length === 0, onSelect: () => void shufflePlay(tracksOf(cardMenuAlbum)) },
+            ...menuItems(tracksOf(cardMenuAlbum), songIdsOf(cardMenuAlbum), () => undefined),
+            ...versionItems(cardMenuAlbum),
+          ]}
+        />
       )}
 
       {ctxMenu && (

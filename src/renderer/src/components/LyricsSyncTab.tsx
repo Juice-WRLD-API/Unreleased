@@ -96,7 +96,12 @@ export default function LyricsSyncTab({ lines, original, onLines, mode, onMode, 
           className="flex-1 min-h-[460px]"
           noAudio={<p className="flex-1 text-xs text-text-muted">Choose the audio above to start stamping.</p>}
           footer={(
-            <ConfirmButton icon={RotateCcw} label="Start over" confirmLabel="Clear these lyrics?" onConfirm={() => onLines('')} />
+            <>
+              <button onClick={onFile} disabled={busy} title="Replace these lyrics with a .txt, .lrc or .words.lrc" className="shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50">
+                <FileText size={13} /> Open file
+              </button>
+              <ConfirmButton icon={RotateCcw} label="Start over" confirmLabel="Clear these lyrics?" onConfirm={() => onLines('')} />
+            </>
           )}
         />
       )}

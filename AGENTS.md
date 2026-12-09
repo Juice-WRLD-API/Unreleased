@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.144** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.146** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -326,14 +326,20 @@ and Back from the album stops on the grid. On `file:` the page does not read
 `?id=` on mount, only on `popstate`. Playback does not use a track's `song`
 summary. `tracksOf` keeps catalogue songs found by path; a path with no match
 is dimmed and left out of Play, Shuffle and the queue. Version groups:
-an album's `edition_of` (set in Albums admin → Version of, or `album edit
-<id> --version-of <id>`) files it under a default album. Home, the Albums
+an album's `edition_of` files it under a default album. Administrators set
+it from an album's right-click menu on the Albums page (Version of, Make
+default version; also the album page's "…" menu) or `album edit <id>
+--version-of <id>` / `album default <id>`, not from the Albums admin
+editor. Home, the Albums
 grid and WRLD list only defaults (`defaultAlbums`), and "Other Versions" is
 the rest of the group (`albumVersions`), falling back to title matching
 (trailing parenthetical cut off) for albums in no linked group. Go through
 those two helpers in `lib/albumsApi.ts` for any new album list. A PATCH of
 `edition_of` can rewrite other rows (versions move with their default,
-pointing a default at its version swaps them), so reload the list after it.
+pointing a default at its version swaps them), and the public list is cached
+15 minutes, so change groups only through `setAlbumEditionOf` /
+`makeAlbumDefault`: they work the result out locally, update at once, and lay
+it over every album list this session until the server's list agrees.
 
 **Files inside Tracker.** The Tracker `files` tab embeds `ApiFilesView`.
 Folder changes there must not call `history.pushState`; `useApiFilesBrowse`'s
@@ -527,6 +533,13 @@ whole copy, and approval applies only parts that still read as they saw
 them (`juicewrld/lore_suggestions.py`, backend docs/37). Always send the
 loaded copy as `base`; never build a suggestion from a refetched page, or
 edits made in between show up as the listener's.
+
+**IP traffic** (admin tab `ip-blocklist`, Traffic view: `IpTrafficPanel.tsx`; terminal `ipblock top`,
+`ipblock traffic <ip>`; backend `accounts/ip_traffic.py`, docs/11-admin.md "Admin: IP traffic").
+Counted per address and hour in `ClientIPMiddleware.process_response`, not read from the request log:
+the log is quiet about file downloads (`should_quiet_request`), which are most of the bytes. Each process
+batches in memory and writes Redis every 5 s. `blocked_by` is added after the 15 s answer cache, so a
+block shows on the next load; keep blocklist state out of anything cached there.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is

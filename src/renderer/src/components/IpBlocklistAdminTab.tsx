@@ -7,10 +7,12 @@ import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
 import { relativeTime } from './adminShared'
 import ThemedSelect from './ThemedSelect'
+import { GlassSegmented } from './GlassSegmented'
+import IpTrafficPanel from './IpTrafficPanel'
 import { ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, QueuePage, QueueSearchField } from './adminQueue'
 
 // Admin tab for the API's IP blocklist: a blocked address or network gets 403 on every request and can't open
-// websockets. Terminal: `ipblock`.
+// websockets. The Traffic view (IpTrafficPanel) ranks addresses by traffic and blocks from the row. Terminal: `ipblock`.
 
 const field = ADMIN_FIELD.replace('w-full ', '')
 
@@ -36,6 +38,7 @@ export default function IpBlocklistAdminTab(): JSX.Element {
   const [checkIp, setCheckIp] = useState('')
   const [checkResult, setCheckResult] = useState<string | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
+  const [view, setView] = useState<'traffic' | 'blocklist'>('traffic')
 
   const load = useCallback((signal?: AbortSignal) => {
     getIpBlocklist(signal).then((d) => { setEntries(d.entries); setYourIp(d.your_ip) })
@@ -90,6 +93,18 @@ export default function IpBlocklistAdminTab(): JSX.Element {
     } finally { setBusy(null) }
   }
 
+  // Blocks from the Traffic view. They throw so the row can show the server's reason (own address, too wide…).
+  const blockFromTraffic = async (net: string, why: string, hours: number | null): Promise<BlockedIp> => {
+    const entry = await addIpBlock({ network: net, reason: why, expires_at: expiryIn(hours) })
+    setEntries((list) => [entry, ...(list ?? [])])
+    return entry
+  }
+
+  const unblockFromTraffic = async (entry: BlockedIp): Promise<void> => {
+    await removeIpBlock(entry.id)
+    setEntries((list) => (list ?? []).filter((e) => e.id !== entry.id))
+  }
+
   const check = async (): Promise<void> => {
     const ip = checkIp.trim()
     if (!ip) return
@@ -106,16 +121,24 @@ export default function IpBlocklistAdminTab(): JSX.Element {
   return (
     <QueuePage
       title="IP blocklist"
+      wide={view === 'traffic'}
       description={<>A blocked address or network gets a 403 on every API request and can&apos;t connect to chat, radio or any other
         live feature. Your own address{yourIp ? <> (<span className="font-mono text-text-secondary">{yourIp}</span>)</> : null} can&apos;t be blocked.
         From the server shell: <span className="font-mono">manage.py ipblock</span>.</>}
-      toolbar={entries && entries.length > 0 ? (
-        <QueueSearchField value={filter} onChange={setFilter} placeholder="Filter by address, reason or who added it" matches={shown.length} total={entries.length} />
-      ) : undefined}
+      toolbar={<>
+        <GlassSegmented ariaLabel="View" value={view} onChange={setView}
+          options={[{ value: 'traffic', label: 'Traffic' }, { value: 'blocklist', label: `Blocklist${entries?.length ? ` · ${entries.length}` : ''}` }]} />
+        {view === 'blocklist' && entries && entries.length > 0 && (
+          <QueueSearchField value={filter} onChange={setFilter} placeholder="Filter by address, reason or who added it" matches={shown.length} total={entries.length} />
+        )}
+      </>}
     >
       {error && <p className="text-xs text-red-400">{error}</p>}
       {!error && !entries && <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-text-muted" /></div>}
-      {entries && (
+      {entries && view === 'traffic' && (
+        <IpTrafficPanel yourIp={yourIp} entries={entries} onBlock={blockFromTraffic} onUnblock={unblockFromTraffic} />
+      )}
+      {entries && view === 'blocklist' && (
         <div className="space-y-6">
           <div className="grid gap-3">
             <Pane>

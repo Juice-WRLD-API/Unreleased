@@ -418,8 +418,18 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
       setTextBusy(false)
     }
   }
+  // Also replaces lyrics already in Sync (a .lrc or .words.lrc downloaded
+  // earlier, fixed elsewhere); what was there comes back from the toast.
   const syncFromFile = (): void => {
-    pickLocalFile('.txt,.lrc,text/plain').then((f) => f.text()).then(takeSyncText, () => {})
+    pickLocalFile('.txt,.lrc,text/plain').then((f) => f.text()).then((t) => {
+      const before = syncLrc
+      const next = asSyncLrc(t)
+      if (!next.trim()) { showAppToast('That file has no lyrics in it', { tone: 'info' }); return }
+      setSyncLrc(next)
+      if (before.trim() && before.trim() !== next.trim()) {
+        showAppToast('Opened the file in place of the lyrics that were there', { tone: 'info', action: { label: 'Undo', onClick: () => setSyncLrc(before) } })
+      }
+    }, () => {})
   }
   // A Whisper result, timing and all, to fix by hand here. Whatever Sync held
   // before can be brought back from the toast.

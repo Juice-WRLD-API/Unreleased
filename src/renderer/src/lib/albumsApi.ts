@@ -141,7 +141,7 @@ export async function fetchArtists(): Promise<Artist[]> {
 let lastAlbums: { list: Album[]; json: string } | null = null
 
 export async function fetchAlbums(): Promise<Album[]> {
-  const list = await collectPages((page) => apiFetch<Paged<Album>>('/albums/', page === 1 ? {} : { page }))
+  const list = withGroupEdits(await collectPages((page) => apiFetch<Paged<Album>>('/albums/', page === 1 ? {} : { page })), true)
   const json = JSON.stringify(list)
   if (lastAlbums?.json === json) return lastAlbums.list
   lastAlbums = { list, json }
@@ -159,12 +159,76 @@ export function peekAlbums(): Album[] | undefined {
   const all: Album[] = []
   for (let page = 1; page <= MAX_LIST_PAGES; page++) {
     const data = apiPeek<Paged<Album> | Album[]>('/albums/', page === 1 ? {} : { page })
-    if (!data) return page === 1 ? undefined : all
-    if (Array.isArray(data)) return data
+    if (!data) return page === 1 ? undefined : withGroupEdits(all)
+    if (Array.isArray(data)) return withGroupEdits(data)
     all.push(...(data.results ?? []))
-    if (!data.next) return all
+    if (!data.next) return withGroupEdits(all)
   }
-  return all
+  return withGroupEdits(all)
+}
+
+// ── Version groups (admin) ───────────────────────────────────────────────────
+
+// `edition_of` values this session set, laid over every album list: the
+// public /albums/ is cached for 15 minutes, so a fresh fetch still shows the
+// old groups for a while. An entry goes once the server's list agrees.
+const groupEdits = new Map<number, number | null>()
+
+function withGroupEdits(list: Album[], prune = false): Album[] {
+  if (groupEdits.size === 0) return list
+  if (prune) for (const a of list) if (groupEdits.get(a.id) === (a.edition_of ?? null)) groupEdits.delete(a.id)
+  return list.map((a) => (groupEdits.has(a.id) && groupEdits.get(a.id) !== (a.edition_of ?? null) ? { ...a, edition_of: groupEdits.get(a.id) } : a))
+}
+
+/** Every row a PATCH of `edition_of` changes, the way the server works it out:
+ *  a target that is a version stands for its default, the album's own
+ *  versions move along, and a default pointed at its own version swaps with it. */
+function planEditionOf(list: Album[], albumId: number, targetId: number | null): Map<number, number | null> {
+  const changes = new Map<number, number | null>()
+  if (targetId == null) { changes.set(albumId, null); return changes }
+  const target = list.find((a) => a.id === targetId)
+  let root = target?.edition_of != null ? target.edition_of : targetId
+  if (root === albumId) { root = targetId; changes.set(targetId, null) }
+  for (const a of list) if (a.edition_of === albumId && a.id !== root) changes.set(a.id, root)
+  changes.set(albumId, root)
+  return changes
+}
+
+export interface GroupChange {
+  /** The list as it is once the change lands, for the UI to show at once. */
+  albums: Album[]
+  /** False once the server refused it and the change was rolled back. */
+  saved: Promise<boolean>
+}
+
+/** Files `albumId` under `targetId` (null: makes it a default again), or with a
+ *  default and one of its versions, swaps them. Optimistic: the new list comes
+ *  back at once; `failed` runs with the old one if the server refuses. */
+export function setAlbumEditionOf(list: Album[], albumId: number, targetId: number | null, failed?: (previous: Album[], error: unknown) => void): GroupChange {
+  const before = new Map(groupEdits)
+  const changes = planEditionOf(list, albumId, targetId)
+  changes.forEach((v, id) => groupEdits.set(id, v))
+  const next = list.map((a) => (changes.has(a.id) ? { ...a, edition_of: changes.get(a.id) } : a))
+  const lastBefore = lastAlbums
+  if (lastAlbums) {
+    const updated = withGroupEdits(lastAlbums.list)
+    lastAlbums = { list: updated, json: JSON.stringify(updated) }
+  }
+  const saved = adminUpdateAlbum(albumId, { edition_of: targetId }).then(() => true, (error) => {
+    groupEdits.clear()
+    before.forEach((v, id) => groupEdits.set(id, v))
+    lastAlbums = lastBefore
+    failed?.(list, error)
+    return false
+  })
+  return { albums: next, saved }
+}
+
+/** Makes a version the default of its group (swaps it with the current one). */
+export function makeAlbumDefault(list: Album[], albumId: number, failed?: (previous: Album[], error: unknown) => void): GroupChange {
+  const album = list.find((a) => a.id === albumId)
+  if (album?.edition_of == null) return { albums: list, saved: Promise.resolve(true) }
+  return setAlbumEditionOf(list, album.edition_of, albumId, failed)
 }
 
 // ── Admin (Token + is_administrator + OTP) ───────────────────────────────────
