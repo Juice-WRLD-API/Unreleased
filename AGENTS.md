@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.135** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.136** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -497,6 +497,19 @@ it draws its own `QueuePage` header.
 **Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; desktop Help menu, web phones' Home). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
 
 **Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. It shipped ahead of song page extras (day 5), so the page has no Missing info tab yet; it comes back with day 5 (see `../ROLLOUT.md`).
+
+**Menu layouts.** The docked side menu (left or right, not the pill) shows
+every page in fixed sections (Archive, Listen, Community, More), some folded
+into an expandable group (Discography). The layout lives in
+`NAV_SECTIONS` / `GROUP_PAGES` in `lib/navItems.tsx`; a new page goes into a
+section or group there, or it lands in More. Its order is fixed and only
+hides are stored, in `sideNavHidden` (separate from `navVisibility`, which
+still drives the top/bottom bar, the pill and the phone tab bar). A group
+down to one visible page shows as that page alone. The bar and the pill keep
+their user-ordered list plus an Explore button listing every other page in
+the same sections. Settings → Menu items and the `nav` command follow
+whichever layout is active (`isSideNavLayout`). This replaced day 18's
+Explore page plan; pages from later days just join a section.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is

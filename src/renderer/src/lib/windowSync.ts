@@ -14,7 +14,7 @@ import type { AdminTab } from '../hooks/useAdminQueue'
 // track list is deliberately absent: it's reloaded from disk instead
 // (see the libraryLastScanned handling below).
 const SYNC_KEYS = [
-  'theme', 'customSkins', 'accentColor', 'sidebarPosition', 'navOrder', 'navVisibility', 'appMenuPosition',
+  'theme', 'customSkins', 'accentColor', 'sidebarPosition', 'navOrder', 'navVisibility', 'sideNavHidden', 'appMenuPosition',
   'navControlOrder', 'navControlVisibility', 'settingsTab',
   // Set from Settings (often the pop-out) but read only by the main window's
   // shell, Home, WRLD, Player, downloads and error boundary.

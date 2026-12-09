@@ -286,6 +286,9 @@ interface AppState {
   // own default for anything absent, so lets the user hide built-ins and add
   // the off-by-default extras.
   navVisibility: Record<string, boolean>
+  // Rows hidden from the docked side menu's sections (view ids and group ids,
+  // see sideNavSections). Only hides are stored: everything else shows.
+  sideNavHidden: Record<string, boolean>
   // Per-section show/hide for the Home dashboard, same model as navVisibility.
   homeSectionVisibility: Record<string, boolean>
   // Order + visibility for the foot-of-menu controls (Profile, Log out,
@@ -745,6 +748,8 @@ interface AppActions {
   setAutoHideNavZone: (px: number) => void
   setNavOrder: (order: ViewType[]) => void
   setNavItemVisible: (view: ViewType, visible: boolean) => void
+  setSideNavHidden: (id: string, hidden: boolean) => void
+  resetSideNav: () => void
   setHomeSectionVisible: (id: string, visible: boolean) => void
   setNavControlOrder: (order: string[]) => void
   setNavControlVisible: (id: string, visible: boolean) => void
@@ -1245,6 +1250,7 @@ function buildUserSettings(s: AppStore): UserSettings {
     auto_hide_nav_zone: s.autoHideNavZone,
     nav_order: s.navOrder,
     nav_visibility: s.navVisibility,
+    side_nav_hidden: s.sideNavHidden,
     nav_control_order: s.navControlOrder,
     nav_control_visibility: s.navControlVisibility,
     home_section_visibility: s.homeSectionVisibility,
@@ -1581,6 +1587,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     return saved.includes('home') ? saved : ['home' as ViewType, ...saved]
   })(),
   navVisibility: { ...DEFAULT_NAV_VISIBILITY, ...(ls.get<Record<string, boolean>>('navVisibility') ?? {}) },
+  sideNavHidden: ls.get<Record<string, boolean>>('sideNavHidden') ?? {},
   homeSectionVisibility: { ...DEFAULT_HOME_SECTION_VISIBILITY, ...(ls.get<Record<string, boolean>>('homeSectionVisibility') ?? {}) },
   navControlOrder: (() => {
     const saved = ls.get<string[]>('navControlOrder') ?? DEFAULT_NAV_CONTROL_ORDER
@@ -1926,6 +1933,19 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const navVisibility = { ...get().navVisibility, [view]: visible }
     set({ navVisibility })
     ls.set('navVisibility', navVisibility)
+    get()._scheduleProfilePush(['userSettings'])
+  },
+  setSideNavHidden: (id, hidden) => {
+    const sideNavHidden = { ...get().sideNavHidden }
+    if (hidden) sideNavHidden[id] = true
+    else delete sideNavHidden[id]
+    set({ sideNavHidden })
+    ls.set('sideNavHidden', sideNavHidden)
+    get()._scheduleProfilePush(['userSettings'])
+  },
+  resetSideNav: () => {
+    set({ sideNavHidden: {} })
+    ls.set('sideNavHidden', {})
     get()._scheduleProfilePush(['userSettings'])
   },
   setNavControlOrder: (navControlOrder) => { set({ navControlOrder }); ls.set('navControlOrder', navControlOrder); get()._scheduleProfilePush(['userSettings']) },
@@ -3783,6 +3803,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (serverSettings.sidebar_position && serverSettings.sidebar_position !== s.sidebarPosition) s.setSidebarPosition(serverSettings.sidebar_position as SidebarPosition)
     if (serverSettings.nav_order && JSON.stringify(serverSettings.nav_order) !== JSON.stringify(s.navOrder)) s.setNavOrder(serverSettings.nav_order)
     if (serverSettings.nav_visibility) { set({ navVisibility: { ...s.navVisibility, ...serverSettings.nav_visibility } }); ls.set('navVisibility', get().navVisibility) }
+    if (serverSettings.side_nav_hidden && JSON.stringify(serverSettings.side_nav_hidden) !== JSON.stringify(s.sideNavHidden)) { set({ sideNavHidden: { ...serverSettings.side_nav_hidden } }); ls.set('sideNavHidden', get().sideNavHidden) }
     if (serverSettings.nav_control_order && JSON.stringify(serverSettings.nav_control_order) !== JSON.stringify(s.navControlOrder)) s.setNavControlOrder(serverSettings.nav_control_order)
     if (serverSettings.nav_control_visibility) { set({ navControlVisibility: { ...s.navControlVisibility, ...serverSettings.nav_control_visibility } }); ls.set('navControlVisibility', get().navControlVisibility) }
     if (serverSettings.home_section_visibility) { set({ homeSectionVisibility: { ...s.homeSectionVisibility, ...serverSettings.home_section_visibility } }); ls.set('homeSectionVisibility', get().homeSectionVisibility) }

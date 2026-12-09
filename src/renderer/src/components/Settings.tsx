@@ -16,7 +16,7 @@ import SkinEditorModal from './SkinEditorModal'
 import { allFonts, addFontFile, addInstalledFont, FONT_ACCEPT } from '../lib/fonts'
 import { deleteFont } from '../lib/fontActions'
 import { useCustomFonts } from '../hooks/useCustomFonts'
-import { orderedNavItems, isNavItemVisible, DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY, orderedNavControls, isNavControlAvailable, DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY } from '../lib/navItems'
+import { orderedNavItems, isNavItemVisible, sideNavLayout, isSideNavLayout, DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY, orderedNavControls, isNavControlAvailable, DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY } from '../lib/navItems'
 import { HOME_SECTIONS, DEFAULT_HOME_SECTION_VISIBILITY, isHomeSectionVisible } from '../lib/homeSections'
 import { hasChatAccess } from '../store/chatStore'
 import ChatDevices from './chat/ChatDevices'
@@ -158,7 +158,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'navigation', label: 'Navigation style', sub: 'Classic or a floating pill' },
   { tab: 'navigation', label: 'App menu button', sub: 'Where the File / Edit / View… menu opens from', electronOnly: true },
   { tab: 'navigation', label: 'Home screen', sub: 'Choose which sections show on the Home tab' },
-  { tab: 'navigation', label: 'Menu items', sub: 'Reorder or hide sidebar tabs' },
+  { tab: 'navigation', label: 'Menu items', sub: 'Hide pages from the side menu, or reorder the bar' },
   { tab: 'navigation', label: 'Menu controls', sub: 'Reorder or hide the buttons at the foot of the menu' },
   // Playback
   { tab: 'playback', label: 'Audio output' },
@@ -525,6 +525,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     autoHideNavZone, setAutoHideNavZone,
     navOrder, setNavOrder,
     navVisibility, setNavItemVisible,
+    sideNavHidden, setSideNavHidden, resetSideNav,
     homeSectionVisibility, setHomeSectionVisible,
     navControlOrder, setNavControlOrder,
     navControlVisibility, setNavControlVisible,
@@ -566,7 +567,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings, ratePrompts, setRatePrompts,
     autoReportErrors, setAutoReportErrors,
     embedSongInfoOnDownload, setEmbedSongInfoOnDownload,
-  } = useStorePick('setShowSettings', 'setActiveView', 'account', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'appMenuPosition', 'setAppMenuPosition', 'navStyle', 'setNavStyle', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'pauseOnDisconnect', 'setPauseOnDisconnect', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'popoutWindows', 'setPopoutWindow', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'resetGlobalHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'globalHotkeysEnabled', 'setGlobalHotkeysEnabled', 'globalHotkeyBindings', 'setGlobalHotkeyBinding', 'libraryFolders', 'addLibraryFolder', 'removeLibraryFolder', 'scanLibrary', 'libraryScanning', 'libraryLastScanned', 'libraryAutoRefresh', 'setLibraryAutoRefresh', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'wrldThemeBackground', 'setWrldThemeBackground', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'logoutAccount', 'setShowUserAuth', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
+  } = useStorePick('setShowSettings', 'setActiveView', 'account', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'appMenuPosition', 'setAppMenuPosition', 'navStyle', 'setNavStyle', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'resetSideNav', 'homeSectionVisibility', 'setHomeSectionVisible', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'pauseOnDisconnect', 'setPauseOnDisconnect', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'popoutWindows', 'setPopoutWindow', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'resetGlobalHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'globalHotkeysEnabled', 'setGlobalHotkeysEnabled', 'globalHotkeyBindings', 'setGlobalHotkeyBinding', 'libraryFolders', 'addLibraryFolder', 'removeLibraryFolder', 'scanLibrary', 'libraryScanning', 'libraryLastScanned', 'libraryAutoRefresh', 'setLibraryAutoRefresh', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'wrldThemeBackground', 'setWrldThemeBackground', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'logoutAccount', 'setShowUserAuth', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
   const wrldWidgets = useVizStore(s => s.wrldWidgets)
   const setWrldWidgets = useVizStore(s => s.setWrldWidgets)
   const wrldFm = useVizStore(s => s.wrldFm)
@@ -681,6 +682,32 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
       const def = DEFAULT_NAV_VISIBILITY[item.view] ?? true
       if ((navVisibility[item.view] ?? true) !== def) setNavItemVisible(item.view, def)
     }
+  }
+  // The docked side menu (left/right, not the pill) has fixed sections instead:
+  // its list here only hides and shows, through sideNavHidden.
+  const sideNav = isSideNavLayout(navStyle, sidebarPosition)
+  const sideSections = sideNav ? sideNavLayout({ includeStaff: hasChatAccess(account), includeStaffProfile: showStaffProfile(account), isElectron }) : []
+  const sideNavIsDefault = Object.keys(sideNavHidden).length === 0
+  const sideMenuRow = (id: string, icon: React.ReactNode, label: string, always: boolean, nested = false, parentHidden = false): JSX.Element => {
+    const shown = always || !sideNavHidden[id]
+    const dim = !shown || parentHidden
+    return (
+      <div key={id} className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl bg-[var(--fill)] ${nested ? 'ml-6' : ''}`}>
+        <span className={`w-6 h-6 shrink-0 flex items-center justify-center transition-opacity ${dim ? 'opacity-40' : 'text-text-secondary'}`}>{icon}</span>
+        <span className={`text-sm truncate transition-colors ${dim ? 'text-text-muted' : 'text-text-primary'}`}>{label}</span>
+        {always ? (
+          <span className="ml-auto shrink-0 text-[10px] font-semibold uppercase tracking-widest text-text-muted">Always shown</span>
+        ) : (
+          <button
+            onClick={() => setSideNavHidden(id, shown)}
+            title={shown ? 'Hide from menu' : 'Show in menu'}
+            className="ml-auto shrink-0 p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-[var(--surface-raised)] transition-colors"
+          >
+            {shown ? <Eye size={15} /> : <EyeOff size={15} />}
+          </button>
+        )}
+      </div>
+    )
   }
   // Move a row to sit adjacent to a target row. Reordering happens on the FULL
   // order (including any web-hidden items) so their relative spots are preserved
@@ -1709,6 +1736,45 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                   )}
                 </SettingsGroup>
                 <SettingsGroup title="Menu">
+                  {sideNav ? (
+                    <div className="py-3 border-b border-[var(--border)] last:border-b-0">
+                      <div className="flex items-center gap-2.5 mb-2.5">
+                        <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: '#6366f1' }}>
+                          <ListOrdered size={13} className="text-white" strokeWidth={2.25} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="text-text-primary text-sm">Menu items</span>
+                          <p className="text-text-muted text-[11px]">Sorted into sections · tap the eye to show or hide a page or group</p>
+                        </div>
+                        {!sideNavIsDefault && (
+                          <button
+                            onClick={resetSideNav}
+                            title="Show every page again"
+                            className="flex items-center gap-1 text-[11px] text-text-muted hover:text-text-primary transition-colors shrink-0"
+                          >
+                            <RotateCcw size={11} /> Reset
+                          </button>
+                        )}
+                      </div>
+                      <div className="pl-[34px] space-y-3">
+                        {sideSections.map((sec) => (
+                          <div key={sec.id}>
+                            {sec.label && <div className="text-[11px] font-medium text-text-muted mb-1.5">{sec.label}</div>}
+                            <div className="space-y-1.5">
+                              {sec.rows.map((row) => (row.kind === 'item'
+                                ? sideMenuRow(row.item.view, row.item.icon, row.item.label, !!row.item.alwaysVisible)
+                                : (
+                                  <div key={row.group.id} className="space-y-1.5">
+                                    {sideMenuRow(row.group.id, row.group.icon, row.group.label, false)}
+                                    {row.items.map((i) => sideMenuRow(i.view, i.icon, i.label, !!i.alwaysVisible, true, !!sideNavHidden[row.group.id]))}
+                                  </div>
+                                )))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
                   <div className="py-3 border-b border-[var(--border)] last:border-b-0">
                     <div className="flex items-center gap-2.5 mb-2.5">
                       <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: '#6366f1' }}>
@@ -1716,7 +1782,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0 flex-1">
                         <span className="text-text-primary text-sm">Menu items</span>
-                        <p className="text-text-muted text-[11px]">Drag to reorder · tap the eye to show or hide a tab</p>
+                        <p className="text-text-muted text-[11px]">Drag to reorder · tap the eye to show or hide a tab · the rest are under Explore</p>
                       </div>
                       {!navIsDefault && (
                         <button
@@ -1768,6 +1834,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       })}
                     </div>
                   </div>
+                  )}
                   {ctrlRows.length > 0 && (
                     <div className="py-3 border-b border-[var(--border)] last:border-b-0">
                       <div className="flex items-center gap-2.5 mb-2.5">

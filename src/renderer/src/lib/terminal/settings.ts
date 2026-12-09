@@ -7,8 +7,10 @@ import { HOME_SECTIONS, isHomeSectionVisible } from '../homeSections'
 import { listEras, loadEraFullNames } from '../eras'
 import {
   DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY, DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY,
-  NAV_ITEMS, orderedNavControls, orderedNavItems,
+  NAV_ITEMS, orderedNavControls, orderedNavItems, sideNavLayout, isSideNavLayout,
 } from '../navItems'
+import { IS_ELECTRON } from '../platform'
+import { hasChatAccess } from '../chatAccess'
 import type { ViewType } from '../../types'
 import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, normalizeServerUrl, setRouteRules, setServerOverride } from '../apiServers'
 import cdnService from '../cdn'
@@ -19,7 +21,7 @@ import type { MusicVideoChoice } from '../musicVideos'
 import { VISUALIZERS, type Boost, type Quality } from '../viz'
 import { LOOKS } from '../../desktop/light/looks'
 import { NOTIFICATION_SOUNDS, getNotificationSoundId, playNotificationSound, setNotificationSoundId } from '../notifications'
-import { updatePrivacySettings } from '../userApi'
+import { showStaffProfile, updatePrivacySettings } from '../userApi'
 import type { AudioFx } from '../audioEffects'
 import { debugRecordingCount, debugRecordingStartedAt, discardDebugRecording, getDebugAnonymousPref, isDebugRecording, isDebugRecordingAnonymous, setDebugAnonymousPref, startDebugRecording, stopAndDownloadDebugRecording } from '../debugRecorder'
 import { describeEntry, describeLog, formatOffset, isProblem, openDebugLogBlob, openDebugLogFile, type DebugLog } from '../debugLog'
@@ -232,14 +234,27 @@ export function searchSettings(q: string): { key: string; value: string; desc: s
 }
 
 // The menu's tabs and bottom buttons share one namespace for the `nav` command
-// (their ids never collide), so one verb set covers both.
-interface NavEntry { id: string; label: string; kind: 'tab' | 'button'; visible: boolean }
+// (their ids never collide), so one verb set covers both. On the docked side
+// menu the tabs are its sections' rows (groups included), shown or hidden
+// through sideNavHidden; on the bar and the pill they're the reorderable list.
+interface NavEntry { id: string; label: string; kind: 'tab' | 'button'; visible: boolean; section?: string; always?: boolean }
+
+const sideMenuActive = (): boolean => isSideNavLayout(st().navStyle, st().sidebarPosition)
 
 function navEntries(): NavEntry[] {
   const s = st()
-  const tabs = orderedNavItems(s.navOrder, true, true).map((i): NavEntry => ({
-    id: i.view, label: i.label, kind: 'tab', visible: !!i.alwaysVisible || (s.navVisibility[i.view] ?? !i.defaultHidden),
-  }))
+  const tabs = sideMenuActive()
+    ? sideNavLayout({ includeStaff: hasChatAccess(s.account), includeStaffProfile: showStaffProfile(s.account), isElectron: IS_ELECTRON }).flatMap((sec) => sec.rows.flatMap((r): NavEntry[] => {
+      const section = sec.label ?? 'Top'
+      if (r.kind === 'item') return [{ id: r.item.view, label: r.item.label, kind: 'tab', section, always: !!r.item.alwaysVisible, visible: !!r.item.alwaysVisible || !s.sideNavHidden[r.item.view] }]
+      return [
+        { id: r.group.id, label: r.group.label, kind: 'tab', section, visible: !s.sideNavHidden[r.group.id] },
+        ...r.items.map((i): NavEntry => ({ id: i.view, label: `  ${i.label}`, kind: 'tab', section, always: !!i.alwaysVisible, visible: !!i.alwaysVisible || !s.sideNavHidden[i.view] })),
+      ]
+    }))
+    : orderedNavItems(s.navOrder, true, true).map((i): NavEntry => ({
+      id: i.view, label: i.label, kind: 'tab', always: !!i.alwaysVisible, visible: !!i.alwaysVisible || (s.navVisibility[i.view] ?? !i.defaultHidden),
+    }))
   const buttons = orderedNavControls(s.navControlOrder).map((c): NavEntry => ({
     id: c.id, label: c.label, kind: 'button', visible: s.navControlVisibility[c.id] ?? !c.defaultHidden,
   }))
@@ -249,18 +264,20 @@ function navEntries(): NavEntry[] {
 function findNavEntry(name: string): NavEntry {
   const all = navEntries()
   const q = name.trim().toLowerCase()
-  return all.find((e) => e.id === q) ?? pickByName(all, (e) => e.id, q) ?? pickByName(all, (e) => e.label, q) ?? fail(`no menu item "${name}" (try: nav)`)
+  return all.find((e) => e.id === q) ?? pickByName(all, (e) => e.id, q) ?? pickByName(all, (e) => e.label.trim(), q) ?? fail(`no menu item "${name}" (try: nav)`)
 }
 
 function setNavVisible(e: NavEntry, visible: boolean): void {
   if (e.kind === 'tab') {
-    if (NAV_ITEMS.find((i) => i.view === e.id)?.alwaysVisible && !visible) fail(`${e.label} can't be hidden`)
-    st().setNavItemVisible(e.id as ViewType, visible)
+    if ((e.always || NAV_ITEMS.find((i) => i.view === e.id)?.alwaysVisible) && !visible) fail(`${e.label.trim()} can't be hidden`)
+    if (sideMenuActive()) st().setSideNavHidden(e.id, !visible)
+    else st().setNavItemVisible(e.id as ViewType, visible)
   } else st().setNavControlVisible(e.id, visible)
 }
 
 function moveNavEntry(e: NavEntry, to: string): void {
   const s = st()
+  if (e.kind === 'tab' && sideMenuActive()) fail('the side menu keeps a fixed order; tabs reorder on the top/bottom bar and the pill')
   const group = navEntries().filter((x) => x.kind === e.kind).map((x) => x.id)
   const from = group.indexOf(e.id)
   let index: number
@@ -362,7 +379,7 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
   },
   {
     name: 'nav', aliases: ['menu', 'navbar'], group: 'Settings', usage: 'nav [show|hide|toggle <item> | move <item> <up|down|top|bottom|n> | reset]',
-    description: 'List the menu items and bottom buttons, show or hide them, reorder them, or reset to the defaults (same as Settings > Menu items)',
+    description: 'List the menu items and bottom buttons, show or hide them, reorder them (bar and pill; the side menu keeps fixed sections), or reset to the defaults (same as Settings > Menu items)',
     complete: (before, partial) => {
       const p = partial.toLowerCase()
       if (before.length === 0) return NAV_VERBS.filter((v) => v.startsWith(p))
@@ -375,14 +392,15 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
       const [verb, ...rest] = args.trim().split(/\s+/).filter(Boolean)
       if (!verb) {
         const rows = navEntries()
-        const line = (e: NavEntry, i: number): string => `${String(i + 1).padStart(2)}  ${e.id.padEnd(16)}${e.label.padEnd(16)}${e.visible ? 'shown' : 'hidden'}`
-        ctx.print(`Menu tabs\n${rows.filter((e) => e.kind === 'tab').map(line).join('\n')}\n\nBottom buttons\n${rows.filter((e) => e.kind === 'button').map(line).join('\n')}`)
+        const line = (e: NavEntry, i: number): string => `${String(i + 1).padStart(2)}  ${e.id.padEnd(16)}${e.label.padEnd(18)}${e.section ? e.section.padEnd(11) : ''}${e.visible ? 'shown' : 'hidden'}`
+        ctx.print(`Menu tabs${sideMenuActive() ? ' (side menu)' : ''}\n${rows.filter((e) => e.kind === 'tab').map(line).join('\n')}\n\nBottom buttons\n${rows.filter((e) => e.kind === 'button').map(line).join('\n')}`)
         return
       }
       const v = verb.toLowerCase()
       if (v === 'reset') {
         const s = st()
         s.setNavOrder(DEFAULT_NAV_ORDER)
+        s.resetSideNav()
         s.setNavControlOrder(DEFAULT_NAV_CONTROL_ORDER)
         for (const [id, on] of Object.entries(DEFAULT_NAV_VISIBILITY)) s.setNavItemVisible(id as ViewType, on)
         for (const [id, on] of Object.entries(DEFAULT_NAV_CONTROL_VISIBILITY)) s.setNavControlVisible(id, on)
@@ -401,7 +419,7 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
       }
       const e = findNavEntry(rest.join(' '))
       setNavVisible(e, v === 'toggle' ? !e.visible : v === 'show')
-      ctx.print(`${e.label}: ${findNavEntry(e.id).visible ? 'shown' : 'hidden'}`, 'ok')
+      ctx.print(`${e.label.trim()}: ${findNavEntry(e.id).visible ? 'shown' : 'hidden'}`, 'ok')
     },
   },
   {

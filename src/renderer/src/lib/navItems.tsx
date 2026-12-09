@@ -1,4 +1,4 @@
-import { BarChart3, Bell, BookOpen, Download, Gamepad2, HardDrive, Heart, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users } from 'lucide-react'
+import { BarChart3, Bell, BookOpen, Disc3, Download, Gamepad2, HardDrive, Heart, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -72,6 +72,94 @@ export const NAV_ITEMS: NavItemDef[] = [
 ]
 
 export const DEFAULT_NAV_ORDER: ViewType[] = NAV_ITEMS.map((i) => i.view)
+
+// ─── Side menu sections ──────────────────────────────────────────────────────
+// The docked side menu (left/right, not the pill) shows every page, sorted
+// into fixed sections, some pages folded into an expandable group. Its order
+// is fixed; people can only hide rows (sideNavHidden in the store, separate
+// from navVisibility, which still drives the top/bottom bar, the pill and the
+// phone tab bar). A page added to NAV_ITEMS without a spot below lands in
+// More, so nothing goes missing.
+export type NavSectionId = 'main' | 'archive' | 'listen' | 'community' | 'more'
+export type NavGroupId = 'discography'
+
+export interface NavGroupDef { id: NavGroupId; label: string; icon: ReactNode }
+
+export const NAV_GROUPS: NavGroupDef[] = [
+  { id: 'discography', label: 'Discography', icon: <Disc3 size={18} /> },
+]
+
+const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
+  { id: 'main', label: null, rows: ['wrld', 'home'] },
+  { id: 'archive', label: 'Archive', rows: ['api-tracker', 'api-files', 'discography', 'grails', 'news'] },
+  { id: 'listen', label: 'Listen', rows: ['library', 'playlists', 'liked', 'stats'] },
+  { id: 'community', label: 'Community', rows: ['community', 'heardle', 'chat', 'socials'] },
+  { id: 'more', label: 'More', rows: ['editor-profile', 'docs', 'terminal'] },
+]
+
+const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
+  discography: ['lore'],
+}
+
+const groupById = new Map(NAV_GROUPS.map((g) => [g.id, g]))
+const isGroupId = (id: string): id is NavGroupId => groupById.has(id as NavGroupId)
+
+export type SideNavRow =
+  | { kind: 'item'; item: NavItemDef }
+  | { kind: 'group'; group: NavGroupDef; items: NavItemDef[] }
+
+export interface SideNavSection { id: NavSectionId; label: string | null; rows: SideNavRow[] }
+
+export interface SideNavOpts { includeStaff: boolean; includeStaffProfile: boolean; isElectron: boolean }
+
+/** Every side menu row this session can have, hidden or not, in order. A group
+ *  with no pages here is dropped. */
+export function sideNavLayout(opts: SideNavOpts): SideNavSection[] {
+  const byView = new Map(NAV_ITEMS.map((i) => [i.view, i]))
+  const eligible = (i: NavItemDef | undefined): i is NavItemDef =>
+    !!i && (!i.electronOnly || opts.isElectron) && (opts.includeStaff || !i.staffOnly) && (opts.includeStaffProfile || !i.staffProfile)
+  const placed = new Set<ViewType>()
+  const sections = NAV_SECTIONS.map((s): SideNavSection => ({
+    id: s.id,
+    label: s.label,
+    rows: s.rows.flatMap((id): SideNavRow[] => {
+      if (isGroupId(id)) {
+        const items = GROUP_PAGES[id].map((v) => byView.get(v)).filter(eligible)
+        items.forEach((i) => placed.add(i.view))
+        return items.length ? [{ kind: 'group', group: groupById.get(id)!, items }] : []
+      }
+      const item = byView.get(id)
+      if (!eligible(item)) return []
+      placed.add(item.view)
+      return [{ kind: 'item', item }]
+    }),
+  }))
+  const more = sections.find((s) => s.id === 'more')!
+  for (const item of NAV_ITEMS) if (!placed.has(item.view) && eligible(item)) more.rows.push({ kind: 'item', item })
+  return sections.filter((s) => s.rows.length > 0)
+}
+
+/** The side menu as shown: hidden rows (and hidden groups) left out, and a
+ *  group down to one page shown as that page alone. */
+export function sideNavSections(opts: SideNavOpts, hidden: Record<string, boolean>): SideNavSection[] {
+  const shown = (i: NavItemDef): boolean => !!i.alwaysVisible || !hidden[i.view]
+  return sideNavLayout(opts).map((s): SideNavSection => ({
+    ...s,
+    rows: s.rows.flatMap((r): SideNavRow[] => {
+      if (r.kind === 'item') return shown(r.item) ? [r] : []
+      if (hidden[r.group.id]) return []
+      const items = r.items.filter(shown)
+      if (items.length === 0) return []
+      if (items.length === 1) return [{ kind: 'item', item: items[0] }]
+      return [{ ...r, items }]
+    }),
+  })).filter((s) => s.rows.length > 0)
+}
+
+/** True when the menu is the docked side menu, the layout that shows sections. */
+export function isSideNavLayout(navStyle: string, sidebarPosition: string): boolean {
+  return navStyle !== 'pill' && (sidebarPosition === 'left' || sidebarPosition === 'right')
+}
 
 // Views that live inside another tab rather than owning one. The Games tab is
 // entered as 'heardle' but holds a view per game, so the menu has to highlight
