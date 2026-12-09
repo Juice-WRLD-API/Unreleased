@@ -1375,7 +1375,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                 disabled: !channelsReady,
                 onSelect: () => toggleApiFileLike(entry.path),
               },
-              isAudio && matched && { icon: Info, label: 'Find in Tracker', onSelect: () => openSongInfo(entry) },
+              isAudio && matched && { icon: Info, label: 'Find in Discography', onSelect: () => openSongInfo(entry) },
               isAudio && canEdit && {
                 icon: Pencil,
                 label: 'Edit',

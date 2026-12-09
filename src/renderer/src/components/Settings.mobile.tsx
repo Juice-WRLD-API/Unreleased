@@ -6,7 +6,7 @@ import {
   Waves, RotateCcw, ExternalLink,
   ListOrdered, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload,
   ScrollText, ShieldCheck, User, LogOut, LogIn, AlertCircle, GripVertical, Images, Search, X, Wrench, Bug, Disc, Lock, House, Heart, History, Bell, BellOff, Radio, Server, SlidersHorizontal,
-  Activity, Star,
+  Activity, Star, Users,
 } from 'lucide-react'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { BADGE_ROW_INSET, GroupedRow, GroupedSection, IconBadge } from './mobile/Grouped'
@@ -154,7 +154,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'appearance', label: 'Lyric colors', sub: 'Current line and other lines' },
   // Preferences
   { tab: 'preferences', label: 'Full era names', sub: 'Show eras spelled out instead of abbreviated' },
-  { tab: 'preferences', label: 'Ratings on song rows', sub: 'Show the star average on Tracker rows' },
+  { tab: 'preferences', label: 'Ratings on song rows', sub: 'Show the star average on Discography rows' },
   { tab: 'preferences', label: 'Add song info to downloads', sub: "Write the song's name, artist, cover and lyrics into downloaded MP3s" },
   { tab: 'preferences', label: 'Navigation position', sub: 'Where the nav menu sits' },
   { tab: 'preferences', label: 'Menu items', sub: 'Reorder or hide nav tabs' },
@@ -190,6 +190,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'about', label: 'Open debug log', sub: 'View a saved debug log file - requests, errors and console messages' },
   { tab: 'about', label: 'About', sub: 'Version, GitHub, Discord, API links' },
   { tab: 'account', label: "Share what you're listening to", sub: "Shows the track you're currently playing on your profile" },
+  { tab: 'account', label: 'Hide me from Community', sub: 'Trusted accounts: stay off the contributors board' },
   { tab: 'account', label: 'My cover art', sub: 'Cover art you sent in for songs' },
   { tab: 'account', label: 'My CDN nodes', sub: 'Nodes linked to your account' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code' },
@@ -563,6 +564,7 @@ export default function Settings(): JSX.Element {
     avatarUploading, avatarError, handleAvatarFile, handleAvatarRemove,
     bioDraft, setBioDraft, bioSaving, saveBio,
     privacyError, togglePublicPlayHistory, togglePublicPlaylists, togglePublicNowPlaying,
+    communityError, toggleHiddenFromCommunity,
   } = useSettingsAccount()
   const chatPresenceEnabled = useChatStore((s) => s.presenceEnabled)
   const chatReadEnabled = useChatStore((s) => s.readEnabled)
@@ -1031,6 +1033,21 @@ export default function Settings(): JSX.Element {
                       {privacyError && <p className="text-red-400 text-xs pb-2">{privacyError}</p>}
                     </SettingsCard>
 
+                    {/* Only trusted accounts can hide; the server ignores the flag for anyone else. */}
+                    {isTrusted(account) && (
+                      <SettingsCard title="Community">
+                        <Row
+                          icon={Users}
+                          iconColor="#7c3aed"
+                          label="Hide me from Community"
+                          sub="Leave you off the contributors board and the author line of your pending edits. Your approved edits still count."
+                        >
+                          <Toggle on={!!account.hidden_from_community} onClick={() => void toggleHiddenFromCommunity()} />
+                        </Row>
+                        {communityError && <p className="text-red-400 text-xs pb-2">{communityError}</p>}
+                      </SettingsCard>
+                    )}
+
                     {hasChatAccess(account) && (
                       <SettingsCard title="Chat privacy">
                         <Row
@@ -1404,7 +1421,7 @@ export default function Settings(): JSX.Element {
                     icon={Star}
                     iconColor="#f59e0b"
                     label="Ratings on song rows"
-                    sub="Show the star average on Tracker rows"
+                    sub="Show the star average on Discography rows"
                     labelExtra={<Toggle on={showRowRatings} onClick={() => setShowRowRatings(!showRowRatings)} />}
                   />
                   <Row

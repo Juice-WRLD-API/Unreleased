@@ -30,9 +30,6 @@ function longDate(iso: string | undefined): string {
   return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-/** Editions repeat the base album's title with a "(Deluxe)"-style suffix. */
-const baseTitle = (title: string): string => title.replace(/\s*[([].*$/, '').trim().toLowerCase()
-
 /** Clamped to three lines, with MORE only when the text is actually cut off. */
 function Description({ text, className }: { text: string; className: string }): JSX.Element {
   const ref = useRef<HTMLParagraphElement>(null)
@@ -242,11 +239,14 @@ export default function AlbumsView(): JSX.Element {
     },
   ]
 
+  // Versions an administrator filed under another album are reached from its
+  // page ("Other Versions"), not listed here.
+  const listed = useMemo(() => albumsApi.defaultAlbums(albums ?? []), [albums])
   const types = useMemo(() => {
-    const seen = new Set((albums ?? []).map((a) => a.type).filter((t): t is string => !!t))
+    const seen = new Set(listed.map((a) => a.type).filter((t): t is string => !!t))
     return seen.size > 1 ? ['All', ...['Album', 'EP', 'Mixtape'].filter((t) => seen.has(t)), ...[...seen].filter((t) => !['Album', 'EP', 'Mixtape'].includes(t))] : []
-  }, [albums])
-  const shown = (albums ?? []).filter((a) => type === 'All' || a.type === type)
+  }, [listed])
+  const shown = listed.filter((a) => type === 'All' || a.type === type)
 
   const back = (): void => {
     if (album) setSelectedId(null)
@@ -292,9 +292,8 @@ export default function AlbumsView(): JSX.Element {
     const minutes = Math.round(total / 60)
     const cover = coverOf(a)
     const meta = [(a.type || 'Album').toUpperCase(), year(a)].filter(Boolean).join(' · ')
-    const key = baseTitle(a.title)
-    const versions = (albums ?? []).filter((o) => o.id !== a.id && baseTitle(o.title) === key)
-    const more = (albums ?? []).filter((o) => o.id !== a.id && baseTitle(o.title) !== key)
+    const versions = albumsApi.albumVersions(a, albums ?? [])
+    const more = listed.filter((o) => o.id !== a.id && !versions.includes(o))
     const waiting = !catalogReady && playable === 0 && rows.length > 0
 
     const playButton = 'flex items-center justify-center gap-2 h-9 px-6 rounded-lg text-[13px] font-semibold transition-[opacity,background-color] disabled:opacity-40'

@@ -39,10 +39,38 @@ export interface Album {
   cover_url: string
   play_count: number
   songs: AlbumSongEntry[]
+  /** The album that stands for this one in lists, or null when this is the
+   *  default version. Absent on servers older than the field. */
+  edition_of?: number | null
 }
 
 /** An album's entries in play order. */
 export const albumTracks = (album: Album): AlbumSongEntry[] => [...album.songs].sort((a, b) => a.order - b.order)
+
+/** Editions repeat the base album's title with a "(Deluxe)"-style suffix. */
+const baseTitle = (title: string): string => title.replace(/\s*[([].*$/, '').trim().toLowerCase()
+
+/** The album a version group is listed under: what this one is an edition of,
+ *  or itself. */
+export const albumGroupId = (album: Album): number => album.edition_of ?? album.id
+
+/** The albums to list (Home, the Albums grid, WRLD): every default version.
+ *  An edition whose default is missing from the list still shows. */
+export function defaultAlbums(list: Album[]): Album[] {
+  const ids = new Set(list.map((a) => a.id))
+  return list.filter((a) => a.edition_of == null || !ids.has(a.edition_of))
+}
+
+/** The other albums in this one's version group. Groups an administrator
+ *  linked come from `edition_of`; an album in no linked group falls back to
+ *  matching titles with the bracketed suffix cut off. */
+export function albumVersions(album: Album, list: Album[]): Album[] {
+  const group = albumGroupId(album)
+  const linked = album.edition_of != null || list.some((o) => o.edition_of === album.id)
+  if (linked) return list.filter((o) => o.id !== album.id && albumGroupId(o) === group)
+  const key = baseTitle(album.title)
+  return list.filter((o) => o.id !== album.id && o.edition_of == null && !list.some((x) => x.edition_of === o.id) && baseTitle(o.title) === key)
+}
 
 /** Album entries carry track paths, not full song metadata - this path→song
  *  lookup, built from the whole catalogue (loadAllSongs), resolves them. */
@@ -154,6 +182,11 @@ export interface AlbumWritePayload {
   cover_url?: string
   play_count?: number
   songs?: AlbumSongEntry[]
+  /** Another album's id to list this one under it, or null for a default.
+   *  The server keeps groups one level deep: pointing at a version uses its
+   *  default, this album's own versions move along, and pointing a default
+   *  at one of its versions makes that version the default. */
+  edition_of?: number | null
 }
 
 export async function adminCreateAlbum(payload: AlbumWritePayload): Promise<Album> {

@@ -1,12 +1,12 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { BookOpenText, LifeBuoy, ListOrdered, Pencil, RefreshCw, ScrollText } from 'lucide-react'
-import { useStorePick } from '../store/useStore'
+import { BookOpenText, FolderSync, LifeBuoy, ListOrdered, MessageSquarePlus, Pencil, RefreshCw, ScrollText } from 'lucide-react'
+import { useStore, useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { errorMessage } from '../lib/format'
 import {
-  getLore, getLoreEvents, loreDateLabel,
+  getLore, getLoreEvents, getLoreReseedStatus, loreDateLabel, reseedLore,
   type LoreEvent, type LorePage, type LoreSource,
 } from '../lib/loreApi'
 import { GlassSegmented } from './GlassSegmented'
@@ -14,6 +14,8 @@ import { Segmented } from './mobile/Segmented'
 import { glassPillButton } from './glassControls'
 import { LoreShell } from './LoreShell'
 import { ArticleEditor, EventsEditor } from './LoreEditors'
+import { LoreMySuggestions } from './LoreMySuggestions'
+import { showAppToast } from '../lib/appToast'
 
 // Juice Lore (backend docs/37-lore-and-socials.md): the sourced article with
 // a contents list and numbered references, and the dated chronology. Every
@@ -298,6 +300,48 @@ export default function LoreView(): JSX.Element {
   const [error, setError] = useState('')
   const [turn, setTurn] = useState(0)
   const [editing, setEditing] = useState(false)
+  const [suggestedKey, setSuggestedKey] = useState(0)
+  const onSuggested = (): void => {
+    setEditing(false)
+    setSuggestedKey((k) => k + 1)
+    scroller.current?.scrollTo({ top: 0 })
+    showAppToast("Thanks! Your suggestion is waiting for an admin to review it.")
+  }
+  const startEditing = (): void => {
+    if (!account) { useStore.getState().setShowUserAuth(true); return }
+    setEditing(true)
+  }
+  const [reseeding, setReseeding] = useState(false)
+
+  // Administrators: put the repo's juicewrld/lore_data/ files live, the same
+  // as `manage.py seed_lore --force` on the server.
+  const reloadFromRepo = async (): Promise<void> => {
+    if (reseeding) return
+    setReseeding(true)
+    try {
+      const status = await getLoreReseedStatus()
+      if (status.same) { showAppToast('Lore already matches the repo files.'); return }
+      const f = status.files
+      const s = status.stored
+      const edited = s.updated_by ? `
+
+${s.updated_by} edited the page here since the last reload. Those edits will be replaced.` : ''
+      if (!confirm(`Replace the live Lore with the repo files?
+
+Repo files: ${f.word_count.toLocaleString()} words, ${f.sources} sources, ${f.events} events
+Live page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.events} events${edited}`)) return
+      await reseedLore()
+      const [p, e] = await Promise.all([getLore(true), getLoreEvents(true)])
+      setPage(p)
+      setEvents(e)
+      setEditing(false)
+      showAppToast('Lore reloaded from the repo files.')
+    } catch (err) {
+      showAppToast(errorMessage(err, "Couldn't reload Lore from the repo files"), { tone: 'error' })
+    } finally {
+      setReseeding(false)
+    }
+  }
 
   useEffect(() => {
     let live = true
@@ -323,9 +367,22 @@ export default function LoreView(): JSX.Element {
       scrollRef={scroller}
       actions={(
         <>
-          {isAdmin && page && !editing && (tab === 'story' || events) && (
-            <button onClick={() => setEditing(true)} className={glassPillButton(false)} title={tab === 'story' ? 'Edit the article' : 'Edit the chronology'}>
+          {page && !editing && (tab === 'story' || events) && (isAdmin ? (
+            <button onClick={startEditing} className={glassPillButton(false)} title={tab === 'story' ? 'Edit the article' : 'Edit the chronology'}>
               <Pencil size={14} /> {!mobile && 'Edit'}
+            </button>
+          ) : (
+            <button
+              onClick={startEditing}
+              className={glassPillButton(false)}
+              title={account ? 'Suggest a change or a new fact; an admin reviews it' : 'Sign in to suggest a change'}
+            >
+              <MessageSquarePlus size={14} /> {!mobile && 'Suggest an edit'}
+            </button>
+          ))}
+          {isAdmin && page && !editing && (
+            <button onClick={() => { void reloadFromRepo() }} disabled={reseeding} className={glassPillButton(false)} title="Replace the live page with the repo's lore files (seed_lore --force)" aria-label="Reload from repo files">
+              <FolderSync size={14} /> {!mobile && (reseeding ? 'Reloading…' : 'From repo')}
             </button>
           )}
           <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)} title="Reload" aria-label="Reload"><RefreshCw size={14} /></button>
@@ -338,6 +395,7 @@ export default function LoreView(): JSX.Element {
           : <GlassSegmented options={TABS} value={tab} onChange={setTab} ariaLabel="Lore section" />}
       </div>
       <div className="md:ml-8">
+        {account && !isAdmin && !editing && <LoreMySuggestions refreshKey={suggestedKey} />}
         {error && !page ? (
           <div className="text-center py-16">
             <p className="text-text-muted text-sm mb-3">{error}</p>
@@ -352,6 +410,8 @@ export default function LoreView(): JSX.Element {
             onSaved={(p) => { setPage(p); setEditing(false) }}
             onCancel={() => setEditing(false)}
             renderPreview={(p) => <Story page={p} scroller={scroller} mobile={mobile} />}
+            suggest={!isAdmin}
+            onSuggested={onSuggested}
           />
         ) : editing && tab === 'chronology' && events ? (
           <EventsEditor
@@ -359,6 +419,8 @@ export default function LoreView(): JSX.Element {
             page={page}
             onSaved={(e, p) => { setEvents(e); if (p) setPage(p); setEditing(false) }}
             onCancel={() => setEditing(false)}
+            suggest={!isAdmin}
+            onSuggested={onSuggested}
           />
         ) : tab === 'story' ? (
           <Story page={page} scroller={scroller} mobile={mobile} />

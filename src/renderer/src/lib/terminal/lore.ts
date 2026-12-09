@@ -1,7 +1,9 @@
 import { useStore } from '../../store/useStore'
 import {
-  findLoreChapter, getLore, getLoreEvents, loreChapterText, loreDateLabel, updateLore, updateLoreEvents,
-  type LoreEvent, type LoreSource,
+  findLoreChapter, getLore, getLoreEvents, getLoreReseedStatus, getLoreSuggestion, getLoreSuggestionCounts, getLoreSuggestions, loreChapterText,
+  loreDateLabel, loreSuggestionSummary, LoreConflictError, reseedLore, reviewLoreSuggestion, suggestLoreArticle, suggestLoreEvents,
+  updateLore, updateLoreEvents, withdrawLoreSuggestion,
+  type LoreEvent, type LoreReseedCounts, type LoreSource, type LoreSuggestion, type LoreSuggestionStatus,
 } from '../loreApi'
 import {
   followersSentence, getSocials, PLATFORM_LABELS, refreshSocials, socialAgoText, updateSocialAccount,
@@ -21,12 +23,19 @@ const LORE_USAGE = [
   'lore sources [--json]                  the numbered references',
   'lore events [year] [--json]            the chronology',
   'lore open                              open the Lore page',
+  'lore suggest event <YYYY[-MM[-DD]]> [--sources 3,7] [--note <why>] -- <what happened>',
+  'lore suggest source --url <link> [--publisher <name>] [--date …] [--note <why>] -- <title>',
+  'lore suggestions [pending|approved|rejected|withdrawn] [--counts] [--json]   yours (admins: everyone\'s)',
+  'lore suggestion <id>                   one suggestion and its changes',
+  'lore withdraw <id>                     take back a pending suggestion',
   'admin:',
   'lore title -- <title>',
   'lore sources add --url <link> [--publisher <name>] [--date YYYY[-MM[-DD]]] -- <title>',
   'lore events add <YYYY[-MM[-DD]]> [--sources 3,7] -- <what happened>',
+  'lore review <id> approve|reject [--skip-conflicts] [-- <note>]',
   'lore sources set -- <[{n,title,publisher,date,url}]>',
   'lore events set -- <[{date,text,sources}]>',
+  'lore reseed [--yes]                    replace the page with the repo files (seed_lore --force)',
 ].join('\n  ')
 
 const SOCIALS_USAGE = [
@@ -42,6 +51,19 @@ function sourceLine(s: LoreSource): string {
   return `${String(s.n).padStart(3)}. ${s.title}${s.publisher ? ` · ${s.publisher}` : ''}${s.date ? ` · ${s.date}` : ''}\n     ${s.url}`
 }
 
+const DATE_RE = /^\d{4}(-\d{2}(-\d{2})?)?$/
+
+function suggestionLine(s: LoreSuggestion): string {
+  const when = new Date(s.created_at).toLocaleDateString()
+  return `#${String(s.id).padEnd(5)} ${s.status.padEnd(9)} ${(s.kind === 'article' ? 'story' : 'chronology').padEnd(10)} ${when.padEnd(11)} ${s.username ?? ''}  ${loreSuggestionSummary(s)}`
+}
+
+function parseRefs(raw: string | undefined): number[] {
+  const refs = (raw ?? '').split(/[\s,]+/).filter(Boolean).map(Number)
+  if (refs.some((n) => !Number.isInteger(n) || n < 1)) fail('--sources takes source numbers, like 3,7 (lore sources lists them)')
+  return refs
+}
+
 function eventLine(e: LoreEvent): string {
   return `${loreDateLabel(e.date, e.precision).padEnd(20)} ${e.text}${e.sources.length ? ` [${e.sources.join(', ')}]` : ''}`
 }
@@ -51,24 +73,149 @@ const PLATFORMS = Object.keys(PLATFORM_LABELS) as SocialPlatform[]
 export const LORE_COMMANDS: TermCommand[] = [
   {
     name: 'lore', aliases: ['juicelore'], group: 'Content',
-    usage: 'lore [chapter | sources | events | open | title | sources set | events set] ...',
+    usage: 'lore [chapter | sources | events | open | suggest | suggestions | title | sources set | events set | review | reseed] ...',
     description: "Juice WRLD's life and music, chapter by chapter, with numbered sources and a chronology",
-    covers: ['loreApi.getLore', 'loreApi.getLoreEvents', 'loreApi.updateLore', 'loreApi.updateLoreEvents'],
+    covers: [
+      'loreApi.getLore', 'loreApi.getLoreEvents', 'loreApi.updateLore', 'loreApi.updateLoreEvents',
+      'loreApi.suggestLoreArticle', 'loreApi.suggestLoreEvents', 'loreApi.getLoreSuggestions', 'loreApi.getLoreSuggestionCounts',
+      'loreApi.getLoreSuggestion', 'loreApi.withdrawLoreSuggestion', 'loreApi.reviewLoreSuggestion',
+      'loreApi.getLoreReseedStatus', 'loreApi.reseedLore',
+    ],
     complete: async (before, partial) => {
       const p = partial.toLowerCase()
+      if (before.length === 1 && before[0] === 'suggest') return ['event', 'source'].filter((v) => v.startsWith(p))
+      if (before.length === 1 && before[0] === 'suggestions') return ['pending', 'approved', 'rejected', 'withdrawn'].filter((v) => v.startsWith(p))
+      if (before.length === 2 && before[0] === 'review') return ['approve', 'reject'].filter((v) => v.startsWith(p))
       if (before.length > 0) return before.length === 1 && (before[0] === 'sources' || before[0] === 'events') ? ['add', 'set'].filter((v) => v.startsWith(p) && termAccess().admin) : []
       const page = await getLore().catch(() => null)
       const chapters = page ? page.chapters.map((c) => c.id) : []
-      return ['sources', 'events', 'open', ...(termAccess().admin ? ['title'] : []), ...chapters].filter((v) => v.startsWith(p))
+      return ['sources', 'events', 'open', 'suggest', 'suggestions', 'suggestion', 'withdraw', ...(termAccess().admin ? ['title', 'review', 'reseed'] : []), ...chapters].filter((v) => v.startsWith(p))
     },
     run: async (args, ctx) => {
       const dash = args.split(/\s+--(?:\s+|$)/)
       const text = dash.slice(1).join(' -- ').trim()
-      const { rest, bool, value } = parseArgs(dash[0], ['url', 'publisher', 'date', 'sources'])
+      const { rest, bool, value } = parseArgs(dash[0], ['url', 'publisher', 'date', 'sources', 'note'])
       const sub = (rest[0] ?? '').toLowerCase()
       const json = bool.has('json')
 
       if (sub === 'open') { useStore.getState().setActiveView('lore'); ctx.print('opened Juice Lore', 'ok'); return }
+
+      if (sub === 'reseed') {
+        if (!termAccess().admin) fail('only administrators can edit Lore')
+        const status = await getLoreReseedStatus()
+        const counts = (c: LoreReseedCounts): string => `${c.word_count.toLocaleString()} words, ${c.sources} sources, ${c.events} events`
+        if (status.same) { ctx.print(`already the same as the repo files (${counts(status.files)})`, 'dim'); return }
+        ctx.print(`repo files: ${counts(status.files)}
+live page:  ${counts(status.stored)}${status.stored.updated_by ? `, edited by ${status.stored.updated_by}` : ''}`)
+        if (!bool.has('yes')) {
+          ctx.print(`run lore reseed --yes to replace the live page with the repo files${status.stored.updated_by ? ' (this overwrites the edits made on the page)' : ''}`, 'dim')
+          return
+        }
+        const after = await reseedLore()
+        await Promise.all([getLore(true), getLoreEvents(true)]).catch(() => {})
+        ctx.print(`reloaded from the repo files: ${counts(after.stored)}`, 'ok')
+        return
+      }
+
+      if (sub === 'suggest') {
+        if (!useStore.getState().account) fail('sign in to suggest a change (login)')
+        const what = (rest[1] ?? '').toLowerCase()
+        const note = value.get('note') ?? ''
+        if (what === 'event') {
+          const date = rest[2] ?? ''
+          if (!DATE_RE.test(date) || !text) fail('usage: lore suggest event <YYYY[-MM[-DD]]> [--sources 3,7] [--note <why>] -- <what happened>')
+          const refs = parseRefs(value.get('sources'))
+          const [page, events] = await Promise.all([getLore(true), getLoreEvents(true)])
+          const missing = refs.filter((n) => !page.sources.some((s) => s.n === n))
+          if (missing.length) fail(`no source ${missing.join(', ')}: suggest it first with lore suggest source`)
+          const base = events.map((e) => ({ date: e.date, text: e.text, sources: e.sources }))
+          const s = await suggestLoreEvents(base, [...base, { date, text, sources: refs }], page.sources, page.sources, note)
+          ctx.print(`sent suggestion #${s.id}; an admin will review it (lore suggestions shows its status)`, 'ok')
+          return
+        }
+        if (what === 'source') {
+          const url = value.get('url') ?? ''
+          const date = value.get('date') ?? ''
+          if (!text || !/^https?:\/\//i.test(url)) fail('usage: lore suggest source --url <https link> [--publisher <name>] [--date …] [--note <why>] -- <title>')
+          if (date && !DATE_RE.test(date)) fail('the date is YYYY, YYYY-MM or YYYY-MM-DD')
+          const page = await getLore(true)
+          const n = page.sources.reduce((m, x) => Math.max(m, x.n), 0) + 1
+          const s = await suggestLoreArticle(page, { title: page.title, body: page.body, sources: [...page.sources, { n, title: text, publisher: value.get('publisher') ?? '', date, url }] }, note)
+          ctx.print(`sent suggestion #${s.id}; an admin will review it (lore suggestions shows its status)`, 'ok')
+          return
+        }
+        fail(`usage:\n  ${LORE_USAGE}`)
+      }
+
+      if (sub === 'suggestions') {
+        if (!useStore.getState().account) fail('sign in to see your suggestions (login)')
+        if (bool.has('counts')) {
+          const counts = await getLoreSuggestionCounts()
+          if (asJson(ctx, json, counts)) return
+          ctx.print(Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join('  '))
+          return
+        }
+        const status = (rest[1] ?? '') as LoreSuggestionStatus | ''
+        if (status && !['pending', 'approved', 'rejected', 'withdrawn'].includes(status)) fail('status is pending, approved, rejected or withdrawn')
+        const d = await getLoreSuggestions({ status, limit: 100 })
+        if (asJson(ctx, json, d)) return
+        if (!d.results.length) { ctx.print(status ? `no ${status} suggestions` : 'no suggestions yet (lore suggest …)', 'dim'); return }
+        ctx.print(d.results.map(suggestionLine).join('\n'))
+        ctx.print('lore suggestion <id> shows one', 'dim')
+        return
+      }
+
+      if (sub === 'suggestion') {
+        const id = Number(rest[1])
+        if (!Number.isInteger(id) || id < 1) fail('usage: lore suggestion <id>')
+        const s = await getLoreSuggestion(id)
+        if (asJson(ctx, json, s)) return
+        ctx.print(suggestionLine(s), 'ok')
+        if (s.note) ctx.print(`note: ${s.note}`)
+        const c = s.changes
+        if (c.title) ctx.print(`title: "${c.title.before}" → "${c.title.after}"`)
+        for (const op of c.blocks ?? []) {
+          if (op.op === 'change') ctx.print(`edited ${op.heading_after.replace(/^#+\s*/, '') || 'opening text'}:\n${op.after.trim()}`)
+          else if (op.op === 'remove') ctx.print(`removed ${op.heading.replace(/^#+\s*/, '')}`)
+          else for (const b of op.blocks) ctx.print(`added ${b.heading.replace(/^#+\s*/, '')}:\n${b.text.trim()}`)
+        }
+        for (const e of c.remove ?? []) ctx.print(`- ${loreDateLabel(e.date, e.date.length === 4 ? 'year' : e.date.length === 7 ? 'month' : 'day')}  ${e.text}`, 'error')
+        for (const e of c.add ?? []) ctx.print(`+ ${loreDateLabel(e.date, e.date.length === 4 ? 'year' : e.date.length === 7 ? 'month' : 'day')}  ${e.text}${e.sources.length ? ` [${e.sources.join(', ')}]` : ''}`, 'ok')
+        for (const x of c.sources?.add ?? []) ctx.print(`new source: ${sourceLine(x)}`)
+        for (const x of c.sources?.change ?? []) ctx.print(`fixed source [${x.n}]: ${sourceLine(x.after)}`)
+        for (const x of c.sources?.remove ?? []) ctx.print(`removed source [${x.n}]`)
+        if (s.check?.conflicts.length) ctx.print(`no longer applies:\n  ${s.check.conflicts.join('\n  ')}`, 'error')
+        if (s.check?.error) ctx.print(s.check.error, 'error')
+        if (s.review_note) ctx.print(`${s.reviewer_username ?? 'reviewer'}: ${s.review_note}`, 'dim')
+        if (s.applied.skipped?.length) ctx.print(`left out:\n  ${s.applied.skipped.join('\n  ')}`, 'dim')
+        return
+      }
+
+      if (sub === 'withdraw') {
+        const id = Number(rest[1])
+        if (!Number.isInteger(id) || id < 1) fail('usage: lore withdraw <id>')
+        await withdrawLoreSuggestion(id)
+        ctx.print(`withdrew #${id}`, 'ok')
+        return
+      }
+
+      if (sub === 'review') {
+        if (!termAccess().admin) fail('only administrators can review suggestions')
+        const id = Number(rest[1])
+        const verb = (rest[2] ?? '').toLowerCase()
+        if (!Number.isInteger(id) || id < 1 || (verb !== 'approve' && verb !== 'reject')) fail('usage: lore review <id> approve|reject [--skip-conflicts] [-- <note>]')
+        const action = verb as 'approve' | 'reject'
+        try {
+          const s = await reviewLoreSuggestion(id, action, text, bool.has('skip-conflicts'))
+          ctx.print(`#${id} ${s.status}`, 'ok')
+          if (s.applied.skipped?.length) ctx.print(`left out:\n  ${s.applied.skipped.join('\n  ')}`, 'dim')
+        } catch (e) {
+          if (!(e instanceof LoreConflictError)) throw e
+          ctx.print(`${e.message}\n  ${e.conflicts.join('\n  ')}`, 'error')
+          if (e.applies.length) ctx.print(`add --skip-conflicts to apply the rest (${e.applies.length} part${e.applies.length === 1 ? '' : 's'})`, 'dim')
+        }
+        return
+      }
 
       if (sub === 'title') {
         if (!termAccess().admin) fail('only administrators can edit Lore')

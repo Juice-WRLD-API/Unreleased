@@ -23,6 +23,7 @@ import CompProposalsTab from './CompProposalsTab.mobile'
 import CoverArtTab from './CoverArtTab'
 import ArtistFolderField from './ArtistFolderField'
 import CommunityEditsTab from './CommunityEditsTab'
+import LoreSuggestionsTab from './LoreSuggestionsTab'
 import ChannelsTab from './ChannelsTab.mobile'
 import NewsChannelsTab from './NewsChannelsTab'
 import EraTab from './EraTab.mobile'
@@ -104,6 +105,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refresh,
     refreshCoverArtCount,
     refreshCommunityEditCount,
+    refreshLoreCount,
     nav,
   } = useAdminQueue({
     canLoad: isAdmin,
@@ -178,7 +180,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'ip-blocklist' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'ip-blocklist' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -238,6 +240,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('community-edits') && canReviewCoverArt && (
           <div className={tab === 'community-edits' ? 'h-full' : 'hidden'}>
             <CommunityEditsTab onCountsChanged={refreshCommunityEditCount} />
+          </div>
+        )}
+        {visited.has('lore-suggestions') && (
+          <div className={tab === 'lore-suggestions' ? 'h-full' : 'hidden'}>
+            <LoreSuggestionsTab onCountsChanged={refreshLoreCount} />
           </div>
         )}
         {visited.has('cover-art') && canReviewCoverArt && (

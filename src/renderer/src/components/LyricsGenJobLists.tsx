@@ -7,6 +7,7 @@ import {
 import { isAbortError } from '../lib/apiClient'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
+import { forgetLyricsJob } from '../lib/lyricsJobWatch'
 import { getSongById, songToTrack, type JWApiSong } from '../lib/juicewrldApi'
 import { lazyOverlay } from '../lib/lazyView'
 import { useStore } from '../store/useStore'
@@ -19,7 +20,7 @@ import { ConfirmButton, MODE_INFO, ModeTile, StatusPill, sourceHint } from './ly
 
 // The "Your jobs" and "All jobs" tabs of the Synced lyrics dialog. Rows open
 // the job in the dialog's job view; finished jobs can be deleted from here,
-// and administrators can cancel anyone's running job. A row made from a
+// and administrators can cancel a running job in either tab. A row made from a
 // catalogue song right-clicks to the usual song menu.
 
 // Right-click only, so it loads on the first right-click.
@@ -90,19 +91,37 @@ function JobRow({ job, user, onOpen, onMenu, action }: {
   )
 }
 
-export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onCreate }: {
+export function MyJobs({ jobs, loading, error, canCancel, onOpen, onRefresh, onDeleted, onCancelled, onCreate }: {
   jobs: LyricsGenJobSummary[] | null
   loading: boolean
   error: string | null
+  /** Administrators can stop their own running jobs here too (admin route). */
+  canCancel: boolean
   onOpen: (id: string) => void
   onRefresh: () => void
   onDeleted: (id: string) => void
+  onCancelled: (job: Pick<LyricsGenJobSummary, 'id' | 'status' | 'error'>) => void
   onCreate: () => void
 }): JSX.Element {
   const listRef = useRef<HTMLDivElement>(null)
   useListMotion(listRef)
   const songMenu = useJobSongMenu()
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+
+  const cancel = async (id: string): Promise<void> => {
+    setCancelling(id)
+    try {
+      const job = await cancelAdminLyricsJob(id)
+      // The user stopped it themselves: no "job cancelled" banner later.
+      forgetLyricsJob(id)
+      onCancelled(job)
+    } catch (e) {
+      showAppToast(errorMessage(e, 'Could not cancel this job'))
+    } finally {
+      setCancelling(null)
+    }
+  }
 
   const remove = async (id: string): Promise<void> => {
     setDeleting(id)
@@ -153,9 +172,9 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
             job={j}
             onOpen={() => onOpen(j.id)}
             onMenu={(e) => songMenu.open(j, e)}
-            action={isFinished(j) && (
-              <ConfirmButton iconOnly icon={Trash2} label="Delete" confirmLabel="Delete?" busy={deleting === j.id} onConfirm={() => void remove(j.id)} />
-            )}
+            action={isFinished(j)
+              ? <ConfirmButton iconOnly icon={Trash2} label="Delete" confirmLabel="Delete?" busy={deleting === j.id} onConfirm={() => void remove(j.id)} />
+              : canCancel && <ConfirmButton iconOnly icon={CircleStop} label="Cancel" confirmLabel="Cancel?" busy={cancelling === j.id} onConfirm={() => void cancel(j.id)} />}
           />
         ))}
       </div>

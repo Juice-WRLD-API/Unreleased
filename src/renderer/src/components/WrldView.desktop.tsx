@@ -552,7 +552,7 @@ export default function WrldView(): JSX.Element {
 
   const AlbumsGrid = () => (
     <div className="grid grid-cols-2 gap-2.5 pb-2">
-      {wrldAlbums.map(album => {
+      {albumsApi.defaultAlbums(wrldAlbums).map(album => {
         const firstPath = [...album.songs].sort((a, b) => a.order - b.order)[0]?.path
         const coverUrl = albumCoverUrl(album, firstPath)
         return (

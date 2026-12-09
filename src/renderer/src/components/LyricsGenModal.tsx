@@ -716,6 +716,7 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
                 key={openJob.id}
                 jobId={openJob.id}
                 admin={openJob.admin}
+                canCancel={isAdmin}
                 audio={audio?.file ?? null}
                 backLabel={openJob.admin ? 'All jobs' : shownTab === 'jobs' ? 'Your jobs' : 'New job'}
                 onBack={() => setOpenJob(null)}
@@ -748,9 +749,11 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
                 jobs={jobs}
                 loading={jobsLoading}
                 error={jobsError}
+                canCancel={isAdmin}
                 onOpen={(id) => setOpenJob({ id, admin: false })}
                 onRefresh={() => void loadJobs()}
                 onDeleted={(id) => setJobs((js) => js?.filter((j) => j.id !== id) ?? js)}
+                onCancelled={(job) => setJobs((js) => js?.map((j) => (j.id === job.id ? { ...j, status: job.status, error: job.error } : j)) ?? js)}
                 onCreate={() => setTab('create')}
               />
             ) : shownTab === 'admin' ? (

@@ -1454,7 +1454,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     recordNav(get().activeView)
     const paths: Partial<Record<ViewType, string>> = {
       'home': '/home',
-      'api-tracker': '/tracker',
+      'api-tracker': '/discography',
       'api-files': '/files',
       'editor': '/editor',
       'contributor': '/contributor',
@@ -1497,7 +1497,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // Views whose identity lives in the URL path itself (/track/<id>,
     // /shared/<id>, /u/<id>) have no fixed entry above - remember the URL
     // they were left at so coming back (closing Settings, collapsing WRLD)
-    // restores it instead of falling back to /tracker.
+    // restores it instead of falling back to /discography.
     const current = get().activeView
     if (PATH_PARAM_VIEWS.includes(current)) lastPathParamUrl[current] = window.location.pathname
     const path = view === 'playlists' && selectedPlaylistId != null
@@ -1506,7 +1506,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
         ? `/albums?id=${selectedAlbumId}`
       : view === 'admin' && activeAdminTab
         ? ADMIN_TAB_PATHS[activeAdminTab] ?? '/admin'
-        : paths[view] ?? lastPathParamUrl[view] ?? '/tracker'
+        : paths[view] ?? lastPathParamUrl[view] ?? '/discography'
     window.history.pushState({ view }, '', path)
     set((s) => ({ activeView: view, previousView: view === s.activeView ? s.previousView : s.activeView }))
   },

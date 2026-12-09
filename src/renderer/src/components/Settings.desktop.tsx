@@ -102,6 +102,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'account', label: 'Show listening history', sub: 'Visible to anyone with your profile link', page: 'profile' },
   { tab: 'account', label: 'Show public playlists', sub: 'Lists playlists already marked public', page: 'profile' },
   { tab: 'account', label: "Share what you're listening to", sub: "Shows the track you're currently playing on your profile", page: 'profile' },
+  { tab: 'account', label: 'Hide me from Community', sub: 'Trusted accounts: stay off the contributors board', page: 'profile' },
   { tab: 'account', label: 'Username', sub: 'Choose or change the name you sign in with', page: 'security' },
   { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too', page: 'security' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code', page: 'security' },
@@ -136,7 +137,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'lyrics', label: 'WRLD visualizer', sub: 'Visualizer, Edge light, quality, input boost, auto-switch, music videos, artwork colors' },
   // General and Navigation
   { tab: 'general', label: 'Full era names', sub: 'Show eras spelled out instead of abbreviated' },
-  { tab: 'general', label: 'Ratings on song rows', sub: 'Show the star average on Tracker rows and song cards' },
+  { tab: 'general', label: 'Ratings on song rows', sub: 'Show the star average on Discography rows and song cards' },
   { tab: 'general', label: 'Add song info to downloads', sub: "Write the song's name, artist, cover and lyrics into downloaded MP3s" },
   { tab: 'navigation', label: 'Auto-hide navigation', sub: 'Hide the nav menu until the pointer reaches its edge' },
   { tab: 'navigation', label: 'Navigation position', sub: 'Where the nav menu sits — left, right, top, bottom' },
@@ -934,7 +935,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     icon={Star}
                     iconColor="#f59e0b"
                     label="Ratings on song rows"
-                    sub="Show the star average on Tracker rows and song cards"
+                    sub="Show the star average on Discography rows and song cards"
                   >
                     <Toggle on={showRowRatings} onClick={() => setShowRowRatings(!showRowRatings)} />
                   </Row>

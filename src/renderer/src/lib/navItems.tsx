@@ -38,7 +38,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   // The landing page on both shells, so it's pinned rather than optional -
   // hiding it would leave the app with no way back to where it opened.
   { view: 'home', label: 'Home', icon: <House size={18} />, alwaysVisible: true },
-  { view: 'api-tracker', label: 'Tracker', icon: <SearchCode size={18} /> },
+  { view: 'api-tracker', label: 'Discography', icon: <SearchCode size={18} /> },
   { view: 'api-files', label: 'Files', icon: <HardDrive size={18} /> },
   // `view` stays 'heardle' - it's the persisted id (and the /heardle route);
   // only the label is Games, so the tab can hold more than one game later.

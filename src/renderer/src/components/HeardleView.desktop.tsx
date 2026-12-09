@@ -776,8 +776,9 @@ export default function HeardleView(): JSX.Element {
       {/* z-10: the backdrop layers above are absolutely positioned, so content
           has to be positioned too or they paint over it. */}
       <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-10">
+        {/* Outside the game column: eight games are wider than max-w-xl. */}
+        <GameSwitcher current="heardle" />
         <div className="mx-auto w-full max-w-xl">
-          <GameSwitcher current="heardle" />
 
           {/* Hero */}
           <div className="text-center mb-6">

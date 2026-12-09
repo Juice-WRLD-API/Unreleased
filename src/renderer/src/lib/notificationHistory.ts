@@ -21,6 +21,7 @@ export type NotificationTarget =
   | { view: 'news'; postId: number }
   | { view: 'lyrics'; jobId: string }
   | { view: 'song'; songId: number; commentId?: number }
+  | { view: 'lore' }
 
 export interface NotificationEntry {
   /** Stable per event (`chat-<message id>`, `news-<post id>`…), so the same

@@ -2129,7 +2129,7 @@ Content-Type: application/json
           channel (the primary channel keeps the older unprefixed <Code>comp_staging/proposals/</Code> path).
         </p>
         <p className="text-xs text-text-muted mt-2">
-          <span className="font-semibold text-text-primary">Tracker path sync (server-side, automatic):</span> when a
+          <span className="font-semibold text-text-primary">Song path sync (server-side, automatic):</span> when a
           comp file&apos;s path changes, the API updates matching <Code>Song.path</Code> values without a separate
           call. A single-file <Code>move</Code> (renames count) updates that one <Code>Song.path</Code>;{' '}
           <Code>rename_folder</Code>/<Code>move_folder</Code> updates every affected file&apos;s <Code>Song.path</Code>{' '}

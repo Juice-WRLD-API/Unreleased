@@ -2749,7 +2749,7 @@ export default function PlaylistsView(): JSX.Element {
           <div className="flex flex-col items-center justify-center h-40 gap-2 text-center px-8">
             <Music2 className="text-text-muted opacity-20" size={40} />
             <p className="text-text-muted text-sm">This playlist is empty.</p>
-            <p className="text-text-muted text-xs">Add tracks from the Tracker or Liked Songs.</p>
+            <p className="text-text-muted text-xs">Add tracks from the Discography or Liked Songs.</p>
           </div>
         ) : (
           <>

@@ -1045,7 +1045,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean;
                     }} />
                   )}
                   {sheetTrackerId != null && (
-                    <SheetItem icon={Info} label="Find in Tracker" onClick={() => { openSongInfo(sheetEntry); closeSheet() }} />
+                    <SheetItem icon={Info} label="Find in Discography" onClick={() => { openSongInfo(sheetEntry); closeSheet() }} />
                   )}
                   {canEdit && (
                     <SheetItem

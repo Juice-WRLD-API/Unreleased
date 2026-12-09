@@ -373,7 +373,7 @@ export const EDITING_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'changes', group: 'Editor', usage: 'changes [tracker|comp] [--limit N] [--offset N] [--json]', description: 'The recent-changes feeds: tracker edits (default) or comp file changes; --offset pages further back',
+    name: 'changes', group: 'Editor', usage: 'changes [tracker|comp] [--limit N] [--offset N] [--json]', description: 'The recent-changes feeds: song edits (tracker, the default) or comp file changes; --offset pages further back',
     covers: ['changesApi.fetchTrackerChangesPage', 'changesApi.fetchCompChangesPage', 'changesApi.fetchTrackerChanges', 'changesApi.fetchCompChanges'],
     complete: (before, partial) => (before.length === 0 ? ['tracker', 'comp'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {

@@ -1641,7 +1641,7 @@ export default function PlaylistsView(): JSX.Element {
               <Music2 className="text-text-muted opacity-25" size={38} />
               <p className="text-text-muted text-sm">This playlist is empty.</p>
               <p className="text-text-muted text-xs">
-                {isLocal ? 'Add tracks from the Library tab.' : 'Add tracks from the Tracker or Liked Songs.'}
+                {isLocal ? 'Add tracks from the Library tab.' : 'Add tracks from the Discography or Liked Songs.'}
               </p>
             </div>
           ) : reorderMode ? (

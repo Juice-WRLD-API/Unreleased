@@ -90,7 +90,7 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
           <div className="flex items-center gap-1.5 mt-1 min-w-0 overflow-hidden">
             <CategoryBadge category={song.category} />
             {song.era_name && (
-              <Chip title={`${eraLabel(song.era_name, true)} - open in Tracker`} onClick={() => onOpenEra(song.era_name)}>
+              <Chip title={`${eraLabel(song.era_name, true)} - open in Discography`} onClick={() => onOpenEra(song.era_name)}>
                 <span className="w-2 h-2 rounded-full ring-1 ring-white/25" style={{ backgroundColor: eraSwatch(song.era_name) }} />
                 {song.era_name}
               </Chip>

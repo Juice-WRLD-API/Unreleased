@@ -50,6 +50,9 @@ export interface AccountUser {
   public_play_history?: boolean
   public_playlists?: boolean
   public_now_playing?: boolean
+  // Trusted accounts only: kept off the Community page's contributors board
+  // and pending-edit author lines. Older servers omit it.
+  hidden_from_community?: boolean
   now_playing?: NowPlayingState | Record<string, never>
   // Retired roles. The server reports both true for anyone who can propose
   // (for older app versions); gate on canPropose()/isTrusted() instead.
@@ -704,6 +707,7 @@ export async function updatePrivacySettings(payload: {
   public_play_history?: boolean
   public_playlists?: boolean
   public_now_playing?: boolean
+  hidden_from_community?: boolean
 }): Promise<AccountUser> {
   const url = `${ACCOUNT_BASE}/account/me/`
   const result = await request<AccountUser>(url, {

@@ -55,7 +55,7 @@ function getViewFromPath(pathname: string): ViewType {
   // applySeo also pins `/`'s metadata to the catalog entry regardless of
   // which view renders, so the root can never go noindex.
   if (pathname === '/') return isStandalonePWA() || !isMobileViewport() ? 'home' : 'api-tracker'
-  if (pathname === '/tracker') return 'api-tracker'
+  if (pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
   if (pathname.startsWith('/files')) return 'api-files'
   if (pathname === '/editor') return 'editor'
   if (pathname === '/contributor') return 'contributor'
@@ -107,6 +107,7 @@ import LastfmScrobbler from './components/LastfmScrobbler'
 import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
+import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -309,7 +310,7 @@ export default function App(): JSX.Element {
         // comes back to where it was.
         const invite = takePartyInvite()
         const playlistInvite = invite ? '' : takePlaylistInvite()
-        window.history.replaceState({}, '', invite ? `/party/${invite}` : playlistInvite ? `/playlists/join/${playlistInvite}` : '/tracker')
+        window.history.replaceState({}, '', invite ? `/party/${invite}` : playlistInvite ? `/playlists/join/${playlistInvite}` : '/discography')
         useStore.setState({ activeView: invite ? 'party' : playlistInvite ? 'playlists' : 'api-tracker' })
       }
       if (code && state) {
@@ -593,6 +594,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>

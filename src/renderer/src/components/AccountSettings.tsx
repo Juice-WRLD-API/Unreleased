@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
 import {
   Check, ChevronLeft, Code2, Copy, Eye, EyeOff, Heart, History, KeyRound, Loader2, LogIn, LogOut,
-  MessageSquare, Music2, Pencil, Radio, ShieldCheck, Upload, User, X,
+  MessageSquare, Music2, Pencil, Radio, ShieldCheck, Upload, User, Users, X,
 } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { hasChatAccess, useChatStore } from '../store/chatStore'
-import { getToken, updateDisplayName } from '../lib/userApi'
+import { getToken, isTrusted, updateDisplayName } from '../lib/userApi'
 import { accountDisplayName, initial } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 import { useSettingsAccount } from '../hooks/useSettingsAccount'
@@ -248,6 +248,7 @@ function ProfilePage(): JSX.Element {
   const {
     bioDraft, setBioDraft, bioSaving, saveBio,
     privacyError, togglePublicPlayHistory, togglePublicPlaylists, togglePublicNowPlaying,
+    communityError, toggleHiddenFromCommunity,
   } = useSettingsAccount()
   return (
     <>
@@ -273,6 +274,14 @@ function ProfilePage(): JSX.Element {
           <Toggle on={!!account.public_now_playing} onClick={() => void togglePublicNowPlaying()} />
         </Row>
       </Group>
+      {/* Only trusted accounts can hide; the server ignores the flag for anyone else. */}
+      {isTrusted(account) && (
+        <Group title="Community" footer={communityError ? <span className="text-red-400">{communityError}</span> : 'Your approved edits still count. Page history on songs still shows your changes.'}>
+          <Row icon={Users} iconColor="#7c3aed" label="Hide me from Community" sub="Leave you off the contributors board and the author line of your pending edits">
+            <Toggle on={!!account.hidden_from_community} onClick={() => void toggleHiddenFromCommunity()} />
+          </Row>
+        </Group>
+      )}
     </>
   )
 }

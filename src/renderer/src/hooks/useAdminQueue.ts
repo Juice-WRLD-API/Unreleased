@@ -24,10 +24,11 @@ import * as reportsApi from '../lib/reportsApi'
 import type { FeedbackRow, SongReportRow, SongReportStatus } from '../lib/reportsApi'
 import { adminCoverArtCounts } from '../lib/coverArtApi'
 import { adminCommunityEditCounts } from '../lib/communityEditsApi'
+import { getLoreSuggestionCounts } from '../lib/loreApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'ip-blocklist' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'ip-blocklist' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -39,6 +40,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   proposals: '/admin',
   'cover-art': '/cover-art',
   'community-edits': '/community-edits',
+  'lore-suggestions': '/lore-suggestions',
   'comp-proposals': '/comp-files',
   'comp-replace': '/comp-replace',
   applications: '/applications',
@@ -69,7 +71,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'ip-blocklist' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'group-buys' | 'ip-blocklist' | 'logs'
   badge?: number
 }
 
@@ -129,6 +131,19 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       .catch(() => { if (!stale) setPendingCommunityEdits(null) })
     return () => { stale = true }
   }, [canReviewCoverArt, communityEditCountKey])
+
+  // Lore suggestions are reviewed by administrators only (the API needs
+  // the same rights as editing Lore).
+  const [pendingLore, setPendingLore] = useState<number | null>(null)
+  const [loreCountKey, setLoreCountKey] = useState(0)
+  useEffect(() => {
+    if (!isFullAdmin) { setPendingLore(null); return }
+    let stale = false
+    getLoreSuggestionCounts()
+      .then((c) => { if (!stale) setPendingLore(c.pending) })
+      .catch(() => { if (!stale) setPendingLore(null) })
+    return () => { stale = true }
+  }, [isFullAdmin, loreCountKey])
 
   const [tab, setTab] = useState<AdminTab>(initialTab)
   const [loading, setLoading] = useState(false)
@@ -236,6 +251,9 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       { id: 'comp-proposals' as const, label: 'Comp files', iconKey: 'comp-proposals' as const },
       { id: 'comp-replace' as const, label: 'Replace comp', iconKey: 'comp-replace' as const },
     ] : []),
+    ...(isFullAdmin ? [
+      { id: 'lore-suggestions' as const, label: 'Lore suggestions', iconKey: 'lore-suggestions' as const, badge: pendingLore || undefined },
+    ] : []),
     { id: 'applications', label: 'Applications', iconKey: 'applications', badge: pendingApps || undefined },
     { id: 'reports',      label: 'Reports',      iconKey: 'reports',      badge: pendingReports || undefined },
     { id: 'feedback',     label: 'Feedback',     iconKey: 'feedback' },
@@ -282,6 +300,8 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     refreshCoverArtCount: () => setCoverArtCountKey(k => k + 1),
     pendingCommunityEdits,
     refreshCommunityEditCount: () => setCommunityEditCountKey(k => k + 1),
+    pendingLore,
+    refreshLoreCount: () => setLoreCountKey(k => k + 1),
     fullNav, nav,
   }
 }

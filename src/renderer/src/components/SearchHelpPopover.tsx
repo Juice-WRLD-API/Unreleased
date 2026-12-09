@@ -87,7 +87,7 @@ export default function SearchHelpPopover({ onClose, kind = 'songs' }: { onClose
               Combine with plain words and multiple fields - matches are case-insensitive substrings, all filters must match.
               An optional <code className={CODE}>&</code> between
               fields is just for readability, e.g. <code className={CODE}>artists:"Juice WRLD" &amp; category:unreleased</code>.
-              In the Tracker, <code className={CODE}>sort:length</code> orders the list by that column
+              In the Discography, <code className={CODE}>sort:length</code> orders the list by that column
               (<code className={CODE}>sort:-length</code> or <code className={CODE}>sort:length:desc</code> reverses it).
               Columns: {SORT_HELP_KEYS.join(', ')}.
             </p>

@@ -31,6 +31,11 @@ export function openNotificationTarget(target: NotificationTarget): void {
       .catch(() => useStore.getState().setInfoSongId(target.songId))
     return
   }
+  if (target.view === 'lore') {
+    // A reviewed Lore suggestion: the Lore page, where "Your suggestions" lists it.
+    useStore.getState().setActiveView('lore')
+    return
+  }
   if (target.view === 'news') {
     useStore.getState().setActiveView('news')
     // Same hand-off as NewsNotifier: NewsView reads this on mount, or the
