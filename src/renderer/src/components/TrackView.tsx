@@ -10,6 +10,7 @@ import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongComments from './SongComments'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
+import { SongHistory } from './SongHistory'
 
 // Public track page - a real, shareable URL for a single song (unlike an
 // in-app chat share card, which only ever renders inside this app). Fetched
@@ -151,6 +152,7 @@ export default function TrackView(): JSX.Element {
             </div>
           </div>
         </div>
+        <SongHistory songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
         {/* Comments posted from here carry no time; the player's panel offers one. */}
         <SongRatings songId={song.id} base={song} className="mt-4 rounded-2xl glass-card relative p-4" />
         <SongComments songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />

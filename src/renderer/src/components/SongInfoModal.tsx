@@ -25,6 +25,7 @@ import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
+import { SongHistory } from './SongHistory'
 
 const CATEGORY_COLORS: Record<string, string> = {
   released:          'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
@@ -561,6 +562,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
               </pre>
             </Section>
           )}
+          <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongRatings
             key={`rt-${displaySong.id}`}

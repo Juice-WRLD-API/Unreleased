@@ -180,4 +180,4 @@ export interface SyncedLyricLine {
   backing?: number[]
 }
 
-export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'party' | 'grails' | 'lore' | 'socials' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'
+export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'party' | 'grails' | 'community' | 'lore' | 'socials' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'

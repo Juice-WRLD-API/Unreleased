@@ -416,6 +416,13 @@ export default function HomeViewMobile(): JSX.Element {
                   sub="Share your remix or stem edit in Files"
                   onClick={() => useStore.getState().openCommunityEditSubmit()}
                 />
+                <GroupedRow
+                  icon={Users}
+                  iconColor={PURPLE}
+                  label="Community edits"
+                  sub="Vote on edits, see recent changes"
+                  onClick={() => setActiveView('community')}
+                />
                 </>
               )}
             </GroupedSection>

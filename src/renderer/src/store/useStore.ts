@@ -1473,6 +1473,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'grails': '/grails',
       'lore': '/lore',
       'socials': '/socials',
+      'community': '/community',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',

@@ -22,7 +22,7 @@ const VIEWS: Record<string, ViewType> = {
   home: 'home', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics', download: 'download',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', thanks: 'thanks', editor: 'editor', contributor: 'contributor',
-  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails',
+  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails', community: 'community',
   lore: 'lore', story: 'lore', socials: 'socials',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'app', 'developer', 'about']
