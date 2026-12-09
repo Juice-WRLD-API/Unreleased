@@ -61,6 +61,36 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description:
       'Guess the Juice WRLD song title letter by letter. A new title every day, and every guess is a real track from the released and unreleased catalog.',
   },
+  games: {
+    path: '/games',
+    title: 'Games - Juice WRLD song games',
+    description:
+      'Daily Juice WRLD games: Heardle, Wordle, HiLo, Leaked First, Beat Credit and Buy-In, plus 1v1 matches against other fans.',
+  },
+  hilo: {
+    path: '/hilo',
+    title: 'HiLo - which Juice WRLD song has more plays?',
+    description:
+      'Two Juice WRLD songs, one question: which has been played more? Keep your streak going in the daily round or play unlimited.',
+  },
+  leakedfirst: {
+    path: '/leaked-first',
+    title: 'Leaked First - which Juice WRLD leak surfaced first?',
+    description:
+      'Pick which of two Juice WRLD leaks surfaced first. The dates get closer the longer your streak runs.',
+  },
+  beatcredit: {
+    path: '/beat-credit',
+    title: 'Beat Credit - who produced this Juice WRLD song?',
+    description:
+      'A Juice WRLD song and four producers. Pick who made the beat, round after round.',
+  },
+  buyin: {
+    path: '/buy-in',
+    title: 'Buy-In - guess the Juice WRLD group buy goal',
+    description:
+      'Guess the listed goal of finished Juice WRLD group buys. The closer your guess, the more points you score.',
+  },
   tierlist: {
     path: '/tierlist',
     title: 'Tier List - rank Juice WRLD songs',

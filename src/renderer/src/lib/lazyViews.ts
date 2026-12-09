@@ -47,6 +47,8 @@ export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
 export const PartyView = lazyView(() => import('../components/PartyView'))
 export const GrailsView = lazyView(() => import('../components/GrailsView'))
+export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
+export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
@@ -81,6 +83,11 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: HeardleView.preload,
   wordle: WordleView.preload,
   tierlist: TierlistView.preload,
+  games: () => import('../components/GamesHomeView'),
+  hilo: () => import('../components/CatalogueGameView'),
+  leakedfirst: () => import('../components/CatalogueGameView'),
+  beatcredit: () => import('../components/CatalogueGameView'),
+  buyin: () => import('../components/CatalogueGameView'),
   stats: StatsView.preload,
   statistics: StatisticsView.preload,
   download: () => import('../components/DownloadAppView'),

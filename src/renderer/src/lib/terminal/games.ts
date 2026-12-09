@@ -8,6 +8,7 @@ import { fetchRadioLibrary, searchRadioLibrary } from '../radioLibrary'
 import { fetchRadioLive } from '../radioLive'
 import { useStore } from '../../store/useStore'
 import { completeSongs, songFromArg } from './player'
+import { CATALOGUE_GAME_COMMANDS } from './catalogueGames'
 import { asJson, clock, fail, parseArgs, table, type TermCommand, type TermCtx } from './types'
 
 // The server-graded daily Heardle, its leaderboards, and 999 FM. The practice
@@ -155,4 +156,4 @@ const fmCommand: TermCommand = {
   },
 }
 
-export const GAME_COMMANDS: TermCommand[] = [dailyCommand, fmCommand]
+export const GAME_COMMANDS: TermCommand[] = [dailyCommand, fmCommand, ...CATALOGUE_GAME_COMMANDS]

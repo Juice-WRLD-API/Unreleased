@@ -131,7 +131,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GrailsView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GrailsView, GamesHomeView, CatalogueGameView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -481,6 +481,11 @@ export default function App(): JSX.Element {
               : bgView === 'heardle' ? <HeardleView />
               : bgView === 'wordle' ? <WordleView />
               : bgView === 'tierlist' ? <TierlistView />
+              : bgView === 'games' ? <GamesHomeView />
+              : bgView === 'hilo' ? <CatalogueGameView game="hilo" />
+              : bgView === 'leakedfirst' ? <CatalogueGameView game="leaks" />
+              : bgView === 'beatcredit' ? <CatalogueGameView game="beats" />
+              : bgView === 'buyin' ? <CatalogueGameView game="buyin" />
               : bgView === 'stats' ? <StatsView />
               : bgView === 'statistics' ? <StatisticsView />
               : bgView === 'download' ? <DownloadAppView />
