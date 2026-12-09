@@ -361,7 +361,7 @@ export default function WrldWidgets(): JSX.Element {
   }, [])
 
   return (
-    <div ref={layerRef} className="absolute inset-0 z-10 overflow-hidden pointer-events-none">
+    <div ref={layerRef} className="absolute inset-0 z-10 overflow-hidden pointer-events-none" style={{ left: 'var(--wrld-left, 0px)', right: 'var(--wrld-right, 0px)' }}>
       {/* The menu draws itself over the window, so nothing of React's is in here beside the frames. */}
       {menu && desktop[menu.which].inWrld && (
         <ContextMenu

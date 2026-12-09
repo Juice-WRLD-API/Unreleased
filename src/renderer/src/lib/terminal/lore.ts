@@ -12,7 +12,8 @@ import { asJson, fail, parseArgs, parseJsonArg, table, type TermCommand } from '
 
 // Juice Lore and the official socials from the terminal (backend
 // docs/37-lore-and-socials.md). Long article edits are easier on the page;
-// the terminal takes whole JSON lists for administrators who script them.
+// administrators can add one source or event at a time here, or replace the
+// whole lists with JSON when they script them.
 
 const LORE_USAGE = [
   'lore                                   the chapters',
@@ -22,6 +23,8 @@ const LORE_USAGE = [
   'lore open                              open the Lore page',
   'admin:',
   'lore title -- <title>',
+  'lore sources add --url <link> [--publisher <name>] [--date YYYY[-MM[-DD]]] -- <title>',
+  'lore events add <YYYY[-MM[-DD]]> [--sources 3,7] -- <what happened>',
   'lore sources set -- <[{n,title,publisher,date,url}]>',
   'lore events set -- <[{date,text,sources}]>',
 ].join('\n  ')
@@ -53,7 +56,7 @@ export const LORE_COMMANDS: TermCommand[] = [
     covers: ['loreApi.getLore', 'loreApi.getLoreEvents', 'loreApi.updateLore', 'loreApi.updateLoreEvents'],
     complete: async (before, partial) => {
       const p = partial.toLowerCase()
-      if (before.length > 0) return before[0] === 'sources' || before[0] === 'events' ? ['set'].filter((v) => v.startsWith(p) && termAccess().admin) : []
+      if (before.length > 0) return before.length === 1 && (before[0] === 'sources' || before[0] === 'events') ? ['add', 'set'].filter((v) => v.startsWith(p) && termAccess().admin) : []
       const page = await getLore().catch(() => null)
       const chapters = page ? page.chapters.map((c) => c.id) : []
       return ['sources', 'events', 'open', ...(termAccess().admin ? ['title'] : []), ...chapters].filter((v) => v.startsWith(p))
@@ -61,7 +64,7 @@ export const LORE_COMMANDS: TermCommand[] = [
     run: async (args, ctx) => {
       const dash = args.split(/\s+--(?:\s+|$)/)
       const text = dash.slice(1).join(' -- ').trim()
-      const { rest, bool } = parseArgs(dash[0])
+      const { rest, bool, value } = parseArgs(dash[0], ['url', 'publisher', 'date', 'sources'])
       const sub = (rest[0] ?? '').toLowerCase()
       const json = bool.has('json')
 
@@ -76,6 +79,19 @@ export const LORE_COMMANDS: TermCommand[] = [
       }
 
       if (sub === 'sources') {
+        if ((rest[1] ?? '').toLowerCase() === 'add') {
+          if (!termAccess().admin) fail('only administrators can edit Lore')
+          const url = value.get('url') ?? ''
+          const date = value.get('date') ?? ''
+          if (!text || !url) fail('usage: lore sources add --url <link> [--publisher <name>] [--date YYYY[-MM[-DD]]] -- <title>')
+          if (!/^https?:\/\//i.test(url)) fail('the link must start with https:// or http://')
+          if (date && !/^\d{4}(-\d{2}(-\d{2})?)?$/.test(date)) fail('the date is YYYY, YYYY-MM or YYYY-MM-DD')
+          const page = await getLore(true)
+          const n = page.sources.reduce((m, s) => Math.max(m, s.n), 0) + 1
+          await updateLore({ sources: [...page.sources, { n, title: text, publisher: value.get('publisher') ?? '', date, url }] })
+          ctx.print(`added source [${n}]; cite it as [${n}]`, 'ok')
+          return
+        }
         if ((rest[1] ?? '').toLowerCase() === 'set') {
           if (!termAccess().admin) fail('only administrators can edit Lore')
           const sources = parseJsonArg(text, 'lore sources set -- <[{n,title,publisher,date,url}]>')
@@ -91,6 +107,24 @@ export const LORE_COMMANDS: TermCommand[] = [
       }
 
       if (sub === 'events') {
+        if ((rest[1] ?? '').toLowerCase() === 'add') {
+          if (!termAccess().admin) fail('only administrators can edit Lore')
+          const date = rest[2] ?? ''
+          if (!/^\d{4}(-\d{2}(-\d{2})?)?$/.test(date) || !text) fail('usage: lore events add <YYYY[-MM[-DD]]> [--sources 3,7] -- <what happened>')
+          const refs = (value.get('sources') ?? '').split(/[\s,]+/).filter(Boolean).map(Number)
+          if (refs.some((n) => !Number.isInteger(n) || n < 1)) fail('--sources takes source numbers, like 3,7 (lore sources lists them)')
+          const [page, events] = await Promise.all([getLore(true), getLoreEvents(true)])
+          const missing = refs.filter((n) => !page.sources.some((s) => s.n === n))
+          if (missing.length) fail(`no source ${missing.join(', ')}: add it with lore sources add`)
+          // Same order the server uses: a missing month or day counts as the first.
+          const key = (d: string): string => (d.length === 4 ? `${d}-01-01` : d.length === 7 ? `${d}-01` : d)
+          const list = events.map((e) => ({ date: e.date, text: e.text, sources: e.sources }))
+          const at = list.findIndex((e) => key(e.date) > key(date))
+          list.splice(at < 0 ? list.length : at, 0, { date, text, sources: refs })
+          const saved = await updateLoreEvents(list)
+          ctx.print(`added; the chronology has ${saved.length} events`, 'ok')
+          return
+        }
         if ((rest[1] ?? '').toLowerCase() === 'set') {
           if (!termAccess().admin) fail('only administrators can edit Lore')
           const events = parseJsonArg(text, 'lore events set -- <[{date,text,sources}]>')

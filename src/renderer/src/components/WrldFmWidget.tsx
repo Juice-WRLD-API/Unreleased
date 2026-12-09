@@ -174,7 +174,7 @@ export default function WrldFmWidget(): JSX.Element | null {
   }`
 
   return (
-    <div ref={layerRef} className="absolute inset-0 z-10 overflow-hidden pointer-events-none">
+    <div ref={layerRef} className="absolute inset-0 z-10 overflow-hidden pointer-events-none" style={{ left: 'var(--wrld-left, 0px)', right: 'var(--wrld-right, 0px)' }}>
       {shown && area.width > 0 && (
         <section
           aria-label="999 FM"

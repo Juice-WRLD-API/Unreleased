@@ -38,9 +38,9 @@
 .chat-md ul { list-style: disc; }
 .chat-md ol { list-style: decimal; }
 .chat-md blockquote { border-left: 3px solid var(--border); padding-left: 0.6rem; color: var(--text-secondary); margin: 0.25rem 0; }
-.chat-md pre { background: var(--surface-raised); border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.6rem 0.75rem; margin: 0.35rem 0; overflow-x: auto; font-size: 0.8rem; }
+.chat-md pre { background: var(--fill); border: 0.5px solid var(--glass-rim); border-radius: 0.6rem; padding: 0.6rem 0.75rem; margin: 0.35rem 0; overflow-x: auto; font-size: 0.8rem; }
 .chat-md code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; }
-.chat-md :not(pre) > code { background: var(--surface-raised); border-radius: 0.3rem; padding: 0.05rem 0.3rem; }
+.chat-md :not(pre) > code { background: var(--fill); border-radius: 0.3rem; padding: 0.05rem 0.3rem; }
 .chat-md a { color: var(--accent); text-decoration: none; }
 .chat-md a:hover { text-decoration: underline; }
 .chat-md h1, .chat-md h2, .chat-md h3 { font-weight: 700; margin: 0.3rem 0 0.15rem; }

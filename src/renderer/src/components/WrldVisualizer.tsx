@@ -425,8 +425,8 @@ export default function WrldVisualizer({
         ref={toolbarRef}
         // Clear of the Electron title bar outside fullscreen, of a top-docked floating nav
         // pill only when they'd overlap, and of the classic top bar (--wrld-top, WrldView).
-        style={{ top: `max(${underPill ? 'calc(var(--nav-pill-top, 0px) + 1rem)' : '1rem'}, ${IS_ELECTRON && !fullscreen ? '2.5rem' : '1rem'}, calc(var(--wrld-top, 0px) + 1rem))` }}
-        className={`absolute right-4 z-40 flex items-center gap-0.5 p-[5px] rounded-[14px] bg-black/40 backdrop-blur-xl border border-white/10 transition-[opacity,transform] duration-300 ${
+        style={{ top: `max(${underPill ? 'calc(var(--nav-pill-top, 0px) + 1rem)' : '1rem'}, ${IS_ELECTRON && !fullscreen ? '2.5rem' : '1rem'}, calc(var(--wrld-top, 0px) + 1rem))`, right: 'calc(var(--wrld-right, 0px) + 1rem)' }}
+        className={`absolute z-40 flex items-center gap-0.5 p-[5px] rounded-[14px] bg-black/40 backdrop-blur-xl border border-white/10 transition-[opacity,transform] duration-300 ${
           idle && !showSettings && !showVideos ? 'opacity-0 -translate-y-1.5 pointer-events-none' : ''
         }`}
         onMouseEnter={() => { overToolbar.current = true }}

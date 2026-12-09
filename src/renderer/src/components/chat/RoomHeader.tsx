@@ -35,7 +35,7 @@ export default function RoomHeader({ room, panel, onPanel, onBack }: {
   const clearControls = navigator.userAgent.includes('Electron') && appMenuPosition !== 'title-bar'
 
   return (
-    <header className={`${clearControls ? 'h-[68px] pt-7' : 'h-14'} shrink-0 flex items-center gap-2 px-2 md:px-4 border-b border-[var(--border)] bg-surface/80 backdrop-blur`} style={{ ['--chat-ring' as string]: 'var(--surface)' }}>
+    <header className={`${clearControls ? 'h-[68px] pt-7' : 'h-14'} shrink-0 flex items-center gap-2 px-2 md:px-4 border-b border-[var(--glass-rim)]`} style={{ ['--chat-ring' as string]: 'var(--surface)' }}>
       {onBack && (
         <button onClick={onBack} aria-label="Back" className="w-9 h-9 -ml-1 rounded-lg flex items-center justify-center text-text-secondary active:bg-surface-overlay">
           <ChevronLeft size={22} />

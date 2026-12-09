@@ -27,7 +27,7 @@ import { clickable } from '../lib/a11y'
 
 function StatCard({ icon, value, label }: { icon: JSX.Element; value: string; label: string }): JSX.Element {
   return (
-    <div className="flex-1 min-w-[140px] rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-4 py-3.5">
+    <div className="glass-pane flex-1 min-w-[140px] rounded-2xl px-4 py-3.5">
       <div className="flex items-center gap-1.5 text-text-muted mb-1.5">
         {icon}
         <span className="text-[10px] font-semibold uppercase tracking-widest">{label}</span>
@@ -42,7 +42,7 @@ function BarList({ title, entries, empty }: { title: string; entries: RankedEntr
   // tail of small shares renders as a row of invisible slivers.
   const max = entries[0]?.plays ?? 0
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-4 py-3.5">
+    <div className="glass-pane rounded-2xl px-4 py-3.5">
       <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-3">{title}</p>
       {entries.length === 0 ? (
         <p className="text-text-muted text-xs">{empty}</p>
@@ -195,7 +195,7 @@ export default function StatsView(): JSX.Element {
               return (
                 <div
                   key={songId}
-                  className="group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-raised transition-colors"
+                  className="group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors"
                   onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ track, songId, x: e.clientX, y: e.clientY }) }}
                 >
                   <span className="w-6 text-center text-xs text-text-muted tabular-nums shrink-0">{i + 1}</span>
@@ -258,7 +258,7 @@ export default function StatsView(): JSX.Element {
                   return (
                     <div
                       key={`${event.song}-${event.played_at}-${index}`}
-                      className="group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-raised transition-colors"
+                      className="group flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors"
                       onContextMenu={(e) => { if (track) { e.preventDefault(); setCtxMenu({ track, songId: event.song, x: e.clientX, y: e.clientY }) } }}
                     >
                       {track ? (

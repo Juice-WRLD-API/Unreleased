@@ -24,7 +24,7 @@ function pathForRoom(room: RoomRef | null): string {
 }
 
 function Centered({ children }: { children: React.ReactNode }): JSX.Element {
-  return <div className="flex-1 h-full flex flex-col items-center justify-center text-center px-8 bg-surface">{children}</div>
+  return <div className="flex-1 h-full flex flex-col items-center justify-center text-center px-8">{children}</div>
 }
 
 function EmptyMain(): JSX.Element {
@@ -34,7 +34,7 @@ function EmptyMain(): JSX.Element {
     <div className="flex-1 flex flex-col items-center justify-center text-center px-8">
       <div className="relative mb-5">
         <span className="absolute inset-0 rounded-3xl bg-accent/20 blur-2xl" />
-        <span className="relative w-20 h-20 rounded-3xl bg-surface-raised border border-[var(--border)] flex items-center justify-center text-accent">
+        <span className="relative glass-pane w-20 h-20 rounded-3xl flex items-center justify-center text-accent">
           <MessagesSquare size={36} />
         </span>
       </div>
@@ -93,14 +93,17 @@ function ChatViewMain(): JSX.Element {
     || (panel === 'info' && active?.kind === 'conversation')
   const sideOpen = !!active && (showThread || panelFits)
   const sideClassName = compact
-    ? 'flex h-full absolute inset-y-0 right-0 z-30 shadow-2xl'
-    : 'flex h-full'
+    ? 'flex absolute inset-y-2 right-2 z-30 rounded-2xl overflow-hidden bg-surface shadow-2xl'
+    : 'flex min-h-0 py-2 pr-2'
 
   return (
-    <div className="relative flex-1 min-w-0 h-full flex bg-surface overflow-hidden" style={{ ['--chat-rail' as string]: 'var(--sidebar, var(--surface))' }}>
-      <ServerRail />
-      <div className="w-[264px] shrink-0 min-h-0 flex flex-col bg-surface-raised/30 border-r border-[var(--border)]">
-        {activeServerId === null ? <DmList /> : <ChannelList serverId={activeServerId} />}
+    <div className="relative flex-1 min-w-0 h-full flex overflow-hidden" style={{ ['--chat-rail' as string]: 'var(--surface)' }}>
+      {/* Rail and list share one docked glass pane, like the app sidebar. */}
+      <div className="glass-pane shrink-0 min-h-0 flex m-2 mr-0 rounded-2xl overflow-hidden">
+        <ServerRail />
+        <div className="w-[264px] shrink-0 min-h-0 flex flex-col">
+          {activeServerId === null ? <DmList /> : <ChannelList serverId={activeServerId} />}
+        </div>
       </div>
       <main className="relative flex-1 min-w-0 min-h-0 flex">
         {active ? (
@@ -173,10 +176,10 @@ export default function ChatView(): JSX.Element {
   if (!allowed) {
     return (
       <Centered>
-        <span className="w-14 h-14 rounded-2xl bg-surface-raised flex items-center justify-center text-text-muted mb-3"><ShieldAlert size={26} /></span>
+        <span className="glass-pane w-14 h-14 rounded-2xl flex items-center justify-center text-text-muted mb-3"><ShieldAlert size={26} /></span>
         <p className="text-base font-bold text-text-primary">Staff only</p>
         <p className="mt-1 text-sm text-text-muted max-w-xs">Chat is available to managers and administrators.</p>
-        <button onClick={() => setActiveView('api-tracker')} className="mt-4 px-4 py-2 rounded-xl bg-surface-raised text-sm font-semibold text-text-primary hover:bg-surface-overlay">Back home</button>
+        <button onClick={() => setActiveView('api-tracker')} className="mt-4 px-4 py-2 rounded-xl bg-[var(--fill)] text-sm font-semibold text-text-primary hover:bg-[var(--fill-strong)]">Back home</button>
       </Centered>
     )
   }

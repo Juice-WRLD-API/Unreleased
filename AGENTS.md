@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.136** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.137** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -761,11 +761,14 @@ Node 22.
   Notices pinned to the window's bottom go above it (`.above-player`). The classic top nav bar floats over `<main>` the same way and
   publishes `--nav-dock`; views get padded below it unless they're on
   `UNDER_TOP_NAV`, which clear it themselves (`.nav-clear` on a hero or
-  scroller, `--wrld-top` in WRLD) so their backdrop runs up behind it. Classes
+  scroller, `--wrld-top` in WRLD) so their backdrop runs up behind it. On WRLD
+  a docked left/right sidebar floats over the scene too (`--nav-side-l` /
+  `--nav-side-r`, read in WRLD as `--wrld-left` / `--wrld-right`); anything
+  new at WRLD's side edges must inset by them. Classes
   live in `index.css` under "Glass chrome". Behind everything is
   `AmbientBackdrop` (the playing cover, blurred and tinted), fixed at
   z-index -1, so `body`, `#root` and `.app-shell` stay transparent and a view
-  must not paint an opaque full-size background (Chat still does). Sidebar,
+  must not paint an opaque full-size background. Sidebar,
   side panels and Home tiles are translucent `.glass-pane`s over it. Glass
   fills mix from `--glass-base` (the surface with a hint of the accent,
   lifted toward white on light skins); mix new ones from it too. Docked

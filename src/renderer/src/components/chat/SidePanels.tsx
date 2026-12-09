@@ -22,8 +22,8 @@ import { anchorOf, clickable } from '../../lib/a11y'
 
 function PanelShell({ title, subtitle, onClose, children }: { title: string; subtitle?: string; onClose: () => void; children: React.ReactNode }): JSX.Element {
   return (
-    <aside className="w-full md:w-[340px] shrink-0 min-h-0 flex flex-col border-l border-[var(--border)] bg-surface">
-      <header className="h-14 shrink-0 flex items-center gap-2 px-4 border-b border-[var(--border)]">
+    <aside className="glass-pane w-full md:w-[340px] shrink-0 min-h-0 flex flex-col rounded-2xl overflow-hidden">
+      <header className="h-14 shrink-0 flex items-center gap-2 px-4 border-b border-[var(--glass-rim)]">
         <div className="flex-1 min-w-0">
           <h3 className="text-sm font-bold text-text-primary truncate">{title}</h3>
           {subtitle && <p className="text-[11px] text-text-muted truncate">{subtitle}</p>}
@@ -102,7 +102,7 @@ export function PinsPanel({ room, onClose }: { room: RoomRef; onClose: () => voi
           <button
             key={m.id}
             onClick={() => window.dispatchEvent(new CustomEvent('chat:jump', { detail: m.id }))}
-            className="w-full text-left rounded-xl border border-[var(--border)] bg-surface-raised/50 p-3 hover:border-amber-400/40 transition-colors"
+            className="w-full text-left rounded-xl border border-[var(--border)] bg-[var(--fill)] p-3 hover:border-amber-400/40 transition-colors"
           >
             <div className="flex items-center gap-2 mb-1">
               <ChatAvatar user={m.author} size={20} />
@@ -168,7 +168,7 @@ function MemberRow({ member, serverId, canManage, canManageRoles, canKick, canBa
   }
 
   return (
-    <div className="group relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-raised/60">
+    <div className="group relative flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-[var(--fill)]">
       <ChatAvatar user={member.user} size={32} presence listening={listening} onClick={openProfile} />
       <div className="flex-1 min-w-0 cursor-pointer" {...clickable((el) => openProfile(anchorOf(el)))}>
         <p className={`text-sm truncate flex items-center gap-1 hover:underline ${member.muted ? 'text-text-muted line-through' : 'text-text-primary'}`}>
@@ -288,7 +288,7 @@ export function MembersPanel({ serverId, onClose, onAddMembers }: { serverId: nu
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search members"
-          className="flex-1 min-w-0 rounded-lg bg-surface-raised border border-[var(--border)] px-2.5 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/50"
+          className="glass-field flex-1 min-w-0 rounded-lg px-2.5 py-1.5 text-sm text-text-primary placeholder:text-text-muted"
         />
         {canManage && (
           <button onClick={onAddMembers} className="shrink-0 px-3 rounded-lg bg-accent text-white text-xs font-bold hover:brightness-110">Add</button>
@@ -299,7 +299,7 @@ export function MembersPanel({ serverId, onClose, onAddMembers }: { serverId: nu
           {canBan && (
             <button
               onClick={() => openModal({ kind: 'server-bans', serverId })}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] py-1.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-raised/60"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] py-1.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]"
             >
               <ShieldBan size={13} />Banned users
             </button>
@@ -307,7 +307,7 @@ export function MembersPanel({ serverId, onClose, onAddMembers }: { serverId: nu
           {me?.role === 'administrator' && (
             <button
               onClick={() => openModal({ kind: 'site-moderation' })}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] py-1.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-raised/60"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] py-1.5 text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]"
             >
               <Gavel size={13} />Site-wide
             </button>
@@ -356,7 +356,7 @@ export function DmInfoPanel({ conversationId, onClose, onAddPeople }: { conversa
     <PanelShell title={conv.is_group ? 'Group members' : 'Details'} subtitle={`${conv.participants.length} people · encrypted`} onClose={onClose}>
       <div className="chat-scroll flex-1 min-h-0 overflow-y-auto p-2">
         {conv.participants.map((p) => (
-          <div key={p.id} className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-surface-raised/60">
+          <div key={p.id} className="group flex items-center gap-2.5 rounded-lg px-2 py-1.5 hover:bg-[var(--fill)]">
             <ChatAvatar user={p.user} size={32} presence listening={!!nowPlaying[p.user.id]} onClick={(e) => openUserCard(p.user, e)} />
             <div className="flex-1 min-w-0 cursor-pointer" {...clickable((el) => openUserCard(p.user, anchorOf(el)))}>
               <p className="text-sm text-text-primary truncate hover:underline">{displayName(p.user)}{p.user.id === meId && <span className="text-text-muted"> (you)</span>}</p>

@@ -476,6 +476,14 @@ export default function App(): JSX.Element {
   // behind it, the way the player bar floats over the bottom.
   const topBarOverlay = sidebarPosition === 'top' && !(!isMobile && (autoHideNav || navStyle === 'pill'))
   const underTopNav = UNDER_TOP_NAV.includes(wrldUnder ?? activeView)
+  // On WRLD a docked left/right sidebar floats over <main> instead of sitting
+  // beside it, so WRLD's scene runs behind it the way it runs under the top
+  // bar; --nav-side-l / --nav-side-r say how much it covers and WrldView
+  // insets its content by that. Not while WRLD slides up: the page left under
+  // it keeps its shape (see scrollUnder).
+  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill'
+    && (sidebarPosition === 'left' || sidebarPosition === 'right')
+    && activeView === 'wrld' && !wrldUnder && !wrldFullscreen
   const viewBoxStyle: React.CSSProperties = {
     ...(scrollUnder ? null : { paddingBottom: 'var(--player-dock, 0px)' }),
     ...(topBarOverlay && !underTopNav ? { paddingTop: 'var(--nav-dock, 0px)' } : null),
@@ -494,6 +502,19 @@ export default function App(): JSX.Element {
     ro.observe(el)
     return () => { ro.disconnect(); root.style.removeProperty('--nav-dock') }
   }, [topBarOverlay])
+
+  const navSideRef = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const el = navSideRef.current
+    const prop = sidebarPosition === 'right' ? '--nav-side-r' : '--nav-side-l'
+    if (!sideOverlay || !el) return
+    const publish = (): void => root.style.setProperty(prop, `${el.offsetWidth}px`)
+    publish()
+    const ro = new ResizeObserver(publish)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.style.removeProperty(prop) }
+  }, [sideOverlay, sidebarPosition])
 
   return (
     <UserCardHost>
@@ -544,7 +565,9 @@ export default function App(): JSX.Element {
           ? <AutoHideNav position={sidebarPosition} autoHide={autoHideNav && navStyle !== 'pill'} pill={navStyle === 'pill'}><Sidebar /></AutoHideNav>
           : topBarOverlay
             ? <div ref={navDockRef} className="absolute top-0 inset-x-0 z-30"><Sidebar /></div>
-            : <Sidebar />}
+            // One wrapper either way (display: contents when docked), so
+            // switching to the overlay doesn't remount the sidebar.
+            : <div ref={navSideRef} className={sideOverlay ? `absolute inset-y-0 ${sidebarPosition === 'right' ? 'right-0' : 'left-0'} z-30 flex` : 'contents'}><Sidebar /></div>}
         <main className="flex-1 overflow-hidden flex flex-col relative">
           <div className="flex-1 overflow-hidden flex relative">
             {/* The view's own box. A view on SCROLL_UNDER runs under the

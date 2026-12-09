@@ -39,7 +39,7 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
     // Eight games don't fit a phone's width: the row scrolls sideways there
     // and centres once it fits.
     <div className={`flex mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar ${belowPill ? 'mt-14' : ''}`} data-native-wheel>
-      <div className="inline-flex shrink-0 mx-auto rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 p-0.5">
+      <div className="glass-seg glass-specular shrink-0 mx-auto">
         {GAMES.map((g) => (
           <button
             key={g.id}

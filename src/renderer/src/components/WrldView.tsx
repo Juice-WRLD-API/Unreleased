@@ -697,7 +697,12 @@ export default function WrldView(): JSX.Element {
     // --wrld-top: room for the classic top nav bar, which floats over WRLD
     // (App.tsx --nav-dock). Fullscreen WRLD covers the bar, so none there.
     <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
-      style={{ '--wrld-top': fullscreen ? '0px' : 'var(--nav-dock, 0px)' } as React.CSSProperties}>
+      style={{
+        '--wrld-top': fullscreen ? '0px' : 'var(--nav-dock, 0px)',
+        // A docked side sidebar floats over WRLD too (App.tsx sideOverlay).
+        '--wrld-left': fullscreen ? '0px' : 'var(--nav-side-l, 0px)',
+        '--wrld-right': fullscreen ? '0px' : 'var(--nav-side-r, 0px)',
+      } as React.CSSProperties}>
 
       {/* Lets the OS window be dragged from the top of the fullscreen overlay,
           since it now covers the normal draggable title-bar strip underneath. */}
@@ -975,7 +980,7 @@ export default function WrldView(): JSX.Element {
           {/* Starts below a floating classic top bar (--wrld-top); the
               backdrop, video and visualizer above still run up behind it. */}
           <div className="hidden md:flex relative z-10 flex-1 overflow-hidden"
-            style={{ marginTop: 'var(--wrld-top)', height: 'calc(100% - var(--wrld-top))', ...hideForViz }}>
+            style={{ marginTop: 'var(--wrld-top)', height: 'calc(100% - var(--wrld-top))', marginLeft: 'var(--wrld-left)', marginRight: 'var(--wrld-right)', ...hideForViz }}>
 
             {/* Left column - Apple Music style. A true 50/50 split with the
                 lyrics column, not a narrow fixed-width sidebar next to a huge
@@ -1136,9 +1141,12 @@ export default function WrldView(): JSX.Element {
                       <SlidersHorizontal size={14} />
                     </button>
                   )}
+                  {/* Right-click picks the output device. */}
                   <button
-                    onClick={toggleMute}
-                    title={volume === 0 ? 'Unmute' : 'Mute'}
+                    ref={outputBtnRef}
+                    onClick={() => { setShowOutputPicker(false); toggleMute() }}
+                    onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+                    title={outputDevices.length > 1 ? `${volume === 0 ? 'Unmute' : 'Mute'} · right-click for audio output` : volume === 0 ? 'Unmute' : 'Mute'}
                     className="shrink-0 transition-opacity hover:opacity-70"
                     style={{ color: txtTer }}
                   >
@@ -1174,17 +1182,6 @@ export default function WrldView(): JSX.Element {
                       {Math.round(volume * 100)}%
                     </span>
                   </div>
-                  {outputDevices.length > 1 && (
-                    <button
-                      ref={outputBtnRef}
-                      onClick={openOutputPicker}
-                      title="Audio output"
-                      className="shrink-0 transition-opacity hover:opacity-70"
-                      style={{ color: audioOutput ? 'var(--accent)' : txtTer }}
-                    >
-                      <Volume2 size={14} />
-                    </button>
-                  )}
                 </div>
               </div>
 
