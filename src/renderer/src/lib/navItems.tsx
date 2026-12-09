@@ -92,12 +92,12 @@ const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | 
   { id: 'main', label: null, rows: ['wrld', 'home'] },
   { id: 'archive', label: 'Archive', rows: ['api-tracker', 'api-files', 'discography', 'grails', 'groupbuys', 'news'] },
   { id: 'listen', label: 'Listen', rows: ['playlists', 'liked', 'stats'] },
-  { id: 'community', label: 'Community', rows: ['community', 'heardle', 'chat', 'socials'] },
+  { id: 'community', label: 'Community', rows: ['community', 'heardle', 'chat'] },
   { id: 'more', label: 'More', rows: ['editor-profile', 'docs', 'terminal'] },
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['lore'],
+  discography: ['lore', 'socials'],
 }
 
 const groupById = new Map(NAV_GROUPS.map((g) => [g.id, g]))
