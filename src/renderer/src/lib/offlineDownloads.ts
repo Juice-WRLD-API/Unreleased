@@ -101,9 +101,58 @@ async function fetchTrackFile(t: Track, signal: AbortSignal): Promise<{ blob: Bl
     return { blob: withAudioType(blob, t.title), path: t.path }
   }
   const file = await resolveTrackFile(t)
-  const res = await fetch(file.url, { signal })
-  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return { blob: withAudioType(await res.blob(), file.path), path: file.path }
+  return { blob: withAudioType(await fetchWatched(file.url, signal), file.path), path: file.path }
+}
+
+// No bytes for this long while the app is on screen means the request is
+// dead. A connection open when iOS suspended the app can hang after it wakes
+// with no error and no data, which left a download stuck on one track.
+const STALL_MS = 20_000
+
+class StalledError extends Error {}
+
+async function fetchWatched(url: string, signal: AbortSignal): Promise<Blob> {
+  const ctrl = new AbortController()
+  const onAbort = (): void => ctrl.abort(signal.reason)
+  if (signal.aborted) ctrl.abort(signal.reason)
+  else signal.addEventListener('abort', onAbort, { once: true })
+  let lastByte = Date.now()
+  let lastTick = Date.now()
+  let wasHidden = false
+  let stalled = false
+  const watchdog = setInterval(() => {
+    const now = Date.now()
+    // Timers don't run while the app is suspended, so a long gap between
+    // ticks is one.
+    if (now - lastTick > 10_000) suspensions++
+    lastTick = now
+    // Hidden, it may only be waiting to run. Back on screen, it gets a full
+    // STALL_MS to start sending again before it's given up on.
+    if (document.visibilityState !== 'visible') { wasHidden = true; return }
+    if (wasHidden) { wasHidden = false; lastByte = now; return }
+    if (now - lastByte > STALL_MS) { stalled = true; ctrl.abort() }
+  }, 2000)
+  try {
+    const res = await fetch(url, { signal: ctrl.signal })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    lastByte = Date.now()
+    if (!res.body) return await res.blob()
+    const reader = res.body.getReader()
+    const chunks: Uint8Array[] = []
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      lastByte = Date.now()
+    }
+    return new Blob(chunks as BlobPart[], { type: res.headers.get('content-type') ?? '' })
+  } catch (err) {
+    if (stalled) throw new StalledError(`no data for ${STALL_MS / 1000}s`)
+    throw err
+  } finally {
+    clearInterval(watchdog)
+    signal.removeEventListener('abort', onAbort)
+  }
 }
 
 function isQuotaError(err: unknown): boolean {
@@ -112,10 +161,18 @@ function isQuotaError(err: unknown): boolean {
 }
 
 // A download that dies because the app went to the background or lost signal
-// isn't a failure of that track - it waits and resumes.
+// isn't a failure of that track - it waits and resumes. Music playing in the
+// background keeps the app running with the phone locked, so downloads carry
+// on then too.
 function interrupted(): boolean {
-  return document.visibilityState !== 'visible' || navigator.onLine === false
+  if (navigator.onLine === false) return true
+  if (document.visibilityState === 'visible') return false
+  return navigator.mediaSession?.playbackState !== 'playing'
 }
+
+// Counts the times the app was hidden or suspended. A track whose request
+// fails across one of these was cut off, not broken, so it's tried again.
+let suspensions = 0
 
 // ── Service worker ──────────────────────────────────────────────────────────
 
@@ -160,7 +217,14 @@ async function runQueue(): Promise<void> {
     running = { id, ctrl }
     try {
       const outcome = await downloadJob(id, ctrl.signal)
-      if (outcome === 'interrupted') { queue.unshift(id); running = null; return }
+      if (outcome === 'interrupted') {
+        queue.unshift(id)
+        running = null
+        // Back on screen already: the visibility listener fired while this
+        // job was still running and found nothing to resume, so go on here.
+        if (interrupted()) return
+        continue
+      }
     } catch (err) {
       runLog('offline', `playlist ${id} download failed: ${String(err)}`)
       if (useOfflineStore.getState().playlists[id]) patchOfflinePlaylist(id, { status: 'error', error: 'Download failed' })
@@ -217,30 +281,44 @@ async function downloadJob(id: number, signal: AbortSignal): Promise<'done' | 'i
       patchOfflinePlaylist(id, { done })
       continue
     }
-    if (interrupted()) { patchOfflinePlaylist(id, { status: 'queued' }); return 'interrupted' }
-    try {
-      const { blob, path } = await fetchTrackFile(t, signal)
-      if (signal.aborted) return 'removed'
-      await db.putTrack({ id: t.id, size: blob.size, path: t.path || path, title: t.title, savedAt: Date.now() }, blob, id)
-      if (!persistAsked) {
-        persistAsked = true
-        // Asks the browser not to evict these under storage pressure.
-        void navigator.storage?.persist?.().catch(() => false)
-      }
-      forgetOfflineUrl(t.id) // a re-download replaces any blob URL read from the old file
-      addOfflineTrackIds([t.id])
-      done++
-      patchOfflinePlaylist(id, { done })
-    } catch (err) {
-      if (signal.aborted) return 'removed'
-      if (isQuotaError(err)) {
-        patchOfflinePlaylist(id, { status: 'error', error: 'Not enough storage on this device', failed: tracks.length - done })
-        return 'done'
-      }
+    let stalls = 0
+    let cuts = 0
+    for (;;) {
       if (interrupted()) { patchOfflinePlaylist(id, { status: 'queued' }); return 'interrupted' }
-      failed++
-      patchOfflinePlaylist(id, { failed })
-      runLog('offline', `couldn't download "${t.title}" (${t.id}): ${String(err)}`)
+      const epoch = suspensions
+      try {
+        const { blob, path } = await fetchTrackFile(t, signal)
+        if (signal.aborted) return 'removed'
+        await db.putTrack({ id: t.id, size: blob.size, path: t.path || path, title: t.title, savedAt: Date.now() }, blob, id)
+        if (!persistAsked) {
+          persistAsked = true
+          // Asks the browser not to evict these under storage pressure.
+          void navigator.storage?.persist?.().catch(() => false)
+        }
+        forgetOfflineUrl(t.id) // a re-download replaces any blob URL read from the old file
+        addOfflineTrackIds([t.id])
+        done++
+        patchOfflinePlaylist(id, { done, status: 'downloading' })
+        break
+      } catch (err) {
+        if (signal.aborted) return 'removed'
+        if (isQuotaError(err)) {
+          patchOfflinePlaylist(id, { status: 'error', error: 'Not enough storage on this device', failed: tracks.length - done })
+          return 'done'
+        }
+        if (interrupted()) { patchOfflinePlaylist(id, { status: 'queued' }); return 'interrupted' }
+        // The phone was locked or the app hidden while this track was coming
+        // in (it fails, or hangs, once the app wakes): start it again.
+        const cutOff = suspensions !== epoch ? ++cuts <= 5 : err instanceof StalledError && ++stalls <= 2
+        if (cutOff) {
+          runLog('offline', `"${t.title}" (${t.id}) was cut off (${String(err)}), trying again`)
+          continue
+        }
+        failed++
+        patchOfflinePlaylist(id, { failed })
+        runLog('offline', `couldn't download "${t.title}" (${t.id}): ${String(err)}`)
+        break
+      }
     }
   }
 
@@ -356,7 +434,10 @@ export function startOfflineDownloads(): void {
   })()
 
   const resume = (): void => { if (!interrupted() && queue.length) void runQueue() }
-  document.addEventListener('visibilitychange', resume)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') suspensions++
+    resume()
+  })
   window.addEventListener('online', resume)
   userApi.onPlaylistGone((id) => { void removeOfflinePlaylist(id) })
 }
