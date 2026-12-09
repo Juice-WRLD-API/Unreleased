@@ -371,6 +371,20 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => { useGrailsStore.getState().setTab('top'); setActiveView('grails') }}
                 />
               )}
+              <GroupedRow
+                icon={BookOpenText}
+                iconColor={BLUE}
+                label="Juice Lore"
+                sub="His life and music, with a source for every fact"
+                onClick={() => setActiveView('lore')}
+              />
+              <GroupedRow
+                icon={AtSign}
+                iconColor={BLUE}
+                label="Official socials"
+                sub="His estate's accounts and Live Free 999"
+                onClick={() => setActiveView('socials')}
+              />
               {showTools && (
                 <>
                 <PartyToolRow />
