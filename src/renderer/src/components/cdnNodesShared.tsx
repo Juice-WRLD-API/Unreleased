@@ -51,7 +51,7 @@ export function CdnSyncBadge({ node, latest = node.manifest_version, onRefresh, 
       disabled={!onRefresh || busy}
       title={syncTitle(node, latest)}
       aria-label={syncTitle(node, latest)}
-      className="relative w-7 h-7 shrink-0 rounded-lg flex items-center justify-center text-text-secondary hover:bg-[var(--surface-overlay)] hover:text-text-primary disabled:hover:bg-transparent disabled:cursor-default"
+      className="relative w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-text-secondary hover:bg-[var(--fill)] hover:text-text-primary disabled:hover:bg-transparent disabled:cursor-default"
     >
       {busy ? <Loader2 size={15} className="animate-spin" /> : <Rss size={15} />}
       <span className={`absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full flex items-center justify-center ring-2 ring-[var(--surface)] ${badge}`}>
@@ -76,7 +76,7 @@ export function CdnStatsStrip({ stats, columns }: { stats: CdnAdminStats; column
   return (
     <div className={`grid ${columns} gap-2`}>
       {items.map((m) => (
-        <div key={m.label} className="bg-surface-overlay border border-[var(--border)] rounded-xl px-3 py-2.5 min-w-0">
+        <div key={m.label} className="glass-pane rounded-2xl px-3.5 py-3 min-w-0">
           <p className="text-text-primary text-sm font-bold tabular-nums truncate">{m.value}</p>
           <p className="text-text-muted text-[10px] mt-0.5 truncate">{m.label}</p>
         </div>
@@ -99,7 +99,7 @@ export function CdnNodeNotices({ node }: { node: CdnAdminNode }): JSX.Element | 
   return (
     <div className="space-y-1.5">
       {notes.map((n) => (
-        <p key={n} className="flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs">
+        <p key={n} className="flex items-start gap-2 px-3 py-2 rounded-xl bg-amber-500/10 text-amber-400 text-xs">
           <AlertCircle size={13} className="shrink-0 mt-0.5" /> {n}
         </p>
       ))}
@@ -110,7 +110,7 @@ export function CdnNodeNotices({ node }: { node: CdnAdminNode }): JSX.Element | 
 const TONE = {
   good: 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25 active:bg-emerald-500/25',
   bad: 'bg-red-500/10 text-red-400 hover:bg-red-500/20 active:bg-red-500/20',
-  neutral: 'bg-surface-overlay text-text-secondary hover:bg-surface-raised active:bg-surface-raised border border-[var(--border)]',
+  neutral: 'bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)] active:bg-[var(--fill-strong)]',
 } as const
 
 /** Which actions make sense depends on how the node got into its state - an
@@ -145,7 +145,7 @@ export function CdnNodeActions({ node, busy, sizing, onApprove, onRevoke, onSetA
     <div className="flex flex-wrap items-center gap-2">
       {actions.map((a) => (
         <button key={a.label} onClick={a.run} disabled={busy}
-          className={`${sizing} rounded-lg font-semibold transition-colors disabled:opacity-40 ${TONE[a.tone]}`}>
+          className={`${sizing} rounded-full font-semibold transition-colors disabled:opacity-40 ${TONE[a.tone]}`}>
           {a.label}
         </button>
       ))}
@@ -231,7 +231,7 @@ export function CdnCountryChips({ nodes, limit = 10 }: { nodes: CdnOwnedNode[]; 
       <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted mr-1">{rows.length} {rows.length === 1 ? 'country' : 'countries'}</span>
       {rows.slice(0, limit).map(([code, r]) => (
         <span key={code} title={`${countryName(code)}: ${r.total} node${r.total === 1 ? '' : 's'}, ${r.online} online`}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-surface-overlay border border-[var(--border)] text-[11px] text-text-secondary">
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fill)] text-[11px] text-text-secondary">
           <span>{countryFlag(code) || '🌐'}</span>
           <span className="font-medium text-text-primary">{code}</span>
           <span className="tabular-nums text-text-muted">{r.total}</span>
@@ -255,7 +255,7 @@ export function CdnNodeFacts({ node, columns }: { node: CdnAdminNode; columns: s
             {formatBytes(used)}{max > 0 ? ` of ${formatBytes(max)}` : ''} · {node.file_count.toLocaleString()} files
           </span>
         </div>
-        <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
+        <div className="h-1.5 rounded-full bg-[var(--fill)] overflow-hidden">
           <div className="h-full rounded-full bg-accent" style={{ width: `${pct}%` }} />
         </div>
       </div>
@@ -430,7 +430,7 @@ export function CdnNodeEventHistory({ nodeId }: { nodeId: string }): JSX.Element
           return (
             <button key={t} onClick={() => toggleFilter(t)}
               className={`px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors ${
-                active ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
+                active ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-[var(--fill)]'
               }`}>
               {meta.label}
             </button>

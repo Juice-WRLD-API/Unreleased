@@ -16,7 +16,9 @@ interface Props extends EditorProps {
 
 // The add/rename/delete list on its own, so the admin console's News channels
 // tab can host it without the modal chrome.
-export function NewsChannelsEditor({ channels, onChanged }: EditorProps): JSX.Element {
+/** `page`: the admin console's tab, as glass panes on the backdrop; otherwise
+ *  the plain rows of the News feed's dialog. */
+export function NewsChannelsEditor({ channels, onChanged, page = false }: EditorProps & { page?: boolean }): JSX.Element {
   const [newLabel, setNewLabel] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -73,18 +75,18 @@ export function NewsChannelsEditor({ channels, onChanged }: EditorProps): JSX.El
     setConfirmDelete(null)
   }
 
-  const field = 'flex-1 bg-[var(--surface-raised)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/50 transition-colors'
-  const iconBtn = 'p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-40'
+  const field = 'flex-1 min-w-0 bg-[var(--fill)] rounded-xl px-3.5 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/40 transition-shadow'
+  const iconBtn = 'p-2 rounded-full text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors disabled:opacity-40'
 
   return (
-    <div className="px-5 py-4 space-y-3">
+    <div className={page ? 'space-y-4' : 'px-5 py-4 space-y-3'}>
       {/* Existing channels */}
       {channels.length === 0 ? (
-        <p className="text-sm text-text-muted py-4 text-center">No channels yet - add one below.</p>
+        <p className={`text-sm text-text-muted py-4 text-center ${page ? 'glass-pane rounded-2xl' : ''}`}>No channels yet - add one below.</p>
       ) : (
-        <ul className="space-y-1.5">
+        <ul className={page ? 'glass-pane rounded-2xl divide-y divide-[var(--border)] overflow-hidden' : 'space-y-1.5'}>
           {channels.map((c) => (
-            <li key={c.id} className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2">
+            <li key={c.id} className={page ? 'flex items-center gap-2 px-4 py-3' : 'flex items-center gap-2 rounded-xl bg-[var(--fill)] px-3 py-2'}>
               {editingId === c.id ? (
                 <>
                   <div className="flex-1 min-w-0 flex flex-col gap-1.5">
@@ -112,7 +114,7 @@ export function NewsChannelsEditor({ channels, onChanged }: EditorProps): JSX.El
               ) : confirmDelete === c.id ? (
                 <>
                   <span className="flex-1 text-xs text-text-secondary">Delete “{c.label}”? Only channels with no posts can be deleted.</span>
-                  <button onClick={() => remove(c.id)} disabled={busy} className="px-2.5 py-1 rounded-md text-xs font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors" title="Confirm delete">Delete</button>
+                  <button onClick={() => remove(c.id)} disabled={busy} className="px-3 py-1 rounded-full text-xs font-semibold bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors" title="Confirm delete">Delete</button>
                   <button onClick={() => setConfirmDelete(null)} disabled={busy} className={iconBtn} title="Cancel"><X size={16} /></button>
                 </>
               ) : (
@@ -131,7 +133,7 @@ export function NewsChannelsEditor({ channels, onChanged }: EditorProps): JSX.El
       )}
 
       {/* Add new */}
-      <div className="flex flex-col gap-2 pt-1">
+      <div className={`flex flex-col gap-2 ${page ? 'glass-pane rounded-2xl p-4' : 'pt-1'}`}>
         <div className="flex items-center gap-2">
           <input
             className={field}
@@ -144,7 +146,7 @@ export function NewsChannelsEditor({ channels, onChanged }: EditorProps): JSX.El
           <button
             onClick={add}
             disabled={busy || !newLabel.trim()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-semibold bg-accent text-white hover:opacity-90 transition-opacity disabled:opacity-40"
+            className="shrink-0 flex items-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold bg-accent text-white hover:opacity-90 transition-opacity disabled:opacity-40"
           >
             <Plus size={15} /> Add
           </button>

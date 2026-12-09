@@ -1,164 +1,114 @@
-import { Loader2, Plus, Check, AlertCircle, Clock, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Loader2, Plus, Check, AlertCircle, Clock, Trash2, X as XIcon } from 'lucide-react'
 import type { Era } from '../lib/erasApi'
-import { DETAIL_COLUMN, Empty } from './adminShared'
+import { matchesQuery } from './adminShared'
 import { useEraList, useCreateEra, useEditEra, sortByName } from '../hooks/useErasAdmin'
+import {
+  ADMIN_BTN, ADMIN_FIELD, CardThumb, Pane, PaneField, QueueCard, QueueEmpty, QueueError, QueueList, QueuePage, QueueSearchField, RefreshButton,
+} from './adminQueue'
+import { glassPillButton } from './glassControls'
 
-function CreatePanel({ onCreated }: { onCreated: (era: Era) => void }): JSX.Element {
-  const { name, setName, busy, error, submit } = useCreateEra(onCreated)
+// Admin → Eras: the periods songs are filed under. One card per era; opening
+// it edits the era in place.
+
+function CreatePane({ onCreated, onClose }: { onCreated: (era: Era) => void; onClose: () => void }): JSX.Element {
+  const { name, setName, busy, error, submit } = useCreateEra((era) => { onCreated(era); onClose() })
 
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 p-4 space-y-3">
-      <p className="text-sm font-bold text-text-primary flex items-center gap-2"><Plus size={14} /> New era</p>
-      <input
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => { if (e.key === 'Enter') submit() }}
-        placeholder="Era name - e.g. Late 2019"
-        className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent/40"
-      />
+    <Pane className="mb-3">
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-sm font-semibold text-text-primary">New era</p>
+        <button onClick={onClose} title="Close" className="p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-[var(--fill)]"><XIcon size={14} /></button>
+      </div>
+      <div className="flex items-center gap-2">
+        <input autoFocus value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') submit() }}
+          placeholder="Era name - e.g. Late 2019" className={`${ADMIN_FIELD} flex-1`} />
+        <button onClick={submit} disabled={busy || !name.trim()} className={ADMIN_BTN.primary}>
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Create era
+        </button>
+      </div>
       {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
-      <button
-        onClick={submit}
-        disabled={busy || !name.trim()}
-        className="px-3 py-2 rounded-xl bg-accent text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1.5"
-      >
-        {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
-        Create era
-      </button>
-    </div>
+    </Pane>
   )
 }
 
-function EditPanel({ era, onSaved, onDeleted }: { era: Era; onSaved: (era: Era) => void; onDeleted: () => void }): JSX.Element {
+function EraForm({ era, onSaved, onDeleted }: { era: Era; onSaved: (era: Era) => void; onDeleted: () => void }): JSX.Element {
   const {
     name, setName, description, setDescription, timeFrame, setTimeFrame, playCount, setPlayCount,
     busy, deleting, error, dirty, save, remove,
   } = useEditEra(era, onSaved, onDeleted)
 
   return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="shrink-0 px-4 py-3 bg-surface-raised">
-        <div className={`${DETAIL_COLUMN} flex items-center gap-2`}>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-text-primary truncate">{era.name}</p>
-            <p className="text-[10px] text-text-muted">Era #{era.id} · {era.play_count} plays</p>
-          </div>
-          <button
-            onClick={remove}
-            disabled={deleting}
-            className="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-semibold flex items-center gap-1.5 border border-red-500/20 disabled:opacity-40"
-          >
-            {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-            Delete
-          </button>
-        </div>
+    <>
+      <div className="grid sm:grid-cols-2 gap-2.5">
+        <PaneField label="Name"><input value={name} onChange={(e) => setName(e.target.value)} className={ADMIN_FIELD} /></PaneField>
+        <PaneField label="Time frame"><input value={timeFrame} onChange={(e) => setTimeFrame(e.target.value)} placeholder="e.g. January - June 2018" className={ADMIN_FIELD} /></PaneField>
+        <PaneField label="Description"><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional" className={ADMIN_FIELD} /></PaneField>
+        <PaneField label="Play count"><input type="number" value={playCount} onChange={(e) => setPlayCount(e.target.value)} className={`${ADMIN_FIELD} tabular-nums`} /></PaneField>
       </div>
-
-      <div className="flex-1 overflow-y-auto p-4">
-        <div className={`${DETAIL_COLUMN} space-y-3`}>
-          <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-1 block">Name</span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent/40"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-1 block">Description</span>
-            <input
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional"
-              className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent/40"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-1 block">Time frame</span>
-            <input
-              value={timeFrame}
-              onChange={(e) => setTimeFrame(e.target.value)}
-              placeholder="e.g. January - June 2018"
-              className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent/40"
-            />
-          </label>
-          <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-1 block">Play count</span>
-            <input
-              type="number"
-              value={playCount}
-              onChange={(e) => setPlayCount(e.target.value)}
-              className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-3 py-2 text-sm text-text-primary tabular-nums focus:outline-none focus:border-accent/40"
-            />
-          </label>
-
-          {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
-        </div>
-      </div>
-
-      <div className="shrink-0 px-4 py-3 border-t border-[var(--border)]">
-        <button
-          onClick={save}
-          disabled={busy || !dirty || !name.trim()}
-          className="px-3 py-2 rounded-xl bg-accent text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1.5"
-        >
-          {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-          Save changes
+      {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
+      <div className="flex items-center justify-end gap-2">
+        <button onClick={remove} disabled={deleting} className={ADMIN_BTN.danger}>
+          {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} Delete
+        </button>
+        <button onClick={save} disabled={busy || !dirty || !name.trim()} className={ADMIN_BTN.primary}>
+          {busy ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Save changes
         </button>
       </div>
-    </div>
+    </>
   )
 }
 
 export default function EraTab(): JSX.Element {
-  const { eras, setEras, loading, error, selectedId, setSelectedId, selected } = useEraList()
-
-  if (loading) return <div className="flex justify-center py-10"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
+  const { eras, setEras, loading, error, selectedId, setSelectedId, reload } = useEraList()
+  const [creating, setCreating] = useState(false)
+  const [query, setQuery] = useState('')
+  const visible = useMemo(() => eras.filter((e) => matchesQuery(query, e.name, e.time_frame, e.description, `#${e.id}`)), [eras, query])
 
   return (
-    <div className="flex h-full overflow-hidden">
-      <div className="w-80 shrink-0 border-r border-[var(--border)] flex flex-col overflow-hidden">
-        {error && (
-          <div className="m-3 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs shrink-0">
-            <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
-          </div>
-        )}
-        <div className="flex-1 overflow-y-auto">
-          {eras.length === 0 && !error && <Empty label="No eras" />}
-          {eras.map((e) => (
-            <button
+    <QueuePage
+      title="Eras"
+      description="The periods of Juice's work that songs are filed under."
+      actions={<>
+        <button onClick={() => setCreating((c) => !c)} className={glassPillButton(creating)}><Plus size={14} /> New era</button>
+        <RefreshButton onClick={reload} loading={loading} />
+      </>}
+      toolbar={<QueueSearchField value={query} onChange={setQuery} placeholder="Search eras" matches={visible.length} total={eras.length} />}
+    >
+      {error && <QueueError message={error} />}
+      {creating && (
+        <CreatePane onClose={() => setCreating(false)}
+          onCreated={(era) => { setEras((prev) => sortByName([...prev, era])); setQuery(''); setSelectedId(era.id) }} />
+      )}
+      {eras.length === 0 && !error && <QueueEmpty loading={loading} title="No eras" />}
+      {eras.length > 0 && visible.length === 0 && <QueueEmpty title="No matches" hint="Nothing matches that search." />}
+      <QueueList loading={loading && eras.length > 0}>
+        {visible.map((e) => {
+          const open = selectedId === e.id
+          return (
+            <QueueCard
               key={e.id}
-              onClick={() => setSelectedId(e.id)}
-              className={`w-full text-left px-4 py-3 transition-colors ${
-                selectedId === e.id ? 'bg-accent/10' : 'hover:bg-surface-raised'
-              }`}
+              id={e.id}
+              open={open}
+              onToggle={() => setSelectedId(open ? null : e.id)}
+              leading={<CardThumb size="sm"><Clock size={16} /></CardThumb>}
+              eyebrow={<>
+                <span>#{e.id}</span>
+                <span className="tabular-nums">{e.play_count.toLocaleString()} plays</span>
+              </>}
+              title={e.name}
+              meta={e.time_frame ? <span className="truncate">{e.time_frame}</span> : undefined}
             >
-              <div className="flex items-center gap-2">
-                <Clock size={13} className="text-text-muted shrink-0" />
-                <span className="text-sm font-semibold text-text-primary truncate flex-1">{e.name}</span>
-                <span className="text-[10px] text-text-muted tabular-nums shrink-0">{e.play_count}</span>
-              </div>
-              {e.time_frame && <p className="text-[10px] text-text-muted mt-0.5 truncate">{e.time_frame}</p>}
-            </button>
-          ))}
-        </div>
-        <div className="shrink-0 p-3 border-t border-[var(--border)]">
-          <CreatePanel onCreated={(era) => { setEras((prev) => sortByName([...prev, era])); setSelectedId(era.id) }} />
-        </div>
-      </div>
-
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {!selected ? (
-          <Empty label="Select an era" />
-        ) : (
-          <EditPanel
-            key={selected.id}
-            era={selected}
-            onSaved={(updated) => setEras((prev) => sortByName(prev.map((e) => e.id === updated.id ? updated : e)))}
-            onDeleted={() => { setEras((prev) => prev.filter((e) => e.id !== selected.id)); setSelectedId(null) }}
-          />
-        )}
-      </div>
-    </div>
+              <EraForm
+                key={e.id}
+                era={e}
+                onSaved={(updated) => setEras((prev) => sortByName(prev.map((x) => x.id === updated.id ? updated : x)))}
+                onDeleted={() => { setEras((prev) => prev.filter((x) => x.id !== e.id)); setSelectedId(null) }}
+              />
+            </QueueCard>
+          )
+        })}
+      </QueueList>
+    </QueuePage>
   )
 }

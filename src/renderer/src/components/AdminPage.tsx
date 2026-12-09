@@ -35,7 +35,7 @@ import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import AdminSidebar from './AdminSidebar'
 import {
   BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
-  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, StatusDot, useQueueKeys, useQueueOpen,
+  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, StatusDot, useQueueKeys, useQueueOpen, PageSection, Pane,
 } from './adminQueue'
 import { FilePen } from 'lucide-react'
 import { useStaffRoles } from '../hooks/useStaffRoles'
@@ -57,8 +57,9 @@ import { useContentMotion } from '../hooks/useContentMotion'
 
 type Tab = AdminTab
 
-// Sections that draw their own page header (the review queues and Replace comp).
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback'])
+// Sections that draw their own page header: every one but Logs, which runs the
+// full width under the plain title row.
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'ip-blocklist'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -193,9 +194,6 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
   // Queues and tools that draw their own page title; every other section
   // gets the plain title row below.
   const ownsHeader = OWN_HEADER_TABS.has(tab)
-  // Fed by useAdminQueue and drawn as before, so refreshed from here and
-  // covered while they load. The queues show their own loading state.
-  const shellFed = tab === 'users' || tab === 'stats'
   const consoleTitle = isFullAdmin ? 'Admin' : 'Manager'
 
   const backControl = embedded && onExit ? (
@@ -213,7 +211,13 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
   ) : null
 
   return (
-    <div className="flex-1 flex h-full overflow-hidden" style={needsWindowControlClearance ? { paddingTop: 36 } : undefined}>
+    // A floating side pill sits over the window's edge; step the sidebar (and,
+    // with the pill on the right, the content) clear of it (AutoHideNav).
+    <div className="flex-1 flex h-full overflow-hidden" style={{
+      paddingLeft: 'var(--nav-side-left, 0px)',
+      paddingRight: 'var(--nav-side-right, 0px)',
+      ...(needsWindowControlClearance ? { paddingTop: 36 } : null),
+    }}>
       {nav.length > 1 && (
         <AdminSidebar nav={nav} tab={tab} onSelect={switchTab} title={consoleTitle}
           subtitle={embedded ? null : account?.discord_username} leading={backControl} trailing={popOut} />
@@ -225,10 +229,6 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
       {!ownsHeader && (
         <div className="shrink-0 flex items-center gap-3 px-5 md:px-8 pt-6 pb-3">
           <h1 className="min-w-0 flex-1 truncate text-[22px] font-bold tracking-tight text-text-primary leading-tight">{activeNavItem?.label ?? consoleTitle}</h1>
-          {/* A tab's data loads once per visit (see the sig comment in
-              useAdminQueue) rather than on every reselect; this is the way
-              back to fresh data. */}
-          {shellFed && <RefreshButton onClick={() => refresh()} loading={loading} />}
         </div>
       )}
 
@@ -243,11 +243,6 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           spinner - that was unmounting each tab's local state (selection,
           draft notes, cached song lookups) on every refetch. */}
       <div ref={contentRef} className="flex-1 overflow-hidden relative">
-        {loading && shellFed && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--bg)]/60 backdrop-blur-[1px]">
-            <Loader2 size={20} className="animate-spin text-text-muted" />
-          </div>
-        )}
         {visited.has('proposals') && (
           <div className={tab === 'proposals' ? 'h-full' : 'hidden'}>
             <ProposalsTab
@@ -307,12 +302,12 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         )}
         {visited.has('users') && (
           <div className={tab === 'users' ? 'h-full' : 'hidden'}>
-            <UsersTab users={users} setUsers={setUsers} currentUserId={account?.id} />
+            <UsersTab users={users} setUsers={setUsers} currentUserId={account?.id} loading={loading} onRefresh={() => refresh()} />
           </div>
         )}
         {visited.has('stats') && (
           <div className={tab === 'stats' ? 'h-full' : 'hidden'}>
-            <StatsTab applications={applications} proposals={proposals} users={users} />
+            <StatsTab applications={applications} proposals={proposals} users={users} loading={loading} onRefresh={() => refresh()} />
           </div>
         )}
         {visited.has('channels') && (
@@ -955,236 +950,281 @@ function ApplicationsTab({ applications, onReviewed, loading, onRefresh }: {
 
 // ── Users ─────────────────────────────────────────────────────────────────────
 
-function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setUsers: React.Dispatch<React.SetStateAction<AdminUser[]>>; currentUserId?: number }): JSX.Element {
+// The roster runs to thousands of rows; cards come in pages of this many.
+const USERS_PAGE = 60
+
+function UsersTab({ users, setUsers, currentUserId, loading, onRefresh }: {
+  users: AdminUser[]
+  setUsers: React.Dispatch<React.SetStateAction<AdminUser[]>>
+  currentUserId?: number
+  loading: boolean
+  onRefresh: () => void
+}): JSX.Element {
   const { filter, setFilter, search, setSearch, filters: FILTERS, visible, doUpdate, canAct } = useAdminUsersList(users, setUsers, currentUserId)
-  // Master/detail instead of one wide row per user - a click on the roster
-  // rail (left) drives which user's full stat/badge/action surface shows on
-  // the right, rather than every user's actions competing for space in a
-  // single dense line.
-  const [selectedId, setSelectedId] = useState<number | null>(null)
-
-  // Keep a valid selection as filter/search narrows the roster - falls back
-  // to the first visible row, or nothing once the list is empty.
-  useEffect(() => {
-    if (selectedId != null && visible.some(u => u.user_id === selectedId)) return
-    setSelectedId(visible[0]?.user_id ?? null)
-  }, [visible, selectedId])
-
-  const selected = visible.find(u => u.user_id === selectedId) ?? null
+  const pageRef = useRef<HTMLDivElement>(null)
+  // A roster, not a queue: nothing opens by itself.
+  const [openId, setOpenId] = useState<number | null>(null)
+  const [shown, setShown] = useState(USERS_PAGE)
+  useEffect(() => { setShown(USERS_PAGE) }, [filter, search])
+  const page = useMemo(() => visible.slice(0, shown), [visible, shown])
+  useQueueKeys(useMemo(() => page.map(u => u.user_id), [page]), openId, setOpenId, pageRef)
+  const inFilter = FILTERS.find(f => f.id === filter)?.count ?? users.length
 
   return (
-    <div className="h-full flex overflow-hidden">
-      {/* Roster rail */}
-      <div className="w-[300px] shrink-0 border-r border-[var(--border)] flex flex-col overflow-hidden">
-        <div className="shrink-0 flex flex-col gap-2 p-3">
-          <div className="flex flex-wrap gap-1">
-            {FILTERS.map(f => (
-              <button key={f.id} onClick={() => setFilter(f.id)}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                  filter === f.id ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
-                }`}>
-                {f.label}
-                <span className={`text-[9px] px-1 rounded-full ${filter === f.id ? 'bg-accent/20' : 'bg-surface-raised'}`}>{f.count}</span>
-              </button>
+    <QueuePage
+      scrollRef={pageRef}
+      title="Users"
+      description="Roles, auto-approve and account status for everyone signed up."
+      actions={<RefreshButton onClick={onRefresh} loading={loading} />}
+      toolbar={<>
+        <QueueFilter options={FILTERS} value={filter} onChange={setFilter} />
+        <QueueSearchField value={search} onChange={setSearch} placeholder="Search name, role, artist folder"
+          matches={visible.length} total={inFilter} />
+      </>}
+    >
+      {inFilter === 0 && <QueueEmpty loading={loading} title="No users here" />}
+      {inFilter > 0 && visible.length === 0 && <QueueEmpty title="No matches" hint="Nothing matches that search." />}
+
+      <QueueList loading={loading && users.length > 0}>
+        {page.map(u => {
+          const open = openId === u.user_id
+          const name = discordHandle(u)
+          return (
+            <QueueCard
+              key={u.user_id}
+              id={u.user_id}
+              open={open}
+              onToggle={() => setOpenId(open ? null : u.user_id)}
+              muted={!u.is_active}
+              leading={<Avatar src={u.discord_avatar} name={name} size={12} />}
+              eyebrow={<>
+                {!u.is_active && <span className="font-semibold text-red-400">Disabled</span>}
+                {u.user_id === currentUserId && <span className="font-medium text-text-secondary">You</span>}
+                <span>Joined {shortDate(u.date_joined)}</span>
+                {u.last_login && <span>Seen {relativeTime(u.last_login)}</span>}
+              </>}
+              title={name}
+              meta={<UserRoleChips user={u} />}
+            >
+              <UserDetail user={u} canAct={canAct(u)} isSelf={u.user_id === currentUserId} doUpdate={doUpdate} />
+            </QueueCard>
+          )
+        })}
+      </QueueList>
+      <LoadMore left={visible.length - page.length} step={USERS_PAGE} onClick={() => setShown(n => n + USERS_PAGE)} />
+    </QueuePage>
+  )
+}
+
+function UserRoleChips({ user: u }: { user: AdminUser }): JSX.Element {
+  return (
+    <span className="flex flex-wrap gap-1">
+      <RoleBadges isAdmin={u.role === 'administrator'} isTrusted={isTrustedUser(u)} isBlocked={!!u.proposals_blocked} />
+      {isFormerProposer(u) && (
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide text-text-muted bg-[var(--fill)]"
+          title="Held the retired editor or contributor role">Former {u.role === 'editor' ? 'editor' : 'contributor'}</span>
+      )}
+      {u.news_enabled && u.role !== 'administrator' && (
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide bg-violet-500/15 text-violet-400">News</span>
+      )}
+      {u.artist_enabled && (
+        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide bg-pink-500/15 text-pink-400">Artist</span>
+      )}
+    </span>
+  )
+}
+
+/** A grouped list inside an open card: rows on one fill, hairlines between. */
+function UserGroup({ label, children }: { label: string; children: React.ReactNode }): JSX.Element {
+  return (
+    <div>
+      <CardLabel>{label}</CardLabel>
+      <div className="rounded-xl bg-[var(--fill)] divide-y divide-[var(--border)] overflow-hidden">{children}</div>
+    </div>
+  )
+}
+
+function UserSwitchRow({ label, hint, checked, onChange }: { label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }): JSX.Element {
+  return (
+    <label className="flex items-center justify-between gap-3 min-h-[44px] px-3.5 py-2 cursor-pointer">
+      <span className="min-w-0">
+        <span className="block text-[13px] text-text-primary">{label}</span>
+        {hint && <span className="block text-[11px] text-text-muted leading-snug">{hint}</span>}
+      </span>
+      <ThemedCheckbox variant="switch" checked={checked} onChange={onChange} />
+    </label>
+  )
+}
+
+function UserDetail({ user: u, canAct, isSelf, doUpdate }: {
+  user: AdminUser
+  canAct: boolean
+  isSelf: boolean
+  doUpdate: (uid: number, payload: Parameters<typeof userApi.adminUpdateUser>[1]) => Promise<void>
+}): JSX.Element {
+  const auto = autoApproveApplies(u)
+  const stats: [string, number][] = [
+    ['Approved', u.approved_count],
+    ['Proposals', u.proposal_count],
+    ...(u.comp_proposal_count > 0 ? [['Comp approved', u.comp_approved_count], ['Comp proposals', u.comp_proposal_count]] as [string, number][] : []),
+  ]
+  return (
+    <>
+      <div className={`grid gap-2 ${stats.length > 2 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-2'}`}>
+        {stats.map(([label, value]) => (
+          <div key={label} className="rounded-xl bg-[var(--fill)] px-3.5 py-2.5">
+            <p className="text-lg font-bold tabular-nums text-text-primary leading-tight">{value ?? 0}</p>
+            <p className="text-[11px] text-text-muted">{label}</p>
+          </div>
+        ))}
+      </div>
+
+      {u.badges.length > 0 && (
+        <div>
+          <CardLabel>Badges</CardLabel>
+          <div className="flex flex-wrap gap-1.5">
+            {u.badges.map(b => (
+              <span key={b.slug} title={b.description}
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[var(--fill)] text-[11px] text-text-secondary">
+                <span>{b.icon}</span>{b.name}
+              </span>
             ))}
           </div>
-          <QueueSearch value={search} onChange={setSearch} placeholder="Search users…" matches={visible.length} total={users.length} />
         </div>
-        <div className="flex-1 overflow-y-auto">
-          {visible.length === 0 && <Empty label="No users" />}
-          {visible.map(u => (
-            <button key={u.user_id} onClick={() => setSelectedId(u.user_id)}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-left transition-colors ${
-                selectedId === u.user_id ? 'bg-accent/10' : 'hover:bg-surface-raised'
-              }`}>
-              <Avatar src={u.discord_avatar} name={discordHandle(u)} size={8} />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-text-primary truncate flex items-center gap-1.5">
-                  {discordHandle(u)}
-                  {!u.is_active && <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />}
-                </p>
-                <div className="flex gap-1 flex-wrap mt-0.5">
-                  <RoleBadges isAdmin={u.role === 'administrator'} isTrusted={isTrustedUser(u)} isBlocked={!!u.proposals_blocked} />
-                </div>
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
+      )}
 
-      {/* Detail panel */}
-      <div className="flex-1 overflow-y-auto p-6">
-        {!selected ? <Empty label="Select a user" /> : (
-          <div className="max-w-2xl space-y-5">
-            <div className="flex items-center gap-4">
-              <Avatar src={selected.discord_avatar} name={discordHandle(selected)} size={16} />
-              <div className="min-w-0">
-                <h2 className="text-text-primary text-lg font-bold truncate flex items-center gap-2">
-                  {discordHandle(selected)}
-                  {!selected.is_active && <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded text-red-400 bg-red-500/15">disabled</span>}
-                  {selected.user_id === currentUserId && <span className="text-xs text-text-muted italic font-normal">you</span>}
-                </h2>
-                <p className="text-text-muted text-xs mt-0.5">
-                  Joined {shortDate(selected.date_joined)} · Last seen {relativeTime(selected.last_login)}
-                </p>
-              </div>
-            </div>
+      {(auto.edits || auto.comp) && (
+        <UserGroup label="Auto-approve">
+          {auto.edits && (
+            <UserSwitchRow label="Song edit proposals" checked={u.auto_approve_proposals}
+              onChange={v => doUpdate(u.user_id, { auto_approve_proposals: v })} />
+          )}
+          {auto.comp && (
+            <UserSwitchRow label="Comp file proposals" checked={u.auto_approve_comp_proposals}
+              onChange={v => doUpdate(u.user_id, { auto_approve_comp_proposals: v })} />
+          )}
+        </UserGroup>
+      )}
 
-            <div className="flex flex-wrap gap-1.5">
-              <RoleBadges isAdmin={selected.role === 'administrator'} isTrusted={isTrustedUser(selected)} isBlocked={!!selected.proposals_blocked} />
-              {isFormerProposer(selected) && (
-                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide text-text-muted bg-surface-raised"
-                  title="Held the retired editor or contributor role">Former {selected.role === 'editor' ? 'editor' : 'contributor'}</span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1 text-sm">
-              <span><span className="text-text-primary font-bold">{selected.approved_count}</span> <span className="text-text-muted">approved</span></span>
-              <span><span className="text-text-primary font-bold">{selected.proposal_count}</span> <span className="text-text-muted">proposals</span></span>
-              {selected.comp_proposal_count > 0 && (
-                <>
-                  <span><span className="text-text-primary font-bold">{selected.comp_approved_count}</span> <span className="text-text-muted">comp approved</span></span>
-                  <span><span className="text-text-primary font-bold">{selected.comp_proposal_count}</span> <span className="text-text-muted">comp proposals</span></span>
-                </>
-              )}
-            </div>
-
-            {selected.badges.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {selected.badges.map(b => (
-                  <span key={b.slug} title={b.description}
-                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-surface-overlay text-[11px] text-text-secondary">
-                    <span>{b.icon}</span>{b.name}
-                  </span>
-                ))}
+      {canAct ? (
+        <>
+          <UserGroup label="Roles">
+            <UserSwitchRow label="Trusted" hint="Approves proposals on every channel" checked={!!u.manager_enabled}
+              onChange={v => doUpdate(u.user_id, { manager_enabled: v })} />
+            <UserSwitchRow label="News" hint="Posts news" checked={!!u.news_enabled}
+              onChange={v => doUpdate(u.user_id, { news_enabled: v })} />
+            <UserSwitchRow label="Artist" hint="Uploads covers to their own folder" checked={!!u.artist_enabled}
+              onChange={v => doUpdate(u.user_id, { artist_enabled: v })} />
+            {/* The retired roles grant nothing new; they only skip the
+                proposal limits. Shown while set so they can be cleared. */}
+            {u.role === 'editor' && (
+              <UserSwitchRow label="Former editor" hint="Skips proposal limits" checked
+                onChange={v => doUpdate(u.user_id, { role: v ? 'editor' : 'applicant' })} />
+            )}
+            {u.contributor_enabled && (
+              <UserSwitchRow label="Former contributor" hint="Skips proposal limits" checked
+                onChange={v => doUpdate(u.user_id, { contributor_enabled: v })} />
+            )}
+            {u.artist_enabled && (
+              <div className="px-0.5 py-2.5 pr-3.5">
+                <ArtistFolderField user={u} onSave={folder => doUpdate(u.user_id, { artist_folder: folder })} />
               </div>
             )}
-
-            {(autoApproveApplies(selected).edits || autoApproveApplies(selected).comp) && (
-              <div className="space-y-1.5">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Auto-approve</p>
-                {autoApproveApplies(selected).edits && (
-                  <label className="flex items-center justify-between gap-2 text-sm text-text-secondary cursor-pointer">
-                    Song edit proposals
-                    <ThemedCheckbox variant="switch" checked={selected.auto_approve_proposals}
-                      onChange={v => doUpdate(selected.user_id, { auto_approve_proposals: v })} />
-                  </label>
-                )}
-                {autoApproveApplies(selected).comp && (
-                  <label className="flex items-center justify-between gap-2 text-sm text-text-secondary cursor-pointer">
-                    Comp file proposals
-                    <ThemedCheckbox variant="switch" checked={selected.auto_approve_comp_proposals}
-                      onChange={v => doUpdate(selected.user_id, { auto_approve_comp_proposals: v })} />
-                  </label>
-                )}
-              </div>
-            )}
-
-            {canAct(selected) ? (
-              <div className="space-y-4">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-2">Role & status</p>
-                  <div className="space-y-1.5 mb-3">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Roles</p>
-                    {([
-                      ['Trusted', 'Approves proposals on every channel', !!selected.manager_enabled, (on: boolean) => ({ manager_enabled: on })],
-                      ['News', 'Posts news', !!selected.news_enabled, (on: boolean) => ({ news_enabled: on })],
-                      ['Artist', 'Uploads covers to their own folder', !!selected.artist_enabled, (on: boolean) => ({ artist_enabled: on })],
-                      // The retired roles grant nothing new; they only skip the
-                      // proposal limits. Shown while set so they can be cleared.
-                      ...(selected.role === 'editor' ? [['Former editor', 'Skips proposal limits', true, (on: boolean) => ({ role: on ? 'editor' : 'applicant' } as const)] as const] : []),
-                      ...(selected.contributor_enabled ? [['Former contributor', 'Skips proposal limits', true, (on: boolean) => ({ contributor_enabled: on })] as const] : []),
-                    ] as const).map(([label, sub, checked, payload]) => (
-                      <label key={label} className="flex items-center justify-between gap-2 text-sm text-text-secondary cursor-pointer">
-                        <span className="min-w-0">
-                          {label}
-                          <span className="block text-[11px] text-text-muted">{sub}</span>
-                        </span>
-                        <ThemedCheckbox variant="switch" checked={checked}
-                          onChange={v => doUpdate(selected.user_id, payload(v))} />
-                      </label>
-                    ))}
-                    <ChannelTrustToggles userId={selected.user_id} />
-                    <ArtistFolderField user={selected} onSave={folder => doUpdate(selected.user_id, { artist_folder: folder })} />
-                  </div>
-                  <ProposalBlockField user={selected} onSave={(blocked, reason) => doUpdate(selected.user_id, {
-                    proposals_blocked: blocked, ...(blocked ? { proposals_blocked_reason: reason } : {}),
-                  })} />
-                  <div className="grid grid-cols-2 gap-2">
-                    <button onClick={() => doUpdate(selected.user_id, { is_active: !selected.is_active })}
-                      className="col-span-2 px-3 py-2 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised transition-colors">
-                      {selected.is_active ? 'Disable account' : 'Enable account'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <p className="text-text-muted text-xs italic">
-                {selected.user_id === currentUserId ? "You can't change your own roles or account here." : "Administrators' roles and accounts can only be changed elsewhere."}
-              </p>
-            )}
+          </UserGroup>
+          <div className="rounded-xl bg-[var(--fill)] px-3.5 py-2.5">
+            <ChannelTrustToggles userId={u.user_id} />
           </div>
-        )}
-      </div>
-    </div>
+          <ProposalBlockField user={u} onSave={(blocked, reason) => doUpdate(u.user_id, {
+            proposals_blocked: blocked, ...(blocked ? { proposals_blocked_reason: reason } : {}),
+          })} />
+          <div className="flex justify-end">
+            <button onClick={() => doUpdate(u.user_id, { is_active: !u.is_active })}
+              className={`inline-flex items-center h-9 px-4 rounded-full text-xs font-semibold transition-colors ${
+                u.is_active
+                  ? 'bg-red-500/10 hover:bg-red-500/20 text-red-400'
+                  : 'bg-emerald-500 hover:bg-emerald-400 text-white'
+              }`}>
+              {u.is_active ? 'Disable account' : 'Enable account'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="text-[11px] text-text-muted">
+          {isSelf ? "You can't change your own roles or account here." : "Administrators' roles and accounts can only be changed elsewhere."}
+        </p>
+      )}
+    </>
   )
 }
 
 // ── Stats ─────────────────────────────────────────────────────────────────────
 
-function StatsTab({ applications, proposals, users }: {
-  applications: EditorApplication[]; proposals: SongEditProposal[]; users: AdminUser[]
+function StatsTab({ applications, proposals, users, loading, onRefresh }: {
+  applications: EditorApplication[]; proposals: SongEditProposal[]; users: AdminUser[]; loading: boolean; onRefresh: () => void
 }): JSX.Element {
   const { approved, approvalPct, editors, managers, topEditors, pendingProposals, pendingApplications, applicants } = useAdminStats(applications, proposals, users)
 
-  const metrics = [
-    { label: 'Total users',       value: users.length,        color: 'text-accent',        icon: <Users size={16} /> },
-    { label: 'Trusted',           value: managers.length,     color: 'text-amber-400',     icon: <Shield size={16} /> },
-    { label: 'Former editors',    value: editors.length,      color: 'text-emerald-400',   icon: <UserCheck size={16} /> },
-    { label: 'Total proposals',   value: proposals.length,    color: 'text-blue-400',      icon: <FileEdit size={16} /> },
-    { label: 'Approved',          value: approved,            color: 'text-emerald-400',   icon: <FileCheck size={16} /> },
-    { label: 'Pending proposals', value: pendingProposals,    color: 'text-amber-400',     icon: <Clock size={16} /> },
-    { label: 'Artist apps',       value: pendingApplications, color: 'text-amber-400',     icon: <Clock size={16} /> },
-    { label: 'Approval rate',     value: `${approvalPct}%`,   color: 'text-purple-400',    icon: <Activity size={16} /> },
-    { label: 'Applicants',        value: applicants,          color: 'text-text-muted',    icon: <Users size={16} /> },
+  const groups: { title: string; metrics: { label: string; value: number | string; color: string; icon: JSX.Element }[] }[] = [
+    { title: 'People', metrics: [
+      { label: 'Total users', value: users.length,     color: 'text-accent',      icon: <Users size={15} /> },
+      { label: 'Trusted',        value: managers.length,  color: 'text-amber-400',   icon: <Shield size={15} /> },
+      { label: 'Former editors', value: editors.length,   color: 'text-emerald-400', icon: <UserCheck size={15} /> },
+      { label: 'Applicants',  value: applicants,       color: 'text-text-secondary', icon: <Users size={15} /> },
+    ] },
+    { title: 'Proposals', metrics: [
+      { label: 'Total proposals',   value: proposals.length,    color: 'text-blue-400',    icon: <FileEdit size={15} /> },
+      { label: 'Approved',          value: approved,            color: 'text-emerald-400', icon: <FileCheck size={15} /> },
+      { label: 'Approval rate',     value: `${approvalPct}%`,   color: 'text-purple-400',  icon: <Activity size={15} /> },
+      { label: 'Pending proposals', value: pendingProposals,    color: 'text-amber-400',   icon: <Clock size={15} /> },
+      { label: 'Artist applications', value: pendingApplications, color: 'text-amber-400', icon: <Clock size={15} /> },
+    ] },
   ]
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="grid grid-cols-4 gap-3 mb-6">
-        {metrics.map(m => (
-          <div key={m.label} className="bg-surface-overlay border border-[var(--border)] rounded-xl p-4">
-            <div className={`mb-2 ${m.color}`}>{m.icon}</div>
-            <p className={`text-3xl font-black leading-none ${m.color}`}>{m.value}</p>
-            <p className="text-text-muted text-[11px] mt-2">{m.label}</p>
-          </div>
+    <QueuePage
+      title="Stats"
+      description="Who's on staff and how the edit queue is moving."
+      actions={<RefreshButton onClick={onRefresh} loading={loading} />}
+    >
+      <div className={`space-y-6 transition-opacity duration-300 ${loading ? 'opacity-50' : ''}`}>
+        {groups.map(g => (
+          <PageSection key={g.title} title={g.title}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {g.metrics.map(m => (
+                <div key={m.label} className="glass-pane rounded-2xl p-4">
+                  <span className={`w-8 h-8 rounded-full bg-[var(--fill)] flex items-center justify-center ${m.color}`}>{m.icon}</span>
+                  <p className="mt-3 text-[28px] font-bold tabular-nums leading-none text-text-primary">{m.value}</p>
+                  <p className="mt-1.5 text-[11px] text-text-muted">{m.label}</p>
+                </div>
+              ))}
+            </div>
+          </PageSection>
         ))}
-      </div>
 
-      {topEditors.length > 0 && (
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-3">Top proposers by approvals</p>
-          <div className="grid grid-cols-2 gap-2">
-            {topEditors.map((u, i) => (
-              <div key={u.user_id} className="flex items-center gap-3 px-4 py-3 bg-surface-overlay border border-[var(--border)] rounded-xl">
-                <span className={`text-sm font-black w-6 text-center shrink-0 ${i === 0 ? 'text-yellow-400' : i === 1 ? 'text-slate-400' : i === 2 ? 'text-amber-700' : 'text-text-muted'}`}>
-                  {i + 1}
-                </span>
-                <Avatar src={u.discord_avatar} name={discordHandle(u)} size={8} />
-                <div className="flex-1 min-w-0">
-                  <p className="text-text-primary text-xs font-semibold truncate">{discordHandle(u)}</p>
-                  <p className="text-text-muted text-[10px]">{u.proposal_count} total</p>
+        {topEditors.length > 0 && (
+          <PageSection title="Top proposers by approvals">
+            <Pane list>
+              {topEditors.map((u, i) => (
+                <div key={u.user_id} className="flex items-center gap-3 px-4 py-3">
+                  <span className={`text-sm font-bold w-6 text-center tabular-nums shrink-0 ${i === 0 ? 'text-yellow-400' : i === 1 ? 'text-slate-300' : i === 2 ? 'text-amber-600' : 'text-text-muted'}`}>
+                    {i + 1}
+                  </span>
+                  <Avatar src={u.discord_avatar} name={discordHandle(u)} size={9} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[13px] font-semibold text-text-primary truncate">{discordHandle(u)}</p>
+                    <p className="text-[11px] text-text-muted">{u.proposal_count} proposals</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm font-bold tabular-nums text-text-primary">{u.approved_count}</p>
+                    <p className="text-[10px] text-text-muted">approved</p>
+                  </div>
                 </div>
-                <div className="text-right">
-                  <p className="text-text-primary text-sm font-bold">{u.approved_count}</p>
-                  <p className="text-text-muted text-[9px]">approved</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
+              ))}
+            </Pane>
+          </PageSection>
+        )}
+      </div>
+    </QueuePage>
   )
 }
 

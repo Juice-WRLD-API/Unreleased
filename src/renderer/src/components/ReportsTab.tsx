@@ -1,7 +1,7 @@
 import { Loader2, CheckCircle, RotateCcw, Hash, Calendar, MessageSquare, Music2, ChevronLeft } from 'lucide-react'
 import * as reportsApi from '../lib/reportsApi'
 import type { SongReportRow, SongReportStatus } from '../lib/reportsApi'
-import { buildImageUrl } from '../lib/juicewrldApi'
+import { buildImageUrl, CATEGORY_LABELS } from '../lib/juicewrldApi'
 import { useMemo, useState } from 'react'
 import { StatusChip, Empty, AppSection, matchesQuery, relativeTime, shortDate } from './adminShared'
 import {
@@ -157,6 +157,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
               eyebrow={<>
                 {reportsApi.reportSongId(item) != null && <span className="flex items-center gap-0.5"><Hash size={9} />{reportsApi.reportSongId(item)}</span>}
                 {song?.era?.name && <span>{song.era.name}</span>}
+                {song?.category && <span>{CATEGORY_LABELS[song.category] ?? song.category}</span>}
                 <span>{item.status === 'pending' ? relativeTime(item.created_at ?? null) : `resolved ${shortDate(item.reviewed_at ?? null)}`}</span>
               </>}
               title={songLabel(item)}

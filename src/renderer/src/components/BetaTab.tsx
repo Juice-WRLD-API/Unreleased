@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { AlertCircle, Check, Copy, KeyRound, Loader2, Plus, RefreshCw, Trash2, Upload } from 'lucide-react'
+import { AlertCircle, Check, Copy, KeyRound, Loader2, Plus, Trash2, Upload } from 'lucide-react'
 import ThemedDatePicker from './ThemedDatePicker'
 import ThemedCheckbox from './ThemedCheckbox'
 import { useStrictModeSafeEffect } from '../hooks/useStrictModeSafeEffect'
@@ -7,7 +7,8 @@ import { copyText } from '../lib/clipboard'
 import * as betaAdminApi from '../lib/betaAdminApi'
 import type { BetaCode, BetaVersion } from '../lib/betaAdminApi'
 import { errorMessage } from '../lib/format'
-import { shortDate, Empty } from './adminShared'
+import { shortDate } from './adminShared'
+import { ADMIN_AREA, ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, QueueError, QueuePage, RefreshButton } from './adminQueue'
 
 // Admin tab for beta gating (/beta/admin/): publish installer builds that
 // code holders see in the installer's version picker, and hand out / revoke
@@ -29,41 +30,27 @@ export default function BetaTab(): JSX.Element {
   useStrictModeSafeEffect(() => { load() }, [load])
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="max-w-3xl space-y-8">
-        <div className="flex items-center gap-2">
-          <p className="flex-1 text-xs text-text-muted">
-            Builds are offered to anyone with a live code, in the installer&apos;s version picker. Turning a build or code off hides it without deleting it.
-          </p>
-          <button onClick={load} disabled={loading} title="Refresh"
-            className="shrink-0 p-1.5 rounded-lg text-accent hover:bg-surface-overlay transition-colors disabled:opacity-40">
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-
-        {error && (
-          <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
-            <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
-          </div>
-        )}
-
+    <QueuePage
+      title="Beta"
+      description={<>Builds are offered to anyone with a live code, in the installer&apos;s version picker. Turning a build or code off hides it without deleting it.</>}
+      actions={<RefreshButton onClick={load} loading={loading} />}
+    >
+      {error && <QueueError message={error} />}
+      <div className="space-y-8">
         <BuildsSection versions={versions} setVersions={setVersions} loading={loading} />
         <CodesSection codes={codes} setCodes={setCodes} loading={loading} />
       </div>
-    </div>
+    </QueuePage>
   )
 }
 
-const field = 'w-full h-8 rounded-lg bg-surface-raised border border-[var(--border)] px-3 text-xs text-text-primary outline-none focus:border-accent'
-const sectionTitle = 'text-[10px] font-bold uppercase tracking-widest text-text-muted'
+const field = ADMIN_FIELD
 
 function Toggle({ on, busy, onChange, label }: { on: boolean; busy: boolean; onChange: (v: boolean) => void; label: string }): JSX.Element {
   return (
     <label className="flex items-center gap-1.5 text-[11px] text-text-muted cursor-pointer shrink-0" title={label}>
-      {busy ? <Loader2 size={12} className="animate-spin" /> : (
-        <ThemedCheckbox checked={on} onChange={onChange} />
-      )}
-      {on ? 'Active' : 'Off'}
+      {busy ? <Loader2 size={12} className="animate-spin" /> : <span className="w-8 text-right">{on ? 'Active' : 'Off'}</span>}
+      <ThemedCheckbox variant="switch" checked={on} onChange={onChange} />
     </label>
   )
 }
@@ -137,19 +124,16 @@ function BuildsSection({ versions, setVersions, loading }: {
   }
 
   return (
-    <section className="space-y-3">
-      <p className={sectionTitle}>Builds</p>
-
-      <div className="rounded-xl border border-[var(--border)] p-3 space-y-2">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-text-primary"><Upload size={13} className="text-text-muted" /> Publish a build</p>
+    <PageSection title={`Builds${versions.length ? ` · ${versions.length}` : ''}`}>
+      <Pane>
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-text-primary"><Upload size={14} className="text-text-muted" /> Publish a build</p>
         <input ref={fileRef} type="file" accept=".exe" onChange={e => onPickFile(e.target.files?.[0] ?? null)}
-          className="block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-surface-raised file:px-3 file:py-1.5 file:text-xs file:text-text-primary" />
+          className="block w-full text-xs text-text-muted file:mr-3 file:rounded-full file:border-0 file:bg-[var(--fill-strong)] file:px-3.5 file:py-1.5 file:text-xs file:text-text-primary" />
         <input value={version} onChange={e => setVersion(e.target.value)} placeholder="Version (2.4.0-beta.1)" className={field} />
         <textarea value={notes} onChange={e => setNotes(e.target.value)} placeholder="Release notes (optional)" rows={3}
-          className="w-full rounded-lg bg-surface-raised border border-[var(--border)] px-3 py-2 text-xs text-text-primary outline-none focus:border-accent resize-none" />
+          className={`${ADMIN_AREA} resize-none`} />
         <div className="flex items-center gap-3">
-          <button onClick={submit} disabled={!canSubmit}
-            className="flex items-center gap-1.5 rounded-lg bg-accent text-white font-medium px-3 py-1.5 text-xs disabled:opacity-40">
+          <button onClick={submit} disabled={!canSubmit} className={ADMIN_BTN.primary}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
             {busy ? (progress >= 1 ? 'Processing…' : `Uploading ${Math.round(progress * 100)}%`) : 'Publish'}
           </button>
@@ -162,12 +146,13 @@ function BuildsSection({ versions, setVersions, loading }: {
             </span>
           )}
         </div>
-      </div>
+      </Pane>
 
-      <div className="rounded-xl border border-[var(--border)] overflow-hidden">
-        {versions.length === 0 && !loading && <Empty label="No beta builds" />}
+      {(versions.length > 0 || !loading) && (
+      <Pane list>
+        {versions.length === 0 && <p className="px-4 py-6 text-center text-xs text-text-muted">No beta builds</p>}
         {versions.map(v => (
-          <div key={v.id} className={`px-3 py-2.5 ${v.is_active ? '' : 'opacity-60'}`}>
+          <div key={v.id} className={`px-4 py-3 ${v.is_active ? '' : 'opacity-60'}`}>
             <div className="flex items-center gap-3">
               <span className="font-mono text-xs font-semibold text-text-primary">{v.version}</span>
               <span className="text-[11px] text-text-muted truncate flex-1 min-w-0">
@@ -176,15 +161,16 @@ function BuildsSection({ versions, setVersions, loading }: {
               <Toggle on={v.is_active} busy={rowBusy === v.id} label="Offer this build to code holders"
                 onChange={on => patch(v, { is_active: on })} />
               <button onClick={() => remove(v)} disabled={rowBusy === v.id} title="Delete build"
-                className="p-1 rounded text-text-muted hover:text-red-400 transition-colors disabled:opacity-40">
+                className={`${ADMIN_ICON_BTN} hover:text-red-400`}>
                 <Trash2 size={13} />
               </button>
             </div>
             {v.notes && <p className="mt-1 text-[11px] text-text-muted whitespace-pre-wrap line-clamp-3">{v.notes}</p>}
           </div>
         ))}
-      </div>
-    </section>
+      </Pane>
+      )}
+    </PageSection>
   )
 }
 
@@ -255,23 +241,20 @@ function CodesSection({ codes, setCodes, loading }: {
   }
 
   return (
-    <section className="space-y-3">
-      <p className={sectionTitle}>Access codes</p>
-
-      <div className="rounded-xl border border-[var(--border)] p-3 space-y-2">
-        <p className="flex items-center gap-1.5 text-xs font-semibold text-text-primary"><KeyRound size={13} className="text-text-muted" /> New code</p>
-        <div className="grid grid-cols-3 gap-2">
+    <PageSection title={`Access codes${codes.length ? ` · ${codes.length}` : ''}`}>
+      <Pane>
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-text-primary"><KeyRound size={14} className="text-text-muted" /> New code</p>
+        <div className="grid sm:grid-cols-3 gap-2">
           <div className="flex gap-1">
             <input value={code} onChange={e => setCode(e.target.value)} placeholder="Code" maxLength={64} className={`${field} font-mono`} />
             <button onClick={generate} title="Generate a random code"
-              className="shrink-0 px-2 rounded-lg bg-surface-raised border border-[var(--border)] text-[11px] text-text-muted hover:text-text-primary">Gen</button>
+              className="shrink-0 px-3 rounded-xl bg-[var(--fill)] text-[11px] font-semibold text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)]">Gen</button>
           </div>
           <input value={label} onChange={e => setLabel(e.target.value)} placeholder="Label (who it's for)" className={field} />
           <ThemedDatePicker value={expires} onChange={setExpires} placeholder="No expiry" title="Expires after this day (optional)" className={field} />
         </div>
         <div className="flex items-center gap-3">
-          <button onClick={create} disabled={busy || !code.trim()}
-            className="flex items-center gap-1.5 rounded-lg bg-accent text-white font-medium px-3 py-1.5 text-xs disabled:opacity-40">
+          <button onClick={create} disabled={busy || !code.trim()} className={ADMIN_BTN.primary}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Create
           </button>
           {msg && (
@@ -280,15 +263,16 @@ function CodesSection({ codes, setCodes, loading }: {
             </span>
           )}
         </div>
-      </div>
+      </Pane>
 
-      <div className="rounded-xl border border-[var(--border)] overflow-hidden">
-        {codes.length === 0 && !loading && <Empty label="No codes" />}
+      {(codes.length > 0 || !loading) && (
+      <Pane list>
+        {codes.length === 0 && <p className="px-4 py-6 text-center text-xs text-text-muted">No codes</p>}
         {codes.map(c => {
           const live = c.is_valid
           const expired = c.is_active && !live
           return (
-            <div key={c.id} className={`flex items-center gap-3 px-3 py-2.5 ${live ? '' : 'opacity-60'}`}>
+            <div key={c.id} className={`flex items-center gap-3 px-4 py-3 ${live ? '' : 'opacity-60'}`}>
               <button onClick={() => copy(c)} title="Copy code"
                 className="flex items-center gap-1.5 font-mono text-xs text-text-primary hover:text-accent transition-colors min-w-0">
                 <span className="truncate">{c.code}</span>
@@ -304,13 +288,14 @@ function CodesSection({ codes, setCodes, loading }: {
               <Toggle on={c.is_active} busy={rowBusy === c.id} label="Code can unlock beta access"
                 onChange={on => patch(c, { is_active: on })} />
               <button onClick={() => remove(c)} disabled={rowBusy === c.id} title="Delete code"
-                className="p-1 rounded text-text-muted hover:text-red-400 transition-colors disabled:opacity-40">
+                className={`${ADMIN_ICON_BTN} hover:text-red-400`}>
                 <Trash2 size={13} />
               </button>
             </div>
           )
         })}
-      </div>
-    </section>
+      </Pane>
+      )}
+    </PageSection>
   )
 }

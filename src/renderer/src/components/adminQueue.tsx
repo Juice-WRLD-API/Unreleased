@@ -242,7 +242,7 @@ export function StatusDot({ status, label = false }: { status: string; label?: b
  *  Keep buttons out of `eyebrow`, `title` and `meta` (they sit inside the
  *  header button); put them in the open body. */
 export function QueueCard({ id, open, onToggle, status, showStatus, leading, eyebrow, title, mono = false, meta, summary, muted = false, children }: {
-  id: number
+  id: number | string
   open: boolean
   onToggle: () => void
   status?: string
@@ -413,4 +413,54 @@ export function ReverseButton({ onClick, busy, label = 'Reverse', title }: { onC
 export function ReviewedLine({ reviewer, when }: { reviewer?: string | null; when?: string | null }): JSX.Element | null {
   if (!reviewer) return null
   return <p className="text-[11px] text-text-muted">Reviewed by <span className="text-text-secondary font-medium">{reviewer}</span>{when ? ` · ${when}` : ''}</p>
+}
+
+// ── Tool pages ───────────────────────────────────────────────────────────────
+// The non-queue sections (Stats, Channels, Eras, Beta…) use the same page and
+// glass panes, with these fields and pill buttons inside the panes.
+
+/** Text input inside a glass pane. */
+export const ADMIN_FIELD = 'w-full h-9 rounded-xl bg-[var(--fill)] px-3.5 text-xs text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/40'
+/** Textarea inside a glass pane. */
+export const ADMIN_AREA = 'w-full rounded-xl bg-[var(--fill)] px-3.5 py-2.5 text-xs text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/40 resize-y'
+const PILL = 'inline-flex items-center justify-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold transition-colors disabled:opacity-40 disabled:pointer-events-none shrink-0'
+export const ADMIN_BTN = {
+  primary: `${PILL} bg-accent text-white hover:opacity-90`,
+  quiet: `${PILL} bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)] hover:text-text-primary`,
+  danger: `${PILL} bg-red-500/10 text-red-400 hover:bg-red-500/20`,
+  good: `${PILL} bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20`,
+}
+/** Small round icon button inside a pane (move, delete…). */
+export const ADMIN_ICON_BTN = 'shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors disabled:opacity-30 disabled:pointer-events-none'
+
+/** A heading over a group of panes on a tool page. */
+export function PageSection({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }): JSX.Element {
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-center gap-2 px-1 min-h-[24px]">
+        <h2 className="flex-1 min-w-0 truncate text-[11px] font-bold uppercase tracking-widest text-text-muted">{title}</h2>
+        {actions}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** A glass pane holding a form or a list on a tool page. */
+export function Pane({ children, className = '', list = false }: { children: ReactNode; className?: string; list?: boolean }): JSX.Element {
+  return (
+    <div className={`glass-pane rounded-2xl ${list ? 'divide-y divide-[var(--border)] overflow-hidden' : 'p-4 space-y-3'} ${className}`}>
+      {children}
+    </div>
+  )
+}
+
+/** A labelled field in a pane. */
+export function PaneField({ label, children }: { label: ReactNode; children: ReactNode }): JSX.Element {
+  return (
+    <label className="block">
+      <span className="block text-[11px] font-semibold text-text-muted mb-1.5">{label}</span>
+      {children}
+    </label>
+  )
 }

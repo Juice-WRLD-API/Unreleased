@@ -71,7 +71,7 @@ function SongSearch({ onPick, onClose }: { onPick: (s: JWApiSong) => void; onClo
 
   return (
     <div className="flex flex-col gap-2 animate-fade-in">
-      <div className="flex items-center gap-2 bg-[var(--surface-overlay)] border border-[var(--border)] rounded-xl px-3 py-2">
+      <div className="flex items-center gap-2 bg-[var(--fill)] rounded-xl px-3.5 py-2">
         <Search size={13} className="text-[var(--text-muted)] shrink-0" />
         <input
           ref={inputRef}
@@ -88,14 +88,14 @@ function SongSearch({ onPick, onClose }: { onPick: (s: JWApiSong) => void; onClo
       </div>
 
       {results.length > 0 && (
-        <div className="rounded-xl border border-[var(--border)] overflow-hidden bg-[var(--surface-raised)] shadow-lg">
+        <div className="rounded-xl overflow-hidden bg-[var(--fill)]">
           {results.map((s, i) => (
             <button
               key={s.id}
               onClick={() => { onPick(s); onClose() }}
-              className={`w-full text-left px-4 py-2.5 hover:bg-[var(--surface-overlay)] transition-colors flex items-center gap-3`}
+              className={`w-full text-left px-4 py-2.5 hover:bg-[var(--fill)] transition-colors flex items-center gap-3`}
             >
-              <div className="w-7 h-7 rounded-md bg-[var(--surface-overlay)] flex items-center justify-center shrink-0 overflow-hidden">
+              <div className="w-7 h-7 rounded-md bg-[var(--fill)] flex items-center justify-center shrink-0 overflow-hidden">
                 {buildImageUrl(s.image_url)
                   ? <img src={buildImageUrl(s.image_url)} alt="" className="w-full h-full object-cover" onError={e => { (e.target as HTMLImageElement).style.display = 'none' }} />
                   : <Music size={12} className="text-[var(--text-muted)]" />
@@ -127,7 +127,7 @@ function AlbumCard({ album, coverUrl, onClick, onDelete }: {
     <div className="group/card flex flex-col gap-2 animate-fade-in">
       <button
         onClick={onClick}
-        className="relative w-full aspect-square rounded-2xl overflow-hidden bg-[var(--surface-overlay)] shadow-sm hover:shadow-xl transition-all duration-300 ring-1 ring-black/5 dark:ring-white/5 hover:scale-[1.02]"
+        className="relative w-full aspect-square rounded-2xl overflow-hidden bg-[var(--fill)] shadow-sm hover:shadow-xl transition-all duration-300 ring-1 ring-black/5 dark:ring-white/5 hover:scale-[1.02]"
       >
         {coverUrl && !imgError ? (
           <img src={coverUrl} alt={album.title} className="w-full h-full object-cover" onError={() => setImgError(true)} />
@@ -191,32 +191,32 @@ function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a:
   }
 
   return (
-    <div className="rounded-2xl border-2 border-dashed border-[var(--border)] p-4 space-y-3 flex flex-col justify-center">
+    <div className="glass-pane rounded-2xl p-4 space-y-3 flex flex-col justify-center">
       <p className="text-sm font-bold text-[var(--text-primary)] flex items-center gap-2"><Plus size={14} /> New album</p>
       <input
         value={title}
         onChange={e => setTitle(e.target.value)}
         placeholder="Title"
-        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40"
+        className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40"
       />
       <ThemedSelect
         value={String(artistId)}
         onChange={setArtistId}
         placeholder="Artist…"
         options={artists.map(a => ({ value: String(a.id), label: a.name }))}
-        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40"
+        className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40"
       />
       <ThemedDatePicker
         value={releaseDate}
         onChange={setReleaseDate}
         placeholder="Release date"
-        className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40"
+        className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40"
       />
       {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
       <button
         onClick={submit}
         disabled={busy || !title.trim() || !artistId || !releaseDate}
-        className="px-3 py-2 rounded-xl bg-[var(--accent)] text-white text-xs font-semibold disabled:opacity-40 flex items-center gap-1.5 justify-center"
+        className="h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold hover:opacity-90 disabled:opacity-40 flex items-center gap-1.5 justify-center"
       >
         {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />}
         Create album
@@ -336,7 +336,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
-      <div className="flex items-center gap-3 px-6 py-4 shrink-0">
+      <div className="flex items-center gap-2 px-5 md:px-8 pt-6 pb-3 shrink-0">
         <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors">
           <ChevronLeft size={16} /> Albums
         </button>
@@ -344,7 +344,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
         <button
           onClick={remove}
           disabled={deleting}
-          className="px-2.5 py-1.5 rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-semibold flex items-center gap-1.5 border border-red-500/20 disabled:opacity-40"
+          className="h-9 px-4 rounded-full bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-40"
         >
           {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
           Delete
@@ -352,8 +352,8 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
         <button
           onClick={save}
           disabled={busy || !dirty || !title.trim() || !artistId || !releaseDate}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all disabled:opacity-40 ${
-            dirty ? 'bg-[var(--accent)]/15 hover:bg-[var(--accent)]/25 text-[var(--accent)]' : 'bg-[var(--surface-overlay)] text-[var(--text-muted)]'
+          className={`flex items-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold transition-colors disabled:opacity-40 ${
+            dirty ? 'bg-[var(--accent)] text-white hover:opacity-90' : 'bg-[var(--fill)] text-[var(--text-muted)]'
           }`}
         >
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
@@ -362,8 +362,8 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="flex flex-col md:flex-row gap-6 md:gap-8 px-6 md:px-8 pt-8 pb-6">
-          <div className="shrink-0 w-40 md:w-52 aspect-square rounded-2xl overflow-hidden shadow-2xl ring-1 ring-black/10 dark:ring-white/10 self-center md:self-start bg-[var(--surface-overlay)]">
+        <div className="flex flex-col md:flex-row gap-6 md:gap-8 px-5 md:px-8 pt-4 pb-6">
+          <div className="shrink-0 w-40 md:w-52 aspect-square rounded-2xl overflow-hidden shadow-2xl ring-1 ring-black/10 dark:ring-white/10 self-center md:self-start bg-[var(--fill)]">
             {coverUrl && !imgError ? (
               <img src={coverUrl} alt={title} className="w-full h-full object-cover" onError={() => setImgError(true)} />
             ) : (
@@ -373,52 +373,52 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
             )}
           </div>
 
-          <div className="flex-1 min-w-0 flex flex-col gap-3">
+          <div className="flex-1 min-w-0 flex flex-col gap-3 glass-pane rounded-2xl p-4">
             <label className="block">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Title</span>
               <input value={title} onChange={e => setTitle(e.target.value)}
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-lg font-bold text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40" />
+                className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-lg font-bold text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Artist</span>
                 <ThemedSelect value={String(artistId)} onChange={setArtistId}
                   options={artists.map(a => ({ value: String(a.id), label: a.name }))}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40" />
+                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
               </label>
               <label className="block">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Type</span>
                 <input value={type} onChange={e => setType(e.target.value)} placeholder="Album / EP / Single"
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40" />
+                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
               </label>
               <label className="block">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Release date</span>
                 <ThemedDatePicker value={releaseDate} onChange={setReleaseDate}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40" />
+                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
               </label>
               <label className="block">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Play count</span>
                 <input type="number" value={playCount} onChange={e => setPlayCount(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] tabular-nums focus:outline-none focus:border-[var(--accent)]/40" />
+                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] tabular-nums outline-none focus:ring-1 focus:ring-accent/40" />
               </label>
             </div>
             <label className="block">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Description</span>
               <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Optional"
-                className="w-full rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] resize-none focus:outline-none focus:border-[var(--accent)]/40" />
+                className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] resize-none outline-none focus:ring-1 focus:ring-accent/40" />
             </label>
             <div className="block">
               <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Cover</span>
               <div className="flex items-center gap-2">
                 <input value={cover} onChange={e => setCover(e.target.value)} placeholder="Empty uses the first track's art · https://… or Compilation/…/cover.png"
-                  className="flex-1 min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] px-3 py-2 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--accent)]/40" />
+                  className="flex-1 min-w-0 rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
                 <button onClick={() => setPickingCover(true)}
-                  className="shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-overlay)] transition-colors">
+                  className="shrink-0 flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--fill)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-strong)] transition-colors">
                   <FolderSearch size={13} /> Browse
                 </button>
                 {cover && (
                   <button onClick={() => setCover('')} title="Use the first track's art"
-                    className="shrink-0 w-8 h-8 rounded-lg text-[var(--text-muted)] hover:text-red-400 hover:bg-red-400/10 flex items-center justify-center transition-colors">
+                    className="shrink-0 w-8 h-8 rounded-full text-[var(--text-muted)] hover:text-red-400 hover:bg-red-400/10 flex items-center justify-center transition-colors">
                     <X size={13} />
                   </button>
                 )}
@@ -429,8 +429,8 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
         </div>
 
         {/* Track list */}
-        <div className="px-6 md:px-8 pb-10">
-          <div className="flex items-center gap-3 px-3 pb-4">
+        <div className="px-5 md:px-8 pb-10">
+          <div className="flex items-center gap-3 px-1 pb-3">
             <button
               onClick={() => playCollection(playable)}
               disabled={playable.length === 0}
@@ -443,7 +443,8 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
               {playable.length < songs.length && pathIndex.size > 0 ? ` · ${songs.length - playable.length} not in the catalogue` : ''}
             </span>
           </div>
-          <div className="flex items-center gap-4 px-3 pb-2 mb-1 border-b border-[var(--border)]">
+          <div className="glass-pane rounded-2xl p-2">
+          <div className="flex items-center gap-4 px-3 pt-1.5 pb-2 mb-1 border-b border-[var(--border)]">
             <span className="w-6 text-right text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">#</span>
             <span className="flex-1 text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Title</span>
             <span className="w-16" />
@@ -454,7 +455,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
               const track = rowTracks[i]
               const active = !!track && currentTrack?.id === track.id
               return (
-              <div key={`${s.path}-${i}`} className="group/row flex items-center gap-4 px-3 py-2 rounded-xl hover:bg-[var(--surface-overlay)] transition-colors">
+              <div key={`${s.path}-${i}`} className="group/row flex items-center gap-4 px-3 py-2 rounded-xl hover:bg-[var(--fill)] transition-colors">
                 <button
                   onClick={() => playFrom(i)}
                   disabled={!track}
@@ -475,9 +476,9 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
                   </div>
                 </button>
                 <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity">
-                  <button onClick={() => moveSong(i, -1)} disabled={i === 0} className="w-6 h-6 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center disabled:opacity-30"><ChevronUp size={13} /></button>
-                  <button onClick={() => moveSong(i, 1)} disabled={i === songs.length - 1} className="w-6 h-6 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center disabled:opacity-30"><ChevronDown size={13} /></button>
-                  <button onClick={() => removeSong(i)} className="w-6 h-6 rounded-md text-[var(--text-muted)] hover:text-red-400 hover:bg-red-400/10 flex items-center justify-center"><X size={13} /></button>
+                  <button onClick={() => moveSong(i, -1)} disabled={i === 0} className="w-7 h-7 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center disabled:opacity-30"><ChevronUp size={13} /></button>
+                  <button onClick={() => moveSong(i, 1)} disabled={i === songs.length - 1} className="w-7 h-7 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center disabled:opacity-30"><ChevronDown size={13} /></button>
+                  <button onClick={() => removeSong(i)} className="w-7 h-7 rounded-full text-[var(--text-muted)] hover:text-red-400 hover:bg-red-400/10 flex items-center justify-center"><X size={13} /></button>
                 </div>
               </div>
               )
@@ -485,15 +486,16 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
           </div>
 
           {addingSong ? (
-            <div className="mt-3 px-3">
+            <div className="mt-2 px-1 pb-1">
               <SongSearch onPick={addSong} onClose={() => setAddingSong(false)} />
             </div>
           ) : (
             <button onClick={() => setAddingSong(true)}
-              className="mt-3 ml-3 flex items-center gap-2 text-sm text-[var(--text-muted)] hover:text-[var(--accent)] transition-colors">
+              className="mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--fill)] transition-colors">
               <Plus size={14} /> Add song
             </button>
           )}
+          </div>
         </div>
       </div>
 
@@ -576,21 +578,21 @@ export default function AlbumsAdminView(): JSX.Element {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="flex items-center justify-between px-6 md:px-8 py-5 shrink-0">
+      <div className="flex items-center justify-between px-5 md:px-8 pt-6 pb-3 shrink-0">
         <div>
-          <h1 className="text-xl font-bold text-[var(--text-primary)]">Albums</h1>
+          <h1 className="text-[22px] font-bold tracking-tight leading-tight text-[var(--text-primary)]">Albums</h1>
           <p className="text-xs text-[var(--text-muted)] mt-0.5">{albums.length} albums</p>
         </div>
         {loading && <Loader2 size={16} className="animate-spin text-[var(--text-muted)]" />}
       </div>
 
       {error && (
-        <div className="mx-6 md:mx-8 mt-4 flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs shrink-0">
+        <div className="mx-5 md:mx-8 mt-3 flex items-start gap-2 px-4 py-3 rounded-2xl bg-red-500/10 text-red-400 text-xs shrink-0">
           <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-6 md:px-8 py-6">
+      <div className="flex-1 overflow-y-auto px-5 md:px-8 pt-3 pb-6">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 md:gap-6">
           {albums.map(album => (
               <AlbumCard
