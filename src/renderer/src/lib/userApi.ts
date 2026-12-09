@@ -138,6 +138,7 @@ export interface UserSettings {
   // ── Navigation/layout ───────────────────────────────────────────────────
   nav_order?: ViewType[]
   nav_visibility?: Record<string, boolean>
+  side_nav_hidden?: Record<string, boolean>
   nav_control_order?: string[]
   nav_control_visibility?: Record<string, boolean>
   home_section_visibility?: Record<string, boolean>
