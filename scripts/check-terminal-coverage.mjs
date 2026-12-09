@@ -47,6 +47,7 @@ const NOT_APPLICABLE = {
   'heardleMatchApi.*': 'live versus match runs over a websocket; the REST queue calls are covered by daily versus',
   'notificationSocket.*': 'live notification websocket, not a request/response call',
   'radioChatSocket.*': 'live 999 FM chat websocket; `fmchat say` posts through it',
+  'versusSocket.*': 'live 1v1 match websocket for Wordle and HiLo; the queue is covered by `games versus` and the match plays on the Games page',
   'partySocket.startPartySocket': 'app startup: rejoins the party this device was in',
   'partySocket.sendPartyState': 'sent by partySync whenever a controller plays, pauses or seeks; `party` drives the player, not the socket',
   // Loaders and wrappers over endpoints that have their own command.

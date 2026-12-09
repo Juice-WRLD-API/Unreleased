@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.131** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.132** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -486,6 +486,30 @@ it draws its own `QueuePage` header.
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
 
+**Catalogue games.** HiLo, Leaked First, Beat Credit and Buy-In (backend
+`accounts/games.py`, `games_views.py`, `docs/34-games.md`; client
+`lib/gamesApi.ts`, `lib/catalogueGames.ts`, one page `CatalogueGameView`
+per game at `/hilo`, `/leaked-first`, `/beat-credit`, `/buy-in`, the hub
+`GamesHomeView` at `/games`; terminal `hilo`, `leakedfirst`, `beatcredit`,
+`buyin`, `games`). The daily set is built once per day (`GameDaily`,
+`manage.py build_game_dailies`, also lazily on the first request) and its
+payload never holds answers: each pick goes to `games/daily/check/` and the
+result is scored again on the server from the picks. Unlimited play builds
+rounds on the client from the hour-cached pools, which do carry answers, so
+the server replays unlimited runs against the pool and never trusts a sent
+score. Streak games end at the first miss; Buy-In is five rounds of 0-100.
+Buy-In reads finished, non-fake `GroupBuy` rows only and shows "not enough
+data yet" (`available: false`) without them. There is no XP: it waits for
+XP_LEVELS_PLAN.
+
+1v1 for Wordle and HiLo shares Heardle's socket (`/ws/heardle/match/`) and
+tables: `HeardleMatch`, `HeardleQueueEntry` and `HeardleVersusStats` carry a
+`game` (default `heardle`, so older Heardle clients are unchanged), and
+`HeardleVersusStats` is one row per user per game, not one per user. The
+Wordle and HiLo client is `lib/versusSocket.ts` + `GameVersusPanel`, chosen
+through `VersusPicker` (Heardle's Versus tab and the hub). Mount one versus
+panel at a time: each opens the socket, and two would both take the pairing.
+
 ---
 
 ## 5. The in-app terminal must keep up with the UI
@@ -782,6 +806,14 @@ entries that stop being true.
   strip must step aside: App leaves its strip out on the terminal page, whose
   header is the drag strip, and Sidebar drops its strips under a fullscreen
   terminal.
+
+- 2026-12-02: The web phones' `Segmented` (`components/mobile/Segmented.tsx`)
+  is built for two to four choices (equal-width segments); the port first
+  put the eight-game switcher in it, where every label truncates. A row that can grow past four
+  goes in a sideways-scrolling chip row (`gameShell`'s phone `GameSwitcher`).
+  `HeardleVersusStats` became one row per user and game: a lookup by user
+  alone (`.get(user=…)`, the old OneToOne `user.heardle_versus_stats`
+  accessor) now returns several rows or a manager; filter on `game` too.
 
 - 2026-11-30: The song dropped out for about half a second on the first visit
   to WRLD. The Edge light/widgets meter added the first AudioWorklet module

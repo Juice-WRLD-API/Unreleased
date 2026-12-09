@@ -77,6 +77,11 @@ export const DEFAULT_NAV_ORDER: ViewType[] = NAV_ITEMS.map((i) => i.view)
 const TAB_OF: Partial<Record<ViewType, ViewType>> = {
   wordle: 'heardle',
   tierlist: 'heardle',
+  games: 'heardle',
+  hilo: 'heardle',
+  leakedfirst: 'heardle',
+  beatcredit: 'heardle',
+  buyin: 'heardle',
   // openProfile lands contributor-only accounts here instead.
   'contributor-profile': 'editor-profile',
 }
@@ -91,7 +96,7 @@ const LS_LAST_GAME = 'unreleased:games:last'
 /** The view a tab click actually lands on. Games reopens on the game last
  *  played: with a round in progress in one of them, coming back to the tab and
  *  landing on the other reads as having lost it. */
-const GAME_VIEWS: ViewType[] = ['heardle', 'wordle', 'tierlist']
+const GAME_VIEWS: ViewType[] = ['heardle', 'wordle', 'tierlist', 'games', 'hilo', 'leakedfirst', 'beatcredit', 'buyin']
 
 export function tabEntryView(view: ViewType): ViewType {
   if (view !== 'heardle') return view

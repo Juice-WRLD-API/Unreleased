@@ -48,6 +48,11 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/news') return 'news'
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
+  if (pathname === '/games') return 'games'
+  if (pathname === '/hilo') return 'hilo'
+  if (pathname === '/leaked-first') return 'leakedfirst'
+  if (pathname === '/beat-credit') return 'beatcredit'
+  if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
   if (pathname === '/stats' || pathname === '/wrapped') return 'stats'
   if (pathname === '/thank-you') return 'thanks'
@@ -131,6 +136,8 @@ const AlbumsView = lazyView(() => import('./components/AlbumsView'))
 const NewsView = lazyView(() => import('./components/NewsView'))
 const HeardleView = lazyView(() => import('./components/HeardleView'))
 const WordleView = lazyView(() => import('./components/WordleView'))
+const GamesHomeView = lazyView(() => import('./components/GamesHomeView'))
+const CatalogueGameView = lazyView(() => import('./components/CatalogueGameView'))
 const TierlistView = lazyView(() => import('./components/TierlistView'))
 const StatsView = lazyView(() => import('./components/StatsView'))
 // Donors and administrators only - fetched the first time it opens.
@@ -222,6 +229,11 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'news' ? <NewsView />
       : v === 'heardle' ? <HeardleView />
       : v === 'wordle' ? <WordleView />
+      : v === 'games' ? <GamesHomeView />
+      : v === 'hilo' ? <CatalogueGameView game="hilo" />
+      : v === 'leakedfirst' ? <CatalogueGameView game="leaks" />
+      : v === 'beatcredit' ? <CatalogueGameView game="beats" />
+      : v === 'buyin' ? <CatalogueGameView game="buyin" />
       : v === 'tierlist' ? <TierlistView />
       : v === 'stats' ? <StatsView />
       : v === 'statistics' ? <StatisticsView />
