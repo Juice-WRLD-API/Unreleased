@@ -65,7 +65,7 @@ function RailButton({ label, active, unread, mentions, pinned, onClick, onContex
       <button onClick={onClick} onContextMenu={onContextMenu} title={label} aria-label={label} className="relative">
         {children}
         {pinned && (
-          <span className="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-surface-raised ring-[3px] ring-[var(--chat-rail)] flex items-center justify-center text-text-secondary">
+          <span className="absolute -top-1 -left-1 w-3.5 h-3.5 rounded-full bg-[var(--fill)] ring-[3px] ring-[var(--chat-rail)] flex items-center justify-center text-text-secondary">
             <Pin size={8} />
           </span>
         )}
@@ -106,7 +106,7 @@ function RecentDmButton({ conv, active, onClick, onContextMenu }: {
   return (
     <RailButton label={title} active={active} unread={count > 0} mentions={mention} onClick={onClick} onContextMenu={onContextMenu}>
       {conv.is_group || others.length > 1 ? (
-        <span className={`relative block w-11 h-11 bg-surface-raised transition-[border-radius] duration-200 ${active ? 'rounded-[14px]' : 'rounded-[22px] group-hover:rounded-[14px]'}`}>
+        <span className={`relative block w-11 h-11 bg-[var(--fill)] transition-[border-radius] duration-200 ${active ? 'rounded-[14px]' : 'rounded-[22px] group-hover:rounded-[14px]'}`}>
           {others.slice(0, 2).map((p, i) => (
             <span key={p.id} className={`absolute ${i === 0 ? 'top-0.5 left-0.5' : 'bottom-0.5 right-0.5'}`}>
               <ChatAvatar user={p.user} size={28} className={i === 1 ? 'ring-2 ring-[var(--chat-rail)]' : ''} />
@@ -116,7 +116,7 @@ function RecentDmButton({ conv, active, onClick, onContextMenu }: {
       ) : others[0] ? (
         <ChatAvatar user={others[0].user} size={44} presence className={`transition-[border-radius] duration-200 ${active ? 'rounded-[14px]' : 'rounded-[22px] group-hover:rounded-[14px]'}`} />
       ) : (
-        <span className={`w-11 h-11 flex items-center justify-center bg-surface-raised text-text-secondary transition-[border-radius,background-color,color] duration-200 ${active ? 'rounded-[14px]' : 'rounded-[22px] group-hover:rounded-[14px]'}`}>
+        <span className={`w-11 h-11 flex items-center justify-center bg-[var(--fill)] text-text-secondary transition-[border-radius,background-color,color] duration-200 ${active ? 'rounded-[14px]' : 'rounded-[22px] group-hover:rounded-[14px]'}`}>
           <MessagesSquare size={18} />
         </span>
       )}
@@ -295,10 +295,10 @@ export function ServerRail(): JSX.Element {
   )
 
   return (
-    <nav className="w-[72px] shrink-0 flex flex-col items-center gap-2 py-3 bg-[var(--chat-rail)] border-r border-[var(--border)] overflow-y-auto no-scrollbar" style={{ ['--chat-ring' as string]: 'var(--chat-rail)' }}>
+    <nav className="w-[72px] shrink-0 flex flex-col items-center gap-2 py-3 border-r border-[var(--glass-rim)] overflow-y-auto no-scrollbar" style={{ ['--chat-ring' as string]: 'var(--chat-rail)' }}>
       <RailButton label="Direct messages" active={activeServerId === null} mentions={dmUnread} onClick={() => selectServer(null)}>
         <span className={`w-11 h-11 flex items-center justify-center transition-[border-radius,background-color,color] duration-200 ${
-          activeServerId === null ? 'rounded-[14px] bg-accent text-white' : 'rounded-[22px] bg-surface-raised text-text-secondary group-hover:rounded-[14px] group-hover:bg-accent group-hover:text-white'
+          activeServerId === null ? 'rounded-[14px] bg-accent text-white' : 'rounded-[22px] bg-[var(--fill)] text-text-secondary group-hover:rounded-[14px] group-hover:bg-accent group-hover:text-white'
         }`}>
           <MessagesSquare size={20} />
         </span>
@@ -344,12 +344,12 @@ export function ServerRail(): JSX.Element {
         />
       )}
       <RailButton label="Create a server" active={false} onClick={() => openModal({ kind: 'create-server' })}>
-        <span className="w-11 h-11 rounded-[22px] group-hover:rounded-[14px] bg-surface-raised text-accent group-hover:bg-accent group-hover:text-white flex items-center justify-center transition-[border-radius,background-color,color] duration-200">
+        <span className="w-11 h-11 rounded-[22px] group-hover:rounded-[14px] bg-[var(--fill)] text-accent group-hover:bg-accent group-hover:text-white flex items-center justify-center transition-[border-radius,background-color,color] duration-200">
           <Plus size={22} />
         </span>
       </RailButton>
       <RailButton label="Discover servers" active={false} onClick={() => openModal({ kind: 'discover-servers' })}>
-        <span className="w-11 h-11 rounded-[22px] group-hover:rounded-[14px] bg-surface-raised text-text-secondary group-hover:bg-accent group-hover:text-white flex items-center justify-center transition-[border-radius,background-color,color] duration-200">
+        <span className="w-11 h-11 rounded-[22px] group-hover:rounded-[14px] bg-[var(--fill)] text-text-secondary group-hover:bg-accent group-hover:text-white flex items-center justify-center transition-[border-radius,background-color,color] duration-200">
           <Compass size={20} />
         </span>
       </RailButton>
@@ -427,7 +427,7 @@ function MyProfileCard({ onEditProfile, onClose }: { onEditProfile: () => void; 
         <UserCardBody user={me} bio={account?.bio}>
           <button
             onClick={() => { onEditProfile(); onClose() }}
-            className="mt-3 w-full flex items-center justify-center gap-2 rounded-xl bg-surface-raised hover:bg-surface-overlay px-3 py-2 text-sm font-semibold text-text-primary transition-colors"
+            className="mt-3 w-full flex items-center justify-center gap-2 rounded-xl bg-[var(--fill)] hover:bg-[var(--fill)] px-3 py-2 text-sm font-semibold text-text-primary transition-colors"
           >
             <Pencil size={13} />Edit Profile
           </button>
@@ -444,10 +444,10 @@ function MeFooter(): JSX.Element | null {
   const [open, setOpen] = useState(false)
   if (!me) return null
   return (
-    <div className="relative shrink-0 border-t border-[var(--border)] bg-[var(--chat-rail)]/40">
+    <div className="relative shrink-0 border-t border-[var(--glass-rim)]">
       <button
         onClick={() => setOpen(true)}
-        className="w-full px-2 py-2 flex items-center gap-2.5 text-left hover:bg-surface-overlay/50 transition-colors"
+        className="w-full px-2 py-2 flex items-center gap-2.5 text-left hover:bg-[var(--fill)] transition-colors"
       >
         <ChatAvatar user={me} size={32} presence />
         <div className="flex-1 min-w-0">
@@ -551,7 +551,7 @@ export function ChannelList({ serverId, onPicked, showFooter = true }: { serverI
         <button
           ref={menuBtnRef}
           onClick={() => setMenu((v) => !v)}
-          className="w-full h-14 flex items-center gap-2 px-4 border-b border-[var(--separator)] text-left hover:bg-surface-raised/50 max-md:active:bg-[var(--fill)] transition-colors"
+          className="w-full h-14 flex items-center gap-2 px-4 border-b border-[var(--separator)] text-left hover:bg-[var(--fill)] max-md:active:bg-[var(--fill)] transition-colors"
         >
           <span className="flex-1 min-w-0">
             <span className="block text-headline md:text-[15px] md:font-bold md:tracking-normal text-text-primary truncate">{server.name}</span>
@@ -648,7 +648,7 @@ export function ChannelList({ serverId, onPicked, showFooter = true }: { serverI
                       <button
                         onClick={() => { openRoom({ kind: 'channel', id: c.id }); onPicked?.() }}
                         className={`w-full flex items-center gap-2.5 md:gap-2 rounded-xl md:rounded-lg px-3 md:px-2 py-2.5 md:py-1.5 text-left transition-colors ${
-                          isActive ? 'bg-[var(--fill)] md:bg-surface-highest text-text-primary' : count > 0 ? 'text-text-primary hover:bg-surface-raised/70 max-md:active:bg-[var(--fill)]' : 'text-text-secondary md:text-text-muted hover:text-text-secondary hover:bg-surface-raised/70 max-md:active:bg-[var(--fill)]'
+                          isActive ? 'bg-[var(--fill)] md:bg-[var(--fill-strong)] text-text-primary' : count > 0 ? 'text-text-primary hover:bg-[var(--fill)] max-md:active:bg-[var(--fill)]' : 'text-text-secondary md:text-text-muted hover:text-text-secondary hover:bg-[var(--fill)] max-md:active:bg-[var(--fill)]'
                         }`}
                       >
                         <ChannelIcon isPrivate={c.is_private} className="shrink-0 opacity-80" />
@@ -809,7 +809,7 @@ function DmRow({ conv, pinned, muted, onPicked, onContextMenu, draggable, isDrag
       onDragEnd={onDragEnd}
       onDragOver={onDragOver}
       onDrop={onDrop}
-      className={`m-hairline w-full flex items-center gap-3 rounded-none md:rounded-xl px-4 md:px-2 py-2.5 md:py-2 text-left transition-colors ${isActive ? 'md:bg-surface-highest' : 'hover:bg-surface-raised/70'} max-md:active:bg-[var(--fill)] ${isDragging ? 'opacity-40' : ''} ${isDropTarget ? 'ring-2 ring-accent' : ''}`}
+      className={`m-hairline w-full flex items-center gap-3 rounded-none md:rounded-xl px-4 md:px-2 py-2.5 md:py-2 text-left transition-colors ${isActive ? 'md:bg-[var(--fill-strong)]' : 'hover:bg-[var(--fill)]'} max-md:active:bg-[var(--fill)] ${isDragging ? 'opacity-40' : ''} ${isDropTarget ? 'ring-2 ring-accent' : ''}`}
       style={{ ['--row-inset' as string]: `${16 + avatar + 12}px` }}
     >
       {conv.is_group || others.length !== 1 ? (
@@ -922,9 +922,9 @@ export function DmList({ onPicked, showFooter = true }: { onPicked?: () => void;
   return (
     <div className="flex-1 min-h-0 flex flex-col" style={{ ['--chat-ring' as string]: 'var(--surface)' }}>
       {/* Phones put "new message" on the Chat screen's large title instead. */}
-      <div className="h-14 shrink-0 hidden md:flex items-center gap-2 px-4 border-b border-[var(--border)]">
+      <div className="h-14 shrink-0 hidden md:flex items-center gap-2 px-4 border-b border-[var(--glass-rim)]">
         <h2 className="flex-1 text-[15px] font-bold text-text-primary">Direct messages</h2>
-        <button onClick={() => openModal({ kind: 'new-dm' })} title="New message" className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay">
+        <button onClick={() => openModal({ kind: 'new-dm' })} title="New message" className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--fill)]">
           <SquarePen size={17} />
         </button>
       </div>
@@ -938,7 +938,7 @@ export function DmList({ onPicked, showFooter = true }: { onPicked?: () => void;
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Find a conversation"
-            className="w-full rounded-lg bg-surface-raised border border-[var(--border)] px-2.5 py-1.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/50"
+            className="glass-field w-full rounded-lg px-2.5 py-1.5 text-sm text-text-primary placeholder:text-text-muted"
           />
         </div>
       )}

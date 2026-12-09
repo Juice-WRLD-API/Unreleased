@@ -9,7 +9,7 @@ export function Badge({ children, color = 'default' }: { children: string; color
     put:     'bg-violet-500/15 text-violet-400 border border-violet-500/25',
     delete:  'bg-red-500/15 text-red-400 border border-red-500/25',
     patch:   'bg-amber-500/15 text-amber-400 border border-amber-500/25',
-    default: 'bg-[var(--surface-raised)] text-text-muted border border-[var(--border)]',
+    default: 'bg-[var(--fill)] text-text-muted border border-[var(--glass-rim)]',
   }
   return (
     <span className={`inline-block text-[10px] font-bold uppercase tracking-widest px-1.5 py-0.5 rounded font-mono ${styles[color]}`}>
@@ -20,7 +20,7 @@ export function Badge({ children, color = 'default' }: { children: string; color
 
 export function Pre({ children }: { children: string }) {
   return (
-    <pre className="bg-[var(--surface-raised)] border border-[var(--border)] rounded-xl text-[11px] font-mono text-text-secondary p-4 overflow-x-auto whitespace-pre leading-relaxed">
+    <pre className="bg-[var(--fill)] rounded-xl text-[11px] font-mono text-text-secondary p-4 overflow-x-auto whitespace-pre leading-relaxed">
       {children}
     </pre>
   )
@@ -30,10 +30,10 @@ export function Table({ headers, rows }: { headers: string[]; rows: (string | JS
   const hl = useHighlight()
   const hlNodes = useHighlightNodes()
   return (
-    <div className="overflow-x-auto rounded-xl border border-[var(--border)]">
+    <div className="overflow-x-auto rounded-xl bg-[var(--fill)]">
       <table className="w-full text-sm">
         <thead>
-          <tr className="bg-[var(--surface-raised)] border-b border-[var(--border)]">
+          <tr className="border-b border-[var(--glass-rim)]">
             {headers.map(h => (
               <th key={h} className="text-left px-4 py-2.5 text-text-muted text-xs font-semibold uppercase tracking-wide">{hl(h)}</th>
             ))}
@@ -41,7 +41,7 @@ export function Table({ headers, rows }: { headers: string[]; rows: (string | JS
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className={`border-b border-[var(--border)] last:border-0 ${i % 2 === 0 ? '' : 'bg-[var(--surface-raised)]/40'}`}>
+            <tr key={i} className={`border-b border-[var(--glass-rim)] last:border-0 ${i % 2 === 0 ? '' : 'bg-[var(--fill)]'}`}>
               {row.map((cell, j) => (
                 <td key={j} className="px-4 py-2.5 text-text-secondary align-top">
                   {typeof cell === 'string' ? hl(cell) : hlNodes(cell)}

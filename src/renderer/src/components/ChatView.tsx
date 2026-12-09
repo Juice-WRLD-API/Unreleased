@@ -21,7 +21,7 @@ function pathForRoom(room: RoomRef | null): string {
 }
 
 function Centered({ children }: { children: React.ReactNode }): JSX.Element {
-  return <div className="flex-1 h-full flex flex-col items-center justify-center text-center px-8 bg-surface">{children}</div>
+  return <div className="flex-1 h-full flex flex-col items-center justify-center text-center px-8">{children}</div>
 }
 
 export default function ChatView(): JSX.Element {
@@ -68,10 +68,10 @@ export default function ChatView(): JSX.Element {
   if (!allowed) {
     return (
       <Centered>
-        <span className="w-14 h-14 rounded-2xl bg-surface-raised flex items-center justify-center text-text-muted mb-3"><ShieldAlert size={26} /></span>
+        <span className="glass-pane w-14 h-14 rounded-2xl flex items-center justify-center text-text-muted mb-3"><ShieldAlert size={26} /></span>
         <p className="text-base font-bold text-text-primary">Staff only</p>
         <p className="mt-1 text-sm text-text-muted max-w-xs">Chat is available to managers and administrators.</p>
-        <button onClick={() => setActiveView('home')} className="mt-4 px-4 py-2 rounded-xl bg-surface-raised text-sm font-semibold text-text-primary hover:bg-surface-overlay">Back home</button>
+        <button onClick={() => setActiveView('home')} className="mt-4 px-4 py-2 rounded-xl bg-[var(--fill)] text-sm font-semibold text-text-primary hover:bg-[var(--fill-strong)]">Back home</button>
       </Centered>
     )
   }

@@ -6,13 +6,14 @@ import { useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { errorMessage } from '../lib/format'
 import {
-  getLore, getLoreEvents, loreDateLabel, updateLore, updateLoreEvents,
+  getLore, getLoreEvents, loreDateLabel,
   type LoreEvent, type LorePage, type LoreSource,
 } from '../lib/loreApi'
 import { GlassSegmented } from './GlassSegmented'
 import { Segmented } from './mobile/Segmented'
 import { glassPillButton } from './glassControls'
 import { LoreShell } from './LoreShell'
+import { ArticleEditor, EventsEditor } from './LoreEditors'
 
 // Juice Lore (backend docs/37-lore-and-socials.md): the sourced article with
 // a contents list and numbered references, and the dated chronology. Every
@@ -284,68 +285,6 @@ function Chronology({ events, page }: { events: LoreEvent[]; page: LorePage | nu
   )
 }
 
-// ── Administrator editors ────────────────────────────────────────────────
-
-function ArticleEditor({ page, onSaved, onCancel }: { page: LorePage; onSaved: (p: LorePage) => void; onCancel: () => void }): JSX.Element {
-  const [title, setTitle] = useState(page.title)
-  const [body, setBody] = useState(page.body)
-  const [sources, setSources] = useState(() => JSON.stringify(page.sources, null, 1))
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const save = async (): Promise<void> => {
-    let parsed: LoreSource[]
-    try { parsed = JSON.parse(sources) } catch { setError('The source list is not valid JSON.'); return }
-    setSaving(true)
-    setError('')
-    try { onSaved(await updateLore({ title, body, sources: parsed })) } catch (e) { setError(errorMessage(e, "Couldn't save")) } finally { setSaving(false) }
-  }
-  const field = 'w-full rounded-xl bg-[var(--fill)] px-3 py-2 text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/40'
-  return (
-    <div className="space-y-3 max-w-4xl">
-      <label className="block text-xs text-text-muted">Title<input value={title} onChange={(e) => setTitle(e.target.value)} className={`${field} mt-1`} /></label>
-      <label className="block text-xs text-text-muted">
-        Article (Markdown; ## for chapters, ### for sections, [n] cites source n)
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={26} spellCheck className={`${field} mt-1 font-mono text-xs leading-5`} />
-      </label>
-      <label className="block text-xs text-text-muted">
-        Sources (JSON: n, title, publisher, date, url)
-        <textarea value={sources} onChange={(e) => setSources(e.target.value)} rows={12} spellCheck={false} className={`${field} mt-1 font-mono text-xs leading-5`} />
-      </label>
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      <div className="flex gap-2">
-        <button onClick={() => void save()} disabled={saving} className={glassPillButton(true)}>{saving ? 'Saving…' : 'Save'}</button>
-        <button onClick={onCancel} disabled={saving} className={glassPillButton(false)}>Cancel</button>
-      </div>
-    </div>
-  )
-}
-
-function EventsEditor({ events, onSaved, onCancel }: { events: LoreEvent[]; onSaved: (e: LoreEvent[]) => void; onCancel: () => void }): JSX.Element {
-  const [text, setText] = useState(() => JSON.stringify(events.map(({ date, text: t, sources }) => ({ date, text: t, sources })), null, 1))
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const save = async (): Promise<void> => {
-    let parsed: Array<Pick<LoreEvent, 'date' | 'text' | 'sources'>>
-    try { parsed = JSON.parse(text) } catch { setError('Not valid JSON.'); return }
-    setSaving(true)
-    setError('')
-    try { onSaved(await updateLoreEvents(parsed)) } catch (e) { setError(errorMessage(e, "Couldn't save")) } finally { setSaving(false) }
-  }
-  return (
-    <div className="space-y-3 max-w-4xl">
-      <label className="block text-xs text-text-muted">
-        Events (JSON: date as YYYY, YYYY-MM or YYYY-MM-DD, text, sources as numbers from the article&apos;s list). Saving replaces the whole chronology.
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={28} spellCheck={false} className="w-full rounded-xl bg-[var(--fill)] px-3 py-2 mt-1 font-mono text-xs leading-5 text-text-primary focus:outline-none focus:ring-2 focus:ring-accent/40" />
-      </label>
-      {error && <p className="text-sm text-red-400">{error}</p>}
-      <div className="flex gap-2">
-        <button onClick={() => void save()} disabled={saving} className={glassPillButton(true)}>{saving ? 'Saving…' : 'Save'}</button>
-        <button onClick={onCancel} disabled={saving} className={glassPillButton(false)}>Cancel</button>
-      </div>
-    </div>
-  )
-}
-
 // ── Page ─────────────────────────────────────────────────────────────────
 
 export default function LoreView(): JSX.Element {
@@ -384,7 +323,7 @@ export default function LoreView(): JSX.Element {
       scrollRef={scroller}
       actions={(
         <>
-          {isAdmin && page && !editing && (
+          {isAdmin && page && !editing && (tab === 'story' || events) && (
             <button onClick={() => setEditing(true)} className={glassPillButton(false)} title={tab === 'story' ? 'Edit the article' : 'Edit the chronology'}>
               <Pencil size={14} /> {!mobile && 'Edit'}
             </button>
@@ -407,9 +346,20 @@ export default function LoreView(): JSX.Element {
         ) : !page ? (
           <p className="text-text-muted text-sm text-center py-16">Loading…</p>
         ) : editing && tab === 'story' ? (
-          <ArticleEditor page={page} onSaved={(p) => { setPage(p); setEditing(false) }} onCancel={() => setEditing(false)} />
-        ) : editing && tab === 'chronology' ? (
-          <EventsEditor events={events ?? []} onSaved={(e) => { setEvents(e); setEditing(false) }} onCancel={() => setEditing(false)} />
+          <ArticleEditor
+            page={page}
+            events={events ?? []}
+            onSaved={(p) => { setPage(p); setEditing(false) }}
+            onCancel={() => setEditing(false)}
+            renderPreview={(p) => <Story page={p} scroller={scroller} mobile={mobile} />}
+          />
+        ) : editing && tab === 'chronology' && events ? (
+          <EventsEditor
+            events={events}
+            page={page}
+            onSaved={(e, p) => { setEvents(e); if (p) setPage(p); setEditing(false) }}
+            onCancel={() => setEditing(false)}
+          />
         ) : tab === 'story' ? (
           <Story page={page} scroller={scroller} mobile={mobile} />
         ) : events ? (

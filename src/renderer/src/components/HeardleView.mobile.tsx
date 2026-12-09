@@ -647,7 +647,7 @@ export default function HeardleView(): JSX.Element {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
       {/* crossOrigin is load-bearing: the silence analyser routes this element
           through a MediaElementSource, which emits pure silence for media

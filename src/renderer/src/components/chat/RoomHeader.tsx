@@ -33,7 +33,7 @@ export default function RoomHeader({ room, panel, onPanel, onBack }: {
   }, [onPanel])
 
   return (
-    <header className="h-14 shrink-0 flex items-center gap-1.5 md:gap-2 px-2 md:px-4 border-b border-[var(--separator)] bg-surface/80 backdrop-blur" style={{ ['--chat-ring' as string]: 'var(--surface)' }}>
+    <header className="h-14 shrink-0 flex items-center gap-1.5 md:gap-2 px-2 md:px-4 border-b border-[var(--glass-rim)]" style={{ ['--chat-ring' as string]: 'var(--surface)' }}>
       {/* Only the phone layout passes onBack (the room is a pushed screen there). */}
       {onBack && <BackButton onClick={onBack} />}
       <span className="text-text-muted shrink-0 flex items-center">{info.icon}</span>

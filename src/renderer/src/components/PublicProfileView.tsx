@@ -648,7 +648,7 @@ export default function PublicProfileView(): JSX.Element {
       </div>
 
       {isAdmin && !isOwnProfile && adminOpen && (
-        <div className="mb-4 p-4 rounded-[20px] md:rounded-xl md:border md:border-[var(--border)] bg-[var(--grouped)] md:bg-surface-overlay/50 space-y-3">
+        <div className="mb-4 p-4 glass-pane rounded-[20px] md:rounded-2xl space-y-3">
           <p className="text-footnote font-semibold text-text-secondary md:text-[10px] md:font-bold md:uppercase md:tracking-widest md:text-text-muted">Admin actions</p>
           {adminLoading ? (
             <div className="flex items-center gap-2 text-text-muted text-sm"><Loader2 size={14} className="animate-spin" /> Loading…</div>
@@ -757,7 +757,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Recently played */}
       {showPlayHistory && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide mb-3 shrink-0">
             <History size={15} /> Recently played
           </h2>
@@ -799,7 +799,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Wrapped */}
       {showPlayHistory && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <div className="flex items-center justify-between mb-3">
             <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide">
               <BarChart3 size={15} /> Wrapped
@@ -820,11 +820,11 @@ export default function PublicProfileView(): JSX.Element {
           ) : (
             <>
               <div className="flex gap-3 mb-3">
-                <div className="flex-1 rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-3.5 py-2.5">
+                <div className="flex-1 rounded-xl bg-[var(--fill)] px-3.5 py-2.5">
                   <p className="text-text-muted text-[10px] font-semibold uppercase tracking-widest mb-1">Total plays</p>
                   <p className="text-text-primary text-lg font-bold tabular-nums">{wrappedStats.totalPlays.toLocaleString()}</p>
                 </div>
-                <div className="flex-1 rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-3.5 py-2.5">
+                <div className="flex-1 rounded-xl bg-[var(--fill)] px-3.5 py-2.5">
                   <p className="text-text-muted text-[10px] font-semibold uppercase tracking-widest mb-1">Listening time</p>
                   <p className="text-text-primary text-lg font-bold tabular-nums">{formatListeningTime(wrappedStats.totalSeconds)}</p>
                 </div>
@@ -863,7 +863,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Public playlists */}
       {showPlaylists && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide mb-3 shrink-0">
             <ListMusic size={15} /> Playlists
           </h2>
@@ -893,7 +893,7 @@ export default function PublicProfileView(): JSX.Element {
       {/* Public tier lists - each list is opted in on its own (is_public),
           so there's no profile-wide flag gating this card. */}
       {publicTierlists.length > 0 && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide mb-3 shrink-0">
             <Rows3 size={15} /> Tier lists
           </h2>

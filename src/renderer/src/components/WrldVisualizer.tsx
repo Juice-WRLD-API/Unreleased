@@ -422,8 +422,8 @@ export default function WrldVisualizer({
       <div
         ref={toolbarRef}
         // Below a top-docked floating nav pill only when they'd overlap.
-        style={underPill ? { top: 'calc(var(--nav-pill-top, 0px) + 1rem)' } : { top: '1rem' }}
-        className={`absolute right-4 z-40 flex items-center gap-0.5 p-[5px] rounded-[14px] bg-black/40 backdrop-blur-xl border border-white/10 transition-[opacity,transform] duration-300 ${
+        style={{ top: underPill ? 'calc(var(--nav-pill-top, 0px) + 1rem)' : '1rem', right: 'calc(var(--wrld-right, 0px) + 1rem)' }}
+        className={`absolute z-40 flex items-center gap-0.5 p-[5px] rounded-[14px] bg-black/40 backdrop-blur-xl border border-white/10 transition-[opacity,transform] duration-300 ${
           idle && !showSettings && !showVideos ? 'opacity-0 -translate-y-1.5 pointer-events-none' : ''
         }`}
         onMouseEnter={() => { overToolbar.current = true }}

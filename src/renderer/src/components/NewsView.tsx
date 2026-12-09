@@ -27,6 +27,8 @@ import { lazyOverlay } from '../lib/lazyView'
 import ChangesFeedPanel from './ChangesFeedPanel'
 import Markdown from './Markdown'
 import { LazyImg } from './LazyImg'
+import { GlassSegmented } from './GlassSegmented'
+import { glassPillButton, glassToolButton } from './glassControls'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareNewsModal = lazyOverlay(() => import('./chat/ShareNewsModal'))
@@ -111,10 +113,10 @@ function FeaturedCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu
       <button
         onClick={() => onOpen(item)}
         onContextMenu={(e) => { e.preventDefault(); onContextMenu(item, e) }}
-        className="w-full text-left rounded-2xl overflow-hidden border border-[var(--border)] bg-[var(--surface-raised)] hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 transition-all duration-200 block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="glass-pane glass-press w-full text-left rounded-2xl overflow-hidden block cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
       >
         {item.image_url ? (
-          <div className="relative aspect-[16/7] w-full overflow-hidden bg-[var(--surface-overlay)]">
+          <div className="relative aspect-[16/7] w-full overflow-hidden bg-[var(--fill)]">
             <LazyImg
               src={ensureHttpsMediaUrl(item.image_url) ?? undefined}
               alt=""
@@ -154,10 +156,10 @@ function NewsCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu }: 
       <button
         onClick={() => onOpen(item)}
         onContextMenu={(e) => { e.preventDefault(); onContextMenu(item, e) }}
-        className="w-full h-full text-left flex flex-col rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface-raised)] hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 hover:-translate-y-0.5 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        className="glass-pane glass-press w-full h-full text-left flex flex-col rounded-2xl overflow-hidden cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
       >
         {item.image_url && (
-          <div className="w-full aspect-[16/9] shrink-0 overflow-hidden bg-[var(--surface-overlay)]">
+          <div className="w-full aspect-[16/9] shrink-0 overflow-hidden bg-[var(--fill)]">
             <LazyImg
               src={ensureHttpsMediaUrl(item.image_url) ?? undefined}
               alt=""
@@ -186,13 +188,13 @@ function NewsCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu }: 
 
 function SkeletonCard() {
   return (
-    <div className="rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface-raised)] animate-pulse">
-      <div className="w-full aspect-[16/9] bg-[var(--surface-overlay)]" />
+    <div className="glass-pane rounded-2xl overflow-hidden animate-pulse">
+      <div className="w-full aspect-[16/9] bg-[var(--fill)]" />
       <div className="space-y-2 p-3.5">
-        <div className="h-3 w-20 rounded bg-[var(--surface-overlay)]" />
-        <div className="h-4 w-3/4 rounded bg-[var(--surface-overlay)]" />
-        <div className="h-3 w-full rounded bg-[var(--surface-overlay)]" />
-        <div className="h-3 w-2/3 rounded bg-[var(--surface-overlay)]" />
+        <div className="h-3 w-20 rounded bg-[var(--fill)]" />
+        <div className="h-4 w-3/4 rounded bg-[var(--fill)]" />
+        <div className="h-3 w-full rounded bg-[var(--fill)]" />
+        <div className="h-3 w-2/3 rounded bg-[var(--fill)]" />
       </div>
     </div>
   )
@@ -201,7 +203,7 @@ function SkeletonCard() {
 function EmptyState({ canManage, onCompose }: { canManage: boolean; onCompose: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-24 px-6">
-      <div className="w-16 h-16 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center mb-4">
+      <div className="glass-pane w-16 h-16 rounded-2xl flex items-center justify-center mb-4">
         <Newspaper size={28} className="text-text-muted" />
       </div>
       <h2 className="text-text-primary font-semibold mb-1">No news here yet</h2>
@@ -211,7 +213,7 @@ function EmptyState({ canManage, onCompose }: { canManage: boolean; onCompose: (
       {canManage && (
         <button
           onClick={onCompose}
-          className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold bg-accent text-white hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className="mt-4 inline-flex items-center gap-1.5 h-10 md:h-9 px-4 rounded-full text-sm font-semibold bg-accent text-white hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         >
           <Plus size={15} /> Write the first post
         </button>
@@ -225,7 +227,7 @@ function EmptyState({ canManage, onCompose }: { canManage: boolean; onCompose: (
 function AudioAttachment({ attachment }: { attachment: NewsAttachment }) {
   const [broken, setBroken] = useState(false)
   return (
-    <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] overflow-hidden">
+    <div className="glass-pane rounded-xl overflow-hidden">
       <div className="flex items-center gap-3 px-3 py-2.5">
         <Paperclip size={15} className="text-text-muted shrink-0" />
         <span className="text-sm text-text-primary truncate flex-1">{attachment.name}</span>
@@ -241,7 +243,7 @@ function AudioAttachment({ attachment }: { attachment: NewsAttachment }) {
       </div>
       <div className="px-3 pb-3">
         {broken ? (
-          <div className="h-9 rounded-md bg-surface-overlay flex items-center justify-center text-[11px] text-text-muted">
+          <div className="h-9 rounded-md bg-[var(--fill)] flex items-center justify-center text-[11px] text-text-muted">
             Preview unavailable
           </div>
         ) : (
@@ -267,7 +269,7 @@ function AttachmentList({ attachments }: { attachments: NewsAttachment[] }) {
       {images.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {images.map((a, i) => (
-            <a key={i} href={ensureHttpsMediaUrl(a.url) ?? a.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl overflow-hidden border border-[var(--border)] bg-[var(--surface-overlay)] hover:border-accent/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50">
+            <a key={i} href={ensureHttpsMediaUrl(a.url) ?? a.url} target="_blank" rel="noopener noreferrer" className="block rounded-xl overflow-hidden bg-[var(--fill)] hover:opacity-90 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50">
               <LazyImg src={ensureHttpsMediaUrl(a.url) ?? undefined} alt={a.name} className="w-full aspect-square object-cover" />
             </a>
           ))}
@@ -289,7 +291,7 @@ function AttachmentList({ attachments }: { attachments: NewsAttachment[] }) {
               download={a.name}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-raised)] px-3 py-2.5 hover:border-accent/40 transition-colors group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              className="glass-pane glass-press flex items-center gap-3 rounded-xl px-3 py-2.5 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
             >
               <Paperclip size={15} className="text-text-muted shrink-0" />
               <span className="text-sm text-text-primary truncate flex-1">{a.name}</span>
@@ -315,6 +317,7 @@ function ArticleDetail({ item, channelLabel, onBack, canManage, onEdit, onDelete
   canShareToChat: boolean
   onShare: (item: NewsItem) => void
 }) {
+  const isMobile = useIsMobile()
   const [linkCopied, setLinkCopied] = useState(false)
   const copyLink = async (): Promise<void> => {
     try {
@@ -328,28 +331,30 @@ function ArticleDetail({ item, channelLabel, onBack, canManage, onEdit, onDelete
       <div className="flex items-center gap-2 mb-4">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-1 text-body md:text-sm md:tracking-normal text-accent md:text-text-muted hover:text-text-primary max-md:active:opacity-60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 rounded-lg"
+          className={isMobile ? "inline-flex items-center gap-1 text-body md:text-sm md:tracking-normal text-accent md:text-text-muted hover:text-text-primary max-md:active:opacity-60 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 rounded-lg" : glassPillButton(false)}
         >
-          <ChevronLeft size={16} /> Back to news
+          <ChevronLeft size={14} /> Back to news
         </button>
-        <div className="ml-auto flex items-center gap-1">
-          <button onClick={() => void copyLink()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50">{linkCopied ? <Check size={13} /> : <Link2 size={13} />} {linkCopied ? 'Link copied' : 'Copy link'}</button>
+        <div className="ml-auto flex items-center gap-2 flex-wrap justify-end">
+          <button onClick={() => void copyLink()} className={glassPillButton(linkCopied)}>{linkCopied ? <Check size={13} /> : <Link2 size={13} />} {linkCopied ? 'Link copied' : 'Copy link'}</button>
           {canShareToChat && (
-            <button onClick={() => onShare(item)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"><Share2 size={13} /> Share to chat</button>
+            <button onClick={() => onShare(item)} className={glassPillButton(false)}><Share2 size={13} /> Share to chat</button>
           )}
           {canManage && (
             <>
-              <button onClick={() => onEdit(item)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"><Pencil size={13} /> Edit</button>
-              <button onClick={() => onDelete(item)} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-text-secondary hover:text-red-400 hover:bg-surface-raised transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"><Trash2 size={13} /> Delete</button>
+              <button onClick={() => onEdit(item)} className={glassPillButton(false)}><Pencil size={13} /> Edit</button>
+              <button onClick={() => onDelete(item)} className={`${glassPillButton(false)} hover:!text-red-400`}><Trash2 size={13} /> Delete</button>
             </>
           )}
         </div>
       </div>
+      <article className="glass-pane rounded-2xl overflow-hidden">
       {item.image_url && (
-        <div className="aspect-[16/7] w-full overflow-hidden rounded-2xl bg-[var(--surface-overlay)] mb-5">
+        <div className="aspect-[16/7] w-full overflow-hidden bg-[var(--fill)]">
           <img src={ensureHttpsMediaUrl(item.image_url) ?? undefined} alt="" className="w-full h-full object-cover" />
         </div>
       )}
+      <div className="p-5 md:p-7">
       <div className="flex items-center gap-2 mb-3 flex-wrap">
         {item.featured && <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest text-accent"><Star size={11} className="fill-current" /> Featured</span>}
         {channelLabel && <CategoryTag label={channelLabel} />}
@@ -360,6 +365,8 @@ function ArticleDetail({ item, channelLabel, onBack, canManage, onEdit, onDelete
       <h1 className="text-text-primary text-2xl font-bold leading-tight mb-4">{item.title}</h1>
       <Markdown>{item.body}</Markdown>
       {item.attachments.length > 0 && <AttachmentList attachments={item.attachments} />}
+      </div>
+      </article>
     </div>
   )
 }
@@ -550,9 +557,9 @@ export default function NewsView(): JSX.Element {
   const tabs: NewsChannel[] = [{ id: ALL_CHANNEL, label: 'All' }, ...channels]
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="flex-shrink-0 px-4 md:px-6 pt-1 md:pt-6 pb-0 border-b border-[var(--separator)] md:border-[var(--border)]">
+      <div className="flex-shrink-0 px-4 md:px-6 pt-1 md:pt-6 pb-0 md:pb-3 border-b border-[var(--separator)] md:border-b-0">
         <div className="flex items-center gap-2 md:gap-3 mb-3 md:mb-4">
           {/* Phones: the round glass back button every pushed mobile page uses. */}
           <span className="md:hidden shrink-0">
@@ -568,14 +575,14 @@ export default function NewsView(): JSX.Element {
           </button>
           <h1 className="text-title2 md:text-xl md:font-bold md:tracking-normal text-text-primary">News</h1>
           {mode === 'news' && (
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex items-center gap-2">
             {channel !== ALL_CHANNEL && (
               <button
                 onClick={toggleSubscribe}
                 title={subscribed ? `Following - notify me of new ${channelLabel(channel) ?? ''} posts` : 'Follow for notifications'}
                 aria-label={subscribed ? 'Unfollow channel' : 'Follow channel for notifications'}
                 aria-pressed={subscribed}
-                className={`p-1.5 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${subscribed ? 'text-accent hover:bg-surface-overlay' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'}`}
+                className={glassToolButton(subscribed)}
               >
                 {subscribed ? <Bell size={16} /> : <BellOff size={16} />}
               </button>
@@ -585,7 +592,7 @@ export default function NewsView(): JSX.Element {
                 onClick={() => setChannelsOpen(true)}
                 title="Manage channels"
                 aria-label="Manage channels"
-                className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                className={glassToolButton(false)}
               >
                 <Settings2 size={16} />
               </button>
@@ -594,7 +601,7 @@ export default function NewsView(): JSX.Element {
               onClick={() => setSort((s) => (s === 'newest' ? 'oldest' : 'newest'))}
               title={sort === 'newest' ? 'Newest first - switch to oldest' : 'Oldest first - switch to newest'}
               aria-label={sort === 'newest' ? 'Sort: newest first, switch to oldest' : 'Sort: oldest first, switch to newest'}
-              className="flex items-center gap-1 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              className={glassPillButton(false)}
             >
               {sort === 'newest' ? <ArrowDownWideNarrow size={15} /> : <ArrowUpWideNarrow size={15} />}
               <span className="text-xs hidden sm:inline">{sort === 'newest' ? 'Newest' : 'Oldest'}</span>
@@ -604,14 +611,14 @@ export default function NewsView(): JSX.Element {
               disabled={loading}
               title="Refresh"
               aria-label="Refresh news"
-              className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              className={glassToolButton(false)}
             >
               <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
             </button>
             {canPost && (
               <button
                 onClick={openNew}
-                className="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full md:rounded-lg text-sm font-semibold bg-accent text-white hover:opacity-90 max-md:active:opacity-80 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                className="ml-1 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold bg-accent text-white hover:opacity-90 max-md:active:opacity-80 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
               >
                 <Plus size={15} /> New post
               </button>
@@ -619,6 +626,9 @@ export default function NewsView(): JSX.Element {
           </div>
           )}
         </div>
+        {/* Phones keep the segmented control and channel chips; desktop
+            uses the glass pill tabs. */}
+        <div className="md:hidden">
         {/* Primary tabs */}
         {/* Phones: an iOS segmented control; desktop keeps its tab buttons. */}
         <div className="flex gap-1 mb-3 md:mb-1 p-0.5 md:p-0 rounded-full md:rounded-none bg-[var(--fill)] md:bg-transparent">
@@ -657,10 +667,29 @@ export default function NewsView(): JSX.Element {
           ))}
         </div>
         )}
+        </div>
+        <div className="hidden md:flex items-center gap-2 min-w-0">
+          <GlassSegmented
+            ariaLabel="News or feed"
+            className="shrink-0"
+            value={mode}
+            onChange={setMode}
+            options={[{ value: 'news', label: 'News' }, { value: 'feed', label: 'Feed' }]}
+          />
+          {mode === 'news' && (
+            <GlassSegmented
+              ariaLabel="Channel"
+              className="min-w-0"
+              value={channel}
+              onChange={setChannel}
+              options={tabs.map((ch) => ({ value: ch.id, label: ch.label }))}
+            />
+          )}
+        </div>
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-player">
+      <div className="flex-1 overflow-y-auto p-4 md:px-6 md:pt-3 pb-player">
         {mode === 'feed' ? (
           <ChangesFeedPanel />
         ) : selected ? (
@@ -678,7 +707,7 @@ export default function NewsView(): JSX.Element {
           <div className="max-w-6xl mx-auto">
             {loading ? (
               <div className="space-y-4">
-                <div className="rounded-2xl aspect-[16/7] w-full bg-[var(--surface-raised)] border border-[var(--border)] animate-pulse" />
+                <div className="glass-pane rounded-2xl aspect-[16/7] w-full animate-pulse" />
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                   {Array.from({ length: 6 }).map((_, i) => <SkeletonCard key={i} />)}
                 </div>
@@ -689,7 +718,7 @@ export default function NewsView(): JSX.Element {
                 <p className="text-sm text-text-secondary mb-4">{error}</p>
                 <button
                   onClick={load}
-                  className="px-4 py-2 rounded-lg text-sm font-medium bg-[var(--surface-raised)] border border-[var(--border)] text-text-primary hover:border-accent/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+                  className={glassPillButton(false)}
                 >
                   Try again
                 </button>

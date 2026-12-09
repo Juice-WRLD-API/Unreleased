@@ -58,7 +58,7 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
   // (see App.tsx), so it never covers this row.
   return (
     <div className="flex mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar" data-native-wheel>
-      <div className="inline-flex shrink-0 mx-auto rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 p-0.5">
+      <div className="glass-seg glass-specular shrink-0 mx-auto">
         {GAMES.map((g) => (
           <button
             key={g.id}

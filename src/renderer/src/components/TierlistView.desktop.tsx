@@ -17,7 +17,7 @@ import { GameSwitcher, GameBackdrop } from './gameShell'
 import { useTierlistData, MAX_TIERS } from '../hooks/useTierlistData'
 import { ListsPanelBody, FiltersPanelBody, TierlistViewer } from './TierlistPanels'
 import { SearchHelpButton } from './SearchHelpPopover'
-import { GLASS_SEARCH_WRAP } from './glassControls'
+import { GLASS_SEARCH_WRAP, glassToolButton } from './glassControls'
 
 // ─── Pieces ───────────────────────────────────────────────────────────────────
 
@@ -268,14 +268,14 @@ export default function TierlistView(): JSX.Element {
     : filters.eras.length ? filters.eras.join(', ') : null
 
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
 
       <div className="absolute top-4 left-4 z-20">
         <button
           onClick={() => setActiveView(previousView && previousView !== 'tierlist' ? previousView : 'wrld')}
           title="Back"
-          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
         >
           <ChevronLeft size={22} />
         </button>
@@ -284,21 +284,21 @@ export default function TierlistView(): JSX.Element {
         <button
           onClick={() => setShowLists(true)}
           title="Your tier lists"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <Library size={20} />
         </button>
         <button
           onClick={() => setShowFilters(true)}
           title="Song pool"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <Settings2 size={20} />
         </button>
         <button
           onClick={handleReset}
           title="Clear this tier list's rankings"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <RotateCcw size={20} />
         </button>
@@ -317,7 +317,7 @@ export default function TierlistView(): JSX.Element {
             <button
               onClick={() => setShowLists(true)}
               title="Switch tier list"
-              className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-raised)]/60 hover:border-accent/40 transition-colors"
+              className="glass-field glass-specular relative mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full"
             >
               <span className="text-sm font-semibold text-text-primary max-w-[18rem] truncate">{list.name}</span>
               {!poolLoading && (
@@ -385,7 +385,7 @@ export default function TierlistView(): JSX.Element {
             <Plus size={14} /> Add tier
           </button>
 
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/40 p-3">
+          <div className="glass-pane rounded-2xl p-3">
             <div className="flex items-center gap-2 mb-3">
               <Music2 size={14} className="text-text-muted shrink-0" />
               <span className="text-xs font-bold uppercase tracking-widest text-text-muted">Unranked</span>

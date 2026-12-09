@@ -679,7 +679,9 @@ export default function WrldView(): JSX.Element {
   // ── Render ────────────────────────────────────────────────────────────────────
 
   const inner = (
-    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden">
+    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
+      // A docked side sidebar floats over WRLD (App.tsx sideOverlay).
+      style={{ '--wrld-left': fullscreen ? '0px' : 'var(--nav-side-l, 0px)', '--wrld-right': fullscreen ? '0px' : 'var(--nav-side-r, 0px)' } as React.CSSProperties}>
 
       <>
           {/* Background - the cover's blurred art, or (artwork colors off / Settings ▸ Appearance)
@@ -945,7 +947,7 @@ export default function WrldView(): JSX.Element {
           </div>
 
           {/* Desktop layout */}
-          <div className="hidden md:flex relative z-10 flex-1 h-full overflow-hidden" style={hideForViz}>
+          <div className="hidden md:flex relative z-10 flex-1 h-full overflow-hidden" style={{ marginLeft: 'var(--wrld-left)', marginRight: 'var(--wrld-right)', ...hideForViz }}>
 
             {/* Left column - Apple Music style. A true 50/50 split with the
                 lyrics column, not a narrow fixed-width sidebar next to a huge
@@ -1105,8 +1107,10 @@ export default function WrldView(): JSX.Element {
                     <SlidersHorizontal size={14} />
                   </button>
                   <button
-                    onClick={toggleMute}
-                    title={volume === 0 ? 'Unmute' : 'Mute'}
+                    ref={outputBtnRef}
+                    onClick={() => { setShowOutputPicker(false); toggleMute() }}
+                    onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+                    title={outputDevices.length > 1 ? `${volume === 0 ? 'Unmute' : 'Mute'} · right-click for audio output` : volume === 0 ? 'Unmute' : 'Mute'}
                     className="shrink-0 transition-opacity hover:opacity-70"
                     style={{ color: txtTer }}
                   >
@@ -1142,17 +1146,6 @@ export default function WrldView(): JSX.Element {
                       {Math.round(volume * 100)}%
                     </span>
                   </div>
-                  {outputDevices.length > 1 && (
-                    <button
-                      ref={outputBtnRef}
-                      onClick={openOutputPicker}
-                      title="Audio output"
-                      className="shrink-0 transition-opacity hover:opacity-70"
-                      style={{ color: audioOutput ? 'var(--accent)' : txtTer }}
-                    >
-                      <Volume2 size={14} />
-                    </button>
-                  )}
                 </div>
               </div>
 

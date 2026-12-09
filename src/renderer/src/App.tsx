@@ -390,13 +390,35 @@ export default function App(): JSX.Element {
   useEffect(() => { useStore.getState()._flushReports() }, [])
 
   const scrollUnder = !isMobile && SCROLL_UNDER.includes(bgView)
+  // On WRLD a docked left/right sidebar floats over <main> instead of sitting
+  // beside it, so WRLD's scene runs behind it; --nav-side-l / --nav-side-r say
+  // how much it covers and WrldView insets its content by that. The view box
+  // is padded by the same amount, so the page kept mounted under WRLD keeps
+  // its width and doesn't reflow when WRLD opens or closes.
+  const wrldFullscreen = useStore((s) => s.wrldFullscreen)
+  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill'
+    && (sidebarPosition === 'left' || sidebarPosition === 'right')
+    && activeView === 'wrld' && !wrldFullscreen
+  const navSideRef = useRef<HTMLDivElement>(null)
+  const navSideProp = sidebarPosition === 'right' ? '--nav-side-r' : '--nav-side-l'
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const el = navSideRef.current
+    if (!sideOverlay || !el) return
+    const publish = (): void => root.style.setProperty(navSideProp, `${el.offsetWidth}px`)
+    publish()
+    const ro = new ResizeObserver(publish)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.style.removeProperty(navSideProp) }
+  }, [sideOverlay, navSideProp])
+
   return (
     <UserCardHost>
     <div className="app-shell flex flex-col overflow-hidden">
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
       {/* Sidebar stays first in the DOM; reverse variants place it visually
           on the right/bottom without reordering focus/tab order. */}
-      <div className={`flex flex-1 overflow-hidden ${
+      <div className={`relative flex flex-1 overflow-hidden ${
         sidebarPosition === 'right' ? 'flex-row-reverse'
           : sidebarPosition === 'top' ? 'flex-col'
           : sidebarPosition === 'bottom' ? 'flex-col-reverse'
@@ -404,7 +426,10 @@ export default function App(): JSX.Element {
       }`}>
         {!isMobile && (autoHideNav || navStyle === 'pill')
           ? <AutoHideNav position={sidebarPosition} autoHide={autoHideNav && navStyle !== 'pill'} pill={navStyle === 'pill'}><Sidebar /></AutoHideNav>
-          : <Sidebar />}
+          // One wrapper either way (display: contents when docked), so
+          // switching to the overlay doesn't remount the sidebar. z-40: over
+          // WRLD's z-30 overlay inside <main>.
+          : <div ref={navSideRef} className={sideOverlay ? `absolute inset-y-0 ${sidebarPosition === 'right' ? 'right-0' : 'left-0'} z-40 flex` : 'contents'}><Sidebar /></div>}
         <main
           className="flex-1 overflow-hidden flex flex-col relative"
           // Reserve the phone status-bar inset by default; a mobile view that
@@ -439,7 +464,8 @@ export default function App(): JSX.Element {
             paddingBottom: isMobile && !MOBILE_SCROLL_UNDER.includes(bgView) ? 'var(--dock-h)' : undefined,
           }}
         >
-          <div className="flex-1 overflow-hidden flex relative">
+          <div className="flex-1 overflow-hidden flex relative"
+            style={sideOverlay ? { [sidebarPosition === 'right' ? 'paddingRight' : 'paddingLeft']: `var(${navSideProp}, 0px)` } : undefined}>
             {/* The view's own box. A view on SCROLL_UNDER runs under the
                 floating player and pads its scroller (.pb-player); any other
                 ends above it. */}

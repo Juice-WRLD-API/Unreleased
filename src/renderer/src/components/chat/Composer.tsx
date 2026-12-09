@@ -1202,14 +1202,14 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       {commandBusy && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-surface-raised/70 px-2.5 py-1.5 text-xs text-text-muted">
+        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-[var(--fill)] px-2.5 py-1.5 text-xs text-text-muted">
           <Loader2 size={13} className="shrink-0 animate-spin" />
           <span>Running /{commandBusy}...</span>
         </div>
       )}
 
       {replyTo && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-surface-raised/70 px-2.5 py-1.5 text-xs">
+        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-[var(--fill)] px-2.5 py-1.5 text-xs">
           <CornerUpLeft size={13} className="shrink-0 text-text-muted" />
           <span className="shrink-0 font-semibold text-text-secondary">Replying to {displayName(replyTo.author)}</span>
           <span className="min-w-0 flex-1 truncate text-text-muted">{replyPreview || (replyTo.attachments.length ? 'Attachment' : '')}</span>
@@ -1220,7 +1220,7 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       <div
-        className={`rounded-[22px] md:rounded-2xl border bg-surface-raised/70 transition-colors ${
+        className={`rounded-[22px] md:rounded-2xl glass-pane border transition-colors ${
           disabledReason ? 'border-[var(--border)] opacity-70' : 'border-[var(--border)] focus-within:border-accent/50'
         }`}
       >

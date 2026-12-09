@@ -301,7 +301,7 @@ export default function TierlistView(): JSX.Element {
     : filters.eras.length ? filters.eras.join(', ') : null
 
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
 
       {/* Corner controls - the hero owns the middle, so navigation and the

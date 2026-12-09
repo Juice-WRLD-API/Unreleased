@@ -3216,9 +3216,16 @@ export default function Player(): JSX.Element {
 
           <span className="bar-rule" aria-hidden />
 
-          {/* Volume: mute + slider + output picker */}
+          {/* Volume: mute + slider. Right-clicking mute picks the output
+              device (only offered when there's more than one). */}
           <div className="flex items-center gap-1">
-            <button onClick={toggleMute} className="bar-tool" title={volume === 0 ? 'Unmute' : 'Mute'}>
+            <button
+              ref={outputBtnRef}
+              onClick={() => { setShowOutputPicker(false); toggleMute() }}
+              onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+              className="bar-tool"
+              title={outputDevices.length > 1 ? `${isMuted ? 'Unmute' : 'Mute'} · right-click for audio output` : isMuted ? 'Unmute' : 'Mute'}
+            >
               {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
 
@@ -3232,17 +3239,6 @@ export default function Player(): JSX.Element {
                 onChange={handleVolumeChange} className="w-full block"
                 style={{ '--val': `${volume * 100}%` } as React.CSSProperties} />
             </div>
-
-            {outputDevices.length > 1 && (
-              <button
-                ref={outputBtnRef}
-                onClick={openOutputPicker}
-                title="Audio output"
-                className={`bar-tool ${audioOutput ? 'is-on' : ''}`}
-              >
-                <Volume2 size={14} />
-              </button>
-            )}
           </div>
 
           <button
