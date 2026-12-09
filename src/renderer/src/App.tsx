@@ -32,7 +32,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'lore', 'socials']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
@@ -59,6 +59,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/status') return 'status'
   if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
   if (pathname === '/grails') return 'grails'
+  if (pathname === '/lore') return 'lore'
+  if (pathname === '/socials') return 'socials'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -163,6 +165,8 @@ const ThankYouView = lazyView(() => import('./components/ThankYouView'))
 const StatusView = lazyView(() => import('./components/StatusView'))
 const PartyView = lazyView(() => import('./components/PartyView'))
 const GrailsView = lazyView(() => import('./components/GrailsView'))
+const LoreView = lazyView(() => import('./components/LoreView'))
+const SocialsView = lazyView(() => import('./components/SocialsView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -223,6 +227,8 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'status' ? <StatusView />
       : v === 'party' ? <PartyView />
       : v === 'grails' ? <GrailsView />
+      : v === 'lore' ? <LoreView />
+      : v === 'socials' ? <SocialsView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />

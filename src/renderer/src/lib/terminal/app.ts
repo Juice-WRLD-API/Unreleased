@@ -24,6 +24,7 @@ const VIEWS: Record<string, ViewType> = {
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', editor: 'editor', library: 'library', contributor: 'contributor',
   albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails',
+  lore: 'lore', story: 'lore', socials: 'socials',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'library', 'app', 'developer', 'about']
 const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'ip-blocklist', 'logs']

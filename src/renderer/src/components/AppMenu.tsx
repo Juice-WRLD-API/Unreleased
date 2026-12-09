@@ -386,6 +386,10 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
       entries: [
         { kind: 'item', label: 'API docs', onClick: run(() => setActiveView('docs')) },
         { kind: 'item', label: 'Service status', onClick: run(() => setActiveView('status')) },
+        { kind: 'sep' },
+        { kind: 'item', label: "Juice WRLD's story", onClick: run(() => setActiveView('lore')) },
+        { kind: 'item', label: 'Official socials', onClick: run(() => setActiveView('socials')) },
+        { kind: 'sep' },
         { kind: 'item', label: 'Keyboard shortcuts', onClick: run(() => openSettings('shortcuts')) },
         { kind: 'item', label: 'Send feedback…', onClick: run(() => openReport({ kind: 'feedback' })) },
         { kind: 'sep' },
