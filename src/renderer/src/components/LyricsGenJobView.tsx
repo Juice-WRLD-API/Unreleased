@@ -14,7 +14,7 @@ import { isAbortError } from '../lib/apiClient'
 import { errorMessage } from '../lib/format'
 import { copyText } from '../lib/clipboard'
 import { showAppToast } from '../lib/appToast'
-import { showingLyricsJob } from '../lib/lyricsJobWatch'
+import { forgetLyricsJob, showingLyricsJob } from '../lib/lyricsJobWatch'
 import { pickLocalFile } from '../lib/terminal/pick'
 import { relativeTime } from './adminShared'
 import {
@@ -36,10 +36,12 @@ const POLL_MS = 3000
 const SMALL_BTN = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-50'
 const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 
-export default function LyricsGenJobView({ jobId, admin, audio, backLabel, onBack, onContinue, onRetry, onEdit, apply, onDeleted, onUpdate }: {
+export default function LyricsGenJobView({ jobId, admin, canCancel = false, audio, backLabel, onBack, onContinue, onRetry, onEdit, apply, onDeleted, onUpdate }: {
   jobId: string
   /** Read (and cancel) through the administrator routes. */
   admin: boolean
+  /** An administrator looking at their own job: offer Cancel too. */
+  canCancel?: boolean
   /** The audio file the dialog holds; used for the play-along when it's this
    *  job's upload. A job on server audio plays along with its stream. */
   audio: File | null
@@ -106,6 +108,8 @@ export default function LyricsGenJobView({ jobId, admin, audio, backLabel, onBac
     setBusy('cancel')
     try {
       setJob(await cancelAdminLyricsJob(jobId))
+      // Their own job, stopped on purpose: no "job cancelled" banner later.
+      if (!admin) forgetLyricsJob(jobId)
     } catch (e) {
       showAppToast(errorMessage(e, 'Could not cancel this job'))
     } finally {
@@ -162,7 +166,7 @@ export default function LyricsGenJobView({ jobId, admin, audio, backLabel, onBac
           </div>
 
           {(job.status === 'queued' || job.status === 'processing') && (
-            <Working job={job} admin={admin} cancelling={busy === 'cancel'} onCancel={() => void cancel()} />
+            <Working job={job} admin={admin} canCancel={admin || canCancel} cancelling={busy === 'cancel'} onCancel={() => void cancel()} />
           )}
 
           {job.status === 'failed' && (
@@ -227,9 +231,10 @@ function useCatalogueCopy(filename: string | null): string | null {
 
 // While the job waits for the worker or runs: what's happening, and that
 // closing the dialog doesn't stop it.
-function Working({ job, admin, cancelling, onCancel }: {
+function Working({ job, admin, canCancel, cancelling, onCancel }: {
   job: LyricsGenJob
   admin: boolean
+  canCancel: boolean
   cancelling: boolean
   onCancel: () => void
 }): JSX.Element {
@@ -276,7 +281,7 @@ function Working({ job, admin, cancelling, onCancel }: {
       <p className="relative mt-5 text-[11px] text-text-muted/80">
         {admin ? `Started ${relativeTime(job.created_at)}.` : 'You can close this window. The job keeps going and waits under Your jobs.'}
       </p>
-      {admin && (
+      {canCancel && (
         <div className="relative mt-3">
           <ConfirmButton icon={CircleStop} label="Cancel job" confirmLabel="Cancel this job?" busy={cancelling} onConfirm={onCancel} />
         </div>

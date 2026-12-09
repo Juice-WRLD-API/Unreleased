@@ -38,7 +38,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   // The landing page on both shells, so it's pinned rather than optional -
   // hiding it would leave the app with no way back to where it opened.
   { view: 'home', label: 'Home', icon: <House size={18} />, alwaysVisible: true },
-  { view: 'api-tracker', label: 'Tracker', icon: <SearchCode size={18} /> },
+  { view: 'api-tracker', label: 'Discography', icon: <SearchCode size={18} /> },
   { view: 'api-files', label: 'Files', icon: <HardDrive size={18} /> },
   // Local-files library - desktop app only (the web build has no local folders).
   { view: 'library', label: 'Library', icon: <Library size={18} />, electronOnly: true },

@@ -3,7 +3,10 @@ import {
   ArrowDown, ArrowUp, ArrowUpDown, Bold, ChevronDown, Italic, Link2, Plus, Quote, Search, Trash2, TriangleAlert, X,
 } from 'lucide-react'
 import { errorMessage } from '../lib/format'
-import { loreDateLabel, updateLore, updateLoreEvents, type LoreEvent, type LorePage, type LorePrecision, type LoreSource } from '../lib/loreApi'
+import {
+  loreDateLabel, suggestLoreArticle, suggestLoreEvents, updateLore, updateLoreEvents,
+  type LoreEvent, type LorePage, type LorePrecision, type LoreSource, type LoreSuggestion,
+} from '../lib/loreApi'
 import ThemedSelect, { type ThemedSelectOption } from './ThemedSelect'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
@@ -13,6 +16,8 @@ import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControl
 // nobody has to hand-write `[{n, title, …}]` or count brackets: the article
 // is edited chapter by chapter, sources and events are cards, dates are
 // year / month / day boxes, and citations are picked from the source list.
+// With `suggest` the same forms send a suggestion for administrators to
+// review instead of saving.
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const CITE_RE = /\[(\d{1,4})\](?![(:])/g
@@ -70,6 +75,30 @@ function useArm(): [string | null, (id: string, run: () => void) => void] {
 function Problems({ items }: { items: string[] }): JSX.Element | null {
   if (!items.length) return null
   return <p className="text-xs text-red-400 flex items-start gap-1.5"><TriangleAlert size={13} className="shrink-0 mt-px" />{items.join(' ')}</p>
+}
+
+function SuggestIntro(): JSX.Element {
+  return (
+    <p className="glass-card relative rounded-2xl px-4 py-3 text-[13px] text-text-secondary leading-relaxed">
+      <span className="text-text-primary font-semibold">You&apos;re suggesting an edit.</span> An admin reviews it before it goes on the page,
+      and you&apos;ll get a notification when they do. Back every new fact with a source: a link to an interview, article or post.
+    </p>
+  )
+}
+
+function SuggestNote({ value, onChange }: { value: string; onChange: (v: string) => void }): JSX.Element {
+  return (
+    <label className="block text-xs text-text-muted">
+      Note for the reviewer (optional)
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, 2000))}
+        rows={2}
+        placeholder="What you changed and why, or where it comes from"
+        className={`${FIELD} mt-1 leading-6`}
+      />
+    </label>
+  )
 }
 
 // ── Date boxes ───────────────────────────────────────────────────────────
@@ -379,13 +408,17 @@ const ARTICLE_MODES: { value: ArticleMode; label: string; title: string }[] = [
   { value: 'preview', label: 'Preview', title: 'How the page will look' },
 ]
 
-export function ArticleEditor({ page, events, onSaved, onCancel, renderPreview }: {
+export function ArticleEditor({ page, events, onSaved, onCancel, renderPreview, suggest = false, onSuggested }: {
   page: LorePage
   events: LoreEvent[]
   onSaved: (p: LorePage) => void
   onCancel: () => void
   renderPreview: (p: LorePage) => ReactNode
+  /** Send a suggestion for review instead of saving. */
+  suggest?: boolean
+  onSuggested?: (s: LoreSuggestion) => void
 }): JSX.Element {
+  const [note, setNote] = useState('')
   const [title, setTitle] = useState(page.title)
   const [mode, setMode] = useState<ArticleMode>('chapters')
   const [blocks, setBlocks] = useState(() => splitArticle(page.body))
@@ -489,7 +522,8 @@ export function ArticleEditor({ page, events, onSaved, onCancel, renderPreview }
     setSaving(true)
     setError('')
     try {
-      onSaved(await updateLore({ title: title.trim(), body, sources: sourceList }))
+      if (suggest) onSuggested?.(await suggestLoreArticle(page, { title: title.trim(), body, sources: sourceList }, note.trim()))
+      else onSaved(await updateLore({ title: title.trim(), body, sources: sourceList }))
     } catch (e) {
       setError(errorMessage(e, "Couldn't save"))
     } finally {
@@ -503,6 +537,7 @@ export function ArticleEditor({ page, events, onSaved, onCancel, renderPreview }
 
   return (
     <div className="space-y-5 max-w-4xl">
+      {suggest && <SuggestIntro />}
       <label className="block text-xs text-text-muted">
         Title
         <input value={title} onChange={(e) => setTitle(e.target.value)} className={`${FIELD} mt-1 text-base font-semibold ${showProblems && !title.trim() ? BAD : ''}`} />
@@ -624,9 +659,10 @@ export function ArticleEditor({ page, events, onSaved, onCancel, renderPreview }
 
       <SourcesEditor rows={sources} setRows={setSources} cited={cited} showProblems={showProblems} />
 
+      {suggest && <SuggestNote value={note} onChange={setNote} />}
       {error && <p className="text-sm text-red-400">{error}</p>}
       <div className="flex gap-2 pb-4">
-        <button onClick={() => void save()} disabled={saving || !dirty} className={glassPillButton(true)}>{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={() => void save()} disabled={saving || !dirty} className={glassPillButton(true)}>{saving ? (suggest ? 'Sending…' : 'Saving…') : (suggest ? 'Send suggestion' : 'Save')}</button>
         <button
           onClick={() => (dirty ? arm('cancel', onCancel) : onCancel())}
           disabled={saving}
@@ -650,13 +686,17 @@ const byDate = (rows: EventRow[]): EventRow[] => rows.map((r, i) => [r, i] as co
   .sort(([a, i], [b, j]) => dateKey(a.date).localeCompare(dateKey(b.date)) || i - j)
   .map(([r]) => r)
 
-export function EventsEditor({ events, page, onSaved, onCancel }: {
+export function EventsEditor({ events, page, onSaved, onCancel, suggest = false, onSuggested }: {
   events: LoreEvent[]
   page: LorePage
   /** `page` is set when new sources were saved along with the events. */
   onSaved: (events: LoreEvent[], page?: LorePage) => void
   onCancel: () => void
+  /** Send a suggestion for review instead of saving. */
+  suggest?: boolean
+  onSuggested?: (s: LoreSuggestion) => void
 }): JSX.Element {
+  const [note, setNote] = useState('')
   const [rows, setRows] = useState<EventRow[]>(() => events.map((e) => ({ key: newKey(), date: e.date, text: e.text, sources: e.sources })))
   const [sources, setSources] = useState<LoreSource[]>(page.sources)
   const [query, setQuery] = useState('')
@@ -722,6 +762,11 @@ export function EventsEditor({ events, page, onSaved, onCancel }: {
     setSaving(true)
     setError('')
     try {
+      if (suggest) {
+        const plain = (list: Array<Pick<EventRow, 'date' | 'text' | 'sources'>>) => list.map((r) => ({ date: r.date, text: r.text.trim(), sources: r.sources }))
+        onSuggested?.(await suggestLoreEvents(plain(events), plain(byDate(rows)), page.sources, sources, note.trim()))
+        return
+      }
       // New sources go into the article's list first: the server refuses an
       // event that cites a number the list doesn't have.
       const savedPage = sources.length !== page.sources.length ? await updateLore({ sources }) : undefined
@@ -737,6 +782,7 @@ export function EventsEditor({ events, page, onSaved, onCancel }: {
 
   return (
     <div className="space-y-4 max-w-4xl">
+      {suggest && <SuggestIntro />}
       <div className="sticky top-0 z-10 -mx-2 px-2 py-2 glass-bar rounded-2xl flex flex-wrap items-center gap-2">
         <button type="button" onClick={add} className={glassPillButton(true)}><Plus size={14} /> Add event</button>
         <div className={`${GLASS_SEARCH_WRAP} flex-1 min-w-[12rem] max-w-sm`}>
@@ -791,9 +837,10 @@ export function EventsEditor({ events, page, onSaved, onCancel }: {
       </ol>
       {q && visible.length === 0 && <p className="text-sm text-text-muted">No event matches “{query}”.</p>}
 
+      {suggest && <SuggestNote value={note} onChange={setNote} />}
       {error && <p className="text-sm text-red-400">{error}</p>}
       <div className="flex gap-2 pb-4">
-        <button onClick={() => void save()} disabled={saving || !dirty} className={glassPillButton(true)}>{saving ? 'Saving…' : 'Save'}</button>
+        <button onClick={() => void save()} disabled={saving || !dirty} className={glassPillButton(true)}>{saving ? (suggest ? 'Sending…' : 'Saving…') : (suggest ? 'Send suggestion' : 'Save')}</button>
         <button onClick={() => (dirty ? arm('cancel', onCancel) : onCancel())} disabled={saving} className={glassPillButton(false)}>
           {armed === 'cancel' ? 'Discard changes?' : 'Cancel'}
         </button>

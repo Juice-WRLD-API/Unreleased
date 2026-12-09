@@ -15,7 +15,7 @@ export default function NotFoundView(): JSX.Element {
         onClick={() => setActiveView('api-tracker')}
         className="px-5 py-2.5 rounded-xl bg-accent/15 hover:bg-accent/25 text-accent text-sm font-semibold transition-colors"
       >
-        Back to Tracker
+        Back to Discography
       </button>
     </div>
   )

@@ -27,8 +27,9 @@ const HOME_PLAYLIST_LIMIT = 30
 let albumsMemo: Album[] | null = null
 let albumsMemoSource: Album[] | null = null
 let albumIndexMemo: Map<string, JWApiSong> | null = null
+// Only default versions: an album's other editions stay on its page.
 const newestFirst = (list: Album[]): Album[] =>
-  [...list].sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
+  albumsApi.defaultAlbums(list).sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))
 
 export interface HomeAlbumCard {
   key: string

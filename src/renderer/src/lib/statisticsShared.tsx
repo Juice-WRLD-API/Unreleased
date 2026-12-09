@@ -154,7 +154,7 @@ export function EraTimeline({ rows, start, end, onSelect }: {
               // make room instead.
               className="h-full flex items-center justify-center overflow-hidden shrink-0 transition-[filter] hover:brightness-110"
               style={{ flexGrow: r.count, flexBasis: 0, minWidth: '6px', backgroundColor: eraColor(i, r.key) }}
-              title={`${r.label} — ${monthYearLabel(r.start)} to ${monthYearLabel(r.end)} — ${r.count.toLocaleString()} songs — view in Tracker`}
+              title={`${r.label} — ${monthYearLabel(r.start)} to ${monthYearLabel(r.end)} — ${r.count.toLocaleString()} songs — view in Discography`}
             >
               {shareOfSpan > 3 && (
                 <span className="text-[10px] font-semibold text-white truncate px-1" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}>

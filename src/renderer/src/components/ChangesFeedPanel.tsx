@@ -272,7 +272,7 @@ export default function ChangesFeedPanel(): JSX.Element {
           ariaLabel="Feed"
           value={tab}
           onChange={setTab}
-          options={[{ value: 'tracker', label: 'Tracker edits' }, { value: 'comp', label: 'Comp files' }]}
+          options={[{ value: 'tracker', label: 'Song edits' }, { value: 'comp', label: 'Comp files' }]}
         />
         <button
           onClick={() => load(tab)}
@@ -309,7 +309,7 @@ export default function ChangesFeedPanel(): JSX.Element {
           </div>
           <h2 className="text-text-primary font-semibold mb-1">No changes yet</h2>
           <p className="text-sm text-text-muted max-w-sm">
-            {tab === 'tracker' ? 'Tracker edits' : 'Comp file uploads'} will show up here as soon as someone makes one.
+            {tab === 'tracker' ? 'Song edits' : 'Comp file uploads'} will show up here as soon as someone makes one.
           </p>
         </div>
       ) : (

@@ -111,6 +111,11 @@ export function watchLyricsJob(job: Pick<LyricsGenJob, 'id' | 'mode' | 'filename
   if (started && !timer && !running) schedule()
 }
 
+/** Stops watching a job without a notice, e.g. one the user just cancelled. */
+export function forgetLyricsJob(id: string): void {
+  drop(id)
+}
+
 /** Marks a job as shown in the dialog until the returned function is called. */
 export function showingLyricsJob(id: string): () => void {
   onScreen.set(id, (onScreen.get(id) ?? 0) + 1)

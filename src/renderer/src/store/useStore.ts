@@ -314,6 +314,9 @@ interface AppState {
   setWaveformSeek: (enabled: boolean) => void
   setSeekBarComments: (enabled: boolean) => void
   setCommentPopups: (enabled: boolean) => void
+  // The line being sung, under the title in the mini player. Per device.
+  miniLyricLine: boolean
+  setMiniLyricLine: (enabled: boolean) => void
   // Liquid glass refraction on the player bar and pill nav (lib/liquidLens).
   // Per device: it costs GPU time, and only Chromium draws it.
   glassRefraction: boolean
@@ -1610,7 +1613,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     recordNav(get().activeView)
     const paths: Partial<Record<ViewType, string>> = {
       'home': '/home',
-      'api-tracker': '/tracker',
+      'api-tracker': '/discography',
       'api-files': '/files',
       'editor': '/editor',
       'contributor': '/contributor',
@@ -1657,7 +1660,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // Views whose identity lives in the URL path itself (/track/<id>,
     // /shared/<id>, /u/<id>) have no fixed entry above - remember the URL
     // they were left at so coming back (closing Settings, collapsing WRLD)
-    // restores it instead of falling back to /tracker.
+    // restores it instead of falling back to /discography.
     const current = get().activeView
     if (PATH_PARAM_VIEWS.includes(current)) lastPathParamUrl[current] = window.location.pathname
     const selectedAlbumId = get().albumsSelectedId
@@ -1667,7 +1670,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
         ? `/albums?id=${selectedAlbumId}`
       : view === 'admin' && activeAdminTab
         ? ADMIN_TAB_PATHS[activeAdminTab] ?? '/admin'
-        : paths[view] ?? lastPathParamUrl[view] ?? '/tracker'
+        : paths[view] ?? lastPathParamUrl[view] ?? '/discography'
     window.history.pushState({ view }, '', path)
     set((s) => ({ activeView: view, previousView: view === s.activeView ? s.previousView : s.activeView }))
   },
@@ -1963,6 +1966,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   waveformSeek: ls.get<boolean>('waveformSeek') ?? true,
   seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
   commentPopups: ls.get<boolean>('commentPopups') ?? true,
+  miniLyricLine: ls.get<boolean>('miniLyricLine') ?? true,
   glassRefraction: ls.get<boolean>('glassRefraction') ?? true,
   sleepTimerEnd: null,
   audioOutput: ls.get<string>('audioOutput') ?? '',
@@ -2015,6 +2019,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
   setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },
   setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },
+  setMiniLyricLine: (enabled) => { set({ miniLyricLine: enabled }); ls.set('miniLyricLine', enabled) },
   setGlassRefraction: (enabled) => { set({ glassRefraction: enabled }); ls.set('glassRefraction', enabled) },
   setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd }),
   setAudioOutput: (deviceId) => { set({ audioOutput: deviceId }); ls.set('audioOutput', deviceId) },

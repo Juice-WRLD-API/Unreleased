@@ -92,6 +92,24 @@ test('sync model: background lines keep their own order and push only each other
   assert.deepEqual(plain(lead[1].words.map(w => w.start)), [7.9, 8.3])
 })
 
+test('sync model: an adlib still being sung stays lit after the next line comes in', () => {
+  // The adlib's words run to 10.9, past the next line's start at 10.0.
+  const lines = sync.parseSyncedLyrics([
+    "[0:06.88] <0:06.88>I'm <0:07.20>still <0:07.60>here<0:09.40>",
+    '[0:09.00] <0:09.00>(still <0:09.80>here, <0:10.40>yeah)<0:10.90>',
+    '[0:10.00] <0:10.00>Next <0:10.50>line',
+  ].join('\n'))
+  const under = sync.backgroundLines(lines)
+  assert.deepEqual(plain([...under]), [[1, 0]])
+  assert.equal(sync.lineAt(lines, 10.45, under), 2)
+  assert.equal(sync.backgroundAt(lines, 10.45, under, 2), 1)
+  // Both lines light a word of their own: the adlib's and the next line's.
+  assert.equal(sync.wordAt(lines[1], 10.45), 2)
+  assert.equal(sync.wordAt(lines[2], 10.45), 0)
+  // Its closing stamp ends it.
+  assert.equal(sync.backgroundAt(lines, 11.0, under, 2), -1)
+})
+
 test('sync model: word-mode passes split the lyrics from the adlibs', () => {
   const lines = sync.linesFromPlain('One two\n(adlib here)\nThree four')
   assert.deepEqual(plain(sync.firstTarget(lines, 'words', true, 'lead')), { line: 0, word: 0 })

@@ -20,14 +20,14 @@ const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
 // anywhere else leaves it (its scrollback and position are kept for when you
 // come back); the overlays - queue, equalizer, diagnostics - open on top of it.
 const VIEWS: Record<string, ViewType> = {
-  home: 'home', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
+  home: 'home', discography: 'api-tracker', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', editor: 'editor', library: 'library', contributor: 'contributor',
   albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails', community: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
   lore: 'lore', story: 'lore', socials: 'socials',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'library', 'app', 'developer', 'about']
-const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist', 'logs']
+const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist', 'logs']
 const OPEN_TARGETS = [...Object.keys(VIEWS), 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song']
 // `notifications` filters, by the names the notification area shows.
 const NOTIFY_KINDS: Record<string, NotificationKind> = { chat: 'chat', news: 'news', announcements: 'broadcast', app: 'app' }

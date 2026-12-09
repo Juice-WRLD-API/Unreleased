@@ -1804,7 +1804,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                 disabled: !channelsReady,
                 onSelect: () => toggleApiFileLike(entry.path),
               },
-              isAudio && matched && { icon: Info, label: 'Find in Tracker', onSelect: () => { void openSongInfo(entry) } },
+              isAudio && matched && { icon: Info, label: 'Find in Discography', onSelect: () => { void openSongInfo(entry) } },
               isAudio && canEdit && {
                 icon: Pencil,
                 label: 'Edit',

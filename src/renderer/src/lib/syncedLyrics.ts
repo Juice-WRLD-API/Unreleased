@@ -221,13 +221,29 @@ export function lineAt(lines: SyncLine[], t: number, skip?: { has: (line: number
   return lit
 }
 
-/** The background line of `lead` sung at `t`, or -1. */
+/** Until when a background line counts as sung: the same rule as its lead's
+ *  (closing stamp, else last timed word plus pace and a held note). */
+function backgroundEnd(l: SyncLine): number | null {
+  const ws = wordsOf(l)
+  const last = ws.map((w) => w.start !== null).lastIndexOf(true)
+  const from = last >= 0 ? ws[last].start : lineStart(l)
+  return from === null ? null : leadLineEnd(from, ws.length - Math.max(last, 0), l.end)
+}
+
+/** The background line sung at `t`, or -1: the latest one of `lead`, or one
+ *  of an earlier line whose own words are still being sung after the next
+ *  line came in. */
 export function backgroundAt(lines: SyncLine[], t: number, background: Map<number, number>, lead: number): number {
   let lit = -1
   let best = -Infinity
   for (const [i, owner] of background) {
-    const s = owner === lead ? lineStart(lines[i]) : null
-    if (s !== null && s <= t && s >= best) { best = s; lit = i }
+    const l = lines[i]
+    if (!visible(l)) continue
+    const s = lineStart(l)
+    if (s === null || s > t || s < best) continue
+    if (owner !== lead && !(t < (backgroundEnd(l) ?? -Infinity))) continue
+    best = s
+    lit = i
   }
   return lit
 }

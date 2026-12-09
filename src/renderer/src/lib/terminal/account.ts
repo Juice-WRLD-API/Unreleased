@@ -79,6 +79,7 @@ function describeMe(a: AccountUser): string {
     `roles       ${roles.length ? roles.join(', ') : 'listener'}${a.otp_enabled ? '  ·  2FA on' : ''}`,
     `bio         ${oneLine(a.bio, 120) || '-'}`,
     `public      history ${a.public_play_history ? 'on' : 'off'} · playlists ${a.public_playlists ? 'on' : 'off'} · now playing ${a.public_now_playing ? 'on' : 'off'}`,
+    a.hidden_from_community && 'community   hidden (set hide-from-community off to show again)',
     signInLine(a),
   ].filter(Boolean).join('\n')
 }

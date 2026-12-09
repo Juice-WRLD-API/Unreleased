@@ -33,6 +33,8 @@ const SYNC_KEYS = [
   'playbackSpeed', 'lyricsOffset', 'audioOutput', 'pauseOnDisconnect', 'sleepTimerEnd', 'coversFromAllComps',
   // Settings changes these; the main window's player bar reads them.
   'waveformSeek', 'seekBarComments', 'commentPopups', 'ratePrompts',
+  // Settings changes it; the mini player reads it.
+  'miniLyricLine',
   // Full equalizer/effects state, so the EQ pop-out window's controls drive
   // the main window's audio chain (only the main window owns audio elements).
   'eqEnabled', 'eqGains', 'eqPreset', 'eqBalance', 'eqMono', 'eqBoost', 'audioFx', 'eqUserPresets', 'skipSilence',

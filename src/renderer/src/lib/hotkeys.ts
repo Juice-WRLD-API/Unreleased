@@ -75,7 +75,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   { id: 'mute',             label: 'Mute / unmute',             category: 'Volume', defaultBinding: 'M' },
 
   // ── Navigation ────────────────────────────────────────────────────────────
-  { id: 'view-tracker',     label: 'Go to Tracker',             category: 'Navigation', defaultBinding: 'Alt+1' },
+  { id: 'view-tracker',     label: 'Go to Discography',         category: 'Navigation', defaultBinding: 'Alt+1' },
   { id: 'view-playlists',   label: 'Go to Playlists',           category: 'Navigation', defaultBinding: 'Alt+2' },
   { id: 'view-library',     label: 'Go to Library',             category: 'Navigation', defaultBinding: 'Alt+3', electronOnly: true },
   { id: 'view-wrld',        label: 'Go to WRLD',                category: 'Navigation', defaultBinding: 'Alt+4' },

@@ -22,6 +22,7 @@ import CompReplaceTab from './CompReplaceTab'
 import CoverArtTab from './CoverArtTab'
 import ArtistFolderField from './ArtistFolderField'
 import CommunityEditsTab from './CommunityEditsTab'
+import LoreSuggestionsTab from './LoreSuggestionsTab'
 import ChannelsTab from './ChannelsTab'
 import NewsChannelsTab from './NewsChannelsTab'
 import EraTab from './EraTab'
@@ -60,7 +61,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -120,6 +121,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refresh,
     refreshCoverArtCount,
     refreshCommunityEditCount,
+    refreshLoreCount,
     nav,
   } = useAdminQueue({
     canLoad: canAccessStaff,
@@ -269,6 +271,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('community-edits') && canReviewCoverArt && (
           <div className={tab === 'community-edits' ? 'h-full' : 'hidden'}>
             <CommunityEditsTab onCountsChanged={refreshCommunityEditCount} />
+          </div>
+        )}
+        {visited.has('lore-suggestions') && (
+          <div className={tab === 'lore-suggestions' ? 'h-full' : 'hidden'}>
+            <LoreSuggestionsTab onCountsChanged={refreshLoreCount} />
           </div>
         )}
         {visited.has('comp-proposals') && (

@@ -21,7 +21,7 @@ import type { MusicVideoChoice } from '../musicVideos'
 import { VISUALIZERS, type Boost, type Quality } from '../viz'
 import { LOOKS } from '../../desktop/light/looks'
 import { NOTIFICATION_SOUNDS, getNotificationSoundId, playNotificationSound, setNotificationSoundId } from '../notifications'
-import { showStaffProfile, updatePrivacySettings } from '../userApi'
+import { isTrusted, showStaffProfile, updatePrivacySettings } from '../userApi'
 import type { AudioFx } from '../audioEffects'
 import { debugRecordingCount, debugRecordingStartedAt, discardDebugRecording, getDebugAnonymousPref, isDebugRecording, isDebugRecordingAnonymous, setDebugAnonymousPref, startDebugRecording, stopAndDownloadDebugRecording } from '../debugRecorder'
 import { describeEntry, describeLog, formatOffset, isProblem, openDebugLogBlob, openDebugLogFile, type DebugLog } from '../debugLog'
@@ -67,11 +67,12 @@ const pills = (...values: string[]): Setting['options'] => () => values.map((v) 
 let audioDevices: MediaDeviceInfo[] = []
 navigator.mediaDevices?.enumerateDevices().then((d) => { audioDevices = d.filter((x) => x.kind === 'audiooutput') }).catch(() => {})
 
-type PrivacyField = 'public_play_history' | 'public_playlists' | 'public_now_playing'
+type PrivacyField = 'public_play_history' | 'public_playlists' | 'public_now_playing' | 'hidden_from_community'
 // Optimistic like the Settings toggles; a failed save puts the old value back.
-const privacy = (key: string, desc: string, field: PrivacyField): Setting =>
+const privacy = (key: string, desc: string, field: PrivacyField, trustedOnly = false): Setting =>
   bool(key, desc, () => !!st().account?.[field], async (v) => {
     const account = st().account ?? fail('sign in first (login)')
+    if (trustedOnly && v && !isTrusted(account)) fail('only trusted accounts can turn this on')
     useStore.setState({ account: { ...account, [field]: v } })
     try {
       useStore.setState({ account: await updatePrivacySettings({ [field]: v }) })
@@ -104,7 +105,7 @@ const SETTINGS: Setting[] = [
   bool('glass-refraction', 'Player bar and pill nav bend what is behind their edges, like glass (Chromium only)', () => st().glassRefraction, (v) => st().setGlassRefraction(v)),
   bool('wrld-theme-bg', 'WRLD tab uses the theme instead of the cover', () => st().wrldThemeBackground, (v) => st().setWrldThemeBackground(v)),
   bool('full-era-names', 'Show full era names', () => st().fullEraNames, (v) => st().setFullEraNames(v)),
-  bool('row-ratings', 'Show star ratings on Tracker rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),
+  bool('row-ratings', 'Show star ratings on Discography rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),
   bool('rate-prompts', 'Ask to rate a song after hearing most of it', () => st().ratePrompts, (v) => st().setRatePrompts(v)),
   bool('prefer-og', 'Play the OG version when one is linked', () => st().preferOgVersion, (v) => st().setPreferOgVersion(v)),
   bool('rotate-covers', 'Rotate suggested covers on each play', () => st().rotateSuggestedCovers, (v) => st().setRotateSuggestedCovers(v)),
@@ -117,6 +118,7 @@ const SETTINGS: Setting[] = [
   bool('waveform-seek', 'Show the seek bar as a waveform', () => st().waveformSeek, (v) => st().setWaveformSeek(v)),
   bool('seek-comments', 'Show timed comments above the seek bar', () => st().seekBarComments, (v) => st().setSeekBarComments(v)),
   bool('comment-popups', 'Pop up timed comments as the song reaches them', () => st().commentPopups, (v) => st().setCommentPopups(v)),
+  bool('mini-lyrics', 'Show the line being sung under the title in the mini player', () => st().miniLyricLine, (v) => st().setMiniLyricLine(v)),
   bool('pause-on-disconnect', 'Pause when headphones disconnect, and play again when they reconnect', () => st().pauseOnDisconnect, (v) => st().setPauseOnDisconnect(v)),
   bool('remember-queue','Restore the queue, current track and position on this device (paused)', () => st().rememberQueue, (v) => st().setRememberQueue(v)),
   bool('skip-silence', 'Skip silence', () => st().skipSilence, (v) => st().setSkipSilence(v)),
@@ -171,6 +173,7 @@ const SETTINGS: Setting[] = [
   privacy('public-history', 'Show your listening history on your profile', 'public_play_history'),
   privacy('public-playlists', 'Show your public playlists on your profile', 'public_playlists'),
   privacy('public-now-playing', 'Show what you are listening to on your profile', 'public_now_playing'),
+  privacy('hide-from-community', 'Trusted accounts: stay off the Community page (contributors board, pending-edit authors)', 'hidden_from_community', true),
   bool('chat-presence', 'Request and show who is online', () => useChatStore.getState().presenceEnabled, (v) => useChatStore.getState().setPresenceEnabled(v)),
   bool('chat-read-receipts', 'Send read receipts', () => useChatStore.getState().readEnabled, (v) => useChatStore.getState().setReadEnabled(v)),
   bool('cdn', 'Distributed CDN downloads (off always uses the origin server)', () => cdnService.enabled, (v) => cdnService.setEnabled(v)),

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.138** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.144** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -325,9 +325,15 @@ history entry it pushes. Setting the view first pushes `/albums` with no id,
 and Back from the album stops on the grid. On `file:` the page does not read
 `?id=` on mount, only on `popstate`. Playback does not use a track's `song`
 summary. `tracksOf` keeps catalogue songs found by path; a path with no match
-is dimmed and left out of Play, Shuffle and the queue. "Other Versions" is
-every other loaded album whose title matches after stripping a trailing
-parenthetical.
+is dimmed and left out of Play, Shuffle and the queue. Version groups:
+an album's `edition_of` (set in Albums admin → Version of, or `album edit
+<id> --version-of <id>`) files it under a default album. Home, the Albums
+grid and WRLD list only defaults (`defaultAlbums`), and "Other Versions" is
+the rest of the group (`albumVersions`), falling back to title matching
+(trailing parenthetical cut off) for albums in no linked group. Go through
+those two helpers in `lib/albumsApi.ts` for any new album list. A PATCH of
+`edition_of` can rewrite other rows (versions move with their default,
+pointing a default at its version swaps them), so reload the list after it.
 
 **Files inside Tracker.** The Tracker `files` tab embeds `ApiFilesView`.
 Folder changes there must not call `history.pushState`; `useApiFilesBrowse`'s
@@ -494,7 +500,7 @@ it draws its own `QueuePage` header.
 
 **Ratings and reviews.** 1-5 stars plus an optional review per (song, user) (backend `library/ratings.py`, `docs/31-ratings-and-reviews.md`; client `lib/ratingsApi.ts`, `lib/songRatings.ts`, UI `SongRatings`, `StarRating`; terminal `rate`, `unrate`, `ratings`, `rating`). `Song.rating_avg` / `rating_count` ride on every song payload, but `/songs/` is cached 5 minutes, so read a song's numbers through `useLiveRating` (it lays what this device learned over the payload), and set stars only through `rateSong` / `unrateSong` (optimistic, rollback, shared across views and tabs by a BroadcastChannel). `mine` is `undefined` until fetched (`loadMyRating`), `null` for not rated. Only ratings with text are listed as reviews; stars alone still count. Anything that changes ratings outside `ratings.py` (admin, scripts) must call `refresh_song_rating`, or the song's average goes stale. `ratings/top/` ranks by a Bayesian average; don't sort by `rating_avg` alone. The "rate this song" card (`RatePrompt`, main window only; gating in `lib/ratePrompt.ts`, its own `unreleased:ratePrompt:*` localStorage keys; setting `ratePrompts`, `set rate-prompts`) shows at 60% of an unrated catalogue song: never in a session's first 3 songs, during WRLD or 999 FM, more than once per 30 minutes, or for the rest of a day after 3 dismissals in a row; it rates through `rateSong`.
 
-**Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; desktop Help menu, web phones' Home). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
+**Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; desktop Help menu, web phones' Home). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits; administrators can do the same from the page's From repo button or `lore reseed`, backed by `/lore/reseed/`, once the backend with the new files is deployed). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
 
 **Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. It shipped ahead of song page extras (day 5), so the page has no Missing info tab yet; it comes back with day 5 (see `../ROLLOUT.md`).
 
@@ -510,6 +516,17 @@ their user-ordered list plus an Explore button listing every other page in
 the same sections. Settings → Menu items and the `nav` command follow
 whichever layout is active (`isSideNavLayout`). This replaced day 18's
 Explore page plan; pages from later days just join a section.
+
+**Juice Lore suggestions** (`app` and `web`). Anyone
+signed in can suggest edits from the Lore page with the same form editors
+administrators use (`LoreEditors.tsx`, `suggest` prop); admins review them in
+the admin tab `lore-suggestions` (`LoreSuggestionsTab.tsx`, word diffs from
+`lib/textDiff.ts`); terminal `lore suggest|suggestions|suggestion|withdraw|review`.
+The backend stores the *changes* against the copy the listener edited, not a
+whole copy, and approval applies only parts that still read as they saw
+them (`juicewrld/lore_suggestions.py`, backend docs/37). Always send the
+loaded copy as `base`; never build a suggestion from a refetched page, or
+edits made in between show up as the listener's.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
@@ -583,6 +600,17 @@ styles and Edge-light visualizers run on every desktop OS. Desktop pages run
 under the app CSP: no inline `style` attributes or `<style>` tags. Don't bring
 back WRLD's Cover Flow layout or iJWA's live wallpaper, artwork tray icon or
 energy rules.
+
+**Mini player** (`app`, `MiniPlayer.tsx`, the `mini-player` float window):
+glass like the main window, with `AmbientBackdrop` behind it (FloatApp
+leaves that view's background clear), the player bar's `bar-tool` buttons,
+`WaveformSeek` with `comments={false}` (markers and pop-ups open the main
+window's comments panel), and the sung line under the title
+(`miniLyricLine`, `set mini-lyrics`). The compact height (192 px) must match
+`FLOAT_SIZES['mini-player']` in `main.js`. On Windows a
+`-webkit-app-region: drag` area gets no mouse events, so `:hover` on the
+whole window drops while the pointer is over the cover or title; anything
+that reveals on hover must be no-drag itself (`.mini-winbar`).
 
 **Updates at launch** (`app`): a packaged launch shows the updating window
 (`electron/updating/`) first and only creates the main window once there is
@@ -821,7 +849,11 @@ Node 22.
 
 - **comp / channel**: one of the Files-tab sources (`comp`, `redemptionz`,
   `legacy`), not a separate computer. Unrelated to news channels.
-- **Tracker**: the song catalogue view (`/songs/`). Its Files tab embeds the
+- **Discography** (called **Tracker** until 2026-12-09; code still says
+  `api-tracker` / `Tracker*`): the song catalogue view (`/songs/`), at
+  `/discography` (`/tracker` still opens it, and share links still use
+  `/tracker` until `web` gets the route). Not the side menu's "Discography"
+  group (`NAV_GROUPS`). Its Files tab embeds the
   archive and must not take over the address bar. **Files**: the standalone
   file archive (`/files/`, view `api-files`).
 - **Albums**: the public album page (`albums`). **Albums admin**
@@ -851,6 +883,13 @@ entries that stop being true.
   Bash's `grep -c $'\r'` reports 0 on them, so an edit script that
   assumed LF missed its anchors. Check a blob's bytes in Python
   (`b'\r\n' in data`) or with `od -c`, and write it back the same way.
+
+- 2026-12-09: `terminal:check-coverage` flagged a pure word-diff helper as a
+  request because it read `while (start < a.length)` as a call: the call
+  pattern is `name\s*[(<]`, and partySocket has a request function `start`.
+  The 2026-10-24 rule covers variables and `<` comparisons too: if a pure
+  function shows up as a gap, look for a local name shared with a request
+  function anywhere in `lib/`.
 
 - 2026-12-08: The terminal's window dots never worked on desktop: App's
   fixed drag strip (z-20) paints over the whole view, and Chromium takes

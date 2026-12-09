@@ -35,7 +35,7 @@ const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
 const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'lore', 'socials', 'community', 'groupbuys']
 
 function getViewFromPath(pathname: string): ViewType {
-  if (pathname === '/' || pathname === '/tracker') return 'api-tracker'
+  if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
   if (pathname.startsWith('/files')) return 'api-files'
   if (pathname === '/editor') return 'editor'
   if (pathname === '/contributor') return 'contributor'
@@ -89,6 +89,7 @@ import LastfmScrobbler from './components/LastfmScrobbler'
 import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
+import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -377,7 +378,7 @@ export default function App(): JSX.Element {
       const code = params.get('code')
       const state = params.get('state')
       const finish = (): void => {
-        window.history.replaceState({}, '', '/tracker')
+        window.history.replaceState({}, '', '/discography')
         useStore.setState({ activeView: 'api-tracker' })
       }
       if (code && state) {
@@ -637,6 +638,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>

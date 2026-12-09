@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import {
   Plus, Trash2, Save, Check, X, Search, Loader2, ChevronLeft, ChevronUp, ChevronDown,
-  Music, Shield, AlertCircle, FolderSearch, Play,
+  Music, Shield, AlertCircle, FolderSearch, Play, Star,
 } from 'lucide-react'
 import { apiFetch, buildImageUrl, loadAllSongs, songToTrack, toSiteRelativeImageUrl } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
@@ -115,9 +115,11 @@ function SongSearch({ onPick, onClose }: { onPick: (s: JWApiSong) => void; onClo
 
 // ── Album grid card ───────────────────────────────────────────────────────────
 
-function AlbumCard({ album, coverUrl, onClick, onDelete }: {
+function AlbumCard({ album, coverUrl, versionOf, onClick, onDelete }: {
   album: Album
   coverUrl: string | undefined
+  /** The default version's title when this album is listed under another. */
+  versionOf?: string
   onClick: () => void
   onDelete: () => void
 }): JSX.Element {
@@ -154,6 +156,7 @@ function AlbumCard({ album, coverUrl, onClick, onDelete }: {
         <p className="text-xs text-[var(--text-muted)] mt-0.5">
           {album.artist?.name ?? 'Unknown artist'} · {album.release_date?.slice(0, 4) ?? '—'}
         </p>
+        {versionOf && <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">Version of {versionOf}</p>}
       </div>
     </div>
   )
@@ -227,12 +230,17 @@ function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a:
 
 // ── Album detail / edit view ───────────────────────────────────────────────────
 
-function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: {
+function AlbumDetail({ album, albums, artists, pathIndex, onBack, onOpen, onSaved, onGroupChanged, onDeleted }: {
   album: Album
+  /** Every album, for the version group. */
+  albums: Album[]
   artists: Artist[]
   pathIndex: Map<string, JWApiSong>
   onBack: () => void
+  onOpen: (id: number) => void
   onSaved: (a: Album) => void
+  /** A save that moved albums between version groups, which changes other rows too. */
+  onGroupChanged: () => void
   onDeleted: () => void
 }): JSX.Element {
   const [title, setTitle] = useState(album.title)
@@ -242,6 +250,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
   const [description, setDescription] = useState(album.description ?? '')
   const [playCount, setPlayCount] = useState(String(album.play_count ?? 0))
   const [cover, setCover] = useState(album.cover_url ?? '')
+  const [editionOf, setEditionOf] = useState(album.edition_of != null ? String(album.edition_of) : '')
   const [pickingCover, setPickingCover] = useState(false)
   const [songs, setSongs] = useState<AlbumSongEntry[]>([...album.songs].sort((a, b) => a.order - b.order))
   const [addingSong, setAddingSong] = useState(false)
@@ -258,6 +267,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
     setDescription(album.description ?? '')
     setPlayCount(String(album.play_count ?? 0))
     setCover(album.cover_url ?? '')
+    setEditionOf(album.edition_of != null ? String(album.edition_of) : '')
     setSongs([...album.songs].sort((a, b) => a.order - b.order))
     setError(null)
   }, [album])
@@ -267,6 +277,20 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
     || releaseDate !== (album.release_date ?? '') || description !== (album.description ?? '')
     || playCount !== String(album.play_count ?? 0) || cover.trim() !== (album.cover_url ?? '')
     || songs.map(s => s.path).join('|') !== initialSongsKey
+  const groupDirty = editionOf !== (album.edition_of != null ? String(album.edition_of) : '')
+
+  // Only default versions can be picked: the server files a version under its
+  // default anyway. This album's own versions move along with it.
+  const ownVersions = albums.filter(a => a.edition_of === album.id)
+  const versionOf = album.edition_of != null ? albums.find(a => a.id === album.edition_of) : undefined
+  const siblings = versionOf ? albums.filter(a => a.id !== album.id && a.edition_of === versionOf.id) : []
+  const groupOptions = [
+    { value: '', label: 'None - this is the default version' },
+    ...albums
+      .filter(a => a.id !== album.id && a.edition_of == null)
+      .sort((a, b) => a.title.localeCompare(b.title))
+      .map(a => ({ value: String(a.id), label: `${a.title} · ${a.release_date?.slice(0, 4) ?? ''}` })),
+  ]
 
   const coverUrl = adminCoverUrl(cover.trim(), songs, pathIndex)
   useEffect(() => { setImgError(false) }, [coverUrl])
@@ -312,8 +336,26 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
         play_count: Number(playCount) || 0,
         cover_url: cover.trim(),
         songs: songs.map((s, i) => ({ order: i + 1, path: s.path })),
+        ...(groupDirty ? { edition_of: editionOf ? Number(editionOf) : null } : {}),
       })
-      onSaved(updated)
+      if (groupDirty) onGroupChanged()
+      else onSaved(updated)
+    } catch (e) {
+      setError(errorMessage(e, 'Could not save changes'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  // Pointing the default at this version swaps the two (the server moves the
+  // rest of the group over).
+  const makeDefault = async (): Promise<void> => {
+    if (!versionOf || busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await albumsApi.adminUpdateAlbum(versionOf.id, { edition_of: album.id })
+      onGroupChanged()
     } catch (e) {
       setError(errorMessage(e, 'Could not save changes'))
     } finally {
@@ -351,9 +393,9 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
         </button>
         <button
           onClick={save}
-          disabled={busy || !dirty || !title.trim() || !artistId || !releaseDate}
+          disabled={busy || !(dirty || groupDirty) || !title.trim() || !artistId || !releaseDate}
           className={`flex items-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold transition-colors disabled:opacity-40 ${
-            dirty ? 'bg-[var(--accent)] text-white hover:opacity-90' : 'bg-[var(--fill)] text-[var(--text-muted)]'
+            dirty || groupDirty ? 'bg-[var(--accent)] text-white hover:opacity-90' : 'bg-[var(--fill)] text-[var(--text-muted)]'
           }`}
         >
           {busy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
@@ -423,6 +465,35 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
                   </button>
                 )}
               </div>
+            </div>
+            <div className="block">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Version of</span>
+              <div className="flex items-center gap-2">
+                <ThemedSelect value={editionOf} onChange={setEditionOf} options={groupOptions}
+                  className="flex-1 min-w-0 rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
+                {versionOf && !groupDirty && (
+                  <button onClick={makeDefault} disabled={busy} title={`List this album instead of ${versionOf.title}`}
+                    className="shrink-0 flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--fill)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-strong)] transition-colors disabled:opacity-40">
+                    <Star size={13} /> Make default
+                  </button>
+                )}
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] mt-1.5">
+                {editionOf
+                  ? 'Hidden from Home, the Albums grid and WRLD. It shows under Other Versions on the default\'s page.'
+                  : 'Listed on Home, the Albums grid and WRLD.'}
+                {editionOf && ownVersions.length > 0 && ` Its ${ownVersions.length} version${ownVersions.length === 1 ? '' : 's'} move${ownVersions.length === 1 ? 's' : ''} along with it.`}
+              </p>
+              {(ownVersions.length > 0 || siblings.length > 0 || versionOf) && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {[...(versionOf ? [versionOf] : []), ...siblings, ...ownVersions].map(a => (
+                    <button key={a.id} onClick={() => onOpen(a.id)}
+                      className="px-2.5 py-1 rounded-full bg-[var(--fill)] text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-strong)] transition-colors">
+                      {a.id === versionOf?.id ? `Default: ${a.title}` : a.title}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
           </div>
@@ -567,11 +638,14 @@ export default function AlbumsAdminView(): JSX.Element {
       <AlbumDetail
         key={selectedAlbum.id}
         album={selectedAlbum}
+        albums={albums}
         artists={artists}
         pathIndex={pathIndex}
         onBack={() => setSelectedId(null)}
+        onOpen={setSelectedId}
         onSaved={updated => setAlbums(prev => prev.map(a => a.id === updated.id ? updated : a))}
-        onDeleted={() => { setAlbums(prev => prev.filter(a => a.id !== selectedAlbum.id)); setSelectedId(null) }}
+        onGroupChanged={reload}
+        onDeleted={() => { reload(); setSelectedId(null) }}
       />
     )
   }
@@ -599,12 +673,14 @@ export default function AlbumsAdminView(): JSX.Element {
                 key={album.id}
                 album={album}
                 coverUrl={adminCoverUrl(album.cover_url, album.songs, pathIndex)}
+                versionOf={album.edition_of != null ? albums.find(a => a.id === album.edition_of)?.title : undefined}
                 onClick={() => setSelectedId(album.id)}
                 onDelete={async () => {
                   if (!confirm(`Delete "${album.title}"? This can't be undone.`)) return
                   try {
                     await albumsApi.adminDeleteAlbum(album.id)
-                    setAlbums(prev => prev.filter(a => a.id !== album.id))
+                    // Its versions become defaults of their own.
+                    setAlbums(prev => prev.filter(a => a.id !== album.id).map(a => a.edition_of === album.id ? { ...a, edition_of: null } : a))
                   } catch (e) {
                     setError(errorMessage(e, 'Could not delete this album'))
                   }

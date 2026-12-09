@@ -252,8 +252,10 @@ export default function FloatApp({ view }: { view: string }): JSX.Element {
 
   return (
     // The equalizer pop-out matches the in-app popover's surface (bg-surface-
-    // highest) so detaching it doesn't visibly change the panel's color.
-    <div className={`h-dvh overflow-hidden flex flex-col ${view === 'equalizer' ? 'bg-surface-highest' : 'bg-surface'}`}>
+    // highest) so detaching it doesn't visibly change the panel's color. The
+    // mini player paints no background: its blurred cover (AmbientBackdrop)
+    // sits behind every box, like the main window's.
+    <div className={`h-dvh overflow-hidden flex flex-col ${view === 'equalizer' ? 'bg-surface-highest' : view === 'mini-player' ? '' : 'bg-surface'}`}>
       {(view === 'editor' || view === 'local-editor' || view === 'equalizer' || view === 'profile' || view === 'admin') && <FloatTitleBar bordered={view !== 'editor'} />}
       {/* A pop-out's view is the whole window's content, so an uncaught render
           error left nothing but a blank window with no way back — the boundary

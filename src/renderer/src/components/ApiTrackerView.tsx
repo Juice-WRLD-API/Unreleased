@@ -590,6 +590,7 @@ const SongRow = memo(function SongRow({
   const pref = useStore((s) => s.songPrefs[song.id])
   const fullEraNames = useStore((s) => s.fullEraNames)
   const listColumns = useStore((s) => s.trackerListColumns)
+  const showRowRatings = useStore((s) => s.showRowRatings)
   const track = songToTrack(song)
   const title = pref?.name || song.name
   const altTitles = song.track_titles ?? []
@@ -655,7 +656,14 @@ const SongRow = memo(function SongRow({
         />
       ))}
 
-      <RowRating song={song} className="hidden md:inline-flex shrink-0" />
+      {/* A fixed slot whether or not the song has ratings, so the columns
+          before it line up under the header (an unsized star shifted them).
+          Compact member rows skip it to stay level with the group rows. */}
+      {!compact && showRowRatings && (
+        <div className="hidden md:flex items-center shrink-0 w-10">
+          <RowRating song={song} />
+        </div>
+      )}
 
       {/* Desktop action buttons */}
       {!selectMode && (
@@ -1862,9 +1870,10 @@ export default function ApiTrackerView(): JSX.Element {
   const openListFieldMenu = useCallback((index: number, e: React.MouseEvent) => {
     setFieldMenu({ target: 'list', ...fieldMenuAnchor(e, index) })
   }, [])
-  const { detailFields, listColumns, setTrackerDetailFields, setTrackerListColumns } = useStore(useShallow((s) => ({
+  const { detailFields, listColumns, showRowRatings, setTrackerDetailFields, setTrackerListColumns } = useStore(useShallow((s) => ({
     detailFields: s.trackerDetailFields,
     listColumns: s.trackerListColumns,
+    showRowRatings: s.showRowRatings,
     setTrackerDetailFields: s.setTrackerDetailFields,
     setTrackerListColumns: s.setTrackerListColumns,
   })))
@@ -2763,10 +2772,10 @@ export default function ApiTrackerView(): JSX.Element {
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Header */}
       <div className="px-4 md:px-5 pt-4 md:pt-5 pb-3 shrink-0">
-        <h1 className="text-text-primary text-xl font-bold mb-1 md:mb-6">Tracker</h1>
+        <h1 className="text-text-primary text-xl font-bold mb-1 md:mb-6">Discography</h1>
 
         <GlassSegmented
-          ariaLabel="Tracker sections"
+          ariaLabel="Discography sections"
           className="mb-3"
           value={trackerTab}
           onChange={setTrackerTab}
@@ -3382,6 +3391,8 @@ export default function ApiTrackerView(): JSX.Element {
                         onMenu={openListFieldMenu}
                       />
                     ))}
+                    {/* Over SongRow's rating slot. */}
+                    {showRowRatings && <span className="w-10 shrink-0" />}
                     <div className="w-14 shrink-0 flex justify-end">
                       <button
                         onClick={(e) => setFieldMenu({ target: 'list', ...fieldMenuAnchor(e, -1) })}

@@ -224,7 +224,8 @@ export default function SyncedLyricsTool({
     setLastStamped(null)
     setStampFinished(false)
   }
-  // `bg`: a background line of the lit line, sung over it, lit beside it.
+  // `bg`: a background line sung over the lit line (or still over the next
+  // one), lit beside it with a chip of its own.
   const [lit, setLit] = useState({ line: -1, word: -1, bg: -1, bgWord: -1 })
   const [follow, setFollow] = useState(true)
   const [step, setStep] = useState(() => {
@@ -552,7 +553,8 @@ export default function SyncedLyricsTool({
 
   // The lit line can be one that was just removed, until the next frame.
   const litLine = lines[lit.line] && !lines[lit.line].hidden ? lit.line : -1
-  const litBg = litLine >= 0 && background.get(lit.bg) === litLine ? lit.bg : -1
+  // A background line can stay lit past its own lead, while its words are sung.
+  const litBg = litLine >= 0 && background.has(lit.bg) && lines[lit.bg] && !lines[lit.bg].hidden ? lit.bg : -1
   const litStart = litLine >= 0 ? lineStart(lines[litLine]) : null
   const started = litLine >= 0
   const selStart = sel ? targetStart(lines, sel) : null

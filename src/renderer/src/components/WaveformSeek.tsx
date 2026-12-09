@@ -155,15 +155,18 @@ function CommentPopup({ timed, durationMs, width, songId }: {
   )
 }
 
-export default function WaveformSeek({ seekDrag, radioFmActive, children }: {
+export default function WaveformSeek({ seekDrag, radioFmActive, comments = true, children }: {
   seekDrag: number | null
   radioFmActive: boolean
+  /** Timed comment markers and pop-ups, if their settings are on. The mini
+   *  player turns them off: they open the main window's comments panel. */
+  comments?: boolean
   /** The range input and the loading sweep, as the plain bar had them. */
   children: ReactNode
 }): JSX.Element {
   const enabled = useStore((s) => s.waveformSeek)
-  const markersOn = useStore((s) => s.seekBarComments)
-  const popupsOn = useStore((s) => s.commentPopups)
+  const markersOn = useStore((s) => s.seekBarComments) && comments
+  const popupsOn = useStore((s) => s.commentPopups) && comments
   const streamUrl = useStore((s) => s.currentTrack?.streamUrl)
   const trackId = useStore((s) => s.currentTrack?.id)
   const listedSec = useStore((s) => s.currentTrack?.duration ?? 0)

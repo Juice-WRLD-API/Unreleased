@@ -474,13 +474,14 @@ input[type='range']:active::-moz-range-thumb {
 .bar-song-action { opacity: 0; transition: opacity 0.25s, color 0.2s; }
 .bar-song:hover .bar-song-action, .bar-song-action:focus-visible, .bar-song-action.is-held { opacity: 1; }
 @media (hover: none) { .bar-song-action { opacity: 1; } }
-.player-dock .waveform-layer--played { background: color-mix(in srgb, var(--text-primary) 88%, transparent); }
-.player-dock .progress-track input[type='range']::-webkit-slider-runnable-track,
-.player-dock .progress-track input[type='range']:disabled::-webkit-slider-runnable-track {
+/* The mini player (MiniPlayer.tsx) uses the same buttons and seek colors. */
+:is(.player-dock, .mini-player) .waveform-layer--played { background: color-mix(in srgb, var(--text-primary) 88%, transparent); }
+:is(.player-dock, .mini-player) .progress-track input[type='range']::-webkit-slider-runnable-track,
+:is(.player-dock, .mini-player) .progress-track input[type='range']:disabled::-webkit-slider-runnable-track {
   background: linear-gradient(to right, color-mix(in srgb, var(--text-primary) 88%, transparent) var(--val, 0%), var(--fill-strong) var(--val, 0%));
 }
-.player-dock .progress-track input[type='range']::-moz-range-track,
-.player-dock .progress-track input[type='range']:disabled::-moz-range-track {
+:is(.player-dock, .mini-player) .progress-track input[type='range']::-moz-range-track,
+:is(.player-dock, .mini-player) .progress-track input[type='range']:disabled::-moz-range-track {
   background: linear-gradient(to right, color-mix(in srgb, var(--text-primary) 88%, transparent) var(--val, 0%), var(--fill-strong) var(--val, 0%));
 }
 .waveform-seek .progress-track input[type='range'] { width: 100%; }
@@ -1299,6 +1300,34 @@ body, #root, .app-shell {
 }
 @media (prefers-reduced-motion: reduce) {
   .app-ambient-art { transition-duration: 0.01s; }
+}
+
+/* The mini player window (MiniPlayer.tsx). Its backdrop is the main window's,
+   blurred less: at 480 px wide, 90 px of blur leaves one flat color.
+   The window buttons fade in while the pointer is over the controls or the
+   pill. Not on a hover of the whole window: on Windows the drag region gets
+   no mouse events, so :hover drops whenever the pointer is over the cover or
+   the title. The pill is no-drag, so pointing at its corner shows it. */
+.mini-player .app-ambient-art { filter: blur(44px) var(--ambient-art); }
+.mini-player .mini-cover { box-shadow: 0 10px 28px rgb(0 0 0 / 0.32), 0 1px 3px rgb(0 0 0 / 0.2); }
+.mini-winbar {
+  opacity: 0;
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+  transition: opacity 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.mini-player:hover .mini-winbar,
+.mini-winbar:focus-within { opacity: 1; }
+@media (hover: none) { .mini-winbar { opacity: 1; } }
+/* The sung line under the title fades up as it changes. */
+.mini-lyric { animation: mini-lyric-in 0.45s cubic-bezier(0.4, 0, 0.2, 1) both; }
+@keyframes mini-lyric-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-winbar { transition: none; }
+  .mini-lyric { animation: none; }
 }
 
 /* Behind a dialog: the page dims a little and frosts, instead of going dark. */

@@ -35,8 +35,8 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description: DEFAULT_DESCRIPTION,
   },
   'api-tracker': {
-    // Canonical on the root, not /tracker: the two render the same view and
-    // the root is what people link to. /tracker consolidates into it.
+    // Canonical on the root, not /discography: the two render the same view and
+    // the root is what people link to. /discography (and the old /tracker) consolidate into it.
     path: '/',
     title: 'unreleased - Juice WRLD music player',
     description: DEFAULT_DESCRIPTION,

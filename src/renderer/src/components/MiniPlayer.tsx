@@ -24,8 +24,12 @@ import {
 import { useStore, useStorePick } from '../store/useStore'
 import { sendPlayerCommand } from '../lib/windowSync'
 import { formatDuration } from '../lib/format'
+import { parseLrc, getCurrentLineIndex, isLrcFormat, splitAdLibs, ADLIB_OPACITY } from '../lib/lyrics'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { ProgressiveCover } from './ProgressiveCover'
+import AmbientBackdrop from './AmbientBackdrop'
+import ErrorBoundary from './ErrorBoundary'
+import WaveformSeek from './WaveformSeek'
 import LyricsDisplay from './LyricsDisplay'
 import type { Track } from '../types'
 
@@ -35,10 +39,12 @@ const el = (window as any).electron
 const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
 
 type PanelKind = 'lyrics' | 'queue'
+type LyricsOverride = { lyrics: string | null; syncedLyrics: string | null } | null
 const PANEL_LS_KEY = 'unreleased:miniPlayerPanel'
 const MAX_QUEUE_SHOWN = 50
 
-// Small frameless-window chrome button (pin / open app / minimize / close).
+// A window button in the glass pill at the top right (pin / solo / open app /
+// minimize / close).
 function WinBtn({ onClick, title, active, danger, children }: {
   onClick: () => void
   title: string
@@ -50,13 +56,13 @@ function WinBtn({ onClick, title, active, danger, children }: {
     <button
       onClick={onClick}
       title={title}
-      style={noDrag}
-      className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${
+      aria-label={title}
+      className={`w-6 h-6 flex items-center justify-center rounded-full transition-colors ${
         danger
-          ? 'text-text-muted hover:text-white hover:bg-red-600'
+          ? 'text-text-secondary hover:text-white hover:bg-red-600'
           : active
-            ? 'text-accent hover:bg-surface-overlay'
-            : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
+            ? 'text-text-primary bg-[var(--fill-strong)] hover:bg-[var(--fill-strong)]'
+            : 'text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]'
       }`}
     >
       {children}
@@ -64,7 +70,7 @@ function WinBtn({ onClick, title, active, danger, children }: {
   )
 }
 
-// Compact queue row — single click jumps (unlike the main QueuePanel's
+// Compact queue row. A single click jumps (unlike the main QueuePanel's
 // double-click; the mini window is built for quick one-click interactions).
 function MiniQueueRow({ track, isActive, isPlaying, onPlay, onRemove }: {
   track: Track
@@ -75,19 +81,19 @@ function MiniQueueRow({ track, isActive, isPlaying, onPlay, onRemove }: {
 }): JSX.Element {
   return (
     <div
-      className={`flex items-center gap-2 px-1.5 py-1 rounded-lg group transition-colors ${
-        isActive ? 'bg-surface-overlay' : 'hover:bg-surface-overlay'
+      className={`flex items-center gap-2.5 px-2 py-1.5 rounded-xl group transition-colors ${
+        isActive ? 'bg-[var(--fill)]' : 'hover:bg-[var(--fill)]'
       } ${onPlay && !isActive ? 'cursor-pointer' : ''}`}
       onClick={onPlay}
     >
-      <div className="w-7 h-7 rounded shrink-0 overflow-hidden bg-surface-overlay">
-        <AlbumArtThumbnail track={track} size={28} fill className="w-full h-full" />
+      <div className="w-8 h-8 rounded-md shrink-0 overflow-hidden bg-[var(--fill)]">
+        <AlbumArtThumbnail track={track} size={32} fill className="w-full h-full" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className={`text-[11px] font-medium truncate leading-tight ${isActive ? 'text-accent' : 'text-text-primary'}`} title={track.title}>
+        <p className={`text-[12px] font-medium truncate leading-tight ${isActive ? 'text-accent' : 'text-text-primary'}`} title={track.title}>
           {track.title}
         </p>
-        <p className="text-[9px] text-text-muted truncate">{track.artist}</p>
+        <p className="text-[10px] text-text-muted truncate">{track.artist}</p>
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {isPlaying ? (
@@ -101,16 +107,17 @@ function MiniQueueRow({ track, isActive, isPlaying, onPlay, onRemove }: {
             ))}
           </span>
         ) : (
-          <span className="text-text-muted text-[9px] tabular-nums opacity-50">
+          <span className="text-text-muted text-[10px] tabular-nums opacity-60">
             {track.duration ? formatDuration(track.duration) : ''}
           </span>
         )}
         {onRemove && (
           <button
             onClick={(e) => { e.stopPropagation(); onRemove() }}
+            title="Remove from queue"
             className="opacity-0 group-hover:opacity-100 text-text-muted hover:text-red-400 transition-all p-0.5"
           >
-            <X size={10} />
+            <X size={11} />
           </button>
         )}
       </div>
@@ -120,13 +127,13 @@ function MiniQueueRow({ track, isActive, isPlaying, onPlay, onRemove }: {
 
 function SectionLabel({ children }: { children: ReactNode }): JSX.Element {
   return (
-    <p className="text-text-muted text-[9px] uppercase tracking-widest px-1.5 mb-1.5 font-semibold flex items-center gap-1.5">
+    <p className="text-text-muted text-[10px] uppercase tracking-widest px-2 mb-1.5 font-semibold flex items-center gap-1.5">
       {children}
     </p>
   )
 }
 
-// Queue panel content — a trimmed-down QueuePanel. All mutations go through
+// Queue panel content, a trimmed-down QueuePanel. All mutations go through
 // sendPlayerCommand: the main window owns the queue, this is just a viewport.
 function MiniQueue(): JSX.Element {
   const {
@@ -137,29 +144,29 @@ function MiniQueue(): JSX.Element {
 
   if (radioFmActive) {
     return (
-      <div className="h-full overflow-y-auto px-3 py-3" style={{ scrollbarWidth: 'thin' }}>
+      <div className="h-full overflow-y-auto px-2 py-3" style={{ scrollbarWidth: 'thin' }}>
         <SectionLabel>
-          <Radio size={9} className="text-red-400" />
+          <Radio size={10} className="text-red-400" />
           <span className="text-red-400">999 FM</span>
           <span className="opacity-60">· On air</span>
         </SectionLabel>
         {radioFmNowPlaying && (
-          <div className="px-1.5 py-1">
-            <p className="text-[11px] font-medium text-red-400 truncate">{radioFmNowPlaying.title}</p>
-            <p className="text-[9px] text-text-muted truncate">{radioFmNowPlaying.artist}</p>
+          <div className="px-2 py-1">
+            <p className="text-[12px] font-medium text-red-400 truncate">{radioFmNowPlaying.title}</p>
+            <p className="text-[10px] text-text-muted truncate">{radioFmNowPlaying.artist}</p>
           </div>
         )}
         {(radioFmUpNext || radioFmQueuePreview.length > 0) && (
           <div className="mt-3">
             <SectionLabel>Up next</SectionLabel>
             {radioFmUpNext && (
-              <div className="px-1.5 py-1">
-                <p className="text-[11px] font-medium text-text-primary truncate">{radioFmUpNext.title}</p>
-                <p className="text-[9px] text-text-muted truncate">{radioFmUpNext.artist}</p>
+              <div className="px-2 py-1">
+                <p className="text-[12px] font-medium text-text-primary truncate">{radioFmUpNext.title}</p>
+                <p className="text-[10px] text-text-muted truncate">{radioFmUpNext.artist}</p>
               </div>
             )}
             {radioFmQueuePreview.map((title, i) => (
-              <p key={`${title}-${i}`} className="px-1.5 py-1 text-[11px] text-text-secondary truncate">{title}</p>
+              <p key={`${title}-${i}`} className="px-2 py-1 text-[12px] text-text-secondary truncate">{title}</p>
             ))}
           </div>
         )}
@@ -170,7 +177,7 @@ function MiniQueue(): JSX.Element {
   const upcoming = queue.slice(queueIndex + 1)
 
   return (
-    <div className="h-full overflow-y-auto px-3 py-3" style={{ scrollbarWidth: 'thin' }}>
+    <div className="h-full overflow-y-auto px-2 py-3" style={{ scrollbarWidth: 'thin' }}>
       {currentTrack ? (
         <>
           <SectionLabel>Now playing</SectionLabel>
@@ -178,7 +185,7 @@ function MiniQueue(): JSX.Element {
         </>
       ) : (
         <div className="flex flex-col items-center justify-center h-full gap-2 text-center px-6">
-          <ListMusic className="text-text-muted w-6 h-6 opacity-20" />
+          <ListMusic className="text-text-muted w-6 h-6 opacity-30" />
           <p className="text-text-muted text-xs">Queue is empty</p>
         </div>
       )}
@@ -186,14 +193,14 @@ function MiniQueue(): JSX.Element {
       {radioMode ? (
         <div className="mt-3">
           <SectionLabel>
-            <Radio size={9} className="text-accent" />
+            <Radio size={10} className="text-accent" />
             <span className="text-accent">Random</span>
             <span className="opacity-60">· Up next</span>
           </SectionLabel>
           {radioNext ? (
             <MiniQueueRow track={radioNext} />
           ) : (
-            <div className="flex items-center gap-2 px-1.5 py-1.5 text-text-muted text-[11px] opacity-50">
+            <div className="flex items-center gap-2 px-2 py-1.5 text-text-muted text-[12px] opacity-60">
               <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
               Finding next song…
             </div>
@@ -217,15 +224,66 @@ function MiniQueue(): JSX.Element {
           {upcoming.length > visibleCount && (
             <button
               onClick={() => setVisibleCount((c) => c + MAX_QUEUE_SHOWN)}
-              className="w-full text-text-muted hover:text-text-primary text-[11px] text-center py-1.5 rounded-lg hover:bg-surface-overlay transition-colors"
+              className="w-full text-text-muted hover:text-text-primary text-[12px] text-center py-1.5 rounded-xl hover:bg-[var(--fill)] transition-colors"
             >
               +{upcoming.length - visibleCount} more
             </button>
           )}
         </div>
       ) : currentTrack ? (
-        <p className="text-text-muted text-[11px] text-center py-3 opacity-50">Nothing up next</p>
+        <p className="text-text-muted text-[12px] text-center py-3 opacity-60">Nothing up next</p>
       ) : null}
+    </div>
+  )
+}
+
+// The line being sung, under the artist. It checks the clock ten times a
+// second rather than every frame (the window is always on screen, so a frame
+// loop would never rest) and re-renders only when the line changes; the new
+// line fades in by remounting on its index. Its row keeps its height whether
+// or not the song has synced lyrics, so the controls below never move.
+function MiniLyricLine({ getTime, override, hidden }: {
+  getTime: () => number
+  override: LyricsOverride
+  /** The lyrics panel is open and already shows the line. */
+  hidden: boolean
+}): JSX.Element {
+  const full = useStore((s) => s.currentTrackFull)
+  const offset = useStore((s) => s.lyricsOffset)
+  const color = useStore((s) => s.lyricsColorActive)
+  const raw = override ? (override.syncedLyrics || override.lyrics) : (full?.syncedLyrics || full?.lyrics)
+  const lines = useMemo(() => (raw && isLrcFormat(raw) ? parseLrc(raw) : []), [raw])
+  const [idx, setIdx] = useState(-1)
+
+  useEffect(() => {
+    if (!lines.length || hidden) { setIdx(-1); return }
+    let last = -2
+    const check = (): void => {
+      const i = getCurrentLineIndex(lines, getTime() - offset)
+      if (i !== last) { last = i; setIdx(i) }
+    }
+    check()
+    const t = window.setInterval(check, 100)
+    return () => window.clearInterval(t)
+  }, [lines, offset, getTime, hidden])
+
+  const text = idx >= 0 ? (lines[idx]?.text ?? '') : ''
+  return (
+    <div className="h-[18px] mt-1 overflow-hidden">
+      {lines.length > 0 && !hidden && (
+        <p
+          key={idx}
+          className="mini-lyric truncate text-[12px] font-semibold leading-[18px]"
+          style={{ fontFamily: 'var(--font-lyrics)', color: color ?? 'var(--text-secondary)' }}
+          title={text || undefined}
+        >
+          {text
+            ? splitAdLibs(text).map((seg, i) => (
+              <span key={i} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
+            ))
+            : <span className="text-text-muted">♪</span>}
+        </p>
+      )}
     </div>
   )
 }
@@ -236,9 +294,11 @@ function playedDuration(progress: number, currentTime: number, listed: number): 
   return progress > 0 && currentTime > 0 ? currentTime / progress : listed
 }
 
-// The seek bar and its times. Playback position syncs over IPC ~4x/sec;
-// reading it in MiniPlayer re-rendered the open lyrics or queue panel on every
-// tick, so only this row subscribes to it.
+// The seek bar and its times: the waveform when that's on (Settings →
+// Playback → Seek bar), the plain bar otherwise and for 999 FM, local and
+// donor files. Playback position syncs over IPC ~4x/sec; reading it in
+// MiniPlayer re-rendered the open lyrics or queue panel on every tick, so only
+// this row subscribes to it.
 function MiniProgress({ fm, fmElapsedMs, fmDurationMs, fmProgress, duration, seekDrag, setSeekDrag, commitSeek, disabled }: {
   fm: boolean
   fmElapsedMs: number
@@ -255,12 +315,14 @@ function MiniProgress({ fm, fmElapsedMs, fmDurationMs, fmProgress, duration, see
   const shownProgress = fm ? fmProgress : (seekDrag !== null ? seekDrag : progress)
   return (
     <div className="flex items-center gap-2" style={noDrag}>
-      <span className="text-text-muted text-[10px] w-9 text-right tabular-nums">
+      <span className="text-text-muted text-[10px] w-8 text-right tabular-nums shrink-0">
         {fm
           ? formatDuration(Math.floor(fmElapsedMs / 1000))
           : formatDuration(seekDrag !== null ? seekDrag * total : currentTime)}
       </span>
-      <div className="flex-1 progress-track">
+      {/* Comment markers and pop-ups stay on the main player: they open the
+          comments panel, which lives in the main window. */}
+      <WaveformSeek seekDrag={seekDrag} radioFmActive={fm} comments={false}>
         <input
           type="range" min={0} max={1} step={0.001}
           value={shownProgress}
@@ -271,11 +333,12 @@ function MiniProgress({ fm, fmElapsedMs, fmDurationMs, fmProgress, duration, see
           onTouchEnd={fm ? undefined : commitSeek}
           onKeyUp={fm ? undefined : commitSeek}
           disabled={disabled}
+          aria-label="Seek"
           className="w-full"
           style={{ '--val': `${shownProgress * 100}%`, ...(fm ? { pointerEvents: 'none' as const } : {}) } as CSSProperties}
         />
-      </div>
-      <span className="text-text-muted text-[10px] w-9 tabular-nums">
+      </WaveformSeek>
+      <span className="text-text-muted text-[10px] w-8 tabular-nums shrink-0">
         {fm ? formatDuration(Math.floor(fmDurationMs / 1000)) : formatDuration(total)}
       </span>
     </div>
@@ -285,14 +348,19 @@ function MiniProgress({ fm, fmElapsedMs, fmDurationMs, fmProgress, duration, see
 // Compact always-on-top pop-out player. Renders inside a small frameless
 // float window (see main.js FLOAT_SIZES['mini-player']); playback state is
 // mirrored from the main window over window-sync, and every control sends a
-// command back — no audio element lives here.
+// command back. No audio element lives here.
+//
+// Glass chrome, like the main window: the playing cover, blurred, fills the
+// window (AmbientBackdrop; FloatApp leaves this view's background clear), the
+// controls are the player bar's round buttons, and the lyrics and queue
+// panels open in a glass pane below.
 export default function MiniPlayer(): JSX.Element {
   const {
     currentTrack, currentTrackFull, isPlaying,
     shuffle, repeat, likedTrackIds, volume, playbackSpeed,
-    radioFmActive, radioFmNowPlaying, radioFmMatchedSong,
+    radioFmActive, radioFmNowPlaying, radioFmMatchedSong, miniLyricLine,
     toggleLike, setVolume,
-  } = useStorePick('currentTrack', 'currentTrackFull', 'isPlaying', 'shuffle', 'repeat', 'likedTrackIds', 'volume', 'playbackSpeed', 'radioFmActive', 'radioFmNowPlaying', 'radioFmMatchedSong', 'toggleLike', 'setVolume')
+  } = useStorePick('currentTrack', 'currentTrackFull', 'isPlaying', 'shuffle', 'repeat', 'likedTrackIds', 'volume', 'playbackSpeed', 'radioFmActive', 'radioFmNowPlaying', 'radioFmMatchedSong', 'miniLyricLine', 'toggleLike', 'setVolume')
 
   const fm = radioFmActive
   // Wayland compositors intentionally reject application-driven window
@@ -337,7 +405,9 @@ export default function MiniPlayer(): JSX.Element {
     return t + ((performance.now() - at) / 1000) * speedRef.current
   }, [])
 
-  // ── FM elapsed time — ticks locally between WS updates (mirrors Player) ──
+  // ── FM elapsed time: ticks locally between WS updates (mirrors Player).
+  // elapsed_ms is already the heard position (RadioFmPlayer corrects it for
+  // the stream's lag), so it only runs on from when it last changed. ─────────
   const [fmElapsedMs, setFmElapsedMs] = useState(0)
   const fmBaseRef = useRef<{ elapsed: number; at: number }>({ elapsed: 0, at: 0 })
   const fmTickRef = useRef<ReturnType<typeof setInterval> | null>(null)
@@ -395,7 +465,7 @@ export default function MiniPlayer(): JSX.Element {
     if (seekCommittedRef.current) { seekCommittedRef.current = false; setSeekDrag(null) }
   }), [])
 
-  // ── Volume / mute (volume is a synced store key — the main window's
+  // ── Volume / mute (volume is a synced store key: the main window's
   // Player applies it to the audio element) ─────────────────────────────────
   const [prevMute, setPrevMute] = useState(0.8)
   const isMuted = volume === 0
@@ -439,26 +509,30 @@ export default function MiniPlayer(): JSX.Element {
   )
   const seekLyrics = useCallback((t: number) => { if (!fm) sendPlayerCommand('seek', t) }, [fm])
 
-  const chipCls = (active: boolean): string =>
-    `flex items-center gap-1 px-2 py-1 rounded-full text-[9px] font-semibold uppercase tracking-wider border transition-colors ${
-      active
-        ? 'text-accent border-accent/40 bg-accent/10'
-        : 'text-text-muted border-[var(--border)] hover:text-text-primary hover:bg-surface-overlay'
+  const chipCls = (on: boolean): string =>
+    `glass-field glass-specular relative flex items-center gap-1 h-6 px-2.5 rounded-full text-[10px] font-semibold ${
+      on ? 'is-on' : 'text-text-secondary hover:text-text-primary'
     }`
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col">
-      {/* ── Compact bar — fills the whole window until a panel expands it.
+    <div className="mini-player relative flex-1 min-h-0 flex flex-col">
+      <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
+
+      {/* ── Compact bar: fills the whole window until a panel expands it.
           Height must match FLOAT_SIZES['mini-player'].height in main.js.
           The bar is the drag region; interactive elements opt out. ── */}
       <div
         className="relative shrink-0 select-none h-[192px]"
         style={{ WebkitAppRegion: 'drag' } as CSSProperties}
       >
-        {/* Window buttons */}
-        <div className="absolute top-1.5 right-1.5 z-10 flex items-center gap-0.5" style={noDrag}>
+        {/* Window buttons, in a glass pill that shows while the pointer is
+            over the controls or the pill itself (see .mini-winbar). */}
+        <div
+          className="mini-winbar absolute top-2 right-2 z-10 flex items-center gap-0.5 p-0.5 rounded-full glass-field glass-specular"
+          style={noDrag}
+        >
           <WinBtn onClick={togglePin} title={pinned ? 'Unpin from top' : 'Pin on top'} active={pinned}>
-            <Pin size={12} className={pinned ? '' : 'opacity-60'} style={pinned ? undefined : { transform: 'rotate(45deg)' }} />
+            <Pin size={12} style={pinned ? undefined : { transform: 'rotate(45deg)' }} />
           </WinBtn>
           <WinBtn onClick={() => el?.hideOtherWindows?.()} title="Close all other windows">
             <EyeOff size={12} />
@@ -474,44 +548,47 @@ export default function MiniPlayer(): JSX.Element {
           </WinBtn>
         </div>
 
-        <div className="flex items-center gap-3.5 h-full px-4 py-3">
+        <div className="flex items-center gap-4 h-full px-4 py-3.5">
           {/* Art */}
-          <div className="w-[104px] h-[104px] rounded-xl overflow-hidden bg-surface-overlay shrink-0 shadow-lg">
+          <div className="relative w-[120px] h-[120px] rounded-2xl overflow-hidden bg-[var(--fill)] shrink-0 glass-specular mini-cover">
             {fm && !artSrc ? (
               <div className="w-full h-full bg-gradient-to-br from-red-900/70 to-black flex items-center justify-center">
-                <Radio size={28} className="text-red-400 opacity-80" />
+                <Radio size={30} className="text-red-400 opacity-80" />
               </div>
             ) : artSrc && !artError ? (
               <ProgressiveCover src={artSrc} className="w-full h-full object-cover" onError={() => setArtError(true)} />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-text-muted">
-                <Music size={28} className="opacity-40" />
+                <Music size={30} className="opacity-40" />
               </div>
             )}
           </div>
 
           {/* Info + controls */}
-          <div className="flex-1 min-w-0 flex flex-col justify-center gap-1">
-            {/* Title / artist (padded clear of the window buttons) */}
-            <div className="min-w-0 pr-36">
-              <p className="text-text-primary text-sm font-semibold truncate" title={title}>{title}</p>
+          <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5">
+            <div className="min-w-0">
+              <p className="text-text-primary text-[15px] font-bold leading-5 truncate" title={title}>{title}</p>
               <div className="flex items-center gap-1.5 min-w-0">
-                <p className="text-text-muted text-xs truncate">{artist}</p>
+                <p className="text-text-secondary text-xs truncate">{artist}</p>
                 {fm && (
                   <span className="flex items-center gap-0.5 text-[8px] font-semibold uppercase tracking-widest shrink-0 text-red-400">
                     <Radio size={8} /> 999 FM
                   </span>
                 )}
               </div>
+              {miniLyricLine && (
+                <MiniLyricLine getTime={fm ? getFmTime : getTime} override={lyricsOverride} hidden={panel === 'lyrics'} />
+              )}
             </div>
 
-            {/* Transport */}
-            <div className="flex items-center justify-center gap-3 py-0.5" style={noDrag}>
+            {/* Transport: the player bar's round buttons. */}
+            <div className="flex items-center justify-center gap-1" style={noDrag}>
               {!fm && (
                 <button
                   onClick={() => sendPlayerCommand('toggle-shuffle')}
-                  className={`transition-colors ${shuffle ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+                  className={`bar-tool ${shuffle ? 'is-on' : ''}`}
                   title="Shuffle"
+                  aria-pressed={shuffle}
                 >
                   <Shuffle size={14} />
                 </button>
@@ -519,33 +596,37 @@ export default function MiniPlayer(): JSX.Element {
               <button
                 onClick={() => sendPlayerCommand('previous')}
                 disabled={controlsDisabled}
-                className="text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                className="bar-tool is-strong"
+                title="Previous"
               >
-                <SkipBack size={17} fill="currentColor" />
+                <SkipBack size={16} fill="currentColor" />
               </button>
               <button
                 onClick={() => sendPlayerCommand('play-pause')}
                 disabled={controlsDisabled}
-                className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-30"
+                title={isPlaying ? 'Pause' : 'Play'}
+                className="mx-1 w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-md hover:scale-105 active:scale-95 transition-transform disabled:opacity-30"
               >
                 <SwapIcon swapKey={isPlaying}>
                   {isPlaying
-                    ? <Pause size={14} fill="#000" className="text-black" />
-                    : <Play size={14} fill="#000" className="text-black ml-0.5" />}
+                    ? <Pause size={15} fill="#000" className="text-black" />
+                    : <Play size={15} fill="#000" className="text-black ml-0.5" />}
                 </SwapIcon>
               </button>
               <button
                 onClick={() => sendPlayerCommand('next')}
                 disabled={controlsDisabled}
-                className="text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+                className="bar-tool is-strong"
+                title="Next"
               >
-                <SkipForward size={17} fill="currentColor" />
+                <SkipForward size={16} fill="currentColor" />
               </button>
               {!fm && (
                 <button
                   onClick={() => sendPlayerCommand('toggle-repeat')}
-                  className={`transition-colors ${repeat !== 'none' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+                  className={`bar-tool ${repeat !== 'none' ? 'is-on' : ''}`}
                   title="Repeat"
+                  aria-pressed={repeat !== 'none'}
                 >
                   {repeat === 'one' ? <Repeat1 size={14} /> : <Repeat size={14} />}
                 </button>
@@ -553,10 +634,11 @@ export default function MiniPlayer(): JSX.Element {
               {canLike && (
                 <button
                   onClick={() => currentTrack && toggleLike(currentTrack.id)}
-                  className={`transition-colors ${liked ? 'text-accent' : 'text-text-muted hover:text-accent'}`}
-                  title="Like"
+                  className={`bar-tool ${liked ? 'text-accent hover:text-accent' : ''}`}
+                  title={liked ? 'Unlike' : 'Like'}
+                  aria-pressed={liked}
                 >
-                  <Heart size={13} fill={liked ? 'currentColor' : 'none'} />
+                  <Heart size={14} fill={liked ? 'currentColor' : 'none'} />
                 </button>
               )}
             </div>
@@ -569,23 +651,24 @@ export default function MiniPlayer(): JSX.Element {
             />
 
             {/* Bottom row: panel toggles + volume */}
-            <div className="flex items-center justify-between pt-0.5" style={noDrag}>
-              <div className="flex items-center gap-1">
-                <button onClick={() => togglePanel('lyrics')} className={chipCls(panel === 'lyrics')} title="Lyrics">
-                  <Mic2 size={10} /> Lyrics
+            <div className="flex items-center justify-between" style={noDrag}>
+              <div className="flex items-center gap-1.5">
+                <button onClick={() => togglePanel('lyrics')} className={chipCls(panel === 'lyrics')} title="Lyrics" aria-pressed={panel === 'lyrics'}>
+                  <Mic2 size={11} /> Lyrics
                 </button>
-                <button onClick={() => togglePanel('queue')} className={chipCls(panel === 'queue')} title="Queue">
-                  <ListMusic size={10} /> Queue
+                <button onClick={() => togglePanel('queue')} className={chipCls(panel === 'queue')} title="Queue" aria-pressed={panel === 'queue'}>
+                  <ListMusic size={11} /> Queue
                 </button>
               </div>
-              <div className="flex items-center gap-1.5">
-                <button onClick={toggleMute} className="text-text-secondary hover:text-text-primary transition-colors" title="Mute">
-                  {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              <div className="flex items-center gap-1">
+                <button onClick={toggleMute} className="bar-tool !w-6 !h-6" title={isMuted ? 'Unmute' : 'Mute'}>
+                  {isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
                 </button>
                 <div className="w-16 progress-track">
                   <input
                     type="range" min={0} max={1} step={0.01} value={volume}
                     onChange={(e) => setVolume(parseFloat(e.target.value))}
+                    aria-label="Volume"
                     className="w-full block"
                     style={{ '--val': `${volume * 100}%` } as CSSProperties}
                   />
@@ -596,20 +679,21 @@ export default function MiniPlayer(): JSX.Element {
         </div>
       </div>
 
-      {/* ── Expanded panel ── */}
-      {panel === 'lyrics' && (
-        <div className="flex-1 min-h-0 border-t border-[var(--border)]" style={noDrag}>
-          <LyricsDisplay
-            compact
-            getTime={fm ? getFmTime : getTime}
-            onSeek={seekLyrics}
-            override={lyricsOverride}
-          />
-        </div>
-      )}
-      {panel === 'queue' && (
-        <div className="flex-1 min-h-0 border-t border-[var(--border)]" style={noDrag}>
-          <MiniQueue />
+      {/* ── Expanded panel, in a glass pane over the backdrop ── */}
+      {panel && (
+        <div className="flex-1 min-h-0 px-2.5 pb-2.5" style={noDrag}>
+          <div className="glass-pane h-full rounded-2xl overflow-hidden">
+            {panel === 'lyrics' ? (
+              <LyricsDisplay
+                compact
+                getTime={fm ? getFmTime : getTime}
+                onSeek={seekLyrics}
+                override={lyricsOverride}
+              />
+            ) : (
+              <MiniQueue />
+            )}
+          </div>
         </div>
       )}
     </div>
