@@ -70,7 +70,7 @@ function JobRow({ job, user, onOpen, onMenu, action }: {
   action?: React.ReactNode
 }): JSX.Element {
   return (
-    <div data-flip-key={job.id} onContextMenu={onMenu} className="flex items-center gap-1 pr-2 rounded-xl hover:bg-surface-overlay/70 transition-colors">
+    <div data-flip-key={job.id} onContextMenu={onMenu} className="flex items-center gap-1 pr-2 rounded-xl hover:bg-[var(--fill)] transition-colors">
       <button onClick={onOpen} className="flex-1 min-w-0 flex items-center gap-3 pl-2.5 py-2.5 text-left">
         <ModeTile mode={job.mode} status={job.status} />
         <span className="flex-1 min-w-0">
@@ -130,7 +130,7 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
           onClick={onRefresh}
           disabled={loading}
           title="Refresh"
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-60"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors disabled:opacity-60"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
@@ -202,7 +202,7 @@ function ModelCard(): JSX.Element {
   }
 
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-surface-overlay/30 p-4">
+    <section className="rounded-2xl bg-[var(--fill)] p-4">
       <div className="flex items-center gap-3">
         <span className="w-10 h-10 shrink-0 rounded-xl bg-accent/15 text-accent flex items-center justify-center"><Cpu size={18} /></span>
         <div className="flex-1 min-w-0">
@@ -221,7 +221,7 @@ function ModelCard(): JSX.Element {
               { value: '', label: `Server default (${settings.default_model})` },
               ...settings.available_models.map((m) => ({ value: m, label: m })),
             ]}
-            className="h-8 px-3 rounded-lg bg-surface-overlay border border-[var(--border)] text-xs text-text-primary min-w-[150px]"
+            className="h-8 px-3 rounded-full bg-[var(--fill)] text-xs text-text-primary min-w-[150px]"
           />
         )}
       </div>
@@ -331,7 +331,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
               placeholder="Username"
-              className="h-8 w-36 pl-7 pr-2.5 rounded-lg bg-surface-overlay border border-[var(--border)] text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/60 transition-colors"
+              className="h-8 w-36 pl-7 pr-2.5 rounded-full bg-[var(--fill)] text-xs text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/40 transition-shadow"
             />
           </label>
         </div>
@@ -341,8 +341,8 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
             <button
               key={f.id}
               onClick={() => setStatus(f.id)}
-              className={`h-7 px-3 rounded-full text-xs font-semibold border transition-colors ${
-                status === f.id ? 'border-accent/50 bg-accent/15 text-accent' : 'border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay'
+              className={`h-7 px-3 rounded-full text-xs font-semibold transition-colors ${
+                status === f.id ? 'bg-accent/15 text-accent' : 'bg-[var(--fill)] text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)]'
               }`}
             >
               {f.label}
@@ -377,7 +377,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
           <button
             onClick={() => void more()}
             disabled={loadingMore}
-            className="self-center inline-flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-60"
+            className="self-center inline-flex items-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold text-text-secondary bg-[var(--fill)] hover:bg-[var(--fill-strong)] hover:text-text-primary transition-colors disabled:opacity-60"
           >
             {loadingMore && <Loader2 size={13} className="animate-spin" />} Show more
           </button>

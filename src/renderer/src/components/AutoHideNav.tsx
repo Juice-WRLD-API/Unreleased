@@ -115,6 +115,31 @@ export default function AutoHideNav({ position, autoHide = true, pill = false, c
     }
   }, [pill, position, wrldFullscreen])
 
+  // A side pill floats over the page's left or right edge. Publish how far in
+  // it reaches (--nav-side-left / --nav-side-right) so a view with a sidebar
+  // pinned to that edge (Admin) can step clear of it.
+  useEffect(() => {
+    const pillEl = wrapRef.current?.firstElementChild
+    if (!pill || autoHide || (position !== 'left' && position !== 'right') || !pillEl) return
+    const root = document.documentElement
+    const prop = position === 'left' ? '--nav-side-left' : '--nav-side-right'
+    const update = (): void => {
+      const r = pillEl.getBoundingClientRect()
+      // Hidden below md (display: none) reads as a zero rect.
+      const reach = r.width === 0 ? 0 : position === 'left' ? Math.ceil(r.right) : Math.ceil(window.innerWidth - r.left)
+      root.style.setProperty(prop, `${reach}px`)
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(pillEl)
+    window.addEventListener('resize', update)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', update)
+      root.style.removeProperty(prop)
+    }
+  }, [pill, autoHide, position, wrldFullscreen])
+
   if (wrldFullscreen) return <></>
   return (
     <>

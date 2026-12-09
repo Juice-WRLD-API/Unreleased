@@ -48,19 +48,19 @@ export default function CdnBinaryUpload({ compact = false }: { compact?: boolean
     }
   }
 
-  const field = `w-full rounded-lg bg-surface-raised border border-[var(--border)] px-3 text-text-primary outline-none focus:border-accent ${compact ? 'h-10 text-sm' : 'h-8 text-xs'}`
+  const field = `w-full rounded-xl bg-[var(--fill)] px-3.5 text-text-primary outline-none focus:ring-1 focus:ring-accent/40 ${compact ? 'h-10 text-sm' : 'h-8 text-xs'}`
 
   return (
-    <div className="rounded-xl border border-[var(--border)] overflow-hidden">
+    <div className="glass-pane rounded-2xl overflow-hidden">
       <button onClick={() => setOpen((o) => !o)}
-        className={`w-full flex items-center gap-2 px-3 text-left ${compact ? 'py-3' : 'py-2.5'} hover:bg-surface-raised transition-colors`}>
+        className={`w-full flex items-center gap-2 px-4 text-left ${compact ? 'py-3.5' : 'py-3'} hover:bg-[var(--fill)] transition-colors`}>
         <Upload size={13} className="text-text-muted shrink-0" />
         <span className="flex-1 text-xs font-semibold text-text-primary">Upload node binary</span>
         <ChevronDown size={14} className={`text-text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
 
       {open && (
-        <div className="px-3 pb-3 pt-1 space-y-3 border-t border-[var(--border)]">
+        <div className="px-4 pb-4 pt-1 space-y-3 border-t border-[var(--border)]">
           {binaries.length > 0 && (
             <ul className="space-y-1 pt-2">
               {binaries.map((b) => (
@@ -81,15 +81,15 @@ export default function CdnBinaryUpload({ compact = false }: { compact?: boolean
           </div>
 
           <input ref={fileRef} type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            className="block w-full text-xs text-text-muted file:mr-3 file:rounded-lg file:border-0 file:bg-surface-raised file:px-3 file:py-1.5 file:text-xs file:text-text-primary" />
+            className="block w-full text-xs text-text-muted file:mr-3 file:rounded-full file:border-0 file:bg-[var(--fill-strong)] file:px-3.5 file:py-1.5 file:text-xs file:text-text-primary" />
 
           <button onClick={submit} disabled={!canSubmit}
-            className={`flex items-center gap-1.5 rounded-lg bg-accent text-white font-medium disabled:opacity-40 ${compact ? 'h-10 px-4 text-sm' : 'px-3 py-1.5 text-xs'}`}>
+            className={`flex items-center gap-1.5 rounded-full bg-accent text-white font-semibold disabled:opacity-40 ${compact ? 'h-10 px-4 text-sm' : 'h-9 px-4 text-xs'}`}>
             {busy ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
             {busy ? (progress >= 1 ? 'Processing…' : `Uploading ${Math.round(progress * 100)}%`) : 'Upload'}
           </button>
           {busy && (
-            <div className="h-1.5 rounded-full bg-surface-raised overflow-hidden">
+            <div className="h-1.5 rounded-full bg-[var(--fill)] overflow-hidden">
               <div className="h-full bg-accent transition-[width] duration-150" style={{ width: `${Math.round(progress * 100)}%` }} />
             </div>
           )}

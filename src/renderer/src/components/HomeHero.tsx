@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronRight, Download, MoreHorizontal, Search, User } from 'lucide-react'
+import { Activity, ChevronRight, Download, MoreHorizontal, Search, User } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { dashboardSwap } from '../lib/dashboardSwap'
 import * as userApi from '../lib/userApi'
@@ -134,8 +134,8 @@ function Stat({ value, label }: { value: string; label: string }): JSX.Element {
 
 // Lists the nav destinations that ship off by default (Liked Songs, API
 // Docs - see `defaultHidden` in navItems.tsx): still one click away without
-// having to turn them on in Settings first. Download app always goes last:
-// the desktop side menu never shows it.
+// having to turn them on in Settings first, plus Service status, which has
+// no nav item. Download app always goes last.
 function MoreMenu({ anchorRef, onClose, items, onSelect }: {
   anchorRef: React.RefObject<HTMLElement>
   onClose: () => void
@@ -187,6 +187,7 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
   const moreBtnRef = useRef<HTMLButtonElement>(null)
   const moreItems: { view: ViewType; label: string; icon: React.ReactNode }[] = [
     ...orderedNavItems(navOrder).filter((i) => i.defaultHidden && !isNavItemVisible(i, navVisibility, false)),
+    { view: 'status', label: 'Service status', icon: <Activity size={18} /> },
     { view: 'download', label: 'Download app', icon: <Download size={18} /> },
   ]
   const showListening = isHomeSectionVisible('listening', homeSectionVisibility)

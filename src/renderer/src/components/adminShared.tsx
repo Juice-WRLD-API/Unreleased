@@ -63,8 +63,11 @@ export function StatusChip({ status }: { status: string }): JSX.Element {
 
 export function Avatar({ src, name, size = 8 }: { src?: string; name: string; size?: number }): JSX.Element {
   const cls = `w-${size} h-${size} rounded-full shrink-0`
-  return src
-    ? <img src={src} alt="" className={`${cls} object-cover`} />
+  // A Discord avatar that's gone (changed or deleted) shows the initial, not
+  // the browser's broken-image glyph.
+  const [failed, setFailed] = useState<string | null>(null)
+  return src && failed !== src
+    ? <img src={src} alt="" onError={() => setFailed(src)} className={`${cls} object-cover`} />
     : <div className={`${cls} bg-accent/20 text-accent flex items-center justify-center text-xs font-bold`}>
         {(name || '?')[0].toUpperCase()}
       </div>

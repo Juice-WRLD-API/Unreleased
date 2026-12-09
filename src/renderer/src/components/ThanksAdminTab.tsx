@@ -8,17 +8,16 @@ import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
 import { relativeTime } from './adminShared'
 import ThemedSelect from './ThemedSelect'
+import { ADMIN_AREA, ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, PaneField, QueuePage } from './adminQueue'
 
 // Admin tab for the Thank you page. Saving replaces the whole page on the
 // server; every player picks it up the next time the page opens. Reset deletes
 // the server copy, so players fall back to the page they ship with. Names are
 // one per line.
 
-const field = 'w-full h-8 rounded-lg bg-surface-raised border border-[var(--border)] px-3 text-xs text-text-primary outline-none focus:border-accent'
-const area = 'w-full rounded-lg bg-surface-raised border border-[var(--border)] px-3 py-2 text-xs text-text-primary outline-none focus:border-accent resize-y'
-const button = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50'
 
-const ICON_OPTIONS = THANKS_ICONS.map((icon) => ({ value: icon, label: icon ? icon[0].toUpperCase() + icon.slice(1) : 'No icon' }))
+const NL = '\n'
+const ICON_OPTIONS =THANKS_ICONS.map((icon) => ({ value: icon, label: icon ? icon[0].toUpperCase() + icon.slice(1) : 'No icon' }))
 
 interface DraftSection { title: string; icon: ThanksIcon; names: string }
 interface Draft { title: string; intro: string; footnote: string; sections: DraftSection[] }
@@ -90,61 +89,68 @@ export default function ThanksAdminTab(): JSX.Element {
     } finally { setBusy(null) }
   }
 
-  if (error) return <div className="p-6 text-xs text-red-400">{error}</div>
-  if (!draft || !meta) return <div className="p-6 flex justify-center"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
+  const status = !meta ? undefined : meta.configured
+    ? <>Live on every player{meta.updated_by ? <> · last saved by {meta.updated_by}</> : null}{meta.updated_at ? <> {relativeTime(meta.updated_at)}</> : null}</>
+    : 'Not saved yet: players show the built-in page below. Save to take it over.'
 
   return (
-    <div className="h-full overflow-y-auto p-6">
-      <div className="max-w-3xl space-y-4">
-        <div className="flex items-center gap-2 flex-wrap">
-          <p className="text-xs text-text-muted flex-1 min-w-0">
-            {meta.configured
-              ? <>Live on every player{meta.updated_by ? <> · last saved by {meta.updated_by}</> : null}{meta.updated_at ? <> {relativeTime(meta.updated_at)}</> : null}</>
-              : 'Not saved yet: players show the built-in page below. Save to take it over.'}
-          </p>
-          {meta.configured && (
-            <button onClick={reset} disabled={!!busy} className={`${button} text-text-secondary hover:text-text-primary hover:bg-surface-overlay`}>
-              {busy === 'reset' ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />} Reset to built-in
-            </button>
-          )}
-          <button onClick={save} disabled={!!busy} className={`${button} bg-accent text-white hover:opacity-90`}>
-            {busy === 'save' ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} Save
+    <QueuePage
+      title="Thank you page"
+      description={status}
+      actions={draft && meta ? <>
+        {meta.configured && (
+          <button onClick={reset} disabled={!!busy} className={ADMIN_BTN.quiet}>
+            {busy === 'reset' ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />} Reset to built-in
           </button>
-        </div>
-
-        <label className="block">
-          <span className="block text-[11px] font-semibold text-text-muted mb-1">Heading</span>
-          <input value={draft.title} onChange={(e) => patch({ title: e.target.value })} maxLength={80} placeholder={THANKS_DEFAULT.title} className={field} />
-        </label>
-        <label className="block">
-          <span className="block text-[11px] font-semibold text-text-muted mb-1">Intro</span>
-          <textarea value={draft.intro} onChange={(e) => patch({ intro: e.target.value })} maxLength={2000} rows={3} placeholder={THANKS_DEFAULT.intro} className={area} />
-        </label>
-        <label className="block">
-          <span className="block text-[11px] font-semibold text-text-muted mb-1">Note under the first list</span>
-          <input value={draft.footnote} onChange={(e) => patch({ footnote: e.target.value })} maxLength={500} placeholder={THANKS_DEFAULT.footnote} className={field} />
-        </label>
-
-        {draft.sections.map((section, i) => (
-          <div key={i} className="rounded-xl border border-[var(--border)] p-3 space-y-2">
-            <div className="flex items-center gap-2">
-              <input value={section.title} onChange={(e) => patchSection(i, { title: e.target.value })} maxLength={80} placeholder="Section title" className={`${field} flex-1`} />
-              <ThemedSelect value={section.icon} onChange={(v) => patchSection(i, { icon: v as ThanksIcon })} options={ICON_OPTIONS}
-                className="h-8 w-28 rounded-lg bg-surface-raised border border-[var(--border)] px-2 text-xs" />
-              <button onClick={() => moveSection(i, -1)} disabled={i === 0} title="Move up" className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay disabled:opacity-30"><ArrowUp size={13} /></button>
-              <button onClick={() => moveSection(i, 1)} disabled={i === draft.sections.length - 1} title="Move down" className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay disabled:opacity-30"><ArrowDown size={13} /></button>
-              <button onClick={() => patch({ sections: draft.sections.filter((_, j) => j !== i) })} title="Remove section" className="p-1.5 rounded-lg text-text-muted hover:text-red-400 hover:bg-surface-overlay"><Trash2 size={13} /></button>
-            </div>
-            <textarea value={section.names} onChange={(e) => patchSection(i, { names: e.target.value })} rows={Math.min(10, Math.max(3, section.names.split('\n').length + 1))}
-              placeholder="One name per line" className={`${area} font-mono`} />
-          </div>
-        ))}
-
-        <button onClick={() => patch({ sections: [...draft.sections, { title: '', icon: '', names: '' }] })} disabled={draft.sections.length >= 20}
-          className={`${button} text-text-secondary hover:text-text-primary hover:bg-surface-overlay border border-dashed border-[var(--border)]`}>
-          <Plus size={12} /> Add section
+        )}
+        <button onClick={save} disabled={!!busy} className={ADMIN_BTN.primary}>
+          {busy === 'save' ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} Save
         </button>
-      </div>
-    </div>
+      </> : undefined}
+    >
+      {error && <p className="text-xs text-red-400">{error}</p>}
+      {!error && (!draft || !meta) && <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-text-muted" /></div>}
+      {draft && meta && (
+        <div className="space-y-6">
+          <PageSection title="Page">
+            <Pane>
+              <PaneField label="Heading">
+                <input value={draft.title} onChange={(e) => patch({ title: e.target.value })} maxLength={80} placeholder={THANKS_DEFAULT.title} className={ADMIN_FIELD} />
+              </PaneField>
+              <PaneField label="Intro">
+                <textarea value={draft.intro} onChange={(e) => patch({ intro: e.target.value })} maxLength={2000} rows={3} placeholder={THANKS_DEFAULT.intro} className={ADMIN_AREA} />
+              </PaneField>
+              <PaneField label="Note under the first list">
+                <input value={draft.footnote} onChange={(e) => patch({ footnote: e.target.value })} maxLength={500} placeholder={THANKS_DEFAULT.footnote} className={ADMIN_FIELD} />
+              </PaneField>
+            </Pane>
+          </PageSection>
+
+          <PageSection title={`Sections · ${draft.sections.length}`} actions={
+            <button onClick={() => patch({ sections: [...draft.sections, { title: '', icon: '', names: '' }] })} disabled={draft.sections.length >= 20}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent hover:opacity-80 disabled:opacity-40">
+              <Plus size={12} /> Add section
+            </button>
+          }>
+            {draft.sections.map((section, i) => (
+              <Pane key={i}>
+                <div className="flex items-center gap-1.5">
+                  <input value={section.title} onChange={(e) => patchSection(i, { title: e.target.value })} maxLength={80} placeholder="Section title" className={`${ADMIN_FIELD} flex-1 font-semibold`} />
+                  <ThemedSelect value={section.icon} onChange={(v) => patchSection(i, { icon: v as ThanksIcon })} options={ICON_OPTIONS}
+                    className="h-9 w-28 rounded-xl bg-[var(--fill)] px-3 text-xs flex items-center justify-between" />
+                  <button onClick={() => moveSection(i, -1)} disabled={i === 0} title="Move up" className={ADMIN_ICON_BTN}><ArrowUp size={14} /></button>
+                  <button onClick={() => moveSection(i, 1)} disabled={i === draft.sections.length - 1} title="Move down" className={ADMIN_ICON_BTN}><ArrowDown size={14} /></button>
+                  <button onClick={() => patch({ sections: draft.sections.filter((_, j) => j !== i) })} title="Remove section" className={`${ADMIN_ICON_BTN} hover:text-red-400`}><Trash2 size={14} /></button>
+                </div>
+                <textarea value={section.names} onChange={(e) => patchSection(i, { names: e.target.value })} rows={Math.min(10, Math.max(3, section.names.split(NL).length + 1))}
+                  placeholder="One name per line" className={`${ADMIN_AREA} font-mono`} />
+                <p className="text-[11px] text-text-muted">{section.names.split(NL).filter((n) => n.trim()).length} names</p>
+              </Pane>
+            ))}
+            {!draft.sections.length && <Pane><p className="text-xs text-text-muted text-center py-2">No sections. Add one for each list of names.</p></Pane>}
+          </PageSection>
+        </div>
+      )}
+    </QueuePage>
   )
 }
