@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.137** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.138** · updated 2026-12-09. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -515,6 +515,19 @@ Explore page plan; pages from later days just join a section.
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
 
+**Group buys.** `GroupBuy` rows (backend `juicewrld/group_buys.py`,
+`group_buy_views.py`, `docs/28-group-buys.md`; client `lib/groupBuysApi.ts`,
+page `groupbuys`, song block `SongGroupBuys`, terminal `groupbuys` / `groupbuy`)
+replace `Song.groupbuy_info`, which stays on song payloads for old clients and
+is no longer read or written by the app; don't build on it. One buy can cover
+several songs. Anyone signed in changes buys only through group buy proposals
+(their own queue, `groupbuys/proposals/`, admin tab `group-buys`, not the song
+edit proposals; they count toward the open-editing pending cap); a trusted
+account's proposal applies at once. Money is what fans listed: label it
+"listed goal". Never show seller or payment links; the server strips links
+from every text field, so don't add a URL field. New songs from a sheet sync
+get buys from `manage.py import_group_buys`; the sheet has no group buy tab.
+
 **Catalogue games.** HiLo, Leaked First, Beat Credit and Buy-In (backend
 `accounts/games.py`, `games_views.py`, `docs/34-games.md`; client
 `lib/gamesApi.ts`, `lib/catalogueGames.ts`, one page `CatalogueGameView`
@@ -833,6 +846,12 @@ Node 22.
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
 
+- 2026-12-09: Some backend files are CRLF in git (`juicewrld/models.py`,
+  `juicewrld/views/catalog.py`) while their neighbours are LF, and Git
+  Bash's `grep -c $'\r'` reports 0 on them, so an edit script that
+  assumed LF missed its anchors. Check a blob's bytes in Python
+  (`b'\r\n' in data`) or with `od -c`, and write it back the same way.
+
 - 2026-12-08: The terminal's window dots never worked on desktop: App's
   fixed drag strip (z-20) paints over the whole view, and Chromium takes
   `-webkit-app-region` rects in paint order, so the header button's `no-drag`
@@ -841,6 +860,15 @@ entries that stop being true.
   strip must step aside: App leaves its strip out on the terminal page, whose
   header is the drag strip, and Sidebar drops its strips under a fullscreen
   terminal.
+
+- 2026-12-02: Open editing made the API report `is_editor` true for every
+  signed-in account (so old app versions keep their edit buttons). Anything
+  that treats `is_editor` as "staff" now lets in anyone with a token: the
+  support bot's staff check (`support/catalogue.py` `staff_identity`) read
+  it from `/accounts/me/`, and its fix reads `is_trusted` instead (check
+  that it has shipped). Grep any other tool for it. A new review flow
+  outside `accounts/` (group buy proposals are one) must count its pending
+  rows in `proposal_limits.pending_count`, or it escapes the cap.
 
 - 2026-12-02: `lib/terminal/admin.ts` is cp1252 in git on `app` and `web`
   (its `·` is byte `0xb7`), so an edit script opening it as UTF-8 dies with

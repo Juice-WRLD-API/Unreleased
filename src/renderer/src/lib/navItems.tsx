@@ -59,6 +59,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   // Extras - off by default, addable from Settings → Appearance → Menu items.
   { view: 'liked', label: 'Liked Songs', icon: <Heart size={18} />, defaultHidden: true },
   { view: 'grails', label: 'Grails', icon: <Trophy size={18} />, defaultHidden: true },
+  { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
   { view: 'lore', label: 'Juice Lore', icon: <BookOpenText size={18} />, defaultHidden: true },
   { view: 'socials', label: 'Official socials', icon: <AtSign size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
@@ -91,7 +92,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
 
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
-  { id: 'archive', label: 'Archive', rows: ['api-tracker', 'api-files', 'discography', 'grails', 'news'] },
+  { id: 'archive', label: 'Archive', rows: ['api-tracker', 'api-files', 'discography', 'grails', 'groupbuys', 'news'] },
   { id: 'listen', label: 'Listen', rows: ['library', 'playlists', 'liked', 'stats'] },
   { id: 'community', label: 'Community', rows: ['community', 'heardle', 'chat', 'socials'] },
   { id: 'more', label: 'More', rows: ['editor-profile', 'docs', 'terminal'] },

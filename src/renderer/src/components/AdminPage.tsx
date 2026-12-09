@@ -31,6 +31,7 @@ import LogsTab from './LogsTab'
 import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
 import WrldFootageAdminTab from './WrldFootageAdminTab'
+import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import AdminSidebar from './AdminSidebar'
 import {
@@ -59,7 +60,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'ip-blocklist'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -126,7 +127,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -348,6 +349,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('wrld-footage') && (
           <div className={tab === 'wrld-footage' ? 'h-full' : 'hidden'}>
             <WrldFootageAdminTab />
+          </div>
+        )}
+        {visited.has('group-buys') && (
+          <div className={tab === 'group-buys' ? 'h-full' : 'hidden'}>
+            <GroupBuyProposalsTab />
           </div>
         )}
         {visited.has('ip-blocklist') && (

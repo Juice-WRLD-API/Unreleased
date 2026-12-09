@@ -158,6 +158,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
   editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },
   contributor: { path: '/contributor', title: 'Contributor', description: 'Contributor tools.', noindex: true },
   admin: { path: '/admin', title: 'Admin', description: 'Administration.', noindex: true },
+  groupbuys: {
+    path: '/groupbuys',
+    title: 'Group buys',
+    description: 'A history of Juice WRLD fan group buys: listed goals, dates, how each ended and whether the original file surfaced.',
+  },
   community: {
     path: '/community',
     title: 'Community',
