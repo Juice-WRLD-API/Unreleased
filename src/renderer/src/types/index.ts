@@ -195,4 +195,4 @@ export interface SyncedLyricLine {
   backing?: number[]
 }
 
-export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'local-editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'public-profile' | 'chat' | 'terminal' | 'track' | 'download' | 'thanks' | 'status' | 'party' | 'grails' | 'lore' | 'socials' | 'settings' | 'not-found'
+export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'local-editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'public-profile' | 'chat' | 'terminal' | 'track' | 'download' | 'thanks' | 'status' | 'party' | 'grails' | 'community' | 'lore' | 'socials' | 'settings' | 'not-found'

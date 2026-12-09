@@ -24,6 +24,7 @@ import SongPrefsSection from './SongPrefsSection'
 import SongComments from './SongComments'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
+import { SongHistory } from './SongHistory'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
 
@@ -622,6 +623,7 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
               </pre>
             </Section>
           )}
+          <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongRatings
             key={`rt-${displaySong.id}`}

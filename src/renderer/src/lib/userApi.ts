@@ -1421,6 +1421,8 @@ export interface SongEditProposal {
   revised_by_admin: boolean
   original_snapshot?: Record<string, unknown>
   changed_fields?: string[]
+  /** Members backing it (docs/45-community-editing.md); older servers omit it. */
+  vote_count?: number
   editor_notes: string
   status: ProposalStatus
   reviewer_username: string | null
@@ -1686,7 +1688,7 @@ export async function resubmitProposal(p: SongEditProposal): Promise<SongEditPro
   return made
 }
 
-export async function getLeaderboard(): Promise<Array<{
+export interface LeaderboardRow {
   rank: number
   user_id: number
   username: string
@@ -1694,8 +1696,12 @@ export async function getLeaderboard(): Promise<Array<{
   discord_avatar: string
   approved_count: number
   badges: EditorBadgeAward[]
-}>> {
-  return request(`${ACCOUNT_BASE}/editor/leaderboard/`, { method: 'GET' })
+}
+
+/** Approved-edit leaderboard. `week` counts only the last seven days
+ *  (backend docs/45-community-editing.md). */
+export async function getLeaderboard(range?: 'week'): Promise<LeaderboardRow[]> {
+  return request(`${ACCOUNT_BASE}/editor/leaderboard/${range ? `?range=${range}` : ''}`, { method: 'GET' })
 }
 
 
