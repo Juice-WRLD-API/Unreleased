@@ -115,6 +115,8 @@ export default defineConfig({
   root: resolve(__dirname, 'src/renderer'),
   envDir: resolve(__dirname, '.'),
   base: './',
+  // The visualizer's worker (lib/viz/worker.ts) is a module, like the pages.
+  worker: { format: 'es' },
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
     __COMMIT_HASH__: JSON.stringify(commitHash()),

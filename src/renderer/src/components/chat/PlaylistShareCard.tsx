@@ -10,7 +10,7 @@ export default function PlaylistShareCard({ playlist }: { playlist: SharedPlayli
   return (
     <button
       onClick={open}
-      className="group flex items-center gap-3 w-full max-w-sm rounded-xl border border-[var(--border)] bg-surface-raised/60 px-3 py-2.5 text-left hover:bg-surface-raised transition-colors"
+      className="group flex items-center gap-3 w-full max-w-sm rounded-xl border border-[var(--border)] bg-[var(--fill)] px-3 py-2.5 text-left hover:bg-[var(--fill-strong)] transition-colors"
     >
       <span className="relative w-11 h-11 rounded-lg overflow-hidden bg-surface-highest shrink-0 flex items-center justify-center">
         {playlist.imageUrl ? <img src={playlist.imageUrl} alt="" className="w-full h-full object-cover" /> : <ListMusic size={18} className="text-text-muted" />}

@@ -28,6 +28,7 @@ import { registerPlayerCommandHandler, runPlayerCommand } from '../lib/windowSyn
 import { eventToCombo, resolveAction, getAction, effectiveGlobalBinding, comboToAccelerator, registerHotkeyDispatch, HOTKEY_ACTIONS } from '../lib/hotkeys'
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
+import { useHostSound } from '../lib/partyEq'
 import { apiFetch, fullCoverUrl, smallCoverUrl, JWApiSong, fileStem } from '../lib/juicewrldApi'
 import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
@@ -742,7 +743,14 @@ export default function Player(): JSX.Element {
   // majority of listeners never touch the EQ — no reason to make them pay for
   // it. Desktop registers them here and routes them on the first play (see
   // resumeEffectsContext).
-  const effectsInUse = eqEnabled || eqBalance !== 0 || eqMono || eqBoost !== 1 || reverbEnabled || skipSilence || fxInUse(audioFx, eqEnabled)
+  // In a listening party the host's EQ, boost and effects stand in for this
+  // listener's own (lib/partyEq.ts); balance, mono and reverb stay theirs.
+  const hostSound = useHostSound()
+  const soundEq = hostSound ? hostSound.eqEnabled : eqEnabled
+  const soundGains = hostSound ? hostSound.gains : eqGains
+  const soundBoost = hostSound ? hostSound.boost : eqBoost
+  const soundFx = hostSound ? hostSound.fx : audioFx
+  const effectsInUse = soundEq || eqBalance !== 0 || eqMono || soundBoost !== 1 || reverbEnabled || skipSilence || fxInUse(soundFx, soundEq)
   useEffect(() => {
     if (effectsInUse) setEffectsChainWanted(true)
     attachAudioElement(slotA.current)
@@ -752,16 +760,16 @@ export default function Player(): JSX.Element {
   // Push effect settings into the chain whenever they change.
   useEffect(() => {
     applyAudioEffects({
-      eqEnabled,
-      gains: eqGains,
+      eqEnabled: soundEq,
+      gains: soundGains,
       balance: eqBalance,
       mono: eqMono,
       reverbMix: reverbEnabled ? reverbMix : 0,
       reverbDecay,
-      boost: eqBoost,
-      fx: audioFx,
+      boost: soundBoost,
+      fx: soundFx,
     })
-  }, [eqEnabled, eqGains, eqBalance, eqMono, eqBoost, reverbEnabled, reverbMix, reverbDecay, audioFx])
+  }, [soundEq, soundGains, eqBalance, eqMono, soundBoost, reverbEnabled, reverbMix, reverbDecay, soundFx])
 
   // Expose seek and duration to other components
   useEffect(() => {

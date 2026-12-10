@@ -599,7 +599,7 @@ const SongRow = memo(function SongRow({
 
   return (
     <div
-      className={`group flex items-center gap-3 px-3 py-2.5 md:py-2 hover:bg-surface-overlay active:bg-surface-overlay rounded-lg transition-colors cursor-default ${selected ? 'bg-accent/10' : ''}`}
+      className={`group flex items-center gap-3 px-3 py-2.5 md:py-2 hover:bg-[var(--fill)] active:bg-[var(--fill)] rounded-lg transition-colors cursor-default ${selected ? 'bg-accent/10' : ''}`}
       onClick={(e) => { if (longPress.consumeFired()) return; if (e.ctrlKey || e.metaKey || selectMode) onToggleSelect(song) }}
       onDoubleClick={() => { if (!selectMode) onPlay(song) }}
       onContextMenu={(e) => { e.preventDefault(); onContextMenu(song, e) }}
@@ -780,7 +780,7 @@ const DetailedSongRow = memo(function DetailedSongRow({
 
   return (
     <div
-      className={`group flex gap-3 px-3 py-2 h-full overflow-hidden rounded-lg border border-[var(--border)] hover:bg-surface-overlay active:bg-surface-overlay transition-colors cursor-default ${selected ? 'bg-accent/10' : ''}`}
+      className={`group flex gap-3 px-3 py-2 h-full overflow-hidden rounded-lg border border-[var(--border)] hover:bg-[var(--fill)] active:bg-[var(--fill)] transition-colors cursor-default ${selected ? 'bg-accent/10' : ''}`}
       onClick={(e) => { if (longPress.consumeFired()) return; if (e.ctrlKey || e.metaKey || selectMode) onToggleSelect(song) }}
       onDoubleClick={() => { if (!selectMode) onPlay(song) }}
       onContextMenu={(e) => { e.preventDefault(); onContextMenu(song, e) }}
@@ -1661,7 +1661,7 @@ const LyricResultRow = memo(function LyricResultRow({
 
   return (
     <div
-      className={`group flex items-start gap-3 px-3 py-3 hover:bg-surface-overlay active:bg-surface-overlay rounded-lg transition-colors cursor-default ${selected ? 'bg-accent/10' : ''}`}
+      className={`group flex items-start gap-3 px-3 py-3 hover:bg-[var(--fill)] active:bg-[var(--fill)] rounded-lg transition-colors cursor-default ${selected ? 'bg-accent/10' : ''}`}
       onClick={(e) => { if (longPress.consumeFired()) return; if (e.ctrlKey || e.metaKey || selectMode) onToggleSelect(song) }}
       onDoubleClick={() => { if (!selectMode) onPlay(song) }}
       onContextMenu={(e) => { e.preventDefault(); onContextMenu(song, e) }}
@@ -1766,6 +1766,91 @@ const LyricResultRow = memo(function LyricResultRow({
     </div>
   )
 })
+
+const LYRIC_PAGE = 50
+
+// Lyric matches from the search box, a page at a time (not windowed: Load more
+// appends). Under the song list it is the "Found in the lyrics" section; with a
+// `lyrics:` token it is the whole result list.
+function LyricMatches({
+  songs, query, loading, error, heading, onPlay, onCategoryClick, onEraClick, onInfo, onContextMenu,
+  selectMode, selected, onToggleSelect,
+}: {
+  songs: JWApiSong[]
+  query: string
+  loading: boolean
+  error: string | null
+  heading: boolean
+  onPlay: (song: JWApiSong) => void
+  onCategoryClick: (cat: Category) => void
+  onEraClick: (era: string) => void
+  onInfo: (song: JWApiSong) => void
+  onContextMenu: (song: JWApiSong, e: React.MouseEvent) => void
+  selectMode: boolean
+  selected: Map<number, JWApiSong>
+  onToggleSelect: (song: JWApiSong) => void
+}): JSX.Element | null {
+  const [shown, setShown] = useState(LYRIC_PAGE)
+  const [shownFor, setShownFor] = useState(query)
+  if (shownFor !== query) { setShownFor(query); setShown(LYRIC_PAGE) }
+
+  if (songs.length === 0) {
+    // Under the song list, stay quiet unless there is something to say.
+    if (heading && !loading && !error) return null
+    return (
+      <div className={`flex items-center justify-center gap-2 text-text-muted ${heading ? 'py-4' : 'h-40'}`}>
+        {loading ? (
+          <><Loader2 size={heading ? 14 : 18} className="animate-spin" /><span className={heading ? 'text-xs' : 'text-sm'}>Searching lyrics…</span></>
+        ) : error ? (
+          <span className={heading ? 'text-xs' : 'text-sm'}>Couldn't search lyrics: {error}</span>
+        ) : (
+          <span className="text-sm">No songs found with lyrics matching "{query}"</span>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className={heading ? 'mt-2' : ''}>
+      {heading && (
+        <div className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-text-muted">
+          <Mic2 size={13} />
+          <span className="text-xs font-semibold uppercase tracking-wide">Found in the lyrics</span>
+          <span className="text-xs tabular-nums">· {songs.length.toLocaleString()}</span>
+        </div>
+      )}
+      <div className="space-y-0.5">
+        {songs.slice(0, shown).map((song) => (
+          <LyricResultRow
+            key={song.id}
+            song={song}
+            query={query}
+            onPlay={onPlay}
+            onCategoryClick={onCategoryClick}
+            onEraClick={onEraClick}
+            onInfo={onInfo}
+            onContextMenu={onContextMenu}
+            selectMode={selectMode}
+            selected={selected.has(song.id)}
+            onToggleSelect={onToggleSelect}
+          />
+        ))}
+      </div>
+      {shown < songs.length ? (
+        <div className="flex items-center justify-center py-4">
+          <button
+            onClick={() => setShown((n) => n + LYRIC_PAGE)}
+            className="px-3 py-1.5 bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-text-primary rounded-lg text-xs font-medium transition-colors"
+          >
+            Show more
+          </button>
+        </div>
+      ) : !heading && (
+        <p className="text-center text-text-muted text-xs py-4">{songs.length.toLocaleString()} songs with matching lyrics</p>
+      )}
+    </div>
+  )
+}
 
 // ─── Version title prompt (shown after linking, if the group has no title yet) ─
 function VersionTitlePromptModal({
@@ -2059,7 +2144,7 @@ export default function ApiTrackerView(): JSX.Element {
   // Field-qualified tokens (e.g. `artists:"Juice WRLD"`) are stripped out of
   // the query the server sees (searchall has no per-field concept) and
   // applied client-side instead - see the song-list fetch effect below.
-  const parsedSearch = useMemo(() => parseSearchQuery(debouncedSearch), [debouncedSearch])
+  const parsedSearch = useMemo(() => parseSearchQuery(debouncedSearch, { lyrics: true }), [debouncedSearch])
   // A `sort:` token in the search wins over the header sort while it's there
   // (the saved header choice is left alone).
   const activeOrderField: OrderField | null = parsedSearch.sort?.field ?? orderField
@@ -2132,22 +2217,14 @@ export default function ApiTrackerView(): JSX.Element {
     if (apiTrackerEra) { setEraFilter(new Set([apiTrackerEra])); setApiTrackerEra('') }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Lyric search (separate tab) - its own query/results, independent of
-  // the main song list's search/category/era/sort state above.
-  const [lyricsQuery, setLyricsQuery] = useState('')
-  const [debouncedLyricsQuery, setDebouncedLyricsQuery] = useState('')
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedLyricsQuery(lyricsQuery), 400)
-    return () => clearTimeout(t)
-  }, [lyricsQuery])
-
-  const {
-    results: lyricsResults, all: lyricsAll, count: lyricsCount, hasMore: lyricsHasMore, loading: lyricsLoading, error: lyricsError, loadMore,
-  } = useLyricSearch(debouncedLyricsQuery)
-  const loadMoreLyrics = (): void => { if (!lyricsLoading) loadMore() }
-
-  const linkedLyricsResults = useMemo(() => lyricsResults.map(linkSessionEdit), [lyricsResults, linkSessionEdit])
+  // ── Lyric search, part of the search box. `lyrics:"..."` lists only songs
+  // whose lyrics match; otherwise plain words (3+ characters, shorter ones
+  // match half the catalogue) also search lyrics, and the matches the list
+  // doesn't already show go under it. Matched against a cached copy of the
+  // catalogue that keeps lyrics (the song list's copy omits them).
+  const lyricOnly = parsedSearch.lyrics
+  const lyricQuery = lyricOnly ?? (parsedSearch.freeText.length >= 3 ? parsedSearch.freeText : '')
+  const { all: lyricMatches, loading: lyricsLoading, error: lyricsError } = useLyricSearch(trackerTab === 'songs' ? lyricQuery : '')
 
   // ── Calendar (separate tab) - songs grouped by recording date ─────────────
   // Fetches the whole catalog once (lazily, on first visiting the tab) since
@@ -2269,8 +2346,8 @@ export default function ApiTrackerView(): JSX.Element {
 
   // Clicking a badge on a song row jumps to "just this one" rather than
   // adding to the current multi-select, matching the old single-filter UX.
-  // The filters only apply to the Songs tab, so badges on the Lyrics /
-  // Overview / Producers rows switch to it.
+  // The filters only apply to the Songs tab, so badges on the Overview /
+  // Producers rows switch to it.
   const handleCategoryClick = useCallback((cat: Category) => { setCategoryFilter(new Set(cat ? [cat] : [])); setTrackerTab('songs'); resetSongs() }, [resetSongs])
   const handleEraClick = useCallback((eraName: string) => { setEraFilter(new Set(eraName ? [eraName] : [])); setTrackerTab('songs'); resetSongs() }, [resetSongs])
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -2454,6 +2531,18 @@ export default function ApiTrackerView(): JSX.Element {
     })
   }, [songs, activeOrderField, activeOrderDir, recentlyAddedMap, linkSessionEdit, namePrefs, grailCounts])
 
+  // With `lyrics:` the list is the lyric matches among the filtered songs, best
+  // match first. Otherwise it's the lyric matches the list above doesn't show,
+  // through the same category/era/field filters.
+  const lyricResults = useMemo(() => {
+    if (!lyricQuery || lyricMatches.length === 0) return []
+    const listed = new Set(songs.map((s) => s.id))
+    const keep = lyricOnly
+      ? (s: JWApiSong) => listed.has(s.id)
+      : (s: JWApiSong) => !listed.has(s.id) && matchesFilters(s) && matchesFieldFilters(s, parsedSearch.filters)
+    return lyricMatches.filter(keep).map(linkSessionEdit)
+  }, [lyricQuery, lyricOnly, lyricMatches, songs, matchesFilters, parsedSearch.filters, linkSessionEdit])
+
   // fetchAllCompactGroups is independent of the search box (it has to fetch
   // every group app-wide regardless), so the search query has to be applied
   // client-side afterward or typing while compact view is active would do
@@ -2542,7 +2631,7 @@ export default function ApiTrackerView(): JSX.Element {
           for (const g of filteredCompactGroups) for (const m of g.members) all.set(m.item.id, m.item)
           return all
         }
-        return new Map(sortedSongs.map((s) => [s.id, s]))
+        return new Map((lyricOnly ? lyricResults : sortedSongs).map((s) => [s.id, s]))
       },
     },
   })
@@ -2555,9 +2644,7 @@ export default function ApiTrackerView(): JSX.Element {
     // Each surface queues what it lists, whole, so shuffle draws from all of
     // it and a lower row never drags unrelated rows into the history.
     let sourceSongs: JWApiSong[] = sortedSongs
-    if (trackerTab === 'lyrics') {
-      sourceSongs = lyricsAll
-    } else if (trackerTab === 'calendar') {
+    if (trackerTab === 'calendar') {
       sourceSongs = selectedStudio
         ? (calendarByStudio.find(([studio]) => studio === selectedStudio)?.[1] ?? [])
         : selectedDateKey
@@ -2569,6 +2656,9 @@ export default function ApiTrackerView(): JSX.Element {
         : selectedEngineer
           ? (engineersByName.find(([engineer]) => engineer === selectedEngineer)?.[1] ?? [])
           : linkedCalendarSongs
+    } else if (lyricOnly || (lyricResults.length > 0 && !sortedSongs.some((s) => s.id === song.id))) {
+      // A lyric match queues the lyric matches.
+      sourceSongs = lyricResults
     } else if (compactView) {
       sourceSongs = filteredCompactGroups.flatMap((group) => group.members.map((member) => member.item))
     }
@@ -2578,7 +2668,7 @@ export default function ApiTrackerView(): JSX.Element {
     const context = playable.map(songToTrack)
     playTrack(track, context.length > 0 ? context : [track], null, 'tracker')
   }, [
-    playTrack, trackerTab, sortedSongs, lyricsAll, selectedStudio, selectedDateKey, calendarByStudio,
+    playTrack, trackerTab, sortedSongs, lyricOnly, lyricResults, selectedStudio, selectedDateKey, calendarByStudio,
     calendarByDate, linkedCalendarSongs, selectedProducer, selectedEngineer, producersByName,
     engineersByName, compactView, filteredCompactGroups,
   ])
@@ -2781,7 +2871,6 @@ export default function ApiTrackerView(): JSX.Element {
           onChange={setTrackerTab}
           options={[
             { value: 'songs', label: 'Songs', icon: <Music2 size={13} /> },
-            { value: 'lyrics', label: 'Lyrics', icon: <Mic2 size={13} /> },
             { value: 'calendar', label: 'Overview', icon: <CalendarDays size={13} /> },
             { value: 'producers', label: 'Producers', icon: <Users size={13} /> },
             // Warm the chunk and both endpoints so the first open doesn't
@@ -2802,7 +2891,7 @@ export default function ApiTrackerView(): JSX.Element {
               <input
                 ref={searchInputRef}
                 type="text"
-                placeholder='Search, or artists:"Juice WRLD"…'
+                placeholder='Search songs and lyrics, or artists:"Juice WRLD"…'
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className={`${GLASS_SEARCH} pl-9 pr-9`}
@@ -2945,85 +3034,10 @@ export default function ApiTrackerView(): JSX.Element {
             </div>
           )}
         </div>}
-
-        {trackerTab === 'lyrics' && (
-          <div className={`${GLASS_SEARCH_WRAP} w-full`}>
-            <Mic2 size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
-            <input
-              type="text"
-              placeholder="Search lyrics…"
-              value={lyricsQuery}
-              onChange={(e) => setLyricsQuery(e.target.value)}
-              className={`${GLASS_SEARCH} pl-9 pr-9`}
-            />
-            {lyricsQuery && (
-              <button onClick={() => setLyricsQuery('')} aria-label="Clear search" className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text-primary">
-                <X size={13} />
-              </button>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Body */}
-      {trackerTab === 'lyrics' ? (
-        <div className="flex-1 overflow-y-auto px-3 md:px-5 pb-4 pb-player">
-          {!debouncedLyricsQuery.trim() ? (
-            <div className="flex flex-col items-center justify-center h-40 gap-2">
-              <Mic2 size={32} className="text-text-muted opacity-30" />
-              <p className="text-text-muted text-sm">Search for a lyric to find matching songs</p>
-            </div>
-          ) : lyricsLoading && lyricsResults.length === 0 ? (
-            <div className="flex items-center justify-center h-40 gap-2 text-text-muted">
-              <Loader2 size={18} className="animate-spin" />
-              <span className="text-sm">Searching…</span>
-            </div>
-          ) : lyricsError ? (
-            <div className="flex flex-col items-center justify-center h-40 gap-2 text-center">
-              <p className="text-text-muted text-sm">Failed to search: {lyricsError}</p>
-            </div>
-          ) : lyricsResults.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-40 gap-2">
-              <Mic2 size={32} className="text-text-muted opacity-30" />
-              <p className="text-text-muted text-sm">No songs found with lyrics matching "{debouncedLyricsQuery}"</p>
-            </div>
-          ) : (
-            <>
-              <div className="space-y-0.5">
-                {linkedLyricsResults.map((song) => (
-                  <LyricResultRow
-                    key={song.id}
-                    song={song}
-                    query={debouncedLyricsQuery}
-                    onPlay={handlePlay}
-                    onCategoryClick={handleCategoryClick}
-                    onEraClick={handleEraClick}
-                    onInfo={handleInfo}
-                    onContextMenu={handleContextMenu}
-                    selectMode={selectMode}
-                    selected={selected.has(song.id)}
-                    onToggleSelect={toggleSelect}
-                  />
-                ))}
-              </div>
-              {lyricsHasMore ? (
-                <div className="flex items-center justify-center py-4">
-                  <button
-                    onClick={loadMoreLyrics}
-                    disabled={lyricsLoading}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-overlay hover:bg-surface-raised text-text-primary rounded-lg text-xs font-medium disabled:opacity-50 transition-colors"
-                  >
-                    {lyricsLoading && <Loader2 size={13} className="animate-spin" />}
-                    Load more
-                  </button>
-                </div>
-              ) : (
-                <p className="text-center text-text-muted text-xs py-4">{lyricsCount.toLocaleString()} songs found</p>
-              )}
-            </>
-          )}
-        </div>
-      ) : trackerTab === 'calendar' ? (
+      {trackerTab === 'calendar' ? (
         <div className="flex-1 overflow-y-auto px-3 md:px-5 pb-4 pb-player">
           {calendarLoading ? (
             <div className="flex items-center justify-center h-40 gap-2 text-text-muted">
@@ -3412,7 +3426,23 @@ export default function ApiTrackerView(): JSX.Element {
           {/* relative so CompactGroupList's offset math is measured against
               this scroller rather than some higher positioned ancestor. */}
           <div ref={listScrollRef} className="relative flex-1 overflow-y-auto px-3 md:px-5 pb-4 pb-player">
-            {compactView ? loadingCompact ? (
+            {lyricOnly ? (
+              <LyricMatches
+                songs={lyricResults}
+                query={lyricOnly}
+                loading={lyricsLoading || (loading && songs.length === 0)}
+                error={lyricsError}
+                heading={false}
+                onPlay={handlePlay}
+                onCategoryClick={handleCategoryClick}
+                onEraClick={handleEraClick}
+                onInfo={handleInfo}
+                onContextMenu={handleContextMenu}
+                selectMode={selectMode}
+                selected={selected}
+                onToggleSelect={toggleSelect}
+              />
+            ) : compactView ? loadingCompact ? (
               <div className="flex items-center justify-center h-40 gap-2 text-text-muted">
                 <Loader2 size={18} className="animate-spin" />
                 <span className="text-sm">Loading version groups…</span>
@@ -3450,12 +3480,12 @@ export default function ApiTrackerView(): JSX.Element {
                 <p className="text-text-muted text-sm">Failed to load: {error}</p>
                 <button onClick={() => setReloadToken((t) => t + 1)} className="text-accent text-sm underline">Retry</button>
               </div>
-            ) : sortedSongs.length === 0 ? (
+            ) : sortedSongs.length === 0 ? (lyricResults.length > 0 || lyricsLoading ? null : (
               <div className="flex flex-col items-center justify-center h-40 gap-2">
                 <Music2 size={32} className="text-text-muted opacity-30" />
                 <p className="text-text-muted text-sm">No songs found</p>
               </div>
-            ) : viewMode === 'list' ? (
+            )) : viewMode === 'list' ? (
               <VirtualSongList
                 scrollRef={listScrollRef}
                 songs={sortedSongs}
@@ -3497,13 +3527,30 @@ export default function ApiTrackerView(): JSX.Element {
                 onFieldMenu={openDetailFieldMenu}
               />
             )}
-            {loading && sortedSongs.length > 0 && (
+            {!lyricOnly && loading && sortedSongs.length > 0 && (
               <div className="flex items-center justify-center gap-2 py-4 text-text-muted">
                 <Loader2 size={16} className="animate-spin" />
               </div>
             )}
-            {!loading && sortedSongs.length > 0 && (
+            {!lyricOnly && !loading && sortedSongs.length > 0 && (
               <p className="text-center text-text-muted text-xs py-4">{sortedSongs.length.toLocaleString()} songs total</p>
+            )}
+            {!lyricOnly && lyricQuery && (
+              <LyricMatches
+                songs={lyricResults}
+                query={lyricQuery}
+                loading={lyricsLoading}
+                error={lyricsError}
+                heading
+                onPlay={handlePlay}
+                onCategoryClick={handleCategoryClick}
+                onEraClick={handleEraClick}
+                onInfo={handleInfo}
+                onContextMenu={handleContextMenu}
+                selectMode={selectMode}
+                selected={selected}
+                onToggleSelect={toggleSelect}
+              />
             )}
           </div>
         </div>

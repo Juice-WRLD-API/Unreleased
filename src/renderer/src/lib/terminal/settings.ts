@@ -166,6 +166,8 @@ const SETTINGS: Setting[] = [
   bool('wrld-fm', 'The 999 FM card (votes, suggestions, chat) in WRLD’s widgets while 999 FM is on, or opened without it', () => vz().wrldFm, (v) => vz().setWrldFm(v)),
   bool('wrld-fm-sound', 'Play the notification sound for new 999 FM chat lines and votes in WRLD’s 999 FM card', () => vz().wrldFmSound, (v) => vz().setWrldFmSound(v)),
   bool('wrld-fm-open', 'Keep the 999 FM card up in WRLD’s widgets without tuning in', () => vz().wrldFmOpen, (v) => vz().setWrldFmOpen(v)),
+  bool('wrld-party', 'The listening party card in WRLD (what’s playing, who’s in, the chat) while in a party, or opened from WRLD’s toolbar', () => vz().wrldParty, (v) => vz().setWrldParty(v)),
+  bool('wrld-party-open', 'Keep the listening party card up in WRLD outside a party, to start or join one', () => vz().wrldPartyOpen, (v) => vz().setWrldPartyOpen(v)),
   bool('viz-artwork', 'WRLD background and visualizer use colours from the artwork', () => vz().vizUseArtwork, (v) => vz().setVizUseArtwork(v)),
   choice('audio-output', 'Audio output device (default = system)', () => [{ value: 'default', label: 'system default' }, ...audioDevices.map((d) => ({ value: d.deviceId, label: d.label || `Device ${d.deviceId.slice(0, 6)}` }))], () => st().audioOutput || 'default', (v) => st().setAudioOutput(v === 'default' ? '' : v)),
   choice('notification-sound', 'Sound for chat and news notifications', () => NOTIFICATION_SOUNDS.map((x) => ({ value: x.id, label: x.label })), () => getNotificationSoundId(), (v) => { setNotificationSoundId(v); playNotificationSound(v) }),
@@ -250,8 +252,11 @@ function navEntries(): NavEntry[] {
     ? sideNavLayout({ includeStaff: hasChatAccess(s.account), includeStaffProfile: showStaffProfile(s.account), isElectron: IS_ELECTRON }).flatMap((sec) => sec.rows.flatMap((r): NavEntry[] => {
       const section = sec.label ?? 'Top'
       if (r.kind === 'item') return [{ id: r.item.view, label: r.item.label, kind: 'tab', section, always: !!r.item.alwaysVisible, visible: !!r.item.alwaysVisible || !s.sideNavHidden[r.item.view] }]
+      const head: NavEntry = r.page
+        ? { id: r.page.view, label: r.page.label, kind: 'tab', section, always: !!r.page.alwaysVisible, visible: !!r.page.alwaysVisible || !s.sideNavHidden[r.page.view] }
+        : { id: r.group.id, label: r.group.label, kind: 'tab', section, visible: !s.sideNavHidden[r.group.id] }
       return [
-        { id: r.group.id, label: r.group.label, kind: 'tab', section, visible: !s.sideNavHidden[r.group.id] },
+        head,
         ...r.items.map((i): NavEntry => ({ id: i.view, label: `  ${i.label}`, kind: 'tab', section, always: !!i.alwaysVisible, visible: !!i.alwaysVisible || !s.sideNavHidden[i.view] })),
       ]
     }))

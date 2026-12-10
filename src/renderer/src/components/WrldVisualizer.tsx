@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard } from 'lucide-react'
+import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users } from 'lucide-react'
 import { Visualizer, VISUALIZERS, needsWebGL, type VizLayout } from '../lib/viz'
 import { getAnalysisTap, resumeEffectsContext } from '../lib/audioEffects'
 import { smallCoverUrl } from '../lib/juicewrldApi'
@@ -9,6 +9,7 @@ import { eventToCombo } from '../lib/hotkeys'
 import { hasEscapeLayer, useEscapeToClose } from '../hooks/useEscapeToClose'
 import { useStore } from '../store/useStore'
 import { useVizStore, useWrldEdgeLook } from '../store/vizStore'
+import { usePartyStore } from '../store/partyStore'
 import VizControls from './VizControls'
 import WrldEdgeLight from './WrldEdgeLight'
 import WrldMusicVideo from './WrldMusicVideo'
@@ -17,6 +18,8 @@ import DesktopSettings from './DesktopSettings'
 import { ls } from '../lib/persist'
 import { desktopWindowsSupported } from '../desktop/api'
 import { eraAssetPath } from '../desktop/artColors'
+import { acquireWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
+import { getSkin } from '../lib/skins'
 
 const DESKTOP_WIDGETS = ['player', 'playlist', 'clock'] as const
 type DesktopWidget = (typeof DESKTOP_WIDGETS)[number]
@@ -131,6 +134,9 @@ export default function WrldVisualizer({
   const shownEdge = overlayFailed ? null : vizEdgeOverlay
   // "Off" tears the engine down entirely - no canvases, audio tap or frame loop.
   const off = activeMode === 'none'
+  // The WRLD skin already runs this visualizer behind every page; WRLD borrows
+  // that engine rather than building its own (lib/wrldSkinEngine).
+  const skinEngine = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
   const [showSettings, setShowSettings] = useState(false)
   useEscapeToClose(() => setShowSettings(false), showSettings)
   // The song's videos to pick from, in the old WRLD style (the Widgets layout's player card has its own button).
@@ -149,6 +155,29 @@ export default function WrldVisualizer({
   useEffect(() => {
     const host = hostRef.current
     if (!host || off) return
+    const glFallback = (viz: Visualizer): void => {
+      setGlSupported(viz.glSupported)
+      // A saved shader mode can't run without WebGL: the engine would quietly draw
+      // Aurora while the saved mode still named the shader. Show what's actually
+      // drawn - unsaved, so the same choice still works where WebGL does.
+      if (!viz.glSupported) {
+        const { activeMode: cur, selectMode } = useVizStore.getState()
+        if (needsWebGL(VISUALIZERS.find((v) => v.id === cur))) selectMode('aurora', false)
+      }
+    }
+    if (skinEngine) {
+      // In the tab the canvases stay in the app backdrop (WRLD's background is
+      // see-through under the skin), so the scene never moves or restarts on
+      // the switch. Fullscreen's portal covers the backdrop: they move in.
+      const viz = acquireWrldEngine({ home: host, priority: 1, hostsCanvas: fullscreen, layout: () => readLayout(rootRef.current) })
+      vizRef.current = viz
+      glFallback(viz)
+      resumeEffectsContext()
+      return () => {
+        vizRef.current = null
+        releaseWrldEngine(host)
+      }
+    }
     // React owns only the host div. If a lost GL context never comes back the
     // engine swaps its canvas for a fresh clone, and doing that to a
     // React-managed node would pull it out from under the reconciler.
@@ -158,17 +187,10 @@ export default function WrldVisualizer({
       host.appendChild(c)
       return c
     }
-    const viz = new Visualizer(canvas(), canvas())
+    const viz = new Visualizer(canvas(), canvas(), { offThread: true })
     viz.setLayoutProvider(() => readLayout(rootRef.current))
     vizRef.current = viz
-    setGlSupported(viz.glSupported)
-    // A saved shader mode can't run without WebGL: the engine would quietly draw
-    // Aurora while the saved mode still named the shader. Show what's actually
-    // drawn - unsaved, so the same choice still works where WebGL does.
-    if (!viz.glSupported) {
-      const { activeMode: cur, selectMode } = useVizStore.getState()
-      if (needsWebGL(VISUALIZERS.find((v) => v.id === cur))) selectMode('aurora', false)
-    }
+    glFallback(viz)
     // Entering fullscreen is a click, which is the one moment a suspended
     // context is allowed to resume.
     resumeEffectsContext()
@@ -179,13 +201,13 @@ export default function WrldVisualizer({
       vizRef.current = null
       host.replaceChildren()
     }
-  }, [rootRef, off])
+  }, [rootRef, off, skinEngine, skinEngine && fullscreen])
 
   // Still under a picker: its own screens draw instead.
-  useEffect(() => { vizRef.current?.setHeld(covered) }, [covered, off])
-  useEffect(() => { vizRef.current?.setQuality(vizQuality) }, [vizQuality, off])
-  useEffect(() => { vizRef.current?.setBoost(vizBoost) }, [vizBoost, off])
-  useEffect(() => { vizRef.current?.setUsePalette(vizUseArtwork) }, [vizUseArtwork, off])
+  useEffect(() => { vizRef.current?.setHeld(covered) }, [covered, off, skinEngine])
+  useEffect(() => { vizRef.current?.setQuality(vizQuality) }, [vizQuality, off, skinEngine])
+  useEffect(() => { vizRef.current?.setBoost(vizBoost) }, [vizBoost, off, skinEngine])
+  useEffect(() => { vizRef.current?.setUsePalette(vizUseArtwork) }, [vizUseArtwork, off, skinEngine])
   useEffect(() => {
     const viz = vizRef.current
     if (!viz) return
@@ -197,7 +219,7 @@ export default function WrldVisualizer({
     if (era) viz.setArtworkPalette(ERA_PALETTES[era] ?? null)
     // Sampled at 48px, so the degraded cover is all it needs.
     else void viz.setArtwork(artUrl ? (smallCoverUrl(artUrl) ?? artUrl) : '')
-  }, [artUrl, off])
+  }, [artUrl, off, skinEngine])
 
   useEffect(() => {
     const viz = vizRef.current
@@ -209,7 +231,7 @@ export default function WrldVisualizer({
       const tap = getAnalysisTap()
       if (tap) viz.enableAudioNode(tap.ctx, tap.node)
     }
-  }, [isPlaying, off])
+  }, [isPlaying, off, skinEngine])
 
   useEffect(() => {
     const viz = vizRef.current
@@ -221,7 +243,7 @@ export default function WrldVisualizer({
     }
     viz.syncAccent()
     if (!useVizStore.getState().wrldVideoShown) viz.start()
-  }, [activeMode, off])
+  }, [activeMode, off, skinEngine])
 
   // The song's video covers the whole page once it's faded in: nothing of the visualizer would show, so it stops.
   const videoShown = useVizStore((s) => s.wrldVideoShown)
@@ -230,7 +252,7 @@ export default function WrldVisualizer({
     if (!viz || activeMode === 'none') return
     if (videoShown) viz.stop()
     else viz.start()
-  }, [videoShown, activeMode, off])
+  }, [videoShown, activeMode, off, skinEngine])
 
   // --accent is written to <html>'s inline style by several paths (accent
   // picker, skins, the chat /theme command), so follow the style itself rather
@@ -401,6 +423,11 @@ export default function WrldVisualizer({
   // The 999 FM card of the Widgets layout (WrldFmWidget); open on its own or while 999 FM is on.
   const fmCardAvailable = useVizStore((s) => s.wrldWidgets && s.wrldFm)
   const fmCardShown = useVizStore((s) => fm.active ? !s.wrldFmCollapsed : s.wrldFmOpen)
+  // The listening party card (WrldPartyWidget): always up in a party, so the button folds it there.
+  const partyCardAvailable = useVizStore((s) => s.wrldParty)
+  const inParty = usePartyStore((s) => !!s.party)
+  const partyUnread = usePartyStore((s) => s.unread > 0)
+  const partyCardShown = useVizStore((s) => inParty ? !s.wrldPartyCollapsed : s.wrldPartyOpen)
   const tool = 'w-9 h-9 flex items-center justify-center rounded-[10px] transition-colors disabled:opacity-30 disabled:pointer-events-none'
   const toolIdle = 'text-white/60 hover:text-white hover:bg-white/10'
   const toolOn = 'text-[var(--accent)] bg-[rgb(var(--accent-rgb)/0.16)]'
@@ -489,6 +516,22 @@ export default function WrldVisualizer({
             aria-pressed={fmCardShown}
           >
             <MessagesSquare size={17} />
+          </button>
+        )}
+        {partyCardAvailable && (
+          <button
+            className={`relative ${tool} ${partyCardShown ? toolOn : toolIdle}`}
+            onClick={() => {
+              const viz = useVizStore.getState()
+              if (inParty) viz.setWrldPartyCollapsed(!viz.wrldPartyCollapsed)
+              else viz.setWrldPartyOpen(!viz.wrldPartyOpen)
+            }}
+            title={partyCardShown ? (inParty ? 'Fold the listening party card' : 'Close the listening party card') : inParty ? 'Open the listening party card' : 'Listening party: start one or join a friend’s'}
+            aria-label="Listening party card"
+            aria-pressed={partyCardShown}
+          >
+            <Users size={16} />
+            {partyUnread && !partyCardShown && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" aria-label="New party messages" />}
           </button>
         )}
         <button

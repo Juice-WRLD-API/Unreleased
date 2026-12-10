@@ -14,6 +14,8 @@ import { useStore } from '../store/useStore'
 import { bandLabel, useEqualizerPanelData } from '../hooks/useEqualizerPanelData'
 import { useContentMotion } from '../hooks/useContentMotion'
 import ThemedSelect from './ThemedSelect'
+import { useHostSound } from '../lib/partyEq'
+import { setUseHostEq } from '../store/partyStore'
 
 function Toggle({ on, onClick, title }: { on: boolean; onClick: () => void; title?: string }): JSX.Element {
   return (
@@ -205,6 +207,8 @@ type FxId = 'reverb' | 'echo' | 'autoPan' | 'compressor' | 'filter' | 'skipSilen
 // the stereo mix, switchable effects, playback, and community edits. The
 // header and tabs stay put while the body scrolls.
 export default function EqualizerPanel({ floating = false }: { floating?: boolean }): JSX.Element {
+  // In a listening party the host's EQ plays in place of these settings.
+  const hostSound = useHostSound()
   const {
     eqEnabled, setEqEnabled,
     eqGains, setEqBand,
@@ -422,6 +426,18 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
           <p className="mx-4 mb-2 text-[11px] text-text-muted bg-[var(--surface-overlay)] border border-[var(--border)] rounded-lg px-3 py-2">
             Equalizer & sound effects are off on iOS so music keeps playing when you leave the app.
           </p>
+        )}
+
+        {hostSound && EFFECTS_SUPPORTED && (tab === 'eq' || tab === 'mix' || tab === 'fx') && (
+          <div className="mx-4 mb-2 flex items-center gap-2 text-[11px] text-text-muted bg-[var(--fill)] rounded-lg px-3 py-2">
+            <p className="flex-1 min-w-0">You’re hearing the host’s EQ and effects in the party. Yours come back when you leave.</p>
+            <button
+              onClick={() => setUseHostEq(false)}
+              className="shrink-0 px-2 py-1 rounded-md text-text-secondary hover:text-text-primary bg-[var(--fill)] hover:bg-[var(--fill-strong)] transition-colors"
+            >
+              Use mine
+            </button>
+          </div>
         )}
 
         {tab === 'eq' && (

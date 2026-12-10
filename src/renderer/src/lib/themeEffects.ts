@@ -300,6 +300,7 @@ export function useThemeEffects(): void {
     // set of keys, so switching skins never leaves stale values behind.
     const restoreFallback = (): void => {
       root.classList.toggle('dark', skin.dark)
+      root.classList.toggle('skin-wrld', skin.backdrop === 'wrld')
       applyVars(skin.vars)
       if (songAccentActive) {
         songAccentActive = false
@@ -318,6 +319,7 @@ export function useThemeEffects(): void {
       paintPalette(() => {
         if (!palette) { restoreFallback(); return }
         root.classList.toggle('dark', skin.dark)
+        root.classList.toggle('skin-wrld', skin.backdrop === 'wrld')
         applyVars(palette.vars)
         applyAccentVars(palette.accent)
         songAccentActive = true

@@ -398,7 +398,7 @@ export default function DonorFiles(): JSX.Element {
             <div
               key={f.file_id}
               onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ file: f, x: e.clientX, y: e.clientY }) }}
-              className={`group rounded-xl px-2 py-2 transition-colors ${isCurrent ? 'bg-accent/5' : ctxMenu?.file.file_id === f.file_id ? 'bg-[var(--surface-overlay)]' : 'hover:bg-[var(--surface-overlay)]'}`}
+              className={`group rounded-xl px-2 py-2 transition-colors ${isCurrent ? 'bg-accent/5' : ctxMenu?.file.file_id === f.file_id ? 'bg-[var(--fill)]' : 'hover:bg-[var(--fill)]'}`}
             >
               <div className="flex items-center gap-3">
                 {image ? (

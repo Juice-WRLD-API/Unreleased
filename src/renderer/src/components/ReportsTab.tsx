@@ -102,7 +102,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
           {reports.length === 0 && <Empty label="No reports" />}
           {reports.map(item => (
             <button key={item.id} onClick={() => setSelected(item)}
-              className={`w-full text-left rounded-xl border border-[var(--border)] px-3 py-2.5 transition-colors hover:bg-surface-raised ${
+              className={`w-full text-left rounded-xl border border-[var(--border)] px-3 py-2.5 transition-colors hover:bg-[var(--fill)] ${
                 item.status !== 'pending' ? 'opacity-60' : ''
               }`}>
               <div className="flex items-center gap-2 mb-1">

@@ -19,7 +19,7 @@ export default function NowPlayingNowCard({ room, messageId, user, song, name, u
     <LocalNoticeFrame room={room} messageId={messageId} title={`${user} is listening to`}>
       <div
         {...clickable(() => useStore.getState().setInfoSongId(song))}
-        className="mt-2 flex items-center gap-2 cursor-pointer rounded hover:bg-surface-overlay px-1 -mx-1 py-0.5"
+        className="mt-2 flex items-center gap-2 cursor-pointer rounded hover:bg-[var(--fill)] px-1 -mx-1 py-0.5"
       >
         <Music size={14} className="shrink-0 text-accent" />
         <span className="min-w-0 flex-1 truncate text-xs text-text-primary">{name}</span>

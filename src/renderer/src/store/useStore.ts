@@ -47,6 +47,7 @@ import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolder
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
 import { createDesktopSlice, type DesktopSlice } from './desktopSlice'
 import { DEFAULT_SKIN_ID, getSkin, setCustomSkinsCache, type Skin, type SkinId } from '../lib/skins'
+import { fadeIntoWrld } from '../lib/wrldExpand'
 import type { GifResult } from '../lib/gifApi'
 import { getFont, syncedFontId } from '../lib/fonts'
 import {
@@ -1224,10 +1225,27 @@ const PROFILE_PUSH_DEBOUNCE_MS = 1500
 let _profilePushTimer: ReturnType<typeof setTimeout> | null = null
 let _profilePushDirty = { songPrefs: false, listeningPlays: false, folders: false, userSettings: false }
 
+// One-time move to the WRLD skin, whatever skin was picked before: the first
+// launch of a build with it switches once and never again on this device.
+// `wrldSkinSyncPending` holds until the next account sync, so the server's
+// old theme doesn't undo the switch (syncUserSettings) unless another device
+// already made it for this account (`wrld_skin_applied`).
+function initialTheme(): SkinId {
+  if (!ls.get<boolean>('wrldSkinApplied')) {
+    ls.set('wrldSkinApplied', true)
+    ls.set('wrldSkinSyncPending', true)
+    ls.set('theme', 'wrld')
+    return 'wrld'
+  }
+  // getSkin() maps unknown persisted ids (renamed/removed skins) back to the default.
+  return getSkin(ls.get<string>('theme') ?? DEFAULT_SKIN_ID).id
+}
+
 function buildUserSettings(s: AppStore): UserSettings {
   return {
     muted_user_ids: s.mutedUserIds,
     theme: s.theme,
+    wrld_skin_applied: true,
     custom_skins: s.customSkins,
     donor_playlists: s.donorPlaylists,
     accent_color: s.accentColor,
@@ -1571,8 +1589,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   // Seeds lib/skins' cache as a side effect � MUST stay above `theme` so a
   // persisted custom skin id resolves (getSkin) instead of falling back to dark.
   customSkins: hydrateCustomSkins(),
-  // getSkin() maps unknown persisted ids (renamed/removed skins) back to dark.
-  theme: getSkin(ls.get<string>('theme') ?? DEFAULT_SKIN_ID).id,
+  theme: initialTheme(),
   sidebarPosition: ls.get<SidebarPosition>('sidebarPosition') ?? 'bottom',
   appMenuPosition: ls.get<AppMenuPosition>('appMenuPosition') ?? 'sidebar',
   navStyle: ls.get<NavStyle>('navStyle') ?? 'pill',
@@ -1611,6 +1628,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
     recordNav(get().activeView)
+    // Keeps the page being left under WRLD while WRLD fades in over it
+    // (lib/wrldExpand); the player bar's slide sets its own up first.
+    if (view === 'wrld') fadeIntoWrld(get().activeView)
     const paths: Partial<Record<ViewType, string>> = {
       'home': '/home',
       'api-tracker': '/discography',
@@ -1640,7 +1660,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'download': '/download',
       'thanks': '/thank-you',
       'status': '/status',
-      'party': '/party',
       'groupbuys': '/groupbuys',
       'grails': '/grails',
       'lore': '/lore',
@@ -3772,7 +3791,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const mergedFavGifs = [...s.favoriteGifs, ...serverFavGifs.filter((g) => !s.favoriteGifs.some((f) => f.id === g.id))]
     if (mergedFavGifs.length !== s.favoriteGifs.length) { set({ favoriteGifs: mergedFavGifs }); ls.set('favoriteGifs', mergedFavGifs) }
 
-    if (serverSettings.theme && serverSettings.theme !== s.theme) s.setTheme(getSkin(serverSettings.theme).id)
+    // First sync after the one-time WRLD switch: keep it over the server's
+    // older theme, unless this account was already switched on another device.
+    const wrldPending = ls.get<boolean>('wrldSkinSyncPending') === true
+    if (wrldPending) ls.remove('wrldSkinSyncPending')
+    const keepLocalTheme = wrldPending && !serverSettings.wrld_skin_applied
+    if (!keepLocalTheme && serverSettings.theme && serverSettings.theme !== s.theme) s.setTheme(getSkin(serverSettings.theme).id)
     if (serverSettings.custom_skins && JSON.stringify(serverSettings.custom_skins) !== JSON.stringify(s.customSkins)) {
       set({ customSkins: serverSettings.custom_skins })
       ls.set('customSkins', serverSettings.custom_skins)

@@ -403,8 +403,8 @@ export default function HeardleVersusPanel({ embedded, onClose }: Props): JSX.El
   const shell = (content: JSX.Element): JSX.Element => {
     if (embedded) return content
     return (
-      <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-        <div className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5" onClick={(e) => e.stopPropagation()}>
+      <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
+        <div className="relative modal-glass w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5" onClick={(e) => e.stopPropagation()}>
           {content}
         </div>
       </MotionOverlay>

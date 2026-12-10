@@ -184,7 +184,7 @@ export default function SharedPlaylistView(): JSX.Element {
         {tracks.map((t, i) => (
           <div
             key={t.id}
-            className="group flex items-center gap-3 px-3 py-2.5 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+            className="group flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
             {...clickable(() => playTrack(t, tracks))}
           >
             <span className="text-text-muted text-xs w-6 text-right tabular-nums shrink-0">{i + 1}</span>

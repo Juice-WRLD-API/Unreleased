@@ -3,7 +3,8 @@ import { showAppToast } from './appToast'
 import { partyTrackOf, samePartyTrack, trackFromParty } from './partyApi'
 import type { PartyState } from './partyApi'
 import { currentPosition, onPartyState, requestPartySync, sendPartyState } from './partySocket'
-import { canControlParty, usePartyStore } from '../store/partyStore'
+import { partySoundToSend } from './partyEq'
+import { canControlParty, isPartyHost, usePartyStore } from '../store/partyStore'
 import { IS_FLOAT_WINDOW, useStore } from '../store/useStore'
 
 // Keeps this window's player in step with the listening party.
@@ -88,6 +89,7 @@ function broadcastNow(): void {
     track,
     playing: !!track && st.isPlaying,
     position: track ? Math.max(0, getAudioCurrentTime()) : 0,
+    eq: partySoundToSend(),
   })
   if (sent) lastSentAt = Date.now()
 }
@@ -252,6 +254,12 @@ export function startPartySync(): () => void {
     stopFollowing()
   })
 
+  // The host's EQ is the party's sound: send it on when it changes.
+  const offEq = useStore.subscribe((s, prev) => {
+    if (s.eqEnabled === prev.eqEnabled && s.eqGains === prev.eqGains && s.eqBoost === prev.eqBoost && s.audioFx === prev.audioFx) return
+    if (isPartyHost(usePartyStore.getState())) broadcastPartyState()
+  })
+
   // A controller's song finishing loading puts it back at a known position.
   const offLoading = usePlayerLoading.subscribe((s, prev) => {
     if (prev.on && !s.on && inParty() && controller() && !isOurs() && keepsHeartbeat(usePartyStore.getState().state)) broadcastPartyState()
@@ -262,6 +270,7 @@ export function startPartySync(): () => void {
     started = false
     offState()
     offPlayer()
+    offEq()
     offLoading()
     clearInterval(timer)
     if (sendTimer) clearTimeout(sendTimer)

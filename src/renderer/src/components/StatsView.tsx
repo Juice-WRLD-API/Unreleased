@@ -8,6 +8,7 @@ import SongContextMenu from './SongContextMenu'
 import { relativeTime } from './adminShared'
 import { useStatsViewData, PERIOD_OPTIONS, PLAY_TOP_N, TOP_SONGS_COLLAPSED, TIMELINE_LIMIT } from '../hooks/useStatsViewData'
 import { clickable } from '../lib/a11y'
+import ListenLeaderboard from './ListenLeaderboard'
 
 // "Your Wrapped" - a listening summary built entirely from lib/listeningPlays'
 // timestamped events, rolled back up into playcounts for each period
@@ -172,6 +173,8 @@ export default function StatsView(): JSX.Element {
             <BarList title="Top producers" entries={stats.producers} empty="No producer credits on your played songs." />
             <BarList title="Top features" entries={stats.collaborators} empty="No features on your played songs." />
           </div>
+
+          <ListenLeaderboard period={period} />
 
           {/* ── Top songs + Listening timeline ── */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start mb-6">

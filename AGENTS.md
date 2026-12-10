@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.146** · updated 2026-12-09. Bump the version and date whenever you
+**Version 1.159** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -415,23 +415,37 @@ or gateway errors (502/503/504, 52x) within a minute are confirmed with
 polled (15 s, 30 s, then every 60 s). A raw `fetch` outside `apiClient`
 doesn't feed it.
 
-**Listening parties.** The `party` view (`/party`, `/party/<code>` from an
-invite; `PartyView.tsx`, terminal `party`, Tools menu, Home → Tools, a
-player-bar button while in one; backend `docs/25-listening-parties.md`).
+**Listening parties.** A pop-up, not a page (the user's call, 2026-12-09):
+`PartyDialog.tsx`, mounted by App while `usePartyStore`'s `dialogOpen` is
+on. Open it only through `openPartyDialog` (Tools menu, Home → Tools, the
+player-bar button while in one, terminal `party open` / `open party`);
+there is no `party` view. `/party` and `/party/<code>` load Home with the
+dialog open, the code handed over as `invite` and taken out of the address
+at once. Closing the dialog leaves the party running. WRLD has a party card
+too (`WrldPartyWidget`, in every desktop WRLD layout, not just Widgets): up
+while in a party, opened from WRLD's toolbar to start or join one, off with
+`set wrld-party`. It is dragged, resized and folded through
+`hooks/useWrldCard.ts`; its chat on screen counts as read. Backend
+`docs/25-listening-parties.md`.
 Members stream on their own; the server only relays who is in, chat and the
 controller's `{track, playing, position}` stamped with server time. Socket and
 state: `lib/partySocket.ts` + `store/partyStore.ts`; the player follow and
 broadcast: `lib/partySync.ts`, main window only. A follower who plays or
 pauses on their own stops following until Sync, instead of being snapped
 back; store changes the sync makes itself are marked with `ours()` so they
-don't read as the listener's. Only songs and comp files can be shared
+don't read as the listener's. The host's EQ is the party's sound: state
+frames carry `eq` (bands, boost, `fx`; backend `clean_eq`), other
+controllers pass on the last one, and members hear it through `useHostSound`
+(`lib/partyEq.ts`), which Player lays over their own settings without
+writing them (party dialog toggle, `party eq`). Balance, mono and reverb stay
+each listener's. Only songs and comp files can be shared
 (`partyTrackOf`); local and donor files go out as `track: null`. Parties
 live in Daphne's memory, so they need realtime to stay one process; the host
 recreates the party under its code after a restart. `web` differs because it
 is a browser: a follower on a page nobody has tapped waits for the first tap
-(`soundBlocked`, or the player's recovery would skip songs), an invite code is
-dropped from the address once used (or Leave would rejoin) and kept in
-`sessionStorage` across Discord sign-in, and a new tab doesn't take the party
+(`soundBlocked`, or the player's recovery would skip songs), an invite code
+opened signed out is kept in `sessionStorage` across Discord sign-in (the
+callback reopens the dialog with it), and a new tab doesn't take the party
 from the tab that is in it. Phones get in from Home → Tools only.
 
 **Collaborative playlists.** Spotify-style: the owner turns on an invite
@@ -511,8 +525,16 @@ it draws its own `QueuePage` header.
 **Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. It shipped ahead of song page extras (day 5), so the page has no Missing info tab yet; it comes back with day 5 (see `../ROLLOUT.md`).
 
 **Menu layouts.** The docked side menu (left or right, not the pill) shows
-every page in fixed sections (Archive, Listen, Community, More), some folded
-into an expandable group (Discography). The layout lives in
+every page in fixed sections (Archive, Listen, Social, More; the menu
+itself shows them as one list with no headings or gaps, only Settings and
+the collapsed menu's rules mark them), some folded
+into an expandable group (Community holds Community, Grails, Group buys
+and News; Me holds My proposals, Terminal, Games and Chat). A group can hang off a page (`NavGroupDef.page`): Discography's
+row opens the Discography page and its chevron folds out Juice Lore and
+Official socials. Hiding that page leaves the rest as a plain group, and its
+group id is not a hide key. A group's id shares `sideNavHidden` and the `nav`
+command's names with the views, so it must not equal a view id (hence
+`community-group`). The layout lives in
 `NAV_SECTIONS` / `GROUP_PAGES` in `lib/navItems.tsx`; a new page goes into a
 section or group there, or it lands in More. Its order is fixed and only
 hides are stored, in `sideNavHidden` (separate from `navVisibility`, which
@@ -540,6 +562,8 @@ Counted per address and hour in `ClientIPMiddleware.process_response`, not read 
 the log is quiet about file downloads (`should_quiet_request`), which are most of the bytes. Each process
 batches in memory and writes Redis every 5 s. `blocked_by` is added after the 15 s answer cache, so a
 block shows on the next load; keep blocklist state out of anything cached there.
+
+**WRLD skin** (`app` and `web`, the default since 2026-12-09). Skin `wrld` (`backdrop: 'wrld'` in `lib/skins.ts`) puts WRLD's background behind every page: `html.skin-wrld` restyles `AmbientBackdrop` to WRLD's blurred, dimmed cover, and `WrldSkinBackdrop` runs WRLD's visualizer over it with WRLD's settings. One engine serves both that backdrop and the WRLD tab (`lib/wrldSkinEngine.ts`), because building a second engine on the switch stuttered; don't give WRLD its own engine while the skin is on. In the tab WRLD only takes over the layout: its background is left out (`data-wrld-clear`) and the canvases stay in the backdrop, so the scene runs on unbroken. Fullscreen WRLD keeps its own background and moves the canvases into its portal. Every way into WRLD now has an entrance: the player bar's slide, or from anything else a cross-fade set up in `setActiveView` (`fadeIntoWrld` in `lib/wrldExpand.ts`), which keeps the page being left mounted under WRLD and, under the skin, fades it out. The cross-fade also leaves a fading copy of the player bar (`ghostPlayerBar`), and the visualizer eases its focus, intensity and protected areas toward each new layout (`easeLayout` in `lib/viz`), so the handover from the backdrop to WRLD doesn't snap. Feed layouts through `setLayoutProvider`; don't bypass the easing. WRLD's engine draws in a worker (`new Visualizer(…, { offThread: true })`; `lib/viz/core.ts` is the drawing, `worker.ts` hosts it, `index.ts` stays on the page with the audio taps, layout reads and artwork sampling, and posts them over), because a view mounting on the main thread (~70 ms for Home in a dev build) froze the always-moving scene into a hitch on every page switch. Profiled 2026-12-10 at 144 Hz over 8 switches: the page missed 21-26 frames, the worker 0-3. A 30 fps cap or a pause on switches helped nothing and 30 fps judders at 144 Hz; don't bring them back. The canvases are placeholders once transferred: never touch their size or context on the page, and move them in the DOM freely (fullscreen does). A worker that fails to load or throws drops back to drawing on the page with new canvases and the last state replayed (`dropWorker`). The Desktop curtain still draws on its page. Every device was moved to this skin once (`initialTheme` in `useStore`, localStorage `wrldSkinApplied`); the first account sync after that keeps it over the server's older theme unless `user_settings.wrld_skin_applied` says another device already did the switch. `web` differs: the page left for WRLD stays mounted under it (App's `bgView`), so WRLD keeps its own background there (`seeThrough` is false in `WrldView.desktop`) and `WrldVisualizer` moves the borrowed engine's canvases into WRLD, as fullscreen does on `app`; phones get the skin's backdrop colors but no backdrop visualizer, and `fadeIntoWrld` does nothing without the desktop player bar. Desktop Discography has no Lyrics tab any more (lyrics are searched from its search box), but the web phones keep theirs (`PHONE_TRACKER_TABS`, `isTrackerTab(v, true)`).
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
@@ -833,7 +857,18 @@ Node 22.
   tabs and view toggles, and `GLASS_SEARCH` / `glassToolButton` /
   `glassPillButton` from `components/glassControls.ts` for search fields and
   buttons. Inside a `.glass-pane` they turn into plain fills by themselves.
-  Dialogs keep their own controls: the veil is see-through.
+  Dialogs keep their own controls: the veil is see-through. Dialog panels
+  are frosted too, the smoked glass of WRLD's party card: `ModalOverlay` gives
+  every panel `.modal-frost` (its own 40 px blur under `bg-black/45`, white on
+  light skins), and a hand-built dialog takes `relative modal-glass` inside a
+  `MotionOverlay` whose className has `glass-scrim`. The scrim must be a layer
+  beside the panel, never its parent, and the fade runs per layer
+  (`useOverlayMotion`): a parent with a backdrop-filter or mid-fade cuts the
+  panel's blur off from the page. Put a dialog's header above its scroller,
+  not `sticky` inside it. Inside dialogs `bg-surface` layers clear and the
+  surface-raised/-overlay/-highest grays become fills; a popover inside one
+  must portal (the panel is the containing block for `fixed`), and one that
+  doesn't needs a `shadow-*` class to stay solid.
   The player bar and pill nav also bend the backdrop along their rim
   (`useLiquidLens` + `lib/liquidLens.ts`, an SVG displacement filter used as
   the `.glass-backdrop::before` backdrop-filter; `set glass-refraction`).

@@ -35,6 +35,7 @@ import ContextMenu from './ContextMenu'
 import RadioChatPanel from './RadioChatPanel'
 import RadioFmControls from './RadioFmControls'
 import WrldFmWidget from './WrldFmWidget'
+import WrldPartyWidget from './WrldPartyWidget'
 import { getSkin } from '../lib/skins'
 import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
@@ -693,10 +694,19 @@ export default function WrldView(): JSX.Element {
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
+  // The WRLD skin already draws this background, and the visualizer over it,
+  // behind every page (AmbientBackdrop, WrldSkinBackdrop). In the tab WRLD
+  // leaves its own out and lets that show through, so the scene carries on
+  // unbroken as you switch in and out. Fullscreen's portal covers the
+  // backdrop, so it keeps its own there. data-wrld-clear tells the entrance
+  // (lib/wrldExpand) to fade out the page left under it, which would
+  // otherwise show through.
+  const seeThrough = getSkin(theme).backdrop === 'wrld' && !fullscreen
+
   const inner = (
     // --wrld-top: room for the classic top nav bar, which floats over WRLD
     // (App.tsx --nav-dock). Fullscreen WRLD covers the bar, so none there.
-    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
+    <div ref={pageRef} data-wrld-clear={seeThrough ? '' : undefined} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
       style={{
         '--wrld-top': fullscreen ? '0px' : 'var(--nav-dock, 0px)',
         // A docked side sidebar floats over WRLD too (App.tsx sideOverlay).
@@ -727,7 +737,7 @@ export default function WrldView(): JSX.Element {
               needs something solid behind it here, because unlike mobile this
               page renders over a still-mounted bgView (App.tsx), so the page
               you came from bled through those corners. */}
-          <div className="absolute inset-0 overflow-hidden bg-black">
+          {!seeThrough && <div className="absolute inset-0 overflow-hidden bg-black">
             {useThemeBackground ? (
               <div
                 className="absolute inset-0 bg-surface"
@@ -750,7 +760,7 @@ export default function WrldView(): JSX.Element {
             {!useThemeBackground && (
               <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/20 dark:from-black/40 dark:via-transparent dark:to-black/70" />
             )}
-          </div>
+          </div>}
 
           <WrldVisualizer
               rootRef={pageRef}
@@ -770,6 +780,7 @@ export default function WrldView(): JSX.Element {
 
           {wrldWidgets && <WrldWidgets />}
           {wrldWidgets && <WrldFmWidget />}
+          <WrldPartyWidget />
 
           {/* Mobile layout */}
           <div className="md:hidden relative z-10 flex flex-col h-full min-h-0" style={hideForViz}>
@@ -1473,9 +1484,9 @@ export default function WrldView(): JSX.Element {
           minWidth={340} minHeight={360}
         >
           {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-            <div className="bg-surface w-full h-full overflow-y-auto">
+            <div className="bg-surface w-full h-full flex flex-col min-h-0">
               <div
-                className={`flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface`}
+                className={`flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0`}
                 onMouseDown={onHandleMouseDown}
               >
                 <h2 className="text-text-primary text-sm font-semibold">Change cover</h2>
@@ -1486,20 +1497,22 @@ export default function WrldView(): JSX.Element {
                   </button>
                 </div>
               </div>
-              <div className="px-5 py-4">
-                {coverPickerSong ? (
-                  <CoverEditor
-                    songId={coverPickerSong.id}
-                    apiTitle={coverPickerSong.name}
-                    ownImageRaw={coverPickerSong.image_url}
-                    altTitles={(coverPickerSong.track_titles ?? []).filter(t => t && t !== coverPickerSong.name)}
-                    onPicked={() => setShowCoverPicker(false)}
-                  />
-                ) : (
-                  <div className="flex items-center justify-center gap-2 text-text-muted text-xs py-6">
-                    <Loader2 size={13} className="animate-spin" /> Loading…
-                  </div>
-                )}
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="px-5 py-4">
+                  {coverPickerSong ? (
+                    <CoverEditor
+                      songId={coverPickerSong.id}
+                      apiTitle={coverPickerSong.name}
+                      ownImageRaw={coverPickerSong.image_url}
+                      altTitles={(coverPickerSong.track_titles ?? []).filter(t => t && t !== coverPickerSong.name)}
+                      onPicked={() => setShowCoverPicker(false)}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 text-text-muted text-xs py-6">
+                      <Loader2 size={13} className="animate-spin" /> Loading…
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

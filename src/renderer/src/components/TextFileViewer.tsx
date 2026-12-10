@@ -64,9 +64,9 @@ export default function TextFileViewer({ source, onClose }: Props): JSX.Element 
   }
 
   return (
-    <MotionOverlay className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" onClick={onClose}>
+    <MotionOverlay className="fixed inset-0 z-[100] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
-        className="w-full max-w-4xl max-h-full flex flex-col bg-surface border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden"
+        className="relative modal-glass w-full max-w-4xl max-h-full flex flex-col bg-surface border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

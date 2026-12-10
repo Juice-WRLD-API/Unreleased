@@ -1235,7 +1235,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
             <div className="space-y-0.5">
               {parentRowAction && (
                 <button onClick={parentRowAction} {...(localMode ? {} : parentDropProps)} className={`flex items-center gap-3 w-full px-3 py-2 rounded-lg transition-colors text-left ${
-                  dropTarget === '..' ? 'bg-accent/15 ring-2 ring-accent/50' : 'hover:bg-surface-overlay'
+                  dropTarget === '..' ? 'bg-accent/15 ring-2 ring-accent/50' : 'hover:bg-[var(--fill)]'
                 }`}>
                   <div className="w-9 h-9 flex items-center justify-center shrink-0">
                     {dropTarget === '..'
@@ -1264,7 +1264,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                     className={`group flex items-center gap-3 px-3 py-2 rounded-lg transition-colors cursor-default ${
                       isDropTarget ? 'bg-accent/15 ring-2 ring-accent/50'
                         : isSelected ? 'bg-accent/10 hover:bg-accent/15'
-                        : 'hover:bg-surface-overlay'
+                        : 'hover:bg-[var(--fill)]'
                     }`}
                     onClick={(e) => {
                       if (e.ctrlKey || e.metaKey) {
@@ -1362,7 +1362,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
             <div className="grid gap-3 pt-1" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>
               {parentRowAction && (
                 <button onClick={parentRowAction} {...(localMode ? {} : parentDropProps)} className={`flex flex-col items-center gap-2 p-3 rounded-xl transition-colors ${
-                  dropTarget === '..' ? 'bg-accent/15 ring-2 ring-accent/50' : 'bg-surface-overlay hover:bg-surface-raised'
+                  dropTarget === '..' ? 'bg-accent/15 ring-2 ring-accent/50' : 'bg-[var(--fill)] hover:bg-[var(--fill-strong)]'
                 }`}>
                   <div className="w-full aspect-square flex items-center justify-center">
                     {dropTarget === '..'
@@ -1391,7 +1391,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                     className={`group flex flex-col rounded-xl overflow-hidden transition-colors cursor-default ${
                       isDropTarget ? 'bg-accent/15 ring-2 ring-accent/60'
                         : isSelected ? 'bg-accent/10 ring-2 ring-accent/40'
-                        : 'bg-surface-overlay hover:bg-surface-raised'
+                        : 'bg-[var(--fill)] hover:bg-[var(--fill-strong)]'
                     }`}
                     onClick={(e) => {
                       if (e.ctrlKey || e.metaKey) {
@@ -1647,8 +1647,8 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
           into a folder that doesn't exist yet, and its name is the one thing
           the drag itself can't say. */}
       {bundlePrompt && (
-        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setBundlePrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center glass-scrim p-4" onClick={() => setBundlePrompt(null)}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">New folder</h3>
             <p className="text-text-muted text-xs mb-3">
               Proposes a new folder holding {bundlePrompt.items.filter(d => d.path !== bundlePrompt.target.path).length + 1} items, in {parentFolder(bundlePrompt.target.path) || 'the root folder'}.
@@ -1677,8 +1677,8 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
       )}
 
       {newFolderPrompt !== null && (
-        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setNewFolderPrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center glass-scrim p-4" onClick={() => setNewFolderPrompt(null)}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">New folder</h3>
             <p className="text-text-muted text-xs mb-3">
               Proposes a new folder in {currentPath || 'the root folder'}.
@@ -1706,8 +1706,8 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
       )}
 
       {renamePrompt && (
-        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setRenamePrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+        <MotionOverlay className="fixed inset-0 z-[60] flex items-center justify-center glass-scrim p-4" onClick={() => setRenamePrompt(null)}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">Rename {renamePrompt.target.isDir ? 'folder' : 'file'}</h3>
             <p className="text-text-muted text-xs mb-3">
               Proposes a new name for {basename(renamePrompt.target.path)}. It stays in {parentFolder(renamePrompt.target.path) || 'the root folder'}.

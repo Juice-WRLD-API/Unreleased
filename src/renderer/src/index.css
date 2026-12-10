@@ -1301,6 +1301,38 @@ body, #root, .app-shell {
 @media (prefers-reduced-motion: reduce) {
   .app-ambient-art { transition-duration: 0.01s; }
 }
+/* The WRLD skin (lib/skins.ts `backdrop: 'wrld'`): WRLD's own background
+   behind every page. Same numbers as WrldView's art layer - 60 px blur,
+   dimmed to 0.22 and saturated, scaled 1.2 - on black, with WRLD's top and
+   bottom darkening in place of the surface tint. Nothing playing: WRLD's
+   gray-to-black, red on 999 FM. */
+html.skin-wrld .app-ambient {
+  background: #000;
+  --ambient-art: brightness(0.22) saturate(2.4);
+}
+html.skin-wrld .app-ambient-art {
+  transform: scale(1.2);
+  filter: blur(60px) var(--ambient-art);
+}
+html.skin-wrld .mini-player .app-ambient-art { filter: blur(36px) var(--ambient-art); }
+html.skin-wrld .app-ambient-glow {
+  background: linear-gradient(to bottom right, #111827, #000);
+}
+html.skin-wrld .app-ambient.is-radio .app-ambient-glow {
+  background: linear-gradient(to bottom right, rgb(69 10 10 / 0.6), #000);
+}
+html.skin-wrld .app-ambient-tint {
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.4), transparent 50%, rgb(0 0 0 / 0.7));
+}
+/* WRLD's visualizer on top of that (components/WrldSkinBackdrop), still
+   under every page: same z-index as .app-ambient, later in the DOM. */
+.app-wrld-viz {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
 
 /* The mini player window (MiniPlayer.tsx). Its backdrop is the main window's,
    blurred less: at 480 px wide, 90 px of blur leaves one flat color.
@@ -1336,9 +1368,56 @@ body, #root, .app-shell {
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   backdrop-filter: blur(16px) saturate(1.4);
 }
-/* Dialog panels keep their opaque color (their headers and footers are
-   painted in it) and swap the flat border for the rim. The rim is drawn on
-   top, since an inset shadow would sit under those headers. */
+/* Dialog panels are frosted glass, the same smoked glass as WRLD's party
+   card: a dark veil (a light one on light skins) over a strong blur of the
+   page. The panel blurs from its own backdrop-filter, so no ancestor may
+   have one (an ancestor with a backdrop-filter, or one mid-fade, becomes the
+   backdrop root and cuts the panel off from the page): ModalOverlay and
+   MotionOverlay put the scrim on a layer of its own and fade the layers one
+   by one (hooks/useOverlayMotion). The backdrop-filter also makes the panel
+   the containing block for position:fixed descendants, so popovers inside a
+   dialog portal out. .modal-frost is ModalOverlay's panel; .modal-glass also
+   adds the rim below, and hand-built dialogs that take it get the frost too.
+
+   Inside, the shells' own bg-surface layers (the body wrapper, headers,
+   footers) clear so the glass shows through, and the solid surface-raised /
+   -overlay / -highest grays become the matching translucent fills. Headers
+   sit above the scroller, not sticky inside it: a sticky header that is
+   clear lets the content show through it, and one that is tinted reads as a
+   solid band. Popovers that sit inside without a portal (absolute or fixed,
+   with a shadow) keep solid colors. The --solid-* copies are the skin's own
+   values, taken at the root before the override. */
+:root {
+  --solid-surface: var(--surface);
+  --solid-raised: var(--surface-raised);
+  --solid-overlay: var(--surface-overlay);
+  --solid-highest: var(--surface-highest);
+}
+:is(.modal-glass, .modal-frost) {
+  --modal-tint: rgb(255 255 255 / 0.55);
+  --surface-raised: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  --surface-overlay: var(--fill);
+  --surface-highest: var(--fill-strong);
+  position: relative;
+  background-color: var(--modal-tint) !important;
+  -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
+}
+.dark :is(.modal-glass, .modal-frost) { --modal-tint: rgb(0 0 0 / 0.45); }
+:is(.modal-glass, .modal-frost) :is(.bg-surface, .bg-\[var\(--surface\)\]):not(.absolute):not(.fixed) {
+  background-color: transparent;
+}
+/* A sticky bar this file doesn't know of keeps a tint rather than letting
+   the content read through it. */
+:is(.modal-glass, .modal-frost) .sticky:is(.bg-surface, .bg-\[var\(--surface\)\]) {
+  background-color: var(--modal-tint);
+}
+:is(.modal-glass, .modal-frost) :is(.absolute, .fixed)[class*="shadow"] {
+  --surface-raised: var(--solid-raised);
+  --surface-overlay: var(--solid-overlay);
+  --surface-highest: var(--solid-highest);
+}
+/* The flat border gives way to the rim, drawn on top so headers can't cover it. */
 .modal-glass { border-color: transparent !important; }
 .modal-glass::after {
   content: '';
@@ -1397,9 +1476,20 @@ body, #root, .app-shell {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  .app-ambient { display: none; }
+  .app-ambient, .app-wrld-viz { display: none; }
   .glass-pane { background-color: var(--pane-color, var(--surface-raised)); background-image: none; }
   .glass-field, .glass-seg { background-color: var(--surface-raised); }
+  :is(.modal-glass, .modal-frost) {
+    --surface-raised: var(--solid-raised);
+    --surface-overlay: var(--solid-overlay);
+    --surface-highest: var(--solid-highest);
+    background-color: var(--solid-surface) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  :is(.modal-glass, .modal-frost) .sticky:is(.bg-surface, .bg-\[var\(--surface\)\]) {
+    background-color: var(--solid-surface);
+  }
 }
 
 /* The copy a closing modal or menu leaves behind to animate out on

@@ -5,7 +5,7 @@ import { useStore, useStorePick } from '../store/useStore'
 import { ViewType } from '../types'
 import { showStaffProfile, getToken } from '../lib/userApi'
 import AppMenu from './AppMenu'
-import { orderedNavItems, isNavItemVisible, orderedNavControls, isNavControlVisible, navTabFor, tabEntryView, sideNavSections, sideNavLayout, isSideNavLayout, type NavControlId, type NavItemDef, type SideNavRow } from '../lib/navItems'
+import { orderedNavItems, isNavItemVisible, orderedNavControls, isNavControlVisible, navTabFor, tabEntryView, sideNavSections, sideNavLayout, isSideNavLayout, rowPages, type NavControlId, type NavItemDef, type SideNavRow } from '../lib/navItems'
 import { preloadView } from '../lib/lazyViews'
 import { hasChatAccess } from '../lib/chatAccess'
 import type { PlaylistContextMenuState } from './PlaylistContextMenu'
@@ -173,7 +173,7 @@ export default function Sidebar(): JSX.Element {
   // On the bar and the pill, every page that isn't a button there, in the side
   // menu's sections, for the Explore menu.
   const exploreSections = sideLayout ? [] : sideNavLayout(navOpts)
-    .map((sec) => sec.rows.flatMap((r) => (r.kind === 'item' ? [r.item] : r.items)).filter((i) => !items.some((b) => b.view === i.view)))
+    .map((sec) => sec.rows.flatMap(rowPages).filter((i) => !items.some((b) => b.view === i.view)))
     .filter((list) => list.length > 0)
   // Which tab reads as current - not always activeView, since some views are
   // sub-views of a tab (the games inside Games), and a page reached from the
@@ -262,7 +262,7 @@ export default function Sidebar(): JSX.Element {
   const controlCtx = { account: !!account, isElectron, developerMode, hasUploads: hasDownloads }
   const controls = orderedNavControls(navControlOrder).filter((c) => isNavControlVisible(c, navControlVisibility, controlCtx))
 
-  const rowCls = 'flex items-center w-full py-2 rounded text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors gap-3 px-3'
+  const rowCls = 'flex items-center w-full py-2 rounded text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors gap-3 px-3'
   const iconWrap = 'w-6 h-6 flex items-center justify-center shrink-0'
   const labelCls = `truncate transition-opacity duration-200 ${collapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'}`
 
@@ -345,7 +345,7 @@ export default function Sidebar(): JSX.Element {
   }
 
   // Icon-only control button for the horizontal (top/bottom) bar cluster.
-  const barIconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors shrink-0'
+  const barIconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0'
   const renderControlIcon = (id: NavControlId): JSX.Element | null => {
     switch (id) {
       case 'profile':
@@ -397,10 +397,10 @@ export default function Sidebar(): JSX.Element {
 
   // ── Side menu rows (the docked layout's sections).
   const sideRowCls = (lit: boolean): string =>
-    `flex items-center w-full rounded text-sm font-medium transition-colors ${lit ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'}`
+    `flex items-center w-full rounded text-sm font-medium transition-colors ${lit ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]'}`
   const sideLabelCls = `text-left truncate transition-opacity duration-200 ${collapsed ? 'w-0 flex-none opacity-0 pointer-events-none' : 'flex-1 opacity-100'}`
 
-  // `nested`: a page inside an open group - no icon, under the group's rule.
+  // `nested`: a page inside an open group, under the group's rule.
   const renderSideItem = (item: NavItemDef, nested = false): JSX.Element => {
     const { view, label, icon } = item
     const playlistTree = view === 'playlists' && showExpanded && playlists.length > 0
@@ -411,9 +411,9 @@ export default function Sidebar(): JSX.Element {
             onClick={() => navClick(view)}
             {...warmOnIntent(view)}
             title={collapsed ? label : undefined}
-            className={`flex items-center flex-1 min-w-0 py-1.5 gap-3 ${nested ? 'pl-3' : 'pl-2'}`}
+            className={`flex items-center flex-1 min-w-0 py-1.5 ${nested ? 'gap-2.5 pl-2' : 'gap-3 pl-2'}`}
           >
-            {!nested && <span className="w-6 h-6 shrink-0 flex items-center justify-center">{icon}</span>}
+            <span className={`${nested ? 'w-5 h-5 [&>svg]:w-4 [&>svg]:h-4' : 'w-6 h-6'} shrink-0 flex items-center justify-center`}>{icon}</span>
             <span aria-hidden={collapsed} className={sideLabelCls}>{label}</span>
           </button>
           {playlistTree && (
@@ -435,7 +435,7 @@ export default function Sidebar(): JSX.Element {
                 onClick={() => openPlaylist(pl.id)}
                 onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setPlaylistMenu({ playlist: pl, x: e.clientX, y: e.clientY }) }}
                 title={pl.name}
-                className="flex items-center w-full py-1.5 px-2 rounded text-xs text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors truncate"
+                className="flex items-center w-full py-1.5 px-2 rounded text-xs text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors truncate"
               >
                 <span className="truncate">{pl.name}</span>
                 {offlinePlaylists[`api-${pl.id}`] && (
@@ -450,11 +450,51 @@ export default function Sidebar(): JSX.Element {
   }
 
   const renderSideGroup = (row: Extract<SideNavRow, { kind: 'group' }>): JSX.Element => {
-    const { group, items: pages } = row
+    const { group, items: pages, page } = row
     const open = !!groupsOpen[group.id]
     const holdsActive = pages.some((i) => i.view === activeTab)
+    // Hung off a page (Discography): the row is that page, and the chevron
+    // beside it folds the rest out, like the playlists tree.
+    if (page) {
+      const pageActive = activeTab === page.view
+      return (
+        <div key={group.id}>
+          <div
+            onContextMenu={page.alwaysVisible ? undefined : openNavMenu(page.view, page.label)}
+            data-indicator-key={pageActive ? page.view : !open && holdsActive ? activeTab : undefined}
+            className={sideRowCls(pageActive || (holdsActive && !open))}
+          >
+            <button
+              onClick={() => navClick(page.view)}
+              {...warmOnIntent(page.view)}
+              className="flex items-center flex-1 min-w-0 py-1.5 gap-3 pl-2"
+            >
+              <span className="w-6 h-6 shrink-0 flex items-center justify-center">{page.icon}</span>
+              <span className={sideLabelCls}>{page.label}</span>
+            </button>
+            <button
+              onClick={() => setGroupOpen(group.id, !open)}
+              aria-expanded={open}
+              title={open ? `Hide ${pages.map((i) => i.label).join(', ')}` : `Show ${pages.map((i) => i.label).join(', ')}`}
+              className="p-2 pr-3 text-text-muted hover:text-text-primary transition-colors shrink-0"
+            >
+              <ChevronDown size={14} className={`control-motion ${open ? '' : '-rotate-90'}`} />
+            </button>
+          </div>
+          <MotionDisclosure open={open} className="mt-0.5 ml-[19px] space-y-0.5 border-l border-[var(--border)] pl-1">
+            {pages.map((item) => renderSideItem(item, true))}
+          </MotionDisclosure>
+        </div>
+      )
+    }
+    // A page-hung group whose page is hidden shows as a plain group; hiding it
+    // hides its pages, since its own id isn't a hide key (see NavGroupDef.page).
+    const hideGroup = (): void => {
+      if (group.page) pages.forEach((i) => setSideNavHidden(i.view, true))
+      else setSideNavHidden(group.id, true)
+    }
     return (
-      <div key={group.id} onContextMenu={openHideMenu(group.label, () => setSideNavHidden(group.id, true))}>
+      <div key={group.id} onContextMenu={openHideMenu(group.label, hideGroup)}>
         {/* Closed over the current page, the group's row takes the highlight.
             It comes before the pages in the DOM, so it wins the lookup. */}
         <button
@@ -556,7 +596,7 @@ export default function Sidebar(): JSX.Element {
   // Nav items keep icon+label; the account/admin/settings cluster goes
   // icon-only, and the collapse toggle + inline playlist tree don't apply.
   if (sidebarPosition === 'top' || sidebarPosition === 'bottom') {
-    const iconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors shrink-0'
+    const iconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0'
     return (
       <aside className="hidden md:flex flex-col shrink-0 min-w-0">
         {/* Bar touches the frameless window's top edge, so it carries the
@@ -695,13 +735,12 @@ export default function Sidebar(): JSX.Element {
             disclosure finishing its close, even without a sidebar render. */}
         <nav ref={navRef} className="relative isolate pb-2">
           {sections.map((section, si) => (
-            <div key={section.id} className={si > 0 ? 'mt-4' : ''}>
-              {section.label && (collapsed
-                ? <div className="mx-3 mb-2 h-px bg-[var(--border)]" aria-hidden />
-                : <div className="px-2 pb-1 text-[11px] font-medium text-text-muted select-none truncate">{section.label}</div>)}
+            <div key={section.id} className={si > 0 ? (collapsed ? 'mt-4' : 'mt-0.5') : ''}>
+              {/* No headings or gaps: one continuous list (a rule between sections when collapsed). */}
+              {section.label && collapsed && <div className="mx-3 mb-2 h-px bg-[var(--border)]" aria-hidden />}
               <div className="space-y-0.5">
                 {section.rows
-                  .flatMap((row): SideNavRow[] => (row.kind === 'group' && collapsed ? row.items.map((item) => ({ kind: 'item', item })) : [row]))
+                  .flatMap((row): SideNavRow[] => (row.kind === 'group' && collapsed ? rowPages(row).map((item) => ({ kind: 'item', item })) : [row]))
                   .map((row) => (row.kind === 'item' ? renderSideItem(row.item) : renderSideGroup(row)))}
               </div>
             </div>
@@ -729,7 +768,7 @@ export default function Sidebar(): JSX.Element {
         <button
           onClick={toggle}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex items-center w-full py-2 rounded text-sm font-medium text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors gap-3 px-3"
+          className="flex items-center w-full py-2 rounded text-sm font-medium text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors gap-3 px-3"
         >
           {/* Chevron points where the edge will move - mirrored when the
               sidebar sits on the right. */}

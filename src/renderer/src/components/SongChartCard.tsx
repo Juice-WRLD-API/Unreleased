@@ -66,7 +66,7 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
     <div
       onClick={playable ? () => onPlay(song) : undefined}
       onContextMenu={(e) => onContextMenu(song.id, full, e)}
-      className={`group grid grid-cols-[2.75rem_minmax(0,1fr)_auto] lg:grid-cols-[2.75rem_minmax(0,1fr)_9rem_auto] items-center gap-3 px-3 py-2 rounded-lg transition-colors ${playable ? 'cursor-pointer hover:bg-surface-raised' : 'opacity-55'}`}
+      className={`group grid grid-cols-[2.75rem_minmax(0,1fr)_auto] lg:grid-cols-[2.75rem_minmax(0,1fr)_9rem_auto] items-center gap-3 px-3 py-2 rounded-lg transition-colors ${playable ? 'cursor-pointer hover:bg-[var(--fill)]' : 'opacity-55'}`}
       title={playable ? undefined : 'No audio for this song'}
     >
       <div className="flex flex-col items-center gap-1">

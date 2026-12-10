@@ -496,7 +496,7 @@ export default function PublicProfileView(): JSX.Element {
     return (
       <div key={p.id}>
         <div
-          className="group flex items-center gap-3 px-3 py-2.5 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+          className="group flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
           {...clickable(() => toggleExpandPlaylist(p))}
           onContextMenu={(e) => { e.preventDefault(); setPlaylistMenu({ playlist: p, x: e.clientX, y: e.clientY }) }}
         >
@@ -536,7 +536,7 @@ export default function PublicProfileView(): JSX.Element {
                   {expandedTracks.map((t, i) => (
                     <div
                       key={`${t.id}-${i}`}
-                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
                       {...clickable(() => playTrack(t, expandedTracks))}
                       onContextMenu={(e) => openTrackMenu(e, t)}
                     >
@@ -774,7 +774,7 @@ export default function PublicProfileView(): JSX.Element {
               {recentTracks.map((t, i) => (
                 <div
                   key={`${t.id}-${i}`}
-                  className="group flex items-center gap-3 px-3 py-2 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+                  className="group flex items-center gap-3 px-3 py-2 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
                   {...clickable(() => playTrack(t, recentTracks))}
                   onContextMenu={(e) => openTrackMenu(e, t)}
                 >
@@ -838,7 +838,7 @@ export default function PublicProfileView(): JSX.Element {
                   return (
                     <div
                       key={`${played.song.id}-${i}`}
-                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
                       {...clickable(() => playTrack(t, wrappedTopTracks))}
                       onContextMenu={(e) => openTrackMenu(e, t)}
                     >
@@ -905,7 +905,7 @@ export default function PublicProfileView(): JSX.Element {
               <button
                 key={t.id}
                 onClick={() => openTierlist(t.id)}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-surface-overlay text-left transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-[var(--fill)] text-left transition-colors"
               >
                 <Rows3 size={16} className="text-text-muted shrink-0" />
                 <span className="flex-1 min-w-0">

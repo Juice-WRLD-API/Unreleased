@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, Menu, Check, RefreshCw, AlertTriangle } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
+import { openPartyDialog } from '../store/partyStore'
 import { useCatalogSync } from '../store/catalogSyncStore'
 import { effectiveBinding, comboTokens, runHotkeyAction } from '../lib/hotkeys'
 import { trackIdToSongId } from '../lib/userApi'
@@ -354,7 +355,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     {
       id: 'tools', label: 'Tools',
       entries: [
-        { kind: 'item', label: 'Listening party…', onClick: run(() => setActiveView('party')) },
+        { kind: 'item', label: 'Listening party…', onClick: run(() => openPartyDialog()) },
         { kind: 'item', label: 'Group buys', onClick: run(() => setActiveView('groupbuys')) },
         { kind: 'item', label: 'Community edits', onClick: run(() => setActiveView('community')) },
         { kind: 'item', label: 'Identify song…', onClick: () => useStore.getState().setShowRecognition(true) },

@@ -209,9 +209,9 @@ export default function UrlImportModal(): JSX.Element | null {
       minWidth={380} minHeight={420}
     >
       {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-      <div className="bg-surface w-full h-full flex flex-col overflow-y-auto">
+      <div className="bg-surface w-full h-full flex flex-col min-h-0">
         <div
-          className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface z-10 shrink-0"
+          className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0"
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
@@ -228,193 +228,195 @@ export default function UrlImportModal(): JSX.Element | null {
             </button>
           </div>
         </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
 
-        <div className="px-5 py-4 space-y-4">
-          {unavailable ? (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-5 text-sm text-text-primary flex flex-col items-center gap-2 text-center">
-              {unavailable === 'needs-update'
-                ? <Wrench size={22} className="text-amber-400" />
-                : <Download size={22} className="text-amber-400" />}
-              <p className="font-medium">
-                {unavailable === 'needs-update' ? 'The downloader needs an update' : 'One-time download needed'}
-              </p>
-              <p className="text-text-muted text-xs max-w-[280px]">
-                {UNAVAILABLE_COPY[unavailable] || 'This feature needs attention before it can run.'}
-              </p>
-              {dlError && (
-                <div className="flex items-start gap-2 text-red-400 text-xs max-w-[280px]">
-                  <AlertCircle size={13} className="shrink-0 mt-0.5" />
-                  <span className="min-w-0 break-words">{dlError}</span>
-                </div>
-              )}
-              {dlBusy && (
-                <div className="w-full max-w-[280px] space-y-1.5 mt-1">
-                  <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
-                    <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${dlPercent}%` }} />
+          <div className="px-5 py-4 space-y-4">
+            {unavailable ? (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-5 text-sm text-text-primary flex flex-col items-center gap-2 text-center">
+                {unavailable === 'needs-update'
+                  ? <Wrench size={22} className="text-amber-400" />
+                  : <Download size={22} className="text-amber-400" />}
+                <p className="font-medium">
+                  {unavailable === 'needs-update' ? 'The downloader needs an update' : 'One-time download needed'}
+                </p>
+                <p className="text-text-muted text-xs max-w-[280px]">
+                  {UNAVAILABLE_COPY[unavailable] || 'This feature needs attention before it can run.'}
+                </p>
+                {dlError && (
+                  <div className="flex items-start gap-2 text-red-400 text-xs max-w-[280px]">
+                    <AlertCircle size={13} className="shrink-0 mt-0.5" />
+                    <span className="min-w-0 break-words">{dlError}</span>
                   </div>
-                  <p className="text-[11px] text-text-muted text-center tabular-nums">
-                    Downloading {TOOL_LABEL[dlTool || ''] || 'components'}… {dlPercent > 0 && `${dlPercent}%`}
+                )}
+                {dlBusy && (
+                  <div className="w-full max-w-[280px] space-y-1.5 mt-1">
+                    <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
+                      <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${dlPercent}%` }} />
+                    </div>
+                    <p className="text-[11px] text-text-muted text-center tabular-nums">
+                      Downloading {TOOL_LABEL[dlTool || ''] || 'components'}… {dlPercent > 0 && `${dlPercent}%`}
+                    </p>
+                  </div>
+                )}
+                <div className="flex flex-col items-center gap-2 mt-2 w-full">
+                  {el?.toolsDownload && (
+                    <button
+                      onClick={() => unavailable === 'needs-update' ? downloadTools(['ytdlp'], true) : downloadTools()}
+                      disabled={dlBusy}
+                      className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 transition-colors disabled:opacity-60"
+                    >
+                      {dlBusy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                      {dlBusy ? 'Downloading…'
+                        : unavailable === 'needs-update' ? 'Update downloader'
+                        : 'Download components'}
+                    </button>
+                  )}
+                  <button
+                    onClick={dismiss}
+                    className="px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text-primary transition-colors"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+            ) : done ? (
+              <div className="rounded-xl border border-accent/40 bg-accent/10 px-4 py-4 text-sm text-text-primary flex flex-col items-center gap-2 text-center">
+                <Check size={22} className="text-accent" />
+                <p className="font-medium">Added to your library</p>
+                {done.title && <p className="text-text-muted text-xs break-all">{done.title}</p>}
+                <div className="flex gap-2 mt-1">
+                  {done.outPath && el?.showItemInFolder && (
+                    <button
+                      onClick={() => el.showItemInFolder(done.outPath)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-text-secondary hover:text-text-primary bg-surface-overlay hover:bg-surface-raised transition-colors"
+                    >
+                      <Folder size={13} /> Show folder
+                    </button>
+                  )}
+                  <button
+                    onClick={dismiss}
+                    className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 transition-colors"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* URL */}
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Link</p>
+                  <input
+                    ref={inputRef}
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') run() }}
+                    disabled={busy}
+                    placeholder="Video, track, or direct .mp3 link"
+                    className="w-full px-3 py-2 bg-surface-overlay border border-[var(--border)] rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors disabled:opacity-50"
+                  />
+                  <p className="text-[10px] text-text-muted opacity-70 mt-1.5">
+                    YouTube, SoundCloud, Bandcamp and ~1800 other sites — or a direct file link.
                   </p>
                 </div>
-              )}
-              <div className="flex flex-col items-center gap-2 mt-2 w-full">
-                {el?.toolsDownload && (
-                  <button
-                    onClick={() => unavailable === 'needs-update' ? downloadTools(['ytdlp'], true) : downloadTools()}
-                    disabled={dlBusy}
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 transition-colors disabled:opacity-60"
-                  >
-                    {dlBusy ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
-                    {dlBusy ? 'Downloading…'
-                      : unavailable === 'needs-update' ? 'Update downloader'
-                      : 'Download components'}
-                  </button>
-                )}
-                <button
-                  onClick={dismiss}
-                  className="px-3 py-1.5 text-xs font-semibold text-text-muted hover:text-text-primary transition-colors"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          ) : done ? (
-            <div className="rounded-xl border border-accent/40 bg-accent/10 px-4 py-4 text-sm text-text-primary flex flex-col items-center gap-2 text-center">
-              <Check size={22} className="text-accent" />
-              <p className="font-medium">Added to your library</p>
-              {done.title && <p className="text-text-muted text-xs break-all">{done.title}</p>}
-              <div className="flex gap-2 mt-1">
-                {done.outPath && el?.showItemInFolder && (
-                  <button
-                    onClick={() => el.showItemInFolder(done.outPath)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-text-secondary hover:text-text-primary bg-surface-overlay hover:bg-surface-raised transition-colors"
-                  >
-                    <Folder size={13} /> Show folder
-                  </button>
-                )}
-                <button
-                  onClick={dismiss}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-accent text-white hover:bg-accent/90 transition-colors"
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* URL */}
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Link</p>
-                <input
-                  ref={inputRef}
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') run() }}
-                  disabled={busy}
-                  placeholder="Video, track, or direct .mp3 link"
-                  className="w-full px-3 py-2 bg-surface-overlay border border-[var(--border)] rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors disabled:opacity-50"
-                />
-                <p className="text-[10px] text-text-muted opacity-70 mt-1.5">
-                  YouTube, SoundCloud, Bandcamp and ~1800 other sites — or a direct file link.
-                </p>
-              </div>
 
-              {/* Target format */}
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Format</p>
-                <div className="grid grid-cols-4 gap-2">
-                  {FORMATS.map((f) => {
-                    const active = f.id === format
-                    return (
-                      <button
-                        key={f.id}
-                        disabled={busy}
-                        onClick={() => setFormat(f.id)}
-                        title={f.blurb}
-                        className={`flex flex-col items-center gap-0.5 rounded-xl border px-2 py-2 transition-colors disabled:opacity-50 ${
-                          active
-                            ? 'border-accent bg-accent/10'
-                            : 'border-[var(--border)] bg-surface-overlay/50 hover:bg-surface-overlay'
-                        }`}
-                      >
-                        <span className={`text-sm font-bold ${active ? 'text-accent' : 'text-text-primary'}`}>{f.label}</span>
-                      </button>
-                    )
-                  })}
-                </div>
-                <p className="text-[10px] text-text-muted opacity-70 mt-1.5">
-                  Applies to site links. Direct file links are saved as-is, without re-encoding.
-                </p>
-              </div>
-
-              {/* Bitrate (lossy only) */}
-              {selected.lossy ? (
+                {/* Target format */}
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Bitrate</p>
-                  <div className="flex gap-2">
-                    {BITRATES.map((b) => {
-                      const active = b === bitrate
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Format</p>
+                  <div className="grid grid-cols-4 gap-2">
+                    {FORMATS.map((f) => {
+                      const active = f.id === format
                       return (
                         <button
-                          key={b}
+                          key={f.id}
                           disabled={busy}
-                          onClick={() => setBitrate(b)}
-                          className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50 ${
+                          onClick={() => setFormat(f.id)}
+                          title={f.blurb}
+                          className={`flex flex-col items-center gap-0.5 rounded-xl border px-2 py-2 transition-colors disabled:opacity-50 ${
                             active
-                              ? 'border-accent bg-accent/10 text-accent'
-                              : 'border-[var(--border)] text-text-secondary hover:bg-surface-overlay'
+                              ? 'border-accent bg-accent/10'
+                              : 'border-[var(--border)] bg-surface-overlay/50 hover:bg-surface-overlay'
                           }`}
                         >
-                          {b.replace('k', '')}<span className="opacity-60"> kbps</span>
+                          <span className={`text-sm font-bold ${active ? 'text-accent' : 'text-text-primary'}`}>{f.label}</span>
                         </button>
                       )
                     })}
                   </div>
-                </div>
-              ) : (
-                <p className="text-[11px] text-text-muted opacity-75">
-                  {selected.label} is lossless — the source is re-encoded at full quality.
-                </p>
-              )}
-
-              {noElectron && (
-                <div className="flex items-center gap-2 text-amber-400 text-xs">
-                  <AlertCircle size={13} className="shrink-0" />
-                  <span>URL import is only available in the desktop app.</span>
-                </div>
-              )}
-
-              {error && (
-                <div className="flex items-start gap-2 text-red-400 text-xs">
-                  <AlertCircle size={13} className="shrink-0 mt-0.5" />
-                  <span className="min-w-0 break-words">{error}</span>
-                </div>
-              )}
-
-              {busy && (
-                <div className="space-y-1.5">
-                  <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
-                    <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${progress}%` }} />
-                  </div>
-                  <p className="text-[11px] text-text-muted text-center tabular-nums">
-                    {STAGE_LABEL[stage] || 'Working…'} {progress > 0 && `${progress}%`}
+                  <p className="text-[10px] text-text-muted opacity-70 mt-1.5">
+                    Applies to site links. Direct file links are saved as-is, without re-encoding.
                   </p>
                 </div>
-              )}
 
-              <button
-                onClick={run}
-                disabled={busy || noElectron || !url.trim()}
-                className="w-full py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-accent text-white hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {busy ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />}
-                {busy ? 'Importing…' : 'Import'}
-              </button>
-              <p className="text-[10px] text-text-muted opacity-60 text-center">
-                Saves the audio into your JuiceWRLD Library folder.
-              </p>
-            </>
-          )}
+                {/* Bitrate (lossy only) */}
+                {selected.lossy ? (
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Bitrate</p>
+                    <div className="flex gap-2">
+                      {BITRATES.map((b) => {
+                        const active = b === bitrate
+                        return (
+                          <button
+                            key={b}
+                            disabled={busy}
+                            onClick={() => setBitrate(b)}
+                            className={`flex-1 py-1.5 rounded-lg text-xs font-semibold border transition-colors disabled:opacity-50 ${
+                              active
+                                ? 'border-accent bg-accent/10 text-accent'
+                                : 'border-[var(--border)] text-text-secondary hover:bg-surface-overlay'
+                            }`}
+                          >
+                            {b.replace('k', '')}<span className="opacity-60"> kbps</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-text-muted opacity-75">
+                    {selected.label} is lossless — the source is re-encoded at full quality.
+                  </p>
+                )}
+
+                {noElectron && (
+                  <div className="flex items-center gap-2 text-amber-400 text-xs">
+                    <AlertCircle size={13} className="shrink-0" />
+                    <span>URL import is only available in the desktop app.</span>
+                  </div>
+                )}
+
+                {error && (
+                  <div className="flex items-start gap-2 text-red-400 text-xs">
+                    <AlertCircle size={13} className="shrink-0 mt-0.5" />
+                    <span className="min-w-0 break-words">{error}</span>
+                  </div>
+                )}
+
+                {busy && (
+                  <div className="space-y-1.5">
+                    <div className="h-1.5 rounded-full bg-surface-overlay overflow-hidden">
+                      <div className="h-full bg-accent transition-[width] duration-200" style={{ width: `${progress}%` }} />
+                    </div>
+                    <p className="text-[11px] text-text-muted text-center tabular-nums">
+                      {STAGE_LABEL[stage] || 'Working…'} {progress > 0 && `${progress}%`}
+                    </p>
+                  </div>
+                )}
+
+                <button
+                  onClick={run}
+                  disabled={busy || noElectron || !url.trim()}
+                  className="w-full py-2.5 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 bg-accent text-white hover:bg-accent/90 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {busy ? <Loader2 size={15} className="animate-spin" /> : <Link2 size={15} />}
+                  {busy ? 'Importing…' : 'Import'}
+                </button>
+                <p className="text-[10px] text-text-muted opacity-60 text-center">
+                  Saves the audio into your JuiceWRLD Library folder.
+                </p>
+              </>
+            )}
+          </div>
         </div>
       </div>
       )}

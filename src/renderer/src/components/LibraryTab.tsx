@@ -483,12 +483,12 @@ function EmptyState({ onOpenSettings, onImportUrl, onScan, hasFolders }: {
         <h2 className="text-3xl font-semibold tracking-tight text-text-primary">Add music to your library</h2>
         <p className="text-sm text-text-secondary mt-3 max-w-md leading-relaxed">Bring your own collection into Unreleased. Albums, artists, and songs will be organized here, ready to play.</p>
         <div className="library-album-grid mt-8">
-          <button onClick={hasFolders ? onScan : onOpenSettings} className="flex items-start gap-4 p-5 text-left rounded-2xl border border-[var(--border)] bg-surface-raised hover:bg-surface-overlay">
+          <button onClick={hasFolders ? onScan : onOpenSettings} className="flex items-start gap-4 p-5 text-left rounded-2xl border border-[var(--border)] bg-[var(--fill)] hover:bg-[var(--fill-strong)]">
             <FolderOpen size={22} className="text-accent shrink-0 mt-1" />
             <span><span className="block text-sm font-semibold text-text-primary">{hasFolders ? 'Scan music folders' : 'Choose music folders'}</span><span className="block text-xs text-text-muted leading-relaxed mt-2">{hasFolders ? 'Find audio in the folders you have already added.' : 'Use the audio files already on your computer.'}</span></span>
             <ChevronRight size={16} className="text-text-muted shrink-0 mt-1" />
           </button>
-          <button onClick={onImportUrl} className="flex items-start gap-4 p-5 text-left rounded-2xl border border-[var(--border)] bg-surface-raised hover:bg-surface-overlay">
+          <button onClick={onImportUrl} className="flex items-start gap-4 p-5 text-left rounded-2xl border border-[var(--border)] bg-[var(--fill)] hover:bg-[var(--fill-strong)]">
             <Link2 size={22} className="text-accent shrink-0 mt-1" />
             <span><span className="block text-sm font-semibold text-text-primary">Import from a link</span><span className="block text-xs text-text-muted leading-relaxed mt-2">Download audio into your local collection.</span></span>
             <ChevronRight size={16} className="text-text-muted shrink-0 mt-1" />

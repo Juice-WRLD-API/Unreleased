@@ -1,6 +1,7 @@
 import { copyText } from '../clipboard'
 import { useChatStore, conversationTitle } from '../../store/chatStore'
 import { useStore, type SettingsTab } from '../../store/useStore'
+import { openPartyDialog } from '../../store/partyStore'
 import type { AdminTab } from '../../hooks/useAdminQueue'
 import type { ViewType } from '../../types'
 import { APP_VERSION, COMMIT_HASH, fetchRunningCommit } from '../appVersion'
@@ -23,12 +24,12 @@ const VIEWS: Record<string, ViewType> = {
   home: 'home', discography: 'api-tracker', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', editor: 'editor', library: 'library', contributor: 'contributor',
-  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', party: 'party', grails: 'grails', community: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
+  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', grails: 'grails', community: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
   lore: 'lore', story: 'lore', socials: 'socials',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'library', 'app', 'developer', 'about']
 const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist', 'logs']
-const OPEN_TARGETS = [...Object.keys(VIEWS), 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song']
+const OPEN_TARGETS = [...Object.keys(VIEWS), 'party', 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song']
 // `notifications` filters, by the names the notification area shows.
 const NOTIFY_KINDS: Record<string, NotificationKind> = { chat: 'chat', news: 'news', announcements: 'broadcast', app: 'app' }
 const NOTIFY_SUBS = ['ls', 'show', 'open', 'rm', 'read', 'clear']
@@ -43,7 +44,7 @@ const offered = (target: string): boolean => {
 export const APP_COMMANDS: TermCommand[] = [
   {
     name: 'open', aliases: ['go', 'goto'], group: 'Navigation',
-    get usage() { return `open <page> · open settings [tab] · ${offered('admin') ? 'open admin [tab] · ' : ''}open user <id> · open song <title> · open queue|eq|diagnostics|notifications|fm-chat|identify` },
+    get usage() { return `open <page> · open settings [tab] · ${offered('admin') ? 'open admin [tab] · ' : ''}open user <id> · open song <title> · open party|queue|eq|diagnostics|notifications|fm-chat|identify` },
     description: 'Go to any page, as if you had clicked it. The terminal keeps its place for when you return (Ctrl+` or the Terminal button)',
     complete: (before, partial) => {
       const p = partial.toLowerCase()
@@ -72,6 +73,7 @@ export const APP_COMMANDS: TermCommand[] = [
         return
       }
       if (key === 'profile') { s.openProfile(); return }
+      if (key === 'party') { openPartyDialog(); ctx.print('listening party opened', 'ok'); return }
       if (key === 'queue') { s.setShowQueue(true); ctx.print('queue panel opened', 'ok'); return }
       if (key === 'eq') { s.setShowEqPanel(true); ctx.print('equalizer opened', 'ok'); return }
       if (key === 'diagnostics' || key === 'diag') { s.setShowDiagnostics(true); ctx.print('diagnostics opened', 'ok'); return }

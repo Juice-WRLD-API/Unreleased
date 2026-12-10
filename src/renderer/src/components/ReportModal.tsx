@@ -24,9 +24,9 @@ export default function ReportModal(): JSX.Element | null {
       minWidth={380} minHeight={380}
     >
       {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-      <div className="bg-surface w-full h-full overflow-y-auto">
+      <div className="bg-surface w-full h-full flex flex-col min-h-0">
         <div
-          className={`flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface`}
+          className={`flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0`}
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
@@ -39,11 +39,13 @@ export default function ReportModal(): JSX.Element | null {
             </button>
           </div>
         </div>
-        <div className="px-5 py-4">
-          <ReportForm
-            mode={isSong ? { kind: 'song', songId: target.songId, songName: target.songName } : { kind: 'feedback' }}
-            onDone={closeReport}
-          />
+        <div className="flex-1 min-h-0 overflow-y-auto">
+          <div className="px-5 py-4">
+            <ReportForm
+              mode={isSong ? { kind: 'song', songId: target.songId, songName: target.songName } : { kind: 'feedback' }}
+              onDone={closeReport}
+            />
+          </div>
         </div>
       </div>
       )}

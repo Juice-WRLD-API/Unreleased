@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
+import { getSkin } from './lib/skins'
 import { useCatalogSync } from './store/catalogSyncStore'
 import { useRadioChatStore } from './store/radioChatStore'
 import { initCatalogSync } from './lib/catalogSync'
@@ -32,7 +33,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'lore', 'socials', 'community', 'groupbuys']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -57,7 +58,6 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/stats' || pathname === '/wrapped') return 'stats'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
-  if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
   if (pathname === '/grails') return 'grails'
   if (pathname === '/lore') return 'lore'
   if (pathname === '/socials') return 'socials'
@@ -122,6 +122,8 @@ import { useChatBootstrap } from './hooks/useChatBootstrap'
 import { startLyricsJobWatch } from './lib/lyricsJobWatch'
 import { startOutageMonitor } from './lib/serviceStatus'
 import { startPartySocket } from './lib/partySocket'
+import { partyCodeFrom } from './lib/partyApi'
+import { closePartyDialog, openPartyDialog, usePartyStore } from './store/partyStore'
 import { startPartySync } from './lib/partySync'
 
 // Rarely-visited views load on first navigation instead of inflating the
@@ -151,6 +153,8 @@ const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const SyncModal = lazyOverlay(() => import('./components/SyncModal'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
 const FmChatPopup = lazyOverlay(() => import('./components/FmChatPopup'))
+// The WRLD skin's visualizer behind every page - fetched once that skin is on.
+const WrldSkinBackdrop = lazyOverlay(() => import('./components/WrldSkinBackdrop'))
 const StatisticsView = lazyView(() => import('./components/StatisticsView'))
 const PublicProfileView = lazyView(() => import('./components/PublicProfileView'))
 const ChatView = lazyView(() => import('./components/ChatView'))
@@ -166,7 +170,7 @@ const TerminalPage = lazyView(() => import('./components/TerminalPage'))
 const TrackView = lazyView(() => import('./components/TrackView'))
 const ThankYouView = lazyView(() => import('./components/ThankYouView'))
 const StatusView = lazyView(() => import('./components/StatusView'))
-const PartyView = lazyView(() => import('./components/PartyView'))
+const PartyDialog = lazyView(() => import('./components/PartyDialog'))
 const GrailsView = lazyView(() => import('./components/GrailsView'))
 const LoreView = lazyView(() => import('./components/LoreView'))
 const SocialsView = lazyView(() => import('./components/SocialsView'))
@@ -230,7 +234,6 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'track' ? <TrackView />
       : v === 'thanks' ? <ThankYouView />
       : v === 'status' ? <StatusView />
-      : v === 'party' ? <PartyView />
       : v === 'groupbuys' ? <GroupBuysView />
       : v === 'grails' ? <GrailsView />
       : v === 'lore' ? <LoreView />
@@ -280,6 +283,7 @@ export default function App(): JSX.Element {
   // the player bar (lib/wrldExpand.ts).
   const expandUnder = useWrldExpandUnder()
   const wrldUnder = activeView === 'wrld' ? expandUnder : null
+  const wrldSkin = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
   const shownViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
   // The view on screen before this one, for the Home / browse / dashboard swipe
@@ -311,6 +315,7 @@ export default function App(): JSX.Element {
   }, [activeView])
   const isMobile = useIsMobile()
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
+  const partyOpen = usePartyStore((s) => s.dialogOpen)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
   const syncOpen = useCatalogSync((s) => s.open)
   useThemeEffects()
@@ -332,7 +337,15 @@ export default function App(): JSX.Element {
       return
     }
     const syncFromPath = (): void => {
-      useStore.setState({ activeView: getViewFromPath(window.location.pathname) })
+      const path = window.location.pathname
+      // Listening parties are a pop-up: /party and invite links (/party/<code>) open it over Home.
+      if (path === '/party' || path.startsWith('/party/')) {
+        openPartyDialog(partyCodeFrom(path))
+        window.history.replaceState(window.history.state, '', '/home')
+        useStore.setState({ activeView: 'home' })
+        return
+      }
+      useStore.setState({ activeView: getViewFromPath(path) })
     }
     syncFromPath()
     window.addEventListener('popstate', syncFromPath)
@@ -526,6 +539,9 @@ export default function App(): JSX.Element {
       {/* What the glass chrome frosts: the playing cover, blurred, behind the
           whole window. */}
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
+      {/* WRLD skin: WRLD's visualizer over that. Stays mounted on WRLD, which
+          borrows its engine (lib/wrldSkinEngine) instead of building one. */}
+      {wrldSkin && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
       {/* Reserved title bar — only when the app-menu button is parked here. A
           real row (not an overlay) so content flows BELOW it and the menu can
           never overlap a view's top-left corner. It carries the window's drag
@@ -660,6 +676,11 @@ export default function App(): JSX.Element {
       {debugLogOpen && (
         <ErrorBoundary variant="overlay" onDismiss={() => useDebugLogViewer.getState().close()}>
           <Suspense fallback={null}><DebugLogViewer /></Suspense>
+        </ErrorBoundary>
+      )}
+      {partyOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={closePartyDialog}>
+          <Suspense fallback={null}><PartyDialog /></Suspense>
         </ErrorBoundary>
       )}
       {showUserAuth && (

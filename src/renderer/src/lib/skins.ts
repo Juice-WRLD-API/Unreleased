@@ -40,6 +40,7 @@ export type BuiltinSkinId =
   | 'sunshine'
   | 'sage'
   | 'mist'
+  | 'wrld'
 
 // eslint-disable-next-line @typescript-eslint/ban-types
 export type SkinId = BuiltinSkinId | (string & {})
@@ -79,6 +80,11 @@ export interface Skin {
   // cover art - see useThemeEffects); `vars` is only the fallback shown while
   // nothing is playing or extraction fails.
   dynamic?: boolean
+  // Swaps the window's ambient backdrop for another look. 'wrld' is WRLD's
+  // own background behind every page: the playing cover blurred and dimmed,
+  // with WRLD's darkening wash and no surface tint over it. Set as the
+  // `skin-wrld` class on <html> (themeEffects); the look lives in index.css.
+  backdrop?: 'wrld'
   // User-created (built in the in-app skin editor / imported). Custom skins
   // live in the store's `customSkins`, not this hardcoded registry, and are
   // editable, deletable, and exportable - see lib/skins helpers below.
@@ -729,6 +735,28 @@ export const SKINS: Skin[] = [
       '--scrollbar': '#c7c7cc',
     },
   },
+  {
+    // WRLD's background behind the whole app (see `backdrop`). No accent of
+    // its own, so the user's accent stays. Black surface, like WRLD's base
+    // under the art; white text reads on the dimmed cover.
+    id: 'wrld',
+    name: 'WRLD',
+    dark: true,
+    backdrop: 'wrld',
+    vars: {
+      '--surface': '#000000',
+      '--surface-raised': '#161616',
+      '--surface-overlay': '#232323',
+      '--surface-highest': '#2f2f2f',
+      '--sidebar': '#000000',
+      '--titlebar': '#000000',
+      '--text-primary': '#ffffff',
+      '--text-secondary': '#c2c2c2',
+      '--text-muted': '#8f8f8f',
+      '--border': 'rgba(255, 255, 255, 0.1)',
+      '--scrollbar': '#3a3a3a',
+    },
+  },
 ]
 
 // ── Custom-skin cache ─────────────────────────────────────────────────────────
@@ -750,8 +778,8 @@ export function allSkins(): Skin[] {
 }
 
 // The skin a new install starts on, and what unknown or deleted ids fall back
-// to. Its resting palette is classic dark, which matches the first paint.
-export const DEFAULT_SKIN_ID: BuiltinSkinId = 'song'
+// to. A dark skin, which matches the first paint.
+export const DEFAULT_SKIN_ID: BuiltinSkinId = 'wrld'
 
 // Fallback to the default skin for unknown ids (e.g. a persisted value from a
 // build where a skin was renamed/removed, or a deleted custom skin).

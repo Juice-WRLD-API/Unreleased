@@ -90,6 +90,8 @@ export default function SearchHelpPopover({ onClose, kind = 'songs' }: { onClose
               In the Discography, <code className={CODE}>sort:length</code> orders the list by that column
               (<code className={CODE}>sort:-length</code> or <code className={CODE}>sort:length:desc</code> reverses it).
               Columns: {SORT_HELP_KEYS.join(', ')}.
+              Plain words there also search lyrics (shown under the results), and
+              {' '}<code className={CODE}>lyrics:"hold me"</code> lists only songs whose lyrics match.
             </p>
           )}
           <div className="grid grid-cols-1 gap-1">

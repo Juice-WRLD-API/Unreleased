@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, ReactNode, ElementType, CSSProperties } from 'react'
 import {
   X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
-  Activity, Lightbulb, Headphones, AudioWaveform, MessageSquareQuote, Star,
+  Activity, Lightbulb, Headphones, AudioWaveform, MessageSquareQuote, Star, Users,
 } from 'lucide-react'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
@@ -139,6 +139,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'lyrics', label: 'Theme background in WRLD', sub: "Use the app's theme behind the WRLD tab instead of the playing song's cover" },
   { tab: 'lyrics', label: 'Old WRLD style', sub: "WRLD's own player and lyrics instead of the widgets" },
   { tab: 'lyrics', label: '999 FM in WRLD', sub: "A 999 FM card in WRLD's widgets while it's on: votes, suggestions and chat" },
+  { tab: 'lyrics', label: 'Listening party in WRLD', sub: "A party card in WRLD: what's playing, who's in and the chat" },
   { tab: 'lyrics', label: 'Sound for 999 FM chat and votes', sub: 'Play the notification sound for new chat lines and when a vote starts' },
   { tab: 'appearance', label: 'Playlist header art', sub: "Blurred cover art behind a playlist's header" },
   { tab: 'appearance', label: 'App font' },
@@ -577,6 +578,8 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   const setWrldFm = useVizStore(s => s.setWrldFm)
   const wrldFmSound = useVizStore(s => s.wrldFmSound)
   const setWrldFmSound = useVizStore(s => s.setWrldFmSound)
+  const wrldParty = useVizStore(s => s.wrldParty)
+  const setWrldParty = useVizStore(s => s.setWrldParty)
   // Only the count is shown; the track list itself changes on every scan.
   const libraryTrackCount = useStore((s) => s.libraryTracks.length)
 
@@ -1332,7 +1335,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                               }}
                               onDoubleClick={() => { if (skin.custom) setEditingSkinId(skin.id) }}
                               className="w-full text-left"
-                              title={skin.dynamic ? 'Palette follows the current song’s cover art' : skin.name}
+                              title={skin.dynamic ? 'Palette follows the current song’s cover art' : skin.backdrop === 'wrld' ? 'WRLD’s background behind the whole app' : skin.name}
                             >
                               {/* Mini app mock: sidebar strip, two "text" lines, and a
                                   player bar with the skin's accent — a live swatch of
@@ -1340,12 +1343,15 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                               <div
                                 className="h-14 rounded-lg overflow-hidden flex border transition-transform group-hover:scale-[1.03] group-active:scale-[0.98]"
                                 style={{
-                                  background: skin.vars['--surface'],
+                                  // WRLD skin: a dim cover-colored wash, like its backdrop.
+                                  background: skin.backdrop === 'wrld'
+                                    ? 'radial-gradient(80% 90% at 85% 15%, #3b1d5c, transparent 70%), radial-gradient(70% 80% at 15% 90%, #12324a, transparent 70%), #000'
+                                    : skin.vars['--surface'],
                                   borderColor: active ? 'var(--accent)' : 'var(--border)',
                                   boxShadow: active ? '0 0 0 1px var(--accent)' : undefined,
                                 }}
                               >
-                                <div className="w-1/4 h-full border-r" style={{ background: skin.vars['--sidebar'], borderColor: skin.vars['--border'] }} />
+                                <div className="w-1/4 h-full border-r" style={{ background: skin.backdrop === 'wrld' ? 'rgba(0, 0, 0, 0.35)' : skin.vars['--sidebar'], borderColor: skin.vars['--border'] }} />
                                 <div className="flex-1 p-1.5 flex flex-col gap-1 min-w-0">
                                   <div className="h-1.5 rounded-full w-3/4" style={{ background: skin.vars['--text-primary'] }} />
                                   <div className="h-1.5 rounded-full w-1/2" style={{ background: skin.vars['--text-secondary'], opacity: 0.7 }} />
@@ -1768,8 +1774,10 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                                 ? sideMenuRow(row.item.view, row.item.icon, row.item.label, !!row.item.alwaysVisible)
                                 : (
                                   <div key={row.group.id} className="space-y-1.5">
-                                    {sideMenuRow(row.group.id, row.group.icon, row.group.label, false)}
-                                    {row.items.map((i) => sideMenuRow(i.view, i.icon, i.label, !!i.alwaysVisible, true, !!sideNavHidden[row.group.id]))}
+                                    {row.page
+                                      ? sideMenuRow(row.page.view, row.page.icon, row.page.label, !!row.page.alwaysVisible)
+                                      : sideMenuRow(row.group.id, row.group.icon, row.group.label, false)}
+                                    {row.items.map((i) => sideMenuRow(i.view, i.icon, i.label, !!i.alwaysVisible, true, !row.page && !!sideNavHidden[row.group.id]))}
                                   </div>
                                 )))}
                             </div>
@@ -2350,6 +2358,14 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       <Toggle on={wrldFmSound} onClick={() => setWrldFmSound(!wrldFmSound)} />
                     </Row>
                   )}
+                  <Row
+                    icon={Users}
+                    iconColor="#8b5cf6"
+                    label="Listening party in WRLD"
+                    sub="A party card in WRLD while you're in a listening party, or opened from WRLD's toolbar: what's playing, who's in and the chat"
+                  >
+                    <Toggle on={wrldParty} onClick={() => setWrldParty(!wrldParty)} />
+                  </Row>
                   <VizSettings />
                 </SettingsGroup>
               </div>

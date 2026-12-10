@@ -28,10 +28,10 @@ export function DialogShell({ title, subtitle, onClose, children, footer, width 
   useEscapeToClose(onClose)
   return createPortal(
     <MotionOverlay className="fixed inset-0 z-[140] flex items-end md:items-center justify-center md:p-4" onMouseDown={onClose}>
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+      <div className="absolute inset-0 glass-scrim" />
       <div
         onMouseDown={(e) => e.stopPropagation()}
-        className={`relative w-full ${width} max-h-[92vh] flex flex-col rounded-t-2xl md:rounded-2xl border border-[var(--border)] bg-surface shadow-2xl`}
+        className={`relative modal-glass w-full ${width} max-h-[92vh] flex flex-col rounded-t-2xl md:rounded-2xl border border-[var(--border)] bg-surface shadow-2xl`}
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <header className="flex items-start gap-3 px-5 pt-5 pb-3">

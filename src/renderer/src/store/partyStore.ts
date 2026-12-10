@@ -35,8 +35,20 @@ interface PartyStore {
   /** Off once a member plays or pauses something themselves: the party stops
    *  driving their player until they sync again. */
   following: boolean
-  /** Lines that arrived while the party page wasn't on screen. */
+  /** Lines that arrived while the party dialog was closed. */
   unread: number
+  /** The party dialog is open (it is a pop-up over whatever page is showing). */
+  dialogOpen: boolean
+  /** A code from an invite link, waiting for the dialog to join it. */
+  invite: string
+  /** Hear the party through the host's EQ instead of your own (this device). */
+  useHostEq: boolean
+}
+
+const HOST_EQ_KEY = 'unreleased:partyHostEq'
+
+function readUseHostEq(): boolean {
+  try { return localStorage.getItem(HOST_EQ_KEY) !== 'off' } catch { return true }
 }
 
 export const usePartyStore = create<PartyStore>(() => ({
@@ -50,7 +62,24 @@ export const usePartyStore = create<PartyStore>(() => ({
   error: '',
   following: true,
   unread: 0,
+  dialogOpen: false,
+  invite: '',
+  useHostEq: readUseHostEq(),
 }))
+
+export function setUseHostEq(on: boolean): void {
+  usePartyStore.setState({ useHostEq: on })
+  try { localStorage.setItem(HOST_EQ_KEY, on ? 'on' : 'off') } catch {}
+}
+
+/** Opens the listening party pop-up, optionally to join the code from an invite link. */
+export function openPartyDialog(invite = ''): void {
+  usePartyStore.setState((s) => ({ dialogOpen: true, unread: 0, invite: invite || s.invite }))
+}
+
+export function closePartyDialog(): void {
+  usePartyStore.setState({ dialogOpen: false })
+}
 
 export const MAX_PARTY_LINES = 200
 

@@ -177,9 +177,9 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
       minWidth={420} minHeight={360}
     >
       {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-      <div className="bg-surface w-full h-full overflow-y-auto">
+      <div className="bg-surface w-full h-full flex flex-col min-h-0">
         <div
-          className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface z-10"
+          className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0"
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
@@ -192,123 +192,125 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
             </button>
           </div>
         </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
 
-        {!account ? (
-          <div className="px-5 py-8 flex flex-col items-center text-center gap-3">
-            <p className="text-text-secondary text-sm">Sign in to send in a remix or edit.</p>
-            <button onClick={() => { setShowUserAuth(true); onClose() }}
-              className="px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold hover:opacity-90">
-              Log in
-            </button>
-          </div>
-        ) : (
-        <div className="px-5 py-4 space-y-3.5">
-          {duplicate ? (
-            <>
-              <MatchCard match={duplicate.match} message={duplicate.message} onOpened={onClose} />
-              <button onClick={reset} className="text-xs text-accent hover:underline">Pick a different file</button>
-            </>
+          {!account ? (
+            <div className="px-5 py-8 flex flex-col items-center text-center gap-3">
+              <p className="text-text-secondary text-sm">Sign in to send in a remix or edit.</p>
+              <button onClick={() => { setShowUserAuth(true); onClose() }}
+                className="px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold hover:opacity-90">
+                Log in
+              </button>
+            </div>
           ) : (
-            <>
-              <button
-                onClick={() => inputRef.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => { e.preventDefault(); setDragOver(false); void pick(e.dataTransfer.files[0]) }}
-                disabled={sending || checking}
-                className={`w-full rounded-xl border px-4 py-5 flex items-center gap-3 text-left transition-colors ${
-                  dragOver ? 'border-accent bg-accent/10' : picked ? 'border-[var(--border)] bg-surface-raised' : 'border-dashed border-[var(--border)] bg-surface-raised hover:bg-surface-overlay'
-                }`}
-              >
-                {checking ? <Loader2 size={20} className="animate-spin text-text-muted shrink-0" /> : <FileAudio size={20} className="text-accent shrink-0" />}
-                <span className="min-w-0 flex-1">
-                  {checking ? (
-                    <span className="block text-xs text-text-muted">Checking whether we have it…</span>
-                  ) : picked ? (
-                    <>
-                      <span className="block text-xs text-text-primary font-medium truncate">{picked.file.name}</span>
-                      <span className="block text-[10px] text-text-muted">
-                        {picked.duration != null ? `${formatLength(picked.duration)} · ` : ''}{formatBytes(picked.file.size)} · click to pick another
-                      </span>
-                    </>
-                  ) : (
-                    <span className="block text-xs text-text-muted">Pick or drop an audio file</span>
-                  )}
-                </span>
-              </button>
-              <input
-                ref={inputRef}
-                type="file"
-                accept={COMMUNITY_EDIT_ACCEPT}
-                className="hidden"
-                onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }}
-              />
+          <div className="px-5 py-4 space-y-3.5">
+            {duplicate ? (
+              <>
+                <MatchCard match={duplicate.match} message={duplicate.message} onOpened={onClose} />
+                <button onClick={reset} className="text-xs text-accent hover:underline">Pick a different file</button>
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={() => inputRef.current?.click()}
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragOver(false); void pick(e.dataTransfer.files[0]) }}
+                  disabled={sending || checking}
+                  className={`w-full rounded-xl border px-4 py-5 flex items-center gap-3 text-left transition-colors ${
+                    dragOver ? 'border-accent bg-accent/10' : picked ? 'border-[var(--border)] bg-surface-raised' : 'border-dashed border-[var(--border)] bg-surface-raised hover:bg-surface-overlay'
+                  }`}
+                >
+                  {checking ? <Loader2 size={20} className="animate-spin text-text-muted shrink-0" /> : <FileAudio size={20} className="text-accent shrink-0" />}
+                  <span className="min-w-0 flex-1">
+                    {checking ? (
+                      <span className="block text-xs text-text-muted">Checking whether we have it…</span>
+                    ) : picked ? (
+                      <>
+                        <span className="block text-xs text-text-primary font-medium truncate">{picked.file.name}</span>
+                        <span className="block text-[10px] text-text-muted">
+                          {picked.duration != null ? `${formatLength(picked.duration)} · ` : ''}{formatBytes(picked.file.size)} · click to pick another
+                        </span>
+                      </>
+                    ) : (
+                      <span className="block text-xs text-text-muted">Pick or drop an audio file</span>
+                    )}
+                  </span>
+                </button>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept={COMMUNITY_EDIT_ACCEPT}
+                  className="hidden"
+                  onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }}
+                />
 
-              {picked && (
-                <>
-                  <input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    maxLength={COMMUNITY_EDIT_MAX_TITLE}
-                    placeholder="Title"
-                    className="w-full bg-surface border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50"
-                  />
-                  <div className="flex gap-1">
-                    {COMMUNITY_EDIT_KINDS.map((k) => (
-                      <button key={k.id} onClick={() => setKind(k.id)}
-                        className={`px-3 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
-                          kind === k.id ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
-                        }`}>
-                        {k.label}
-                      </button>
-                    ))}
-                  </div>
-                  <SongPicker value={song} onChange={setSong} />
-                  <div>
-                    <textarea
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      rows={3}
-                      maxLength={COMMUNITY_EDIT_MAX_NOTES}
-                      placeholder="What did you change? Anything a reviewer should know (optional)"
-                      className="w-full resize-none bg-surface border border-[var(--border)] rounded-lg px-3 py-2.5 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50 leading-relaxed"
+                {picked && (
+                  <>
+                    <input
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      maxLength={COMMUNITY_EDIT_MAX_TITLE}
+                      placeholder="Title"
+                      className="w-full bg-surface border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50"
                     />
-                    <span className="text-[10px] text-text-muted/60">{notes.length}/{COMMUNITY_EDIT_MAX_NOTES}</span>
-                  </div>
-                </>
-              )}
-
-              <p className="text-[11px] text-text-muted leading-relaxed">
-                MP3, M4A, FLAC, WAV, Ogg, Opus or AIFF, up to 95 MB, 10 seconds to 20 minutes. Files that sound too
-                much like one we have are turned away. A manager reviews it before it shows up in Files, in the
-                Community channel under Remixes &amp; Edits → Community-Made.
-              </p>
-
-              {error && (
-                <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
-                  <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
-                </div>
-              )}
-
-              <button
-                onClick={() => void submit()}
-                disabled={!picked || sending || checking || !title.trim()}
-                className="relative w-full overflow-hidden flex items-center justify-center gap-2 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
-              >
-                {sending && progress! < 1 && (
-                  <span className="absolute inset-y-0 left-0 bg-white/15 origin-left w-full transition-transform duration-300"
-                    style={{ transform: `scaleX(${progress})` }} />
+                    <div className="flex gap-1">
+                      {COMMUNITY_EDIT_KINDS.map((k) => (
+                        <button key={k.id} onClick={() => setKind(k.id)}
+                          className={`px-3 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
+                            kind === k.id ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
+                          }`}>
+                          {k.label}
+                        </button>
+                      ))}
+                    </div>
+                    <SongPicker value={song} onChange={setSong} />
+                    <div>
+                      <textarea
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        rows={3}
+                        maxLength={COMMUNITY_EDIT_MAX_NOTES}
+                        placeholder="What did you change? Anything a reviewer should know (optional)"
+                        className="w-full resize-none bg-surface border border-[var(--border)] rounded-lg px-3 py-2.5 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50 leading-relaxed"
+                      />
+                      <span className="text-[10px] text-text-muted/60">{notes.length}/{COMMUNITY_EDIT_MAX_NOTES}</span>
+                    </div>
+                  </>
                 )}
-                <span className="relative flex items-center gap-2">
-                  {sending
-                    ? <><Loader2 size={14} className="animate-spin" /> {progress! < 1 ? `Uploading ${Math.round(progress! * 100)}%` : 'Checking it against what we have…'}</>
-                    : <><Send size={14} /> Submit for review</>}
-                </span>
-              </button>
-            </>
+
+                <p className="text-[11px] text-text-muted leading-relaxed">
+                  MP3, M4A, FLAC, WAV, Ogg, Opus or AIFF, up to 95 MB, 10 seconds to 20 minutes. Files that sound too
+                  much like one we have are turned away. A manager reviews it before it shows up in Files, in the
+                  Community channel under Remixes &amp; Edits → Community-Made.
+                </p>
+
+                {error && (
+                  <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
+                    <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
+                  </div>
+                )}
+
+                <button
+                  onClick={() => void submit()}
+                  disabled={!picked || sending || checking || !title.trim()}
+                  className="relative w-full overflow-hidden flex items-center justify-center gap-2 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
+                >
+                  {sending && progress! < 1 && (
+                    <span className="absolute inset-y-0 left-0 bg-white/15 origin-left w-full transition-transform duration-300"
+                      style={{ transform: `scaleX(${progress})` }} />
+                  )}
+                  <span className="relative flex items-center gap-2">
+                    {sending
+                      ? <><Loader2 size={14} className="animate-spin" /> {progress! < 1 ? `Uploading ${Math.round(progress! * 100)}%` : 'Checking it against what we have…'}</>
+                      : <><Send size={14} /> Submit for review</>}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
           )}
         </div>
-        )}
       </div>
       )}
     </ModalOverlay>
