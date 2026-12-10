@@ -14,7 +14,7 @@ import { showAppToast } from '../lib/appToast'
 // Catalog-wide numbers from GET /stats/ and GET /plays/stats/ - everyone sees
 // the same thing here, unlike StatsView ("Your Wrapped"), which is personal
 // listening history built from this user's own play log. Reached from Home's
-// hero stat row (see HomeView.desktop/.mobile), the Tracker's Statistics tab, and by
+// hero stat row (see HomeView.desktop/.mobile), the Statistics page, and by
 // direct URL; not a persistent bottom-nav destination.
 //
 // /stats/ counts catalog rows (how many songs exist); /plays/stats/ counts

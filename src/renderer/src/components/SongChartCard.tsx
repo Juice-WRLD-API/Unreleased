@@ -12,7 +12,7 @@ import type { JWApiPlaysStats } from '../lib/juicewrldApi'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import ThemedSelect from './ThemedSelect'
 
-// "Most played songs" on the Statistics tab: a chart for a time range (or by
+// "Most played songs" on the Statistics page: a chart for a time range (or by
 // likes), filterable by era, with rank movement against the previous window
 // and plays / minutes / listeners per song. Data: hooks/useSongChart.
 

@@ -34,7 +34,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'

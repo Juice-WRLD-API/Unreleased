@@ -9,8 +9,7 @@ import {
 import SongContextMenu from './SongContextMenu'
 import SongChartCard from './SongChartCard'
 
-// The desktop Statistics tab of the Tracker. Header and tab strip belong to
-// ApiTrackerView.desktop - this is just the body.
+// The body of the Statistics page (StatisticsView draws the title).
 export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraName: string) => void }): JSX.Element {
   const {
     canEdit, playTrack, playNext,

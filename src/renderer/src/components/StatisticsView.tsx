@@ -1,20 +1,23 @@
-import { useEffect } from 'react'
-import { useStore } from '../store/useStore'
-import { preloadView } from '../lib/lazyViews'
+import { Suspense } from 'react'
+import { Loader2 } from 'lucide-react'
+import { lazyView } from '../lib/lazyView'
+import { fieldToken, openTrackerSearch } from '../lib/trackerNav'
 
-// Statistics is a tab of the Tracker (see StatisticsPanel.desktop/.mobile), not
-// a page of its own. This stays only so existing entry points - Home's hero
-// stats, the terminal and the /statistics URL - keep working: it hands off to
-// the Tracker with its Statistics tab preselected.
-function StatisticsView(): null {
-  useEffect(() => {
-    const s = useStore.getState()
-    s.setApiTrackerTab('statistics')
-    s.setActiveView('api-tracker')
-  }, [])
-  return null
+// Catalogue statistics, a page of its own in the side menu's Discography
+// group (it used to be a Discography tab). The body is StatisticsPanel; an
+// era opens Discography's Songs filtered to it.
+
+const StatisticsPanel = lazyView(() => import('./StatisticsPanel'))
+
+export default function StatisticsView(): JSX.Element {
+  return (
+    <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="px-4 md:px-5 pt-4 md:pt-5 shrink-0">
+        <h1 className="text-text-primary text-xl font-bold">Statistics</h1>
+      </div>
+      <Suspense fallback={<div className="flex items-center justify-center h-40 gap-2 text-text-muted"><Loader2 size={18} className="animate-spin" /></div>}>
+        <StatisticsPanel onOpenEra={(era) => openTrackerSearch(fieldToken('era', era))} />
+      </Suspense>
+    </div>
+  )
 }
-
-StatisticsView.preload = (): Promise<unknown> => Promise.resolve(preloadView('api-tracker'))
-
-export default StatisticsView

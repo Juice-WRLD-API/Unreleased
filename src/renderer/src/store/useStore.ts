@@ -2379,9 +2379,18 @@ export const useStore = create<AppStore>((set, get, store) => ({
     get()._scheduleProfilePush(['songPrefs'])
     // The server has an append route, so the new row goes up on its own rather
     // than riding the whole-array PATCH. If the POST fails (offline, 5xx) the
-    // log is marked dirty and the debounced PATCH re-sends everything.
+    // log is marked dirty and the debounced PATCH re-sends everything. A play
+    // the server turned down (429, or the same song too soon) is taken back out
+    // of the log instead: re-sending it in the PATCH would get round the
+    // server's limits, and the server drops it there anyway.
     if (get().account && preferencesApi.preferencesApiEnabled) {
-      profilePushApi.appendPlay(plays[0]).catch(() => get()._scheduleProfilePush(['listeningPlays']))
+      const play = plays[0]
+      profilePushApi.appendPlay(play).then((result) => {
+        if (result === 'added') return
+        const log = get().listeningPlays
+        const rest = log.filter((e) => e.song !== play.song || e.played_at !== play.played_at)
+        if (rest.length !== log.length) get()._setListeningPlays(rest)
+      }).catch(() => get()._scheduleProfilePush(['listeningPlays']))
     } else {
       get()._scheduleProfilePush(['listeningPlays'])
     }

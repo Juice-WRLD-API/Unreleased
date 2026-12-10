@@ -1,4 +1,4 @@
-import { BarChart3, Bell, Disc3, Download, Gamepad2, HardDrive, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users, UsersRound } from 'lucide-react'
+import { BarChart3, Bell, Disc3, Download, Gamepad2, HardDrive, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartColumn, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users, UsersRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -64,6 +64,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'people', label: 'People', icon: <Contact size={18} />, defaultHidden: true },
   { view: 'collabs', label: 'Collaborations', icon: <Handshake size={18} />, defaultHidden: true },
   { view: 'catalogue-stats', label: 'Catalogue stats', icon: <ChartPie size={18} />, defaultHidden: true },
+  { view: 'statistics', label: 'Statistics', icon: <ChartColumn size={18} />, defaultHidden: true },
   // The map needs room and a pointer; phones get a note instead (SongWebView).
   { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
@@ -114,7 +115,7 @@ const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | 
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
+  discography: ['statistics', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
   'community-group': ['community', 'grails', 'groupbuys', 'news'],
   me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }

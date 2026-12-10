@@ -220,7 +220,7 @@ export const FUN_COMMANDS: TermCommand[] = [
   },
   {
     name: 'charts', group: 'Content', usage: 'charts [7d | 30d | all | liked] [N] [--era <name>] [--play | --shuffle | --queue] [--json]',
-    description: 'Most played songs across every listener (the Statistics tab chart): plays, minutes, listeners and rank movement',
+    description: 'Most played songs across every listener (the Statistics page chart): plays, minutes, listeners and rank movement',
     covers: ['songChartsApi.fetchSongChart'],
     complete: (before, partial) => (before.length === 0 ? CHART_TABS.filter((p) => p.startsWith(partial)) : []),
     run: async (args, ctx) => {

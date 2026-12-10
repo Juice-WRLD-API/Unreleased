@@ -73,7 +73,6 @@ export function getPresenceTop(limit = 10, signal?: AbortSignal): Promise<{ onli
 
 // --- Shared counts --------------------------------------------------------
 
-let online: number | null = null
 const counts = new Map<number, number>()
 const watched = new Map<number, number>() // id -> how many mounted watchers
 const listeners = new Set<() => void>()
@@ -86,7 +85,6 @@ function notifyPresence(): void {
 }
 
 function absorbCounts(res: PresenceCounts): void {
-  online = res.online
   for (const [id, n] of Object.entries(res.songs ?? {})) counts.set(Number(id), n)
   notifyPresence()
 }
@@ -136,15 +134,6 @@ function subscribePresence(listener: () => void): () => void {
 export function useListeningCount(songId: number | null | undefined): number | null {
   useEffect(() => (songId ? watchSong(songId) : undefined), [songId])
   return useSyncExternalStore(subscribePresence, () => (songId ? counts.get(songId) ?? null : null))
-}
-
-/** People on the app right now; null until known. */
-export function useOnlineCount(): number | null {
-  useEffect(() => {
-    // Something on screen wants the number: make sure there is one.
-    if (online == null && !isMain) getPresence([]).then(absorbCounts, () => {})
-  }, [])
-  return useSyncExternalStore(subscribePresence, () => online)
 }
 
 /** "3 listening" / "1 listening". */

@@ -2,18 +2,17 @@ import { useCascade } from '../hooks/useCascade'
 import { openSongPage } from '../lib/songPage'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { MotionOverlay } from './MotionOverlay'
-import { useState, useEffect, useCallback, useRef, useMemo, memo, Suspense } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo, memo } from 'react'
 import {
   Search, Play, Loader2, Music2, X, Check, AudioLines,
   LayoutList, Rows3, Info, ListPlus, ListFilter,
   ChevronUp, ChevronDown, MoreHorizontal, Plus, ListMusic, PackageOpen,
   CheckSquare2, Square, Link2, Layers, LayoutGrid, Mic2, CalendarDays, ChevronLeft, ChevronRight, Users,
-  AlertTriangle, Pencil, Clock, Timer, User, MapPin, Folder, SlidersHorizontal, Download, Type, BarChart3, HardDrive,
+  AlertTriangle, Pencil, Clock, Timer, User, MapPin, Folder, SlidersHorizontal, Download, Type, HardDrive,
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
-import { lazyView } from '../lib/lazyView'
 import SongContextMenu from './SongContextMenu'
 import FilePickerModal from './FilePickerModal'
 import { CompactGroupRow, useExpandedGroups } from './CompactGroupRow'
@@ -57,9 +56,10 @@ import {
   EraColor, ERA_COLOR_PALETTE, DEFAULT_ERA_COLOR, GROUP_CATEGORY_PRIORITY, groupCategory,
   saveTrackerSearch, MIN_PLAUSIBLE_RECORD_YEAR, getInitialSearch,
   SNIPPET_CONTEXT_CHARS, getLyricSnippet, MONTH_LABELS, buildMonthGrid,
-  extractDateKeys, dateKey,
+  extractDateKeys, dateKey, isValidYMD,
 } from '../lib/apiTrackerShared'
 import { useLyricSearch } from '../lib/useLyricSearch'
+import { songDates, DAY_EVENT_KINDS, DAY_EVENT_LABELS, type DayEventKind } from '../lib/onThisDay'
 import TrackerFieldMenu from './TrackerFieldMenu'
 import type { TrackerFieldMenuState } from './TrackerFieldMenu'
 import {
@@ -78,7 +78,6 @@ import { RowRating } from './StarRating'
 import { useGrailsStore } from '../store/grailsStore'
 import { ListeningDot } from './SongExtras'
 
-const StatisticsPanel = lazyView(() => import('./StatisticsPanel'))
 
 const LS_TRACKER_VIEW = 'api-tracker:viewMode'
 const LS_TRACKER_COMPACT = 'api-tracker:compactView'
@@ -586,7 +585,7 @@ const SongRow = memo(function SongRow({
    *  same header cell whether the row above it is a collapsed group or an
    *  expanded version. */
   compact?: boolean
-  /** Rows outside a virtual window (Overview / Producers lists) load their
+  /** Rows outside a virtual window (the Overview lists) load their
    *  covers lazily, so a long list doesn't request every cover at once. */
   lazyCover?: boolean
 }): JSX.Element {
@@ -1903,12 +1902,6 @@ function VersionTitlePromptModal({
 }
 
 // ─── Main view ────────────────────────────────────────────────────────────────
-function warmStatistics(): void {
-  import('./StatisticsPanel').catch(() => undefined)
-  apiFetch('/stats/').catch(() => undefined)
-  apiFetch('/plays/stats/').catch(() => undefined)
-}
-
 export default function ApiTrackerView(): JSX.Element {
   const {
     playTrack, playNext, addToQueue, account,
@@ -2232,7 +2225,7 @@ export default function ApiTrackerView(): JSX.Element {
   const lyricQuery = lyricOnly ?? (parsedSearch.freeText.length >= 3 ? parsedSearch.freeText : '')
   const { all: lyricMatches, loading: lyricsLoading, error: lyricsError } = useLyricSearch(trackerTab === 'songs' ? lyricQuery : '')
 
-  // ── Calendar (separate tab) - songs grouped by recording date ─────────────
+  // ── Calendar (separate tab) - songs grouped by the days of their dates ────
   // Fetches the whole catalog once (lazily, on first visiting the tab) since
   // there's no server-side way to filter/group by record_dates - it's parsed
   // out of free text client-side (see extractDateKeys above).
@@ -2242,7 +2235,7 @@ export default function ApiTrackerView(): JSX.Element {
   const calendarFetchedRef = useRef(false)
 
   useEffect(() => {
-    if ((trackerTab !== 'calendar' && trackerTab !== 'producers') || calendarFetchedRef.current) return
+    if (trackerTab !== 'calendar' || calendarFetchedRef.current) return
     calendarFetchedRef.current = true
     setCalendarLoading(true)
     setCalendarError(null)
@@ -2255,15 +2248,35 @@ export default function ApiTrackerView(): JSX.Element {
 
   const linkedCalendarSongs = useMemo(() => calendarSongs.map(linkSessionEdit), [calendarSongs, linkSessionEdit])
 
-  const calendarByDate = useMemo(() => {
-    const map = new Map<string, JWApiSong[]>()
+  // Every dated event on the calendar, not just recordings: a song that
+  // surfaced, was first previewed or came out on a day is marked there too.
+  // Recordings still come from `extractDateKeys` (it reads numeric dates
+  // too); the rest from `songDates`, which sorts each date by its label.
+  // `calendarDayGroups` lists a day's songs per event; `calendarByDate` is the
+  // same songs flattened in that order, each once (the day's count and queue).
+  const { calendarByDate, calendarDayGroups } = useMemo(() => {
+    const byDay = new Map<string, Map<DayEventKind, JWApiSong[]>>()
+    const add = (key: string, kind: DayEventKind, song: JWApiSong): void => {
+      let kinds = byDay.get(key)
+      if (!kinds) byDay.set(key, kinds = new Map())
+      const list = kinds.get(kind)
+      if (!list) kinds.set(kind, [song])
+      else if (!list.includes(song)) list.push(song)
+    }
     for (const song of linkedCalendarSongs) {
-      for (const key of extractDateKeys(song.record_dates)) {
-        if (!map.has(key)) map.set(key, [])
-        map.get(key)!.push(song)
+      for (const key of extractDateKeys(song.record_dates)) add(key, 'recorded', song)
+      for (const d of songDates(song)) {
+        if (isValidYMD(d.year, d.month - 1, d.day)) add(dateKey(d.year, d.month - 1, d.day), d.kind, song)
       }
     }
-    return map
+    const groups = new Map<string, { kind: DayEventKind; songs: JWApiSong[] }[]>()
+    const flat = new Map<string, JWApiSong[]>()
+    for (const [key, kinds] of byDay) {
+      const dayGroups = DAY_EVENT_KINDS.filter((k) => kinds.has(k)).map((kind) => ({ kind, songs: kinds.get(kind)! }))
+      groups.set(key, dayGroups)
+      flat.set(key, [...new Set(dayGroups.flatMap((g) => g.songs))])
+    }
+    return { calendarByDate: flat, calendarDayGroups: groups }
   }, [linkedCalendarSongs])
 
   // `recording_locations` is also free text (e.g. "Record One Studios, Los
@@ -2280,34 +2293,6 @@ export default function ApiTrackerView(): JSX.Element {
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length)
   }, [linkedCalendarSongs])
 
-  // `producers` and `engineers` are both free text, often multiple names
-  // separated by commas (e.g. "Nick Mira, Taz Taylor") - split so each
-  // person gets their own entry instead of grouping by the exact combined
-  // string. Kept as two separate groupings (rather than merged) so a name
-  // that appears in both credits still shows up as distinct panels.
-  const groupByNameField = (songs: JWApiSong[], field: (s: JWApiSong) => string | null | undefined): [string, JWApiSong[]][] => {
-    const map = new Map<string, JWApiSong[]>()
-    for (const song of songs) {
-      const raw = field(song)
-      if (!raw) continue
-      for (const part of raw.split(',')) {
-        const name = part.trim()
-        if (!name) continue
-        if (!map.has(name)) map.set(name, [])
-        map.get(name)!.push(song)
-      }
-    }
-    return [...map.entries()].sort((a, b) => b[1].length - a[1].length)
-  }
-
-  const producersByName = useMemo(
-    () => groupByNameField(linkedCalendarSongs, (s) => s.producers),
-    [linkedCalendarSongs]
-  )
-  const engineersByName = useMemo(
-    () => groupByNameField(linkedCalendarSongs, (s) => s.engineers),
-    [linkedCalendarSongs]
-  )
 
   // Assigns each era a stable color by its position in `eras` (already
   // fetched for the category sidebar) - same era always maps to the same
@@ -2336,8 +2321,6 @@ export default function ApiTrackerView(): JSX.Element {
 
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null)
   const [selectedStudio, setSelectedStudio] = useState<string | null>(null)
-  const [selectedProducer, setSelectedProducer] = useState<string | null>(null)
-  const [selectedEngineer, setSelectedEngineer] = useState<string | null>(null)
 
   const shiftCalendarMonth = (delta: number): void => {
     setCalendarMonth((prev) => {
@@ -2352,8 +2335,8 @@ export default function ApiTrackerView(): JSX.Element {
 
   // Clicking a badge on a song row jumps to "just this one" rather than
   // adding to the current multi-select, matching the old single-filter UX.
-  // The filters only apply to the Songs tab, so badges on the Overview /
-  // Producers rows switch to it.
+  // The filters only apply to the Songs tab, so badges on the Overview
+  // rows switch to it.
   const handleCategoryClick = useCallback((cat: Category) => { setCategoryFilter(new Set(cat ? [cat] : [])); setTrackerTab('songs'); resetSongs() }, [resetSongs])
   const handleEraClick = useCallback((eraName: string) => { setEraFilter(new Set(eraName ? [eraName] : [])); setTrackerTab('songs'); resetSongs() }, [resetSongs])
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -2687,12 +2670,6 @@ export default function ApiTrackerView(): JSX.Element {
         : selectedDateKey
           ? (calendarByDate.get(selectedDateKey) ?? [])
           : linkedCalendarSongs
-    } else if (trackerTab === 'producers') {
-      sourceSongs = selectedProducer
-        ? (producersByName.find(([producer]) => producer === selectedProducer)?.[1] ?? [])
-        : selectedEngineer
-          ? (engineersByName.find(([engineer]) => engineer === selectedEngineer)?.[1] ?? [])
-          : linkedCalendarSongs
     } else if (lyricOnly || (lyricResults.length > 0 && !sortedSongs.some((s) => s.id === song.id))) {
       // A lyric match queues the lyric matches.
       sourceSongs = lyricResults
@@ -2706,8 +2683,7 @@ export default function ApiTrackerView(): JSX.Element {
     playTrack(track, context.length > 0 ? context : [track], null, 'tracker')
   }, [
     playTrack, trackerTab, sortedSongs, lyricOnly, lyricResults, selectedStudio, selectedDateKey, calendarByStudio,
-    calendarByDate, linkedCalendarSongs, selectedProducer, selectedEngineer, producersByName,
-    engineersByName, compactView, filteredCompactGroups,
+    calendarByDate, linkedCalendarSongs, compactView, filteredCompactGroups,
   ])
 
   // Global infoSongId (not local state) so the info panel - and its place in
@@ -2909,10 +2885,6 @@ export default function ApiTrackerView(): JSX.Element {
           options={[
             { value: 'songs', label: 'Songs', icon: <Music2 size={13} /> },
             { value: 'calendar', label: 'Overview', icon: <CalendarDays size={13} /> },
-            { value: 'producers', label: 'Producers', icon: <Users size={13} /> },
-            // Warm the chunk and both endpoints so the first open doesn't
-            // flash a skeleton and then Statistics' own.
-            { value: 'statistics', label: 'Statistics', icon: <BarChart3 size={13} />, onPointerEnter: warmStatistics, onFocus: warmStatistics },
             { value: 'files', label: 'Files', icon: <HardDrive size={13} /> },
           ]}
         />
@@ -3084,7 +3056,7 @@ export default function ApiTrackerView(): JSX.Element {
           {calendarLoading ? (
             <div className="flex items-center justify-center h-40 gap-2 text-text-muted">
               <Loader2 size={18} className="animate-spin" />
-              <span className="text-sm">Loading recording dates…</span>
+              <span className="text-sm">Loading dates…</span>
             </div>
           ) : calendarError ? (
             <div className="flex flex-col items-center justify-center h-40 gap-2 text-center">
@@ -3093,7 +3065,7 @@ export default function ApiTrackerView(): JSX.Element {
           ) : calendarByDate.size === 0 ? (
             <div className="flex flex-col items-center justify-center h-40 gap-2">
               <CalendarDays size={32} className="text-text-muted opacity-30" />
-              <p className="text-text-muted text-sm">No recording dates found</p>
+              <p className="text-text-muted text-sm">No dates found</p>
             </div>
           ) : (
             <div className="flex flex-col md:flex-row gap-5 md:gap-6 items-start">
@@ -3234,30 +3206,36 @@ export default function ApiTrackerView(): JSX.Element {
                     </div>
                   </>
                 ) : !selectedDateKey ? (
-                  <p className="text-text-muted text-xs py-4">Select a highlighted day, or a studio, to see songs recorded there.</p>
+                  <p className="text-text-muted text-xs py-4">Select a highlighted day to see what was recorded, previewed, surfaced or released that day, or a studio to see songs recorded there.</p>
                 ) : (
                   <>
-                    <p className="text-text-muted text-[0.6875rem] font-semibold uppercase tracking-wide mb-2">
-                      Recorded {new Date(selectedDateKey + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
-                      {' '}· {(calendarByDate.get(selectedDateKey) ?? []).length} {(calendarByDate.get(selectedDateKey) ?? []).length === 1 ? 'song' : 'songs'}
+                    <p className="text-text-primary text-sm font-semibold mb-2">
+                      {new Date(selectedDateKey + 'T00:00:00').toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}
                     </p>
-                    <div className="space-y-0.5">
-                      {(calendarByDate.get(selectedDateKey) ?? []).map((song) => (
-                        <SongRow
-                          key={song.id}
-                          song={song}
-                          onPlay={handlePlay}
-                          onCategoryClick={handleCategoryClick}
-                          onEraClick={handleEraClick}
-                          onInfo={handleInfo}
-                          onContextMenu={handleContextMenu}
-                          selectMode={selectMode}
-                          selected={selected.has(song.id)}
-                          onToggleSelect={toggleSelect}
-                          lazyCover
-                        />
-                      ))}
-                    </div>
+                    {(calendarDayGroups.get(selectedDateKey) ?? []).map(({ kind, songs }) => (
+                      <div key={kind} className="mb-3">
+                        <p className="text-text-muted text-[0.6875rem] font-semibold uppercase tracking-wide mb-1">
+                          {DAY_EVENT_LABELS[kind]} · {songs.length} {songs.length === 1 ? 'song' : 'songs'}
+                        </p>
+                        <div className="space-y-0.5">
+                          {songs.map((song) => (
+                            <SongRow
+                              key={song.id}
+                              song={song}
+                              onPlay={handlePlay}
+                              onCategoryClick={handleCategoryClick}
+                              onEraClick={handleEraClick}
+                              onInfo={handleInfo}
+                              onContextMenu={handleContextMenu}
+                              selectMode={selectMode}
+                              selected={selected.has(song.id)}
+                              onToggleSelect={toggleSelect}
+                              lazyCover
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    ))}
                   </>
                 )}
               </div>
@@ -3266,134 +3244,6 @@ export default function ApiTrackerView(): JSX.Element {
         </div>
       ) : trackerTab === 'files' ? (
         <ApiFilesView embedded />
-      ) : trackerTab === 'statistics' ? (
-        <Suspense fallback={<div className="flex items-center justify-center h-40 gap-2 text-text-muted"><Loader2 size={18} className="animate-spin" /></div>}>
-          <StatisticsPanel onOpenEra={(era) => { setEraFilter(new Set([era])); setTrackerTab('songs') }} />
-        </Suspense>
-      ) : trackerTab === 'producers' ? (
-        <div className="flex-1 overflow-y-auto px-3 md:px-5 pb-4 pb-player">
-          {calendarLoading ? (
-            <div className="flex items-center justify-center h-40 gap-2 text-text-muted">
-              <Loader2 size={18} className="animate-spin" />
-              <span className="text-sm">Loading producers…</span>
-            </div>
-          ) : calendarError ? (
-            <div className="flex flex-col items-center justify-center h-40 gap-2 text-center">
-              <p className="text-text-muted text-sm">Failed to load: {calendarError}</p>
-            </div>
-          ) : producersByName.length === 0 && engineersByName.length === 0 ? (
-            <div className="flex flex-col items-center justify-center h-40 gap-2">
-              <Users size={32} className="text-text-muted opacity-30" />
-              <p className="text-text-muted text-sm">No producer or engineer credits found</p>
-            </div>
-          ) : (
-            <div className="flex flex-col md:flex-row gap-5 md:gap-6 items-start">
-              <div className="w-full md:w-80 shrink-0 flex flex-col gap-4">
-                {producersByName.length > 0 && (
-                  <div>
-                    <p className="text-[0.5625rem] font-bold uppercase tracking-widest text-text-muted mb-1.5">Producers</p>
-                    <div className="flex flex-col max-h-64 overflow-y-auto -mx-1">
-                      {producersByName.map(([producer, songs]) => (
-                        <button
-                          key={producer}
-                          onClick={() => { setSelectedProducer(producer); setSelectedEngineer(null) }}
-                          title={producer}
-                          className={`flex items-center justify-between gap-2 px-1 py-1.5 md:py-1 rounded-lg text-left text-xs transition-colors ${
-                            selectedProducer === producer
-                              ? 'text-accent font-semibold bg-accent/5'
-                              : 'text-text-secondary hover:text-text-primary active:bg-surface-overlay hover:bg-surface-overlay'
-                          }`}
-                        >
-                          <span className="truncate">{producer}</span>
-                          <span className="text-text-muted text-[0.625rem] tabular-nums shrink-0">{songs.length}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {engineersByName.length > 0 && (
-                  <div>
-                    <p className="text-[0.5625rem] font-bold uppercase tracking-widest text-text-muted mb-1.5">Engineers</p>
-                    <div className="flex flex-col max-h-64 overflow-y-auto -mx-1">
-                      {engineersByName.map(([engineer, songs]) => (
-                        <button
-                          key={engineer}
-                          onClick={() => { setSelectedEngineer(engineer); setSelectedProducer(null) }}
-                          title={engineer}
-                          className={`flex items-center justify-between gap-2 px-1 py-1.5 md:py-1 rounded-lg text-left text-xs transition-colors ${
-                            selectedEngineer === engineer
-                              ? 'text-accent font-semibold bg-accent/5'
-                              : 'text-text-secondary hover:text-text-primary active:bg-surface-overlay hover:bg-surface-overlay'
-                          }`}
-                        >
-                          <span className="truncate">{engineer}</span>
-                          <span className="text-text-muted text-[0.625rem] tabular-nums shrink-0">{songs.length}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex-1 min-w-0 w-full">
-                {selectedProducer ? (
-                  <>
-                    <p className="text-text-muted text-[0.6875rem] font-semibold uppercase tracking-wide mb-2 truncate" title={selectedProducer}>
-                      Produced by {selectedProducer}
-                      {' '}· {(producersByName.find(([p]) => p === selectedProducer)?.[1] ?? []).length}{' '}
-                      {(producersByName.find(([p]) => p === selectedProducer)?.[1] ?? []).length === 1 ? 'song' : 'songs'}
-                    </p>
-                    <div className="space-y-0.5">
-                      {(producersByName.find(([p]) => p === selectedProducer)?.[1] ?? []).map((song) => (
-                        <SongRow
-                          key={song.id}
-                          song={song}
-                          onPlay={handlePlay}
-                          onCategoryClick={handleCategoryClick}
-                          onEraClick={handleEraClick}
-                          onInfo={handleInfo}
-                          onContextMenu={handleContextMenu}
-                          selectMode={selectMode}
-                          selected={selected.has(song.id)}
-                          onToggleSelect={toggleSelect}
-                          lazyCover
-                        />
-                      ))}
-                    </div>
-                  </>
-                ) : selectedEngineer ? (
-                  <>
-                    <p className="text-text-muted text-[0.6875rem] font-semibold uppercase tracking-wide mb-2 truncate" title={selectedEngineer}>
-                      Engineered by {selectedEngineer}
-                      {' '}· {(engineersByName.find(([e]) => e === selectedEngineer)?.[1] ?? []).length}{' '}
-                      {(engineersByName.find(([e]) => e === selectedEngineer)?.[1] ?? []).length === 1 ? 'song' : 'songs'}
-                    </p>
-                    <div className="space-y-0.5">
-                      {(engineersByName.find(([e]) => e === selectedEngineer)?.[1] ?? []).map((song) => (
-                        <SongRow
-                          key={song.id}
-                          song={song}
-                          onPlay={handlePlay}
-                          onCategoryClick={handleCategoryClick}
-                          onEraClick={handleEraClick}
-                          onInfo={handleInfo}
-                          onContextMenu={handleContextMenu}
-                          selectMode={selectMode}
-                          selected={selected.has(song.id)}
-                          onToggleSelect={toggleSelect}
-                          lazyCover
-                        />
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <p className="text-text-muted text-xs py-4">Select a producer or engineer to see songs they worked on.</p>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
       ) : (
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">

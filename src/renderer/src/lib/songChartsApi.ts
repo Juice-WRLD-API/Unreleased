@@ -1,5 +1,5 @@
 // Song charts: GET /plays/top-songs/ (backend docs/12-feedback-and-reports.md).
-// The Statistics tab's "Most played songs" table and the terminal `charts`
+// The Statistics page's "Most played songs" table and the terminal `charts`
 // command read it. An older server doesn't have the endpoint; callers fall
 // back to /plays/stats/'s all-time top_songs then.
 import { apiFetch, type JWApiSong } from './juicewrldApi'

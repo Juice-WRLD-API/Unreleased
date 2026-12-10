@@ -8,7 +8,7 @@
 // the store's one shared debounce timer calls into instead.
 import { routeUrl } from './juicewrldApi'
 import { getToken } from './userApi'
-import { apiRequest, authHeaders } from './apiClient'
+import { apiRequest, authHeaders, defaultParseError } from './apiClient'
 import { capSongPrefs, serializeSongPref } from './songPrefs'
 import type { SongPreference } from './songPrefs'
 import { capListeningPlays } from './listeningPlays'
@@ -31,18 +31,31 @@ export interface ProfilePushPatch {
   userSettings?: UserSettings
 }
 
+/** What the server did with an appended play. `refused`: it answered 4xx
+ *  (429 when the play limits are hit). `skipped`: the same song counted too
+ *  recently, so it wasn't stored. Neither should be re-sent in the PATCH. */
+export type AppendPlayResult = 'added' | 'skipped' | 'refused'
+
 /** Appends one play via the dedicated route, so a credited play costs a
- *  ~50-byte POST instead of re-sending the whole log. Throws on failure - the
- *  caller falls back to the whole-array PATCH, which also carries the row.
- *  No-op when signed out. */
-export async function appendPlay(event: ListeningPlayEvent): Promise<void> {
+ *  ~50-byte POST instead of re-sending the whole log. Throws only when the
+ *  server couldn't be reached or failed (5xx) - the caller then falls back to
+ *  the whole-array PATCH, which also carries the row. No-op when signed out. */
+export async function appendPlay(event: ListeningPlayEvent): Promise<AppendPlayResult> {
   const token = getToken()
-  if (!token) return
-  await apiRequest<unknown>(PLAYS_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
-    body: JSON.stringify({ song: event.song, played_at: event.played_at }),
-  })
+  if (!token) return 'added'
+  let status = 0
+  try {
+    const res = await apiRequest<{ added?: boolean } | undefined>(PLAYS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders(token) },
+      body: JSON.stringify({ song: event.song, played_at: event.played_at }),
+      parseError: (r) => { status = r.status; return defaultParseError(r) },
+    })
+    return res?.added === false ? 'skipped' : 'added'
+  } catch (err) {
+    if (status >= 400 && status < 500) return 'refused'
+    throw err
+  }
 }
 
 /** Single PATCH carrying whichever of the four profile-blob fields are

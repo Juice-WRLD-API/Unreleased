@@ -159,7 +159,7 @@ function modesFor<T>(f: BulkField<T>): Mode[] {
 /* ── Value combination ─────────────────────────────────────────────────────── */
 
 // Credits are free text holding comma-separated names ("Nick Mira, Taz
-// Taylor") - the same convention the Tracker's producers tab splits on.
+// Taylor") - the same convention the people index splits on.
 const splitList = (v: string): string[] => v.split(',').map(s => s.trim()).filter(Boolean)
 const joinList = (parts: string[]): string => parts.join(', ')
 const sameName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()

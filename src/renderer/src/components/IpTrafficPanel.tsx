@@ -138,11 +138,6 @@ export default function IpTrafficPanel({ yourIp, entries, onBlock, onUnblock }: 
               <Stat label="Addresses" value={num(data.total.addresses)} />
             </div>
             <HourBars series={data.series} hours={data.hours} />
-            <p className="text-[11px] text-text-muted">
-              Every API response per hour, file downloads and blocked requests included.
-              {data.store === 'memory' && ' The server has no Redis, so this is one process only.'}
-              {data.store === 'unavailable' && ' Redis could not be read, so nothing is shown.'}
-            </p>
           </Pane>
 
           <PageSection title={group === 'ip' ? `Busiest addresses · ${data.rows.length}` : `Busiest networks · ${data.rows.length}`}>

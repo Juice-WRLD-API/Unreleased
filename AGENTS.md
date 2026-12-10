@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.169** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.171** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -675,8 +675,10 @@ terminal `listening`, `related`, `missing`, `links`, `link`). **Listening
 now**: presence lives in Redis (`juicewrld/presence.py`, 75 s TTL, memory
 fallback), fed by one heartbeat from the main window only (`startPresence`
 in `App`: every 30 s while visible, plus on song change); pop-outs and
-other surfaces read through `useListeningCount` / `useOnlineCount`, which
-share one store and batch the ids they watch. Never beat from a second
+other surfaces read through `useListeningCount`, which shares one store
+and batches the ids it watches. The app shows no online-now count (taken
+off Home on 2026-12-10, the user's call); only the terminal's `listening`
+prints it. Never beat from a second
 window or a component, or a person counts twice. **Also played** comes from
 `SongRelated` rows that `manage.py build_song_extras` fills daily (started by
 `run.sh` / `run-status.ps1`); **recorded the same day** reads
@@ -696,8 +698,8 @@ refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
 (backend `juicewrld/people.py`, `discovery_views.py`, `docs/36-discovery.md`;
 client `lib/discoveryApi.ts`; pages `people` at `/people` and `/people/<slug>`,
 `collabs` at `/collaborations`, `catalogue-stats` at `/stats/catalogue`,
-`song-web` at `/web`, all in the side menu's Discography group; admin tab
-`person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
+`song-web` at `/web`, all in the side menu's Discography group with
+`statistics` (`/statistics`); admin tab `person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
 `songweb`). `manage.py build_people` (hourly from `run.sh` /
 `run-status.ps1`) rebuilds the people index from the songs' credit fields
 (and gallery covers' artists, on a server with the cover gallery): names
@@ -721,6 +723,10 @@ by the build). The song web is laid out only in
 (bump `LAYOUT_VERSION` when the layout changes); a worker failure shows
 Retry, never a main-thread layout. Songs the BPM/key analysis hasn't reached
 have no tempo or key, so those links and charts say "data coming".
+Discography's own tabs are Songs, Overview and Files (web phones add
+Lyrics). Statistics left them for its own page and the Producers tab was
+dropped, since People and Collaborations cover it (the user's call,
+2026-12-10); a stale stored tab falls back to Songs (`isTrackerTab`).
 
 ---
 
