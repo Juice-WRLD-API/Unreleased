@@ -171,10 +171,20 @@ export function peekAlbums(): Album[] | undefined {
 // old groups for a while. An entry goes once the server's list agrees.
 const groupEdits = new Map<number, number | null>()
 
+// Albums this session created (duplicates), added to every album list for the
+// same reason. An entry goes once the server's list has the album.
+const createdAlbums = new Map<number, Album>()
+
 function withGroupEdits(list: Album[], prune = false): Album[] {
-  if (groupEdits.size === 0) return list
-  if (prune) for (const a of list) if (groupEdits.get(a.id) === (a.edition_of ?? null)) groupEdits.delete(a.id)
-  return list.map((a) => (groupEdits.has(a.id) && groupEdits.get(a.id) !== (a.edition_of ?? null) ? { ...a, edition_of: groupEdits.get(a.id) } : a))
+  if (groupEdits.size === 0 && createdAlbums.size === 0) return list
+  if (prune) {
+    for (const a of list) if (groupEdits.get(a.id) === (a.edition_of ?? null)) groupEdits.delete(a.id)
+    for (const a of list) createdAlbums.delete(a.id)
+  }
+  const ids = new Set(list.map((a) => a.id))
+  const all = createdAlbums.size === 0 ? list : [...list, ...[...createdAlbums.values()].filter((a) => !ids.has(a.id))]
+  if (groupEdits.size === 0) return all
+  return all.map((a) => (groupEdits.has(a.id) && groupEdits.get(a.id) !== (a.edition_of ?? null) ? { ...a, edition_of: groupEdits.get(a.id) } : a))
 }
 
 /** Every row a PATCH of `edition_of` changes, the way the server works it out:
@@ -261,12 +271,52 @@ export async function adminCreateAlbum(payload: AlbumWritePayload): Promise<Albu
 }
 
 export async function adminUpdateAlbum(id: number, payload: Partial<AlbumWritePayload>): Promise<Album> {
-  return request(`${ACCOUNT_BASE}/admin/albums/${id}/`, {
+  const album = await request<Album>(`${ACCOUNT_BASE}/admin/albums/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
   })
+  if (createdAlbums.has(id)) createdAlbums.set(id, album)
+  return album
 }
 
 export async function adminDeleteAlbum(id: number): Promise<void> {
   await request(`${ACCOUNT_BASE}/admin/albums/${id}/`, { method: 'DELETE' })
+  createdAlbums.delete(id)
+}
+
+/** A title no album in `list` has yet: "Title (Copy)", then "(Copy 2)"… */
+export function copyTitle(title: string, list: Album[]): string {
+  const taken = new Set(list.map((a) => a.title.trim().toLowerCase()))
+  const base = title.replace(/\s*\(Copy(?: \d+)?\)$/i, '').trim()
+  for (let n = 1; ; n++) {
+    const next = n === 1 ? `${base} (Copy)` : `${base} (Copy ${n})`
+    if (!taken.has(next.toLowerCase())) return next
+  }
+}
+
+/** Creates a copy of `album`: same artist, date, type, description, cover and
+ *  tracklist, under a "(Copy)" title and filed as a version in the original's
+ *  group (so the public grid doesn't list it twice). Play count starts at 0.
+ *  `overrides` replace any of those. The copy joins every album list this
+ *  session at once, though the public list is cached for 15 minutes. */
+export async function duplicateAlbum(album: Album, list: Album[], overrides: Partial<AlbumWritePayload> = {}): Promise<Album> {
+  const artistId = album.artist?.id
+  if (artistId == null) throw new Error('This album has no artist to copy.')
+  const created = await adminCreateAlbum({
+    title: copyTitle(album.title, list),
+    artist_id: artistId,
+    release_date: album.release_date,
+    type: album.type ?? '',
+    description: album.description ?? '',
+    cover_url: album.cover_url ?? '',
+    songs: albumTracks(album).map(({ order, path }) => ({ order, path })),
+    edition_of: albumGroupId(album),
+    ...overrides,
+  })
+  createdAlbums.set(created.id, created)
+  if (lastAlbums) {
+    const updated = withGroupEdits(lastAlbums.list)
+    lastAlbums = { list: updated, json: JSON.stringify(updated) }
+  }
+  return created
 }

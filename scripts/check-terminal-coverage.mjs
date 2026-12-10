@@ -30,6 +30,8 @@ const NOT_APPLICABLE = {
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
   // Same request as another function that is covered.
   'userApi.setPlaylistCoverBase64': 'same PATCH as uploadPlaylistCover (drag-drop path)',
+  'submitterStatsApi.useSubmitterStats': 'review cards pool their ids into getSubmitterStats (covered by submitter)',
+  'submitterStatsApi.refreshSubmitterStats': 'refetches through getSubmitterStats after a review (covered by submitter)',
   'juicewrldApi.fetchFileText': 'the terminal file tools (ignored module terminalFiles) read with it: nano',
   'eraCoverFiles.findEraCoverFile': 'looks up an era cover with the same /files/list-all/ walk the terminal file tools make (ls, find); the path goes into a proposal as image_url',
   // Whole modules (`module.*`).

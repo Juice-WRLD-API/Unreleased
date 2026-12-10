@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X, Layers, Star } from 'lucide-react'
+import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X, Layers, Star, Copy } from 'lucide-react'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useStore, useStorePick } from '../store/useStore'
 import * as albumsApi from '../lib/albumsApi'
@@ -268,6 +268,16 @@ export default function AlbumsView(): JSX.Element {
   const makeDefault = (id: number): void => {
     if (albums) setAlbums(albumsApi.makeAlbumDefault(albums, id, rolledBack).albums)
   }
+  // The copy is filed as a version of the original's group, so it shows under
+  // "Other Versions" rather than twice on the grid. Its page opens once made.
+  const duplicate = (o: Album): void => {
+    if (!albums) return
+    albumsApi.duplicateAlbum(o, albums).then((copy) => {
+      setAlbums((prev) => [...(prev ?? []).filter((x) => x.id !== copy.id), copy].sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? '')))
+      setSelectedId(copy.id)
+      showAppToast(`Duplicated as "${copy.title}"`)
+    }, (e) => showAppToast(errorMessage(e, "Couldn't duplicate the album")))
+  }
   const versionItems = (o: Album): ContextMenuEntry[] => (!isAdmin || !albums ? [] : [
     'divider',
     {
@@ -283,6 +293,7 @@ export default function AlbumsView(): JSX.Element {
       ],
     },
     o.edition_of != null && { label: 'Make default version', icon: Star, onSelect: () => makeDefault(o.id) },
+    { label: 'Duplicate', icon: Copy, onSelect: () => duplicate(o) },
   ])
 
   const cardMenuAlbum = cardMenu ? albums?.find((x) => x.id === cardMenu.id) ?? null : null

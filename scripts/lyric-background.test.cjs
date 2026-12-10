@@ -170,3 +170,49 @@ test('setWordAdlib brackets one word and takes the brackets back, keeping times'
   const off = sync.setWordAdlib(loose, 0, 2, false)
   assert.deepEqual(plain(off[0].words.map(w => [w.text, w.start])), [['go', 1], ['yeah', 1.3]])
 })
+
+test('placeAdlib moves an adlib written above its lyric under it, once stamped there', () => {
+  // The screenshot's case: each adlib written above the lyric it is sung over.
+  const lines = sync.parseSyncedLyrics([
+    '[0:01.00] <0:01.00>And <0:01.50>I<0:03.00>',
+    '(I take no interest)',
+    "[0:09.67] <0:09.67>Oh, <0:10.00>why'd <0:10.30>you <0:10.40>lie?<0:12.00>",
+    '(Excuse my language)',
+    '(Sorry)',
+    '[0:13.23] <0:13.23>Realize <0:13.60>this<0:16.00>',
+  ].join('\n'))
+  // Stamped over "Oh, why'd you lie?": it moves under it and stops counting as out of order.
+  const stamped = sync.stampTarget(lines, { line: 1, word: 0 }, 10.56)
+  assert.equal(sync.outOfOrder(stamped).size, 5)
+  const placed = sync.placeAdlib(stamped, 1)
+  assert.deepEqual(plain(placed.lines.map(l => l.text.split(' ')[0])), ['And', 'Oh,', '(I', '(Excuse', '(Sorry)', 'Realize'])
+  assert.deepEqual(plain([...sync.backgroundLines(placed.lines)]), [[2, 1]])
+  assert.equal(sync.outOfOrder(placed.lines).size, 0)
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(placed.move), [0, 2, 1, 3, 4, 5])
+  // Two adlibs above one lyric: the second passes over the first and lands after it.
+  let two = sync.placeAdlib(sync.stampTarget(lines, { line: 3, word: 0 }, 13.5), 3).lines
+  assert.deepEqual(plain(two.map(l => l.text.split(' ')[0])), ['And', '(I', 'Oh,', '(Sorry)', 'Realize', '(Excuse'])
+  const sorry = sync.placeAdlib(sync.stampTarget(two, { line: 3, word: 0 }, 14.0), 3)
+  assert.deepEqual(plain(sorry.lines.map(l => l.text.split(' ')[0])), ['And', '(I', 'Oh,', 'Realize', '(Excuse', '(Sorry)'])
+  assert.deepEqual(plain([...sync.backgroundLines(sorry.lines)]), [[4, 3], [5, 3]])
+})
+
+test('placeAdlib leaves an adlib alone when it is not sung over the lyric below', () => {
+  const lines = sync.parseSyncedLyrics([
+    '[0:01.00] <0:01.00>And <0:01.50>I<0:03.00>',
+    '(alone)',
+    '[0:09.67] <0:09.67>Oh <0:10.00>why<0:12.00>',
+  ].join('\n'))
+  // Before the lyric below starts, or after it ends: stays where it is.
+  for (const at of [5, 12.5]) {
+    const r = sync.placeAdlib(sync.stampTarget(lines, { line: 1, word: 0 }, at), 1)
+    assert.equal(r.lines[1].text, '(alone)')
+    assert.equal(r.move(1), 1)
+  }
+  // Already sung over the line above: stays a background line there.
+  const over = sync.stampTarget(lines, { line: 1, word: 0 }, 2)
+  assert.equal(sync.placeAdlib(over, 1).lines, over)
+  // A lyric, not an adlib: never moves.
+  const lyric = sync.stampTarget(sync.parseSyncedLyrics('Words\n[0:01.00] <0:01.00>Oh <0:02.00>why<0:03.00>'), { line: 0, word: null }, 1.5)
+  assert.equal(sync.placeAdlib(lyric, 0).lines, lyric)
+})

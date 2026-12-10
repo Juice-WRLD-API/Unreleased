@@ -32,6 +32,7 @@ import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
 import WrldFootageAdminTab from './WrldFootageAdminTab'
 import GroupBuyProposalsTab from './GroupBuyProposalsTab'
+import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import AdminSidebar from './AdminSidebar'
 import {
@@ -51,6 +52,8 @@ import { ChannelTrustToggles, ProposalBlockField } from './AdminUserTrust'
 import { useAdminStats } from '../hooks/useAdminStats'
 import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PROPOSAL_PAGE } from '../lib/proposalRevise'
 import RoleBadges from './RoleBadges'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import { showAppToast } from '../lib/appToast'
 import ThemedSelect from './ThemedSelect'
 import ThemedCheckbox from './ThemedCheckbox'
@@ -60,7 +63,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'group-buys', 'ip-blocklist'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'ip-blocklist'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -111,6 +114,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refreshCoverArtCount,
     refreshCommunityEditCount,
     refreshLoreCount,
+    refreshFootageCount,
     nav,
   } = useAdminQueue({
     canLoad: canAccessStaff,
@@ -118,7 +122,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'footage-proposals', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -322,6 +326,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <WrldFootageAdminTab />
           </div>
         )}
+        {visited.has('footage-proposals') && canReviewCoverArt && (
+          <div className={tab === 'footage-proposals' ? 'h-full' : 'hidden'}>
+            <FootageProposalsTab onCountsChanged={refreshFootageCount} />
+          </div>
+        )}
         {visited.has('group-buys') && (
           <div className={tab === 'group-buys' ? 'h-full' : 'hidden'}>
             <GroupBuyProposalsTab />
@@ -506,6 +515,7 @@ const ProposalCard = memo(function ProposalCard({ item, open, showStatus, onTogg
         <span className="font-medium text-text-secondary capitalize">{item.change_type}</span>
         {item.song_public_id != null && <span className="flex items-center gap-0.5"><Hash size={9} />{item.song_public_id}</span>}
         <span>{item.editor_username}</span>
+        {item.status === 'pending' && <SubmitterBadge userId={item.editor_id} />}
         <span>{relativeTime(item.created_at)}</span>
         {!!item.vote_count && <span>{item.vote_count} {item.vote_count === 1 ? 'vote' : 'votes'}</span>}
       </>}
@@ -587,6 +597,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     try {
       const updated = await userApi.adminReviewProposal(id, { action, review_notes: notes[id] || '', channel })
       dropCache(id); setArchive(null)
+      refreshSubmitterStats(updated.editor_id)
       // The endpoint hands back the updated row, so apply it in place instead
       // of refetching the whole queue. Refresh is still there.
       onReviewed(updated)
@@ -600,6 +611,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     try {
       const updated = await userApi.adminReverseProposal(id, channel)
       dropCache(id); setArchive(null)
+      refreshSubmitterStats(updated.editor_id)
       onReviewed(updated)
     }
     catch (e) { showAppToast(errorMessage(e, "Couldn't reverse the proposal")) } finally { setActionId(null) }
@@ -630,6 +642,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
         dropCache(row.id); setArchive(null)
         onReviewed({ ...original, ...row.proposal })
       }
+      refreshSubmitterStats(editorId)
       const failed = result.results.filter(row => row.result === 'failed' || row.result === 'not_run')
       if (failed.length) showAppToast(`${failed.length} proposals weren't reviewed. ${failed[0].detail ?? 'Try again.'}`)
       onChanged()
@@ -717,6 +730,8 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
       )}
 
       <ProposalDiff proposal={p} className="space-y-2" />
+
+      <SubmitterPanel userId={p.editor_id} name={p.editor_username} />
 
       {p.editor_notes && <NoteQuote who={`${p.editor_username} wrote`}>{p.editor_notes}</NoteQuote>}
       {p.review_notes && <NoteQuote who={`Review note${p.reviewer_username ? ` from ${p.reviewer_username}` : ''}`}>{p.review_notes}</NoteQuote>}

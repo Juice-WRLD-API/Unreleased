@@ -33,6 +33,7 @@ import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
 import WrldFootageAdminTab from './WrldFootageAdminTab'
 import GroupBuyProposalsTab from './GroupBuyProposalsTab'
+import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
@@ -47,6 +48,8 @@ import { ChannelTrustToggles, ProposalBlockField } from './AdminUserTrust'
 import { useAdminStats } from '../hooks/useAdminStats'
 import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PROPOSAL_PAGE } from '../lib/proposalRevise'
 import RoleBadges from './RoleBadges'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import { showAppToast } from '../lib/appToast'
 import ThemedSelect from './ThemedSelect'
 import ThemedCheckbox from './ThemedCheckbox'
@@ -106,6 +109,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refreshCoverArtCount,
     refreshCommunityEditCount,
     refreshLoreCount,
+    refreshFootageCount,
     nav,
   } = useAdminQueue({
     canLoad: isAdmin,
@@ -119,7 +123,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'group-buys', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'group-buys', 'footage-proposals', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -320,6 +324,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <WrldFootageAdminTab />
           </div>
         )}
+        {visited.has('footage-proposals') && canReviewCoverArt && (
+          <div className={tab === 'footage-proposals' ? 'h-full' : 'hidden'}>
+            <FootageProposalsTab onCountsChanged={refreshFootageCount} />
+          </div>
+        )}
         {visited.has('group-buys') && canReviewCoverArt && (
           <div className={tab === 'group-buys' ? 'h-full' : 'hidden'}>
             <GroupBuyProposalsTab />
@@ -510,6 +519,7 @@ const ProposalRow = memo(function ProposalRow({ item, showUserHeader, pendingCou
           <span className="text-[10px] text-text-muted bg-surface-raised px-1.5 py-0.5 rounded font-medium">
             {item.change_type}
           </span>
+          {item.status === 'pending' && <SubmitterBadge userId={item.editor_id} />}
           {item.song_public_id != null && (
             <span className="text-[10px] text-text-muted ml-auto flex items-center gap-0.5">
               <Hash size={9} />{item.song_public_id}
@@ -554,6 +564,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     try {
       const updated = await userApi.adminReviewProposal(id, { action, review_notes: notes[id] || '', channel })
       dropCache(id); setArchive(null)
+      refreshSubmitterStats(updated.editor_id)
       // The endpoint hands back the updated row, so apply it in place instead
       // of refetching the whole queue (which also covered the list with the
       // loading overlay and collapsed "Show more").
@@ -568,6 +579,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     try {
       const updated = await userApi.adminReverseProposal(id, channel)
       dropCache(id); setArchive(null)
+      refreshSubmitterStats(updated.editor_id)
       onReviewed(updated); setSelected(null)
     }
     catch (e) { showAppToast(errorMessage(e, "Couldn't reverse the proposal")) } finally { setActionId(null) }
@@ -597,6 +609,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
         dropCache(row.id); setArchive(null)
         onReviewed({ ...original, ...row.proposal })
       }
+      refreshSubmitterStats(editorId)
       const failed = result.results.filter(row => row.result === 'failed' || row.result === 'not_run')
       if (failed.length) showAppToast(`${failed.length} proposals weren't reviewed. ${failed[0].detail ?? 'Try again.'}`)
       onChanged()
@@ -693,6 +706,8 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
               </button>
             )}
           </div>
+
+          <SubmitterPanel userId={p.editor_id} name={p.editor_username} />
 
           {playError && (
             <p className="flex items-center gap-1.5 text-[11px] text-amber-400">

@@ -15,6 +15,7 @@ import {
   BulkButton, CardChip, CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 
 /** One preview slot - a live comp/ path (plain <img>/<audio>/<video> against
  *  the public download URL, same as FilePickerModal's thumbnails) or an
@@ -199,6 +200,7 @@ export default function CompProposalsTab({ onChanged }: { embedded?: boolean; on
                 <span className="font-medium text-text-secondary">{userApi.compChangeTypeLabel(item.change_type)}</span>
                 {item.is_new_leak && <span className="flex items-center gap-0.5 text-accent font-semibold"><Sparkles size={10} />New leak</span>}
                 <span>{item.contributor_username}</span>
+                {item.status === 'pending' && <SubmitterBadge userId={item.contributor_id} />}
                 <span>{relativeTime(item.created_at)}</span>
               </>}
               title={item.file_path}
@@ -266,6 +268,8 @@ export default function CompProposalsTab({ onChanged }: { embedded?: boolean; on
                   </div>
                 </div>
               )}
+
+              <SubmitterPanel userId={p.contributor_id} name={p.contributor_username} />
 
               {p.contributor_notes && <NoteQuote who={`${p.contributor_username} wrote`}>{p.contributor_notes}</NoteQuote>}
 

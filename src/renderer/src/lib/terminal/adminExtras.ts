@@ -3,6 +3,7 @@ import { adminUpdateUser } from '../userApi'
 import { adminSetChannelMember, fetchChannelList } from '../channelApi'
 import { asJson, fail, idArg, parseArgs, parseBool, table, type TermCommand } from './types'
 import { resolveUser, directory } from './users'
+import { getSubmitterStats } from '../submitterStatsApi'
 
 const completeUser = async (before: string[], partial: string): Promise<string[]> =>
   (before.length === 0 ? (await directory()).map((u) => u.username).filter((n) => n.toLowerCase().startsWith(partial.toLowerCase())) : [])
@@ -94,6 +95,34 @@ export const ADMIN_EXTRA_COMMANDS: TermCommand[] = [
       if (Object.keys(patch).length === 0) fail('nothing to change - give --role or a switch')
       const u = await adminUpdateUser(user.id, patch)
       ctx.print(`${u.username}: ${u.role}${u.is_active ? '' : ' (inactive)'}${u.manager_enabled ? ' · trusted' : ''}${u.proposals_blocked ? ' · blocked from proposing' : ''} · auto-approve edits ${u.auto_approve_proposals ? 'on' : 'off'}, comp ${u.auto_approve_comp_proposals ? 'on' : 'off'}${u.artist_enabled ? ` · artist (Cover Arts/${u.artist_folder ?? ''})` : ''}`, 'ok')
+    },
+  },
+  {
+    name: 'submitter', group: 'Admin', usage: 'submitter <user>[, <user>…] [--json]',
+    description: 'How someone’s proposals went: acceptance rate, trust level and the breakdown per kind (what every review card shows). Trusted accounts and admins',
+    covers: ['submitterStatsApi.getSubmitterStats'],
+    complete: completeUser,
+    run: async (args, ctx) => {
+      const { rest, bool } = parseArgs(args)
+      const names = rest.join(' ').split(',').map((s) => s.trim()).filter(Boolean)
+      if (names.length === 0) fail('usage: submitter <user>[, <user>…]')
+      const users = await Promise.all(names.map((n) => resolveUser(n)))
+      const stats = await getSubmitterStats(users.map((u) => u.id))
+      if (asJson(ctx, bool.has('json'), stats)) return
+      const pct = (r: number | null): string => (r == null ? '–' : `${Math.round(r * 100)}%`)
+      const out: string[] = []
+      for (const u of users) {
+        const s = stats[u.id]
+        if (!s) { out.push(`${u.username}: no stats`); continue }
+        out.push(`${s.username ?? u.username}  ${s.trust.level} · trust ${s.trust.score}/100 · ${pct(s.acceptance_rate)} accepted`)
+        out.push(`  ${s.approved} approved, ${s.rejected} rejected, ${s.reversed} reversed, ${s.pending} waiting` +
+          (s.recent.reviewed ? ` · last ${s.recent.days} days ${pct(s.recent.rate)} of ${s.recent.reviewed}` : ''))
+        if (s.by_kind.length) {
+          out.push(table(s.by_kind.map((k) => ['  ' + k.label, pct(k.rate), `${k.approved}/${k.reviewed}`, k.pending ? `${k.pending} waiting` : ''])))
+        }
+        for (const r of s.trust.reasons) out.push(`  - ${r}`)
+      }
+      ctx.print(out.join('\n'))
     },
   },
   {

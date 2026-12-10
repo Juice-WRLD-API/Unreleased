@@ -129,9 +129,55 @@ function PlaylistMosaic({ tracks, className = '' }: { tracks: Track[]; className
 // transparency past an element's edges, and a scale() overhang shrinks with
 // the hero's short height, so the top edge (behind the window buttons) used
 // to fade to nothing.
+// It is drawn across the whole window, from the top down to the hero's bottom,
+// in the ambient backdrop's layer (portaled to <body> at z-index -1, under
+// every box): kept inside the page, it stopped at the sidebar's edge and left
+// the plain backdrop showing in the gap above the glass sidebar and side
+// panels. The box in the page only measures where the hero ends.
 function HeroBackdrop({ src, isDarkSkin }: { src?: string | null; isDarkSkin: boolean }): JSX.Element {
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
+  const [bottom, setBottom] = useState(0)
+  // Hidden under the terminal (display: none) or left for WRLD, the page is
+  // still mounted; the layer lives outside it, so it fades on its own.
+  const shown = useStore(s => s.activeView === 'playlists')
+  useLayoutEffect(() => {
+    const el = anchorRef.current
+    if (!el) return
+    const measure = (): void => setBottom(el.offsetWidth ? Math.round(el.getBoundingClientRect().bottom) : 0)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    ro.observe(document.documentElement)
+    return () => ro.disconnect()
+  }, [])
+  const visible = shown && bottom > 0
+  // Fades in with the page (ViewFade's 0.2 s).
+  useLayoutEffect(() => {
+    if (!visible || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    layerRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(0.33, 0, 0.15, 1)' })
+  }, [visible])
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,#000_45%,transparent)]" style={{ zIndex: 0 }}>
+    <>
+      <div ref={anchorRef} className="absolute inset-0 pointer-events-none" aria-hidden />
+      {bottom > 0 && createPortal(
+        <div
+          ref={layerRef}
+          className="fixed top-0 inset-x-0 overflow-hidden pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [mask-image:linear-gradient(to_bottom,#000_45%,transparent)]"
+          style={{ zIndex: -1, height: bottom, opacity: visible ? 1 : 0 }}
+          aria-hidden
+        >
+          <HeroBackdropArt src={src} isDarkSkin={isDarkSkin} />
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
+function HeroBackdropArt({ src, isDarkSkin }: { src?: string | null; isDarkSkin: boolean }): JSX.Element {
+  return (
+    <>
       {src && (
         <img
           // Blurred past recognition, so the degraded copy is indistinguishable
@@ -148,7 +194,7 @@ function HeroBackdrop({ src, isDarkSkin }: { src?: string | null; isDarkSkin: bo
         />
       )}
       <div className={`absolute inset-0 ${isDarkSkin ? 'bg-black/10' : 'bg-white/30'}`} />
-    </div>
+    </>
   )
 }
 

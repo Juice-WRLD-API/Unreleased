@@ -51,7 +51,7 @@ import MediaLightbox from './MediaLightbox'
 import TextFileViewer, { TextFileSource } from './TextFileViewer'
 
 import { lazyOverlay } from '../lib/lazyView'
-// Cuts WRLD footage out of a video (administrators).
+// Cuts WRLD footage out of a video (administrators), or suggests clips for review (anyone who can propose).
 const WrldFootageEditor = lazyOverlay(() => import('./WrldFootageEditor'))
 
 // lucide's `fill` is a prop, not a class, so the filled heart needs to be a
@@ -1312,7 +1312,13 @@ export default function ApiFilesView({ embedded = false, onMine }: {
       />
 
       {textFile && <TextFileViewer source={textFile} onClose={() => setTextFile(null)} />}
-      {footagePath && <WrldFootageEditor path={footagePath} onClose={() => setFootagePath(null)} />}
+      {footagePath && (
+        <WrldFootageEditor
+          path={footagePath}
+          mode={account?.is_administrator ? 'admin' : 'propose'}
+          onClose={() => setFootagePath(null)}
+        />
+      )}
 
       {lightboxIndex >= 0 && lightboxItems.length > 0 && (
         <MediaLightbox
@@ -1398,10 +1404,11 @@ export default function ApiFilesView({ embedded = false, onMine }: {
               },
               isAudio && 'divider',
               getMediaType(entry.name) === 'text' && { icon: FileText, label: 'View', onSelect: () => openApiText(entry) },
-              // Footage WRLD shows while a song has no video: administrators pick it from here or the admin tab.
-              isPrimary && account?.is_administrator && getMediaType(entry.name) === 'video' && {
+              // Footage WRLD shows while a song has no video: administrators edit it here or in the admin tab;
+              // anyone else who can propose suggests clips for a trusted account to review.
+              isPrimary && (account?.is_administrator || userApi.canPropose(account)) && getMediaType(entry.name) === 'video' && {
                 icon: Video,
-                label: 'WRLD footage…',
+                label: account?.is_administrator ? 'WRLD footage…' : 'Suggest WRLD footage…',
                 onSelect: () => setFootagePath(entry.path),
               },
               { icon: CheckSquare2, label: 'Select', onSelect: () => enterSelectMode(entry) },

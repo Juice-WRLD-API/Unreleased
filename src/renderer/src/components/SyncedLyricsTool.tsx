@@ -11,7 +11,7 @@ import { useStore } from '../store/useStore'
 import { ADLIB_OPACITY, splitAdLibs } from '../lib/lyrics'
 import {
   adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, firstTarget, hasWordTiming, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp,
-  nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll, stampTarget,
+  nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, placeAdlib, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll, stampTarget,
   stepTarget, syncProgress, targetKey, targetStart, wordAt, wordsOf, type SyncLine, type SyncMode, type SyncPass, type SyncTarget,
 } from '../lib/syncedLyrics'
 
@@ -380,17 +380,35 @@ export default function SyncedLyricsTool({
     setSel(s.sel)
   }
 
+  // An adlib written above the lyric it's sung over moves under that lyric
+  // once its time says so (placeAdlib). Said once, so rows jumping during a
+  // pass aren't a mystery.
+  const toldPlaced = useRef(false)
+  const stampAt = (t: SyncTarget, time: number): { lines: SyncLine[]; move: (k: number) => number } => {
+    const placed = placeAdlib(stampTarget(lines, t, time), t.line)
+    if (placed.move(t.line) !== t.line && !toldPlaced.current) {
+      toldPlaced.current = true
+      showAppToast('Moved the adlib under the line it\'s sung over.', { tone: 'info' })
+    }
+    return placed
+  }
   const stamp = (advance: boolean): void => {
     const t = advance ? cursor : sel
     if (!clock.ready || !t) return
-    change(stampTarget(lines, t, clock.now()))
-    flashOn(t)
-    setLastStamped(t)
+    const placed = stampAt(t, clock.now())
+    change(placed.lines)
+    const here = { ...t, line: placed.move(t.line) }
+    flashOn(here)
+    setLastStamped(here)
     if (advance) {
+      // Stepped in the old order, so adlibs written above the one that moved
+      // aren't passed over.
       const next = stepTarget(lines, t, 1, mode, syncPass)
       const finished = targetKey(next) === targetKey(t)
-      setRawSel(finished ? null : next)
+      setRawSel(finished ? null : { ...next, line: placed.move(next.line) })
       setStampFinished(finished)
+    } else if (here.line !== t.line) {
+      setRawSel(here)
     }
   }
 
@@ -435,7 +453,9 @@ export default function SyncedLyricsTool({
     if (!draft.trim()) { if (editText) change(clearTarget(lines, t)); return }
     const at = parseStamp(draft)
     if (at === null) { showAppToast(`"${draft}" isn't a time. Type it like 1:23.45`, { tone: 'info' }); return }
-    change(stampTarget(lines, t, at))
+    const placed = stampAt(t, at)
+    change(placed.lines)
+    if (rawSel) setRawSel({ ...rawSel, line: placed.move(rawSel.line) })
   }
   const commitText = (line: number, draft: string): void => {
     setEditing(null)

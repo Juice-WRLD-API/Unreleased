@@ -1,7 +1,9 @@
 import { useStore } from '../store/useStore'
-import { createCompProposalUpload } from './userApi'
+import { createCompProposalUpload, type CompFileProposal } from './userApi'
 import { COMP_CHUNK_THRESHOLD, createCompProposalChunked } from './compChunkedUpload'
 import { errorMessage } from './format'
+import { proposeWrldFootage, type FootageProposalClip } from './wrldFootageApi'
+import { showAppToast } from './appToast'
 
 // Comp file proposals carry the actual file body - routinely a few hundred
 // megabytes - and used to be awaited inside the Contributor page's submit
@@ -21,6 +23,9 @@ export interface CompUploadJob {
   /** Byte size, when known, so the row can show "12 MB / 300 MB" before the
    *  first progress event arrives. */
   bytes?: number
+  /** WRLD footage clips picked from this video before it went up: proposed
+   *  against the upload proposal once the server has made it. */
+  footage?: { clips: FootageProposalClip[]; notes: string }
 }
 
 type QueuedJob = CompUploadJob & { id: string }
@@ -88,7 +93,7 @@ async function run(): Promise<void> {
   }
 }
 
-function startUpload(job: QueuedJob): { promise: Promise<unknown>; abort: () => void } {
+function startUpload(job: QueuedJob): { promise: Promise<CompFileProposal>; abort: () => void } {
   const onProgress = (sent: number, total: number): void => {
     const now = Date.now()
     const prev = samples.get(job.id) ?? { bytes: 0, time: now }
@@ -118,13 +123,24 @@ function startUpload(job: QueuedJob): { promise: Promise<unknown>; abort: () => 
   return createCompProposalUpload(job.form, { onProgress })
 }
 
+async function proposeFootage(job: QueuedJob, compProposal: number): Promise<void> {
+  const { clips, notes } = job.footage!
+  try {
+    await proposeWrldFootage({ comp_proposal: compProposal, clips, notes })
+    showAppToast(`WRLD footage from ${job.label} sent for review with the upload`)
+  } catch (e) {
+    showAppToast(`${job.label} went up, but its WRLD footage clips didn't: ${errorMessage(e, 'request failed')}`, { tone: 'error' })
+  }
+}
+
 async function runOne(job: QueuedJob): Promise<void> {
   const { promise, abort } = startUpload(job)
   aborts.set(job.id, abort)
   try {
-    await promise
+    const made = await promise
     useStore.getState().updateUpload(job.id, { state: 'done', percent: 100, speedBps: undefined })
     window.dispatchEvent(new CustomEvent(COMP_UPLOADS_CHANGED))
+    if (job.footage && made?.id) void proposeFootage(job, made.id)
   } catch (e) {
     const msg = errorMessage(e, 'Upload failed')
     useStore.getState().updateUpload(job.id, msg === 'cancelled'
