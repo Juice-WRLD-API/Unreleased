@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.159** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.163** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -340,6 +340,10 @@ pointing a default at its version swaps them), and the public list is cached
 15 minutes, so change groups only through `setAlbumEditionOf` /
 `makeAlbumDefault`: they work the result out locally, update at once, and lay
 it over every album list this session until the server's list agrees.
+Duplicating (album menu Duplicate, Albums admin's Duplicate, `album dup`)
+goes through `duplicateAlbum`: the copy is filed as a version of the
+original's group and laid over every album list the same way until the
+public list has it.
 
 **Files inside Tracker.** The Tracker `files` tab embeds `ApiFilesView`.
 Folder changes there must not call `history.pushState`; `useApiFilesBrowse`'s
@@ -398,6 +402,13 @@ elements cross-fade between random 14-24 s stretches inside each clip's `start`/
 it under the video layer and keeps it up until the song's own video has shown once, then leaves the
 visualizer for the video's gaps. A listener's `none` pick means no footage either. The cleared desk's
 curtain doesn't show footage.
+Anyone signed in can propose clips (backend docs/11-admin.md, "WRLD footage proposals";
+`proposeWrldFootage` and friends in `lib/wrldFootageApi.ts`): the same editor opens with `mode="propose"`
+(Files → Suggest WRLD footage…), the clips already showing are drawn fixed, and trusted accounts review
+them in the admin tab `footage-proposals` ("Footage clips"), ticking which clips go in. New footage goes up
+as a comp upload: the upload form picks clips from the local file (`onPick`), and `compUploads` proposes
+them against the upload's proposal id once it exists. Such a proposal can't be approved (409 `not_ready`)
+until the upload is approved. Terminal: `footage propose|proposals|proposal|withdraw|review`.
 
 **Status / downtime.** The `status` view (`/status`, `StatusView.tsx`,
 terminal `downtime`, Help → Service status, Settings → About) is a
@@ -516,7 +527,14 @@ reviewed out of the list) and `useQueueKeys` (j / k). Build a new queue
 from those, not a list-plus-detail split. A new admin tab goes into
 `GROUPS` and `ICONS` in `AdminSidebar.tsx` (otherwise it lands in System
 with a generic icon), and into `OWN_HEADER_TABS` in `AdminPage.tsx` only if
-it draws its own `QueuePage` header.
+it draws its own `QueuePage` header. Every submission queue shows the
+submitter's record: `SubmitterBadge` (acceptance rate and trust level,
+pending cards only) in the header and `SubmitterPanel` in the open card
+(`components/SubmitterStats.tsx`). Both read `useSubmitterStats`, which pools
+every card's id into one `GET /accounts/admin/submitters/?ids=` per tick
+(backend `accounts/submitter_stats.py`, docs/10 "Submitter stats"); call
+`refreshSubmitterStats(id)` after a review. A new proposal type goes into
+`_sources()` there, or it won't count. Terminal: `submitter`.
 
 **Ratings and reviews.** 1-5 stars plus an optional review per (song, user) (backend `library/ratings.py`, `docs/31-ratings-and-reviews.md`; client `lib/ratingsApi.ts`, `lib/songRatings.ts`, UI `SongRatings`, `StarRating`; terminal `rate`, `unrate`, `ratings`, `rating`). `Song.rating_avg` / `rating_count` ride on every song payload, but `/songs/` is cached 5 minutes, so read a song's numbers through `useLiveRating` (it lays what this device learned over the payload), and set stars only through `rateSong` / `unrateSong` (optimistic, rollback, shared across views and tabs by a BroadcastChannel). `mine` is `undefined` until fetched (`loadMyRating`), `null` for not rated. Only ratings with text are listed as reviews; stars alone still count. Anything that changes ratings outside `ratings.py` (admin, scripts) must call `refresh_song_rating`, or the song's average goes stale. `ratings/top/` ranks by a Bayesian average; don't sort by `rating_avg` alone. The "rate this song" card (`RatePrompt`, main window only; gating in `lib/ratePrompt.ts`, its own `unreleased:ratePrompt:*` localStorage keys; setting `ratePrompts`, `set rate-prompts`) shows at 60% of an unrated catalogue song: never in a session's first 3 songs, during WRLD or 999 FM, more than once per 30 minutes, or for the rest of a day after 3 dismissals in a row; it rates through `rateSong`.
 
@@ -718,7 +736,11 @@ bracketed lines after a line-timed line: about 1,000 such lines in the
 catalogue (2026-12-08) are sung on their own. The sync tool shares the rule
 (`backgroundLines`), keeps their order and nudges on a chain of their own,
 and in word mode taps them in an Adlibs pass (`SyncPass`); `A` or the Adlib
-button puts a line in brackets. `syncedLyrics.ts` now imports
+button puts a line in brackets. An adlib written *above* the lyric it's
+sung over is read as a lyric and flags that lyric out of order, so stamping
+it (or typing its time) inside the lyric below moves it under that lyric
+(`placeAdlib`; the tool remaps the pick and the next target through its
+`move`). `syncedLyrics.ts` now imports
 `lyricBackground.ts`, so a vm test that loads it must supply that module
 (`scripts/lyric-background.test.cjs` shows how).
 
@@ -925,6 +947,12 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-10: A Python edit script piped into `python -` from a Git Bash
+  heredoc is read in the Windows code page, so a non-ASCII anchor (`·`, `’`)
+  never matched, and a `'\\n'` meant for a TypeScript string came out as a
+  real line break. Put scripts with non-ASCII or escapes in a `.py` file (or
+  use the Edit tool), and run `npm run build` after scripted edits.
 
 - 2026-12-09: Some backend files are CRLF in git (`juicewrld/models.py`,
   `juicewrld/views/catalog.py`) while their neighbours are LF, and Git

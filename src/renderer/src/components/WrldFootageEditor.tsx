@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboa
 import { Film, Loader2, Pause, Play, Scissors, Trash2, Volume2, VolumeX, X } from 'lucide-react'
 import { ModalOverlay, LockToggle } from './Modal'
 import { buildStreamUrl } from '../lib/juicewrldApi'
-import { getWrldFootageFile, saveWrldFootageFile, type WrldFootageClip, type WrldFootageCut } from '../lib/wrldFootageApi'
+import {
+  getWrldFootage, getWrldFootageFile, proposeWrldFootage, saveWrldFootageFile,
+  type FootageProposalClip, type WrldFootageClip, type WrldFootageCut,
+} from '../lib/wrldFootageApi'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
 
@@ -10,6 +13,9 @@ import { showAppToast } from '../lib/appToast'
 // good parts. Each mark is a clip of its own; WRLD picks a random clip, then a random stretch inside it. Opened from
 // Files (right-click a video → WRLD footage) and from Admin → WRLD footage. Nothing is saved until Save, which sends
 // the file's whole clip list in one request (saveWrldFootageFile).
+// In 'propose' mode (anyone signed in) the clips already showing are drawn but can't change, and the new ones go to a
+// trusted account for review (proposeWrldFootage). With `onPick` they're handed back instead: the comp upload form
+// uses that for a video that is still only on this device, and sends them once its upload proposal exists.
 
 /** The server turns away anything shorter (MIN_RANGE_SECONDS in accounts/wrld_footage_views.py). */
 const MIN_LENGTH = 5
@@ -147,15 +153,26 @@ type Drag =
   | { kind: 'start' | 'end'; key: string }
   | { kind: 'move'; key: string; offset: number; length: number }
 
-export default function WrldFootageEditor({ path, onClose, onSaved }: {
-  /** A video in Files' primary channel. */
+export default function WrldFootageEditor({ path, onClose, onSaved, mode = 'admin', src: localSrc, onPick, initialPick }: {
+  /** A video in Files' primary channel (or, with `src`, where its upload will put it). */
   path: string
   onClose: () => void
   onSaved?: (clips: WrldFootageClip[]) => void
+  /** 'propose': suggest new clips for review; the clips already showing can't change here. */
+  mode?: 'admin' | 'propose'
+  /** Plays this instead of the file in Files: a video still only on this device. */
+  src?: string
+  /** Hands the picked clips back instead of sending them. */
+  onPick?: (clips: FootageProposalClip[], notes: string) => void
+  initialPick?: { clips: FootageProposalClip[]; notes: string }
 }): JSX.Element {
-  const src = useMemo(() => buildStreamUrl(path), [path])
+  const proposing = mode === 'propose'
+  const src = useMemo(() => localSrc ?? buildStreamUrl(path), [localSrc, path])
   const name = path.split('/').pop() ?? path
   const [cuts, setCuts] = useState<Cut[] | null>(null)
+  /** Propose mode: the video's clips already showing in WRLD, drawn but fixed. */
+  const [existing, setExisting] = useState<WrldFootageClip[]>([])
+  const [notes, setNotes] = useState(initialPick?.notes ?? '')
   const [saved, setSaved] = useState('[]')
   const [savedCount, setSavedCount] = useState(0)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -183,6 +200,18 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
   durationRef.current = duration
 
   useEffect(() => {
+    if (!proposing) return
+    let live = true
+    const list = (initialPick?.clips ?? []).map((c) => ({ key: newKey(), start: c.start, end: c.end, label: c.label }))
+    setCuts(list)
+    setSaved(snapshot(list))
+    setSelected(list[0]?.key ?? null)
+    if (!localSrc) getWrldFootage().then((all) => { if (live) setExisting(all.filter((c) => c.path === path)) }).catch(() => {})
+    return () => { live = false }
+  }, [path, proposing])
+
+  useEffect(() => {
+    if (proposing) return
     const ctrl = new AbortController()
     getWrldFootageFile(path, ctrl.signal).then((d) => {
       const list = d.clips.map(cutOf)
@@ -347,7 +376,7 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
   }
   const onBarUp = (): void => { drag.current = null }
 
-  const dirty = cuts !== null && snapshot(cuts) !== saved
+  const dirty = cuts !== null && (snapshot(cuts) !== saved || (proposing && notes !== (initialPick?.notes ?? '')))
   const total = sorted.reduce((sum, c) => sum + Math.max(0, hi(c) - lo(c)), 0)
 
   const close = (): void => {
@@ -355,7 +384,24 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
     onClose()
   }
 
+  const propose = async (): Promise<void> => {
+    if (!cuts?.length) return
+    const clips: FootageProposalClip[] = sorted.map((c) => ({ start: c.start, end: c.end, label: c.label.trim() }))
+    if (onPick) { onPick(clips, notes.trim()); onClose(); return }
+    setSaving(true)
+    try {
+      const made = await proposeWrldFootage({ path, clips, notes: notes.trim() })
+      const n = `${clips.length} clip${clips.length === 1 ? '' : 's'}`
+      showAppToast(made.status === 'approved' ? `${n} of ${name} added to WRLD footage` : `${n} of ${name} sent for review`)
+      onClose()
+    } catch (e) {
+      showAppToast(`Couldn't send: ${errorMessage(e, 'request failed')}`, { tone: 'error' })
+      setSaving(false)
+    }
+  }
+
   const save = async (): Promise<void> => {
+    if (proposing) { await propose(); return }
     if (!cuts) return
     setSaving(true)
     try {
@@ -414,7 +460,9 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
               <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
                 <Film size={15} className="text-accent shrink-0" /> WRLD footage
               </h2>
-              <p className="text-[11px] text-text-muted truncate" title={path}>{name}</p>
+              <p className="text-[11px] text-text-muted truncate" title={path}>
+                {name}{proposing && ' · a trusted account reviews new clips before they show'}
+              </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
               {canLock && <LockToggle locked={locked} onClick={toggleLock} />}
@@ -495,6 +543,14 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
                 >
                   {ready && <Filmstrip src={src} duration={duration} />}
                   <div className="absolute inset-0 rounded-lg bg-black/35 pointer-events-none" />
+                  {ready && existing.map((c) => (
+                    <div
+                      key={`x${c.id}`}
+                      title={`Already showing${c.label ? `: ${c.label}` : ''}`}
+                      className="absolute inset-y-2 rounded-md bg-white/15 ring-1 ring-white/30 pointer-events-none"
+                      style={{ left: pct(c.start ?? 0), width: pct((c.end ?? duration) - (c.start ?? 0)) }}
+                    />
+                  ))}
                   {ready && sorted.map((c, i) => {
                     const on = c.key === selected
                     return (
@@ -529,6 +585,11 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
                 <div className="flex justify-between mt-1 text-[10px] tabular-nums text-text-muted">
                   {[0, 0.25, 0.5, 0.75, 1].map((f) => <span key={f}>{ready ? footageTime(duration * f, false) : ''}</span>)}
                 </div>
+                {existing.length > 0 && (
+                  <p className="mt-1.5 text-[11px] text-text-muted">
+                    Already showing (light bands): {existing.map((c) => `${footageTime(c.start ?? 0, false)}–${c.end === null ? 'end' : footageTime(c.end, false)}`).join(', ')}
+                  </p>
+                )}
               </div>
 
               {loadError ? (
@@ -540,6 +601,7 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
                   <p className="text-xs text-text-secondary">
                     Play the video and press <b>Start clip here</b> (I) where a good part begins, then <b>End clip here</b> (O)
                     where it ends. Do it again for every part worth showing. WRLD plays a random stretch of a random clip.
+                    {proposing && ' A trusted account reviews your clips before they show.'}
                   </p>
                   <button onClick={() => { const c: Cut = { key: newKey(), start: null, end: null, label: '' }; setCuts([c]); setSelected(c.key) }}
                     disabled={!ready} className={quiet}>
@@ -598,12 +660,28 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
             <span className="text-[11px] text-text-muted">
               {cuts && sorted.length ? `${sorted.length} clip${sorted.length === 1 ? '' : 's'} · ${footageTime(total, false)} in all` : ''}
             </span>
-            <div className="flex-1" />
+            {proposing && (
+              <input
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                maxLength={1000}
+                placeholder="Note for the reviewer (optional)"
+                className="flex-1 min-w-0 h-8 rounded-lg bg-[var(--fill)] px-2.5 text-xs text-text-primary outline-none focus:ring-1 focus:ring-accent"
+              />
+            )}
+            {!proposing && <div className="flex-1" />}
             <button onClick={close} className={quiet}>Cancel</button>
-            <button onClick={save} disabled={!dirty || saving || !cuts} className={`${button} ${cuts && !sorted.length && savedCount ? 'bg-red-500' : 'bg-accent'} text-white hover:opacity-90`}>
-              {saving && <Loader2 size={12} className="animate-spin" />}
-              {cuts && !sorted.length && savedCount ? 'Take out of WRLD footage' : 'Save'}
-            </button>
+            {proposing ? (
+              <button onClick={save} disabled={saving || !sorted.length} className={`${button} bg-accent text-white hover:opacity-90`}>
+                {saving && <Loader2 size={12} className="animate-spin" />}
+                {onPick ? 'Use these clips' : sorted.length > 1 ? `Propose ${sorted.length} clips` : 'Propose clip'}
+              </button>
+            ) : (
+              <button onClick={save} disabled={!dirty || saving || !cuts} className={`${button} ${cuts && !sorted.length && savedCount ? 'bg-red-500' : 'bg-accent'} text-white hover:opacity-90`}>
+                {saving && <Loader2 size={12} className="animate-spin" />}
+                {cuts && !sorted.length && savedCount ? 'Take out of WRLD footage' : 'Save'}
+              </button>
+            )}
           </div>
         </div>
       )}

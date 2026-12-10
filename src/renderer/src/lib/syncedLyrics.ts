@@ -19,6 +19,8 @@
 // only along their own kind of line), never becomes the lit line while it
 // plays over another, and in word mode it is timed in a pass of its own
 // (SyncPass), since it's sung while the line above is still being tapped.
+// One written above the lyric it's sung over moves under it once stamped
+// there (placeAdlib).
 // Words in brackets inside a line ("I'm still here (yeah)") are adlibs too:
 // that pass taps them, the lyrics pass skips them, but they keep the line's
 // order, since the players light a line's words one after another.
@@ -616,6 +618,32 @@ export const insertLine = (lines: SyncLine[], at: number, text = ''): SyncLine[]
   [...lines.slice(0, at), { text: text.trim(), start: null, end: null, words: null }, ...lines.slice(at)]
 
 export const removeLine = (lines: SyncLine[], i: number): SyncLine[] => lines.filter((_, k) => k !== i)
+
+/**
+ * An adlib line written above the line it's sung over: once its start falls
+ * while the lyric below it is being sung, it moves under that lyric (after
+ * the lyric's own adlibs that start no later), where it reads as a background
+ * line. Adlib lines in between are passed over, so several written above one
+ * lyric each find it. Nothing moves unless the line ends up a background
+ * line. `move` maps an index in `lines` to its index in the result.
+ */
+export function placeAdlib(lines: SyncLine[], i: number): { lines: SyncLine[]; move: (k: number) => number } {
+  const same = { lines, move: (k: number) => k }
+  const l = lines[i]
+  const s = l ? lineStart(l) : null
+  if (!isAdlibLine(l) || s === null || backgroundLines(lines).has(i)) return same
+  let lead = i + 1
+  while (lead < lines.length && (!visible(lines[lead]) || isAdlibLine(lines[lead]))) lead++
+  if (lead >= lines.length) return same
+  const rest = removeLine(lines, i)
+  const owner = lead - 1
+  const bg = backgroundLines(rest)
+  let at = owner + 1
+  while (at < rest.length && bg.get(at) === owner && (lineStart(rest[at]) ?? Infinity) <= s) at++
+  const next = [...rest.slice(0, at), l!, ...rest.slice(at)]
+  if (backgroundLines(next).get(at) !== owner) return same
+  return { lines: next, move: (k) => (k === i ? at : (k < i ? k : k - 1) + ((k < i ? k : k - 1) >= at ? 1 : 0)) }
+}
 
 // ── A generated sync's segments ──
 

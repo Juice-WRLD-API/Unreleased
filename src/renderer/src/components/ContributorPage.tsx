@@ -1,9 +1,9 @@
-﻿import { useEffect, useState, useRef, useId } from 'react'
+﻿import { useEffect, useMemo, useState, useRef, useId } from 'react'
 import ThemedCheckbox from './ThemedCheckbox'
 import {
   Loader2, Check, AlertCircle, LogIn, Clock, XCircle, Upload, Replace, Trash2,
   FolderOpen, ChevronLeft, RefreshCw, FileUp, ArrowRight, FolderSearch, ArrowUpFromLine, X, FolderPlus,
-  Pencil, FolderInput, FolderX,
+  Pencil, FolderInput, FolderX, Film,
 } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import * as userApi from '../lib/userApi'
@@ -17,6 +17,12 @@ import { formatBytes, errorMessage } from '../lib/format'
 import CompProposalList, { CompFilterBar, filterCompProposals, type CompFilterTab } from './CompProposalList'
 import FilePickerModal from './FilePickerModal'
 import { queueCompUploads, cancelCompUpload, COMP_UPLOADS_CHANGED } from '../lib/compUploads'
+import { lazyOverlay } from '../lib/lazyView'
+import type { FootageProposalClip } from '../lib/wrldFootageApi'
+
+// Picks WRLD footage clips out of a video before it is uploaded (propose mode, local file).
+const WrldFootageEditor = lazyOverlay(() => import('./WrldFootageEditor'))
+const VIDEO_RE = /\.(mp4|webm|mov|m4v)$/i
 
 /** Which field the browse modal is currently filling. Upload and a move's
  *  destination name a path that doesn't exist yet, so those browse for a
@@ -82,6 +88,9 @@ export default function ContributorPage(): JSX.Element {
   const [togglingLeakId, setTogglingLeakId] = useState<number | null>(null)
   const [reviewingId, setReviewingId] = useState<ReadonlySet<number>>(new Set())
   const [picker, setPicker] = useState<PickerTarget | null>(null)
+  // WRLD footage clips picked from the video being uploaded; they're proposed once its upload proposal exists.
+  const [footagePick, setFootagePick] = useState<{ clips: FootageProposalClip[]; notes: string } | null>(null)
+  const [footageOpen, setFootageOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // React state lags a render behind, so `submitState` alone can't stop a
   // second call fired in the same tick or during the post-submit cooldown.
@@ -164,6 +173,13 @@ export default function ContributorPage(): JSX.Element {
   // hidden for it entirely.
   const usesPathFields = !isDelete
   const destinationPath = joinPath(destFolder.trim().replace(/\/+$/, ''), destFileName.trim())
+  // One video going into the primary channel can bring WRLD footage clips with it.
+  const footageFile = (isUpload || changeType === 'replace') && !isBatch && selectedFiles.length === 1
+    && isPrimaryChannelSlug(channels, activeChannel) && VIDEO_RE.test(filePath) ? selectedFiles[0] : null
+  const footageSrc = useMemo(() => (footageFile ? URL.createObjectURL(footageFile) : null), [footageFile])
+  useEffect(() => () => { if (footageSrc) URL.revokeObjectURL(footageSrc) }, [footageSrc])
+  // Clips belong to one file: picking another drops them.
+  useEffect(() => { setFootagePick(null) }, [footageFile])
 
   // Switching type drops any files picked under the previous one. The file
   // section is hidden for move/delete/create_folder, so a leftover selection
@@ -239,6 +255,7 @@ export default function ContributorPage(): JSX.Element {
           label: basename(job.path),
           form: buildForm(job.path, job.file),
           bytes: job.file?.size,
+          footage: footageFile && footagePick?.clips.length ? footagePick : undefined,
         })))
       } catch (e) {
         // Without this the latch never clears and the submit button stays dead
@@ -250,6 +267,7 @@ export default function ContributorPage(): JSX.Element {
       }
       setSubmitState('submitted')
       setSelectedFiles([])
+      setFootagePick(null)
       setNotes('')
       setIsNewLeak(false)
       setFileName('')
@@ -552,6 +570,32 @@ export default function ContributorPage(): JSX.Element {
                     name under <span className="font-mono">comp/{cleanFolder || '…'}</span>. Reviewers
                     approve or reject them individually.
                   </p>
+                )}
+                {footageFile && footageSrc && (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-text-secondary">
+                    <button type="button" onClick={() => setFootageOpen(true)}
+                      className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-surface-overlay text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold">
+                      <Film size={13} /> {footagePick ? 'Edit WRLD footage clips' : 'Suggest WRLD footage clips'}
+                    </button>
+                    {footagePick ? (
+                      <>
+                        <span>{footagePick.clips.length} clip{footagePick.clips.length === 1 ? '' : 's'} go for review with the upload</span>
+                        <button type="button" onClick={() => setFootagePick(null)} className="text-text-muted hover:text-red-400">Remove</button>
+                      </>
+                    ) : (
+                      <span className="text-text-muted">Optional: parts of this video WRLD can show while a song has no video</span>
+                    )}
+                  </div>
+                )}
+                {footageOpen && footageFile && footageSrc && (
+                  <WrldFootageEditor
+                    path={filePath}
+                    mode="propose"
+                    src={footageSrc}
+                    initialPick={footagePick ?? undefined}
+                    onPick={(clips, pickNotes) => setFootagePick({ clips, notes: pickNotes })}
+                    onClose={() => setFootageOpen(false)}
+                  />
                 )}
                 <label className="mt-3 flex items-center gap-2 text-xs text-text-secondary cursor-pointer select-none">
                   <ThemedCheckbox checked={isNewLeak} onChange={setIsNewLeak} />

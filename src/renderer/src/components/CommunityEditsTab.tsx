@@ -12,6 +12,8 @@ import {
   CardChip, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
 const PAGE = 50
 const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
@@ -99,6 +101,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
     setActionId(edit.id)
     try {
       applyUpdate(await adminReviewCommunityEdit(edit.id, action, notes[edit.id]))
+      refreshSubmitterStats(edit.submitter_id)
     } catch (e) {
       showAppToast(errorMessage(e, `Couldn't ${action} the edit`))
     } finally {
@@ -111,6 +114,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
     setActionId(edit.id)
     try {
       applyUpdate(await adminReverseCommunityEdit(edit.id))
+      refreshSubmitterStats(edit.submitter_id)
     } catch (e) {
       showAppToast(errorMessage(e, "Couldn't reverse the approval"))
     } finally {
@@ -153,6 +157,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
               eyebrow={<>
                 <span className="font-medium text-text-secondary">{communityEditKindLabel(s.kind)}</span>
                 <span>{s.submitter_username || 'Deleted account'}</span>
+                {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
               title={s.title}
@@ -179,6 +184,8 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
                   )}
                 </div>
               )}
+
+              <SubmitterPanel userId={s.submitter_id} name={s.submitter_username} />
 
               {s.notes && <NoteQuote who={`${s.submitter_username || 'The submitter'} wrote`}>{s.notes}</NoteQuote>}
               {s.review_notes && <NoteQuote who={`Review note${s.reviewer_username ? ` from ${s.reviewer_username}` : ''}`}>{s.review_notes}</NoteQuote>}

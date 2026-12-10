@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import {
   Plus, Trash2, Save, Check, X, Search, Loader2, ChevronLeft, ChevronUp, ChevronDown,
-  Music, Shield, AlertCircle, FolderSearch, Play,
+  Music, Shield, AlertCircle, FolderSearch, Play, Copy,
 } from 'lucide-react'
 import { apiFetch, buildImageUrl, loadAllSongs, songToTrack, toSiteRelativeImageUrl } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
@@ -230,13 +230,15 @@ function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a:
 
 // ── Album detail / edit view ───────────────────────────────────────────────────
 
-function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: {
+function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted, onDuplicate }: {
   album: Album
   artists: Artist[]
   pathIndex: Map<string, JWApiSong>
   onBack: () => void
   onSaved: (a: Album) => void
   onDeleted: () => void
+  /** Makes a copy of the saved album and opens it. */
+  onDuplicate: () => Promise<void>
 }): JSX.Element {
   const [title, setTitle] = useState(album.title)
   const [type, setType] = useState(album.type ?? '')
@@ -250,6 +252,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
   const [addingSong, setAddingSong] = useState(false)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [duplicating, setDuplicating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [imgError, setImgError] = useState(false)
 
@@ -337,6 +340,17 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
     }
   }
 
+  const duplicate = async (): Promise<void> => {
+    setDuplicating(true)
+    setError(null)
+    try {
+      await onDuplicate()
+    } catch (e) {
+      setError(errorMessage(e, 'Could not duplicate this album'))
+      setDuplicating(false)
+    }
+  }
+
   return (
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       <div className="flex items-center gap-2 px-5 md:px-8 pt-6 pb-3 shrink-0">
@@ -351,6 +365,15 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted }: 
         >
           {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
           Delete
+        </button>
+        <button
+          onClick={duplicate}
+          disabled={duplicating || dirty}
+          title={dirty ? 'Save or undo your changes first' : 'Make a copy, filed as a version of this album'}
+          className="h-9 px-4 rounded-full bg-[var(--fill)] text-[var(--text-primary)] hover:bg-[var(--fill-strong)] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-40"
+        >
+          {duplicating ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}
+          Duplicate
         </button>
         <button
           onClick={save}
@@ -575,6 +598,11 @@ export default function AlbumsAdminView(): JSX.Element {
         onBack={() => setSelectedId(null)}
         onSaved={updated => setAlbums(prev => prev.map(a => a.id === updated.id ? updated : a))}
         onDeleted={() => { reload(); setSelectedId(null) }}
+        onDuplicate={async () => {
+          const copy = await albumsApi.duplicateAlbum(selectedAlbum, albums)
+          setAlbums(prev => [...prev, copy])
+          setSelectedId(copy.id)
+        }}
       />
     )
   }

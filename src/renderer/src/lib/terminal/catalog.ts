@@ -1,5 +1,5 @@
 import {
-  adminCreateAlbum, adminDeleteAlbum, adminFetchAlbums, adminUpdateAlbum, albumTracks, fetchAlbums, fetchArtists, makeAlbumDefault, setAlbumEditionOf,
+  adminCreateAlbum, adminDeleteAlbum, adminFetchAlbums, adminUpdateAlbum, albumTracks, duplicateAlbum, fetchAlbums, fetchArtists, makeAlbumDefault, setAlbumEditionOf,
   type AlbumWritePayload, type GroupChange,
 } from '../albumsApi'
 import {
@@ -59,10 +59,10 @@ export const CATALOG_COMMANDS: TermCommand[] = [
   },
   {
     name: 'album', group: 'Admin',
-    usage: 'album [ls [--public]] · show <id> [--public] · new <title> --artist <id> --date YYYY-MM-DD [--type t] [--desc d] [--cover url] [--songs "path|path"] [--version-of <id|none>] · edit <id> [same flags] · default <id> · rm <id>',
-    description: 'Albums (and, with `album artists`, the artists they belong to). `show` prints a tracklist; --songs lists file paths in track order, separated by |. --version-of files an album under another one, which is then the only one of the group listed (none makes it a default again); `default <id>` makes a version the default of its group',
-    covers: ['albumsApi.fetchAlbums', 'albumsApi.fetchArtists', 'albumsApi.adminFetchAlbums', 'albumsApi.adminCreateAlbum', 'albumsApi.adminUpdateAlbum', 'albumsApi.adminDeleteAlbum', 'albumsApi.setAlbumEditionOf', 'albumsApi.makeAlbumDefault'],
-    complete: (before, partial) => (before.length === 0 ? ['ls', 'show', 'artists', 'new', 'edit', 'default', 'rm'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
+    usage: 'album [ls [--public]] · show <id> [--public] · new <title> --artist <id> --date YYYY-MM-DD [--type t] [--desc d] [--cover url] [--songs "path|path"] [--version-of <id|none>] · edit <id> [same flags] · dup <id> [same flags] · default <id> · rm <id>',
+    description: 'Albums (and, with `album artists`, the artists they belong to). `show` prints a tracklist; --songs lists file paths in track order, separated by |. --version-of files an album under another one, which is then the only one of the group listed (none makes it a default again); `default <id>` makes a version the default of its group. `dup` copies an album (tracklist, cover, details) as "<title> (Copy)", filed as a version of the original unless --version-of says otherwise; the flags replace what is copied',
+    covers: ['albumsApi.fetchAlbums', 'albumsApi.fetchArtists', 'albumsApi.adminFetchAlbums', 'albumsApi.adminCreateAlbum', 'albumsApi.adminUpdateAlbum', 'albumsApi.adminDeleteAlbum', 'albumsApi.setAlbumEditionOf', 'albumsApi.makeAlbumDefault', 'albumsApi.duplicateAlbum'],
+    complete: (before, partial) => (before.length === 0 ? ['ls', 'show', 'artists', 'new', 'edit', 'dup', 'default', 'rm'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       const { rest, bool, value } = parseArgs(args, ['title', 'artist', 'date', 'type', 'desc', 'cover', 'songs', 'plays', 'version-of'])
       const sub = (rest.shift() ?? 'ls').toLowerCase()
@@ -108,6 +108,12 @@ export const CATALOG_COMMANDS: TermCommand[] = [
           await groupSaved((failed) => setAlbumEditionOf(list, id, edition_of, failed))
         }
         ctx.print(`updated album #${id}`, 'ok')
+      } else if (sub === 'dup' || sub === 'duplicate' || sub === 'copy') {
+        const id = idArg(rest[0], 'album dup <id> [--title t] [--version-of <id|none>] …')
+        const list = await adminFetchAlbums()
+        const album = list.find((a) => a.id === id) ?? fail(`no album #${id}`)
+        const copy = await duplicateAlbum(album, list, fields)
+        ctx.print(`duplicated #${id} as album #${copy.id} ${copy.title}${copy.edition_of != null ? ` (version of #${copy.edition_of})` : ''}`, 'ok')
       } else if (sub === 'default') {
         // Pointing the group's default at this version swaps the two on the server.
         const id = idArg(rest[0], 'album default <id>')
@@ -121,7 +127,7 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         if (!confirmAction(ctx, `Delete album #${id}?`, bool.has('y'))) return
         await adminDeleteAlbum(id)
         ctx.print(`deleted album #${id}`, 'ok')
-      } else fail('usage: album [ls | show | artists | new | edit | default | rm]')
+      } else fail('usage: album [ls | show | artists | new | edit | dup | default | rm]')
     },
   },
   {

@@ -28,7 +28,7 @@ function controls(mode, text) {
     sel: null, lastStamped: null, stampFinished: false, readOnly: false, syncPass: undefined,
     time: 1.38, seeks: [], toggles: [],
     keyOwners: ['tool'], me: { current: 'tool' }, keyHandler: {},
-    isTyping: () => false, flashOn: () => {},
+    isTyping: () => false, flashOn: () => {}, useRef: current => ({ current }), showAppToast: () => {},
     history: { current: { undo: [], redo: [], group: null, at: 0 } }, expectedLrc: { current: '' },
     shifted: 0, setShifted: n => { state.shifted = n }, setEditing: () => {}, HISTORY_MAX: 300, GROUP_MS: 1200,
   }

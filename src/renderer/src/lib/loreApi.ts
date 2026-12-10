@@ -145,6 +145,8 @@ export interface LoreSuggestion {
   status: LoreSuggestionStatus
   note: string
   changes: LoreSuggestionChanges
+  /** The suggester's account id. Missing from older servers. */
+  user_id?: number
   username: string | null
   reviewer_username: string | null
   review_note: string

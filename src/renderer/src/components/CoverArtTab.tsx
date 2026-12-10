@@ -12,6 +12,8 @@ import {
   CardChip, CardLabel, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
 const PAGE = 50
 const FILTERS: { id: CoverArtStatus | ''; label: string }[] = [
@@ -99,6 +101,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
     setActionId(sub.id)
     try {
       applyUpdate(await adminReviewCoverArt(sub.id, action, notes[sub.id]))
+      refreshSubmitterStats(sub.submitter_id)
     } catch (e) {
       showAppToast(errorMessage(e, `Couldn't ${action} the cover art`))
     } finally {
@@ -111,6 +114,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
     setActionId(sub.id)
     try {
       applyUpdate(await adminReverseCoverArt(sub.id))
+      refreshSubmitterStats(sub.submitter_id)
     } catch (e) {
       showAppToast(errorMessage(e, "Couldn't reverse the approval"))
     } finally {
@@ -156,6 +160,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
                   {s.submitter_is_trusted ? 'Trusted' : 'User'}
                 </span>
                 <span>{s.submitter_username || 'Deleted account'}</span>
+                {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
               title={s.song_name || 'Deleted song'}
@@ -184,6 +189,8 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
                   <FolderOpen size={12} className="shrink-0" /><span className="truncate">{s.comp_path}</span>
                 </CardChip>
               )}
+
+              <SubmitterPanel userId={s.submitter_id} name={s.submitter_username} />
 
               {s.notes && <NoteQuote who={`${s.submitter_username || 'The submitter'} wrote`}>{s.notes}</NoteQuote>}
               {s.review_notes && <NoteQuote who={`Review note${s.reviewer_username ? ` from ${s.reviewer_username}` : ''}`}>{s.review_notes}</NoteQuote>}

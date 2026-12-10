@@ -106,3 +106,86 @@ export async function saveWrldFootageFile(path: string, clips: WrldFootageCut[])
   bump()
   return saved
 }
+
+// Proposals: anyone signed in suggests clips, a trusted account approves them (backend docs/11-admin.md,
+// "WRLD footage proposals"). The video is already in Files, or the proposer's own comp upload of it.
+const PROPOSALS_URL = routeUrl('/accounts/wrld-footage/proposals/')
+
+export type FootageProposalStatus = 'pending' | 'approved' | 'rejected'
+
+export interface FootageProposalClip {
+  start: number | null
+  end: number | null
+  label: string
+}
+
+export interface WrldFootageProposal {
+  id: number
+  path: string
+  /** Set when the video comes with the proposer's own comp upload. */
+  comp_proposal: { id: number; status: string } | null
+  /** False while the video isn't in Files yet (its upload is waiting): approving it fails until it is. */
+  file_ready: boolean
+  clips: FootageProposalClip[]
+  /** The video's clips already showing, for the reviewer. */
+  existing_clips: WrldFootageClip[]
+  notes: string
+  status: FootageProposalStatus
+  username: string | null
+  user_id: number
+  reviewer_username: string | null
+  review_notes: string
+  applied_clip_ids: number[]
+  created_at: string | null
+  reviewed_at: string | null
+}
+
+export interface FootageProposalPage {
+  count: number
+  limit: number
+  offset: number
+  results: WrldFootageProposal[]
+}
+
+export type FootageProposalInput =
+  ({ path: string; comp_proposal?: never } | { comp_proposal: number; path?: never })
+  & { clips: FootageProposalClip[]; notes?: string }
+
+/** Suggests clips. A trusted account's proposal on a video already in Files comes back approved. */
+export async function proposeWrldFootage(input: FootageProposalInput): Promise<WrldFootageProposal> {
+  const made = await authedRequest<WrldFootageProposal>(PROPOSALS_URL, { method: 'POST', body: JSON.stringify(input) }, getToken())
+  if (made.status === 'approved') bump()
+  return made
+}
+
+/** Your own proposals; `queue` (trusted) everyone's, pending unless `status` says otherwise. */
+export function getFootageProposals(opts: { queue?: boolean; status?: FootageProposalStatus | ''; path?: string; limit?: number; offset?: number } = {}, signal?: AbortSignal): Promise<FootageProposalPage> {
+  const q = new URLSearchParams()
+  if (opts.queue) q.set('queue', '1')
+  if (opts.status) q.set('status', opts.status)
+  if (opts.path) q.set('path', opts.path)
+  if (opts.limit) q.set('limit', String(opts.limit))
+  if (opts.offset) q.set('offset', String(opts.offset))
+  const qs = q.toString()
+  return authedRequest(`${PROPOSALS_URL}${qs ? `?${qs}` : ''}`, { signal }, getToken())
+}
+
+export function getFootageProposal(id: number): Promise<WrldFootageProposal> {
+  return authedRequest(`${PROPOSALS_URL}${id}/`, {}, getToken())
+}
+
+/** Takes back your own pending proposal. */
+export async function withdrawFootageProposal(id: number): Promise<void> {
+  await authedRequest(`${PROPOSALS_URL}${id}/`, { method: 'DELETE' }, getToken())
+}
+
+/** Trusted accounts. `clips` on approve replaces the proposed list (a trimmed range, a dropped clip). */
+export async function reviewFootageProposal(
+  id: number, action: 'approve' | 'reject', opts: { notes?: string; clips?: FootageProposalClip[] } = {},
+): Promise<WrldFootageProposal> {
+  const body: Record<string, unknown> = { action, review_notes: opts.notes ?? '' }
+  if (opts.clips) body.clips = opts.clips
+  const done = await authedRequest<WrldFootageProposal>(`${PROPOSALS_URL}${id}/review/`, { method: 'POST', body: JSON.stringify(body) }, getToken())
+  if (done.status === 'approved') bump()
+  return done
+}

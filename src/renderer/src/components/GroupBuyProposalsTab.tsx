@@ -11,6 +11,8 @@ import {
   CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage, RefreshButton,
   ReviewBar, ReviewedLine, useQueueOpen,
 } from './adminQueue'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
 // Group buy proposals from anyone signed in (docs/28-group-buys.md). Trusted
 // accounts (managers of the primary channel, administrators) approve or
@@ -95,6 +97,7 @@ export default function GroupBuyProposalsTab(): JSX.Element {
     setBusy(p.id)
     try {
       await reviewGroupBuyProposal(p.id, action, notes[p.id] ?? '')
+      refreshSubmitterStats(p.editor_id)
       if (action === 'approve') groupBuysChanged()
       setItems((list) => list.filter((x) => x.id !== p.id))
       showAppToast(action === 'approve' ? 'Group buy change applied' : 'Proposal rejected', { tone: 'info' })
@@ -135,12 +138,13 @@ export default function GroupBuyProposalsTab(): JSX.Element {
               leading={<CardThumb><HandCoins size={18} /></CardThumb>}
               eyebrow={<span className="capitalize">{p.change_type === 'create' ? 'New buy' : p.change_type === 'update' ? 'Edit' : 'Removal'}</span>}
               title={p.group_buy_title || p.proposed_data.title || (p.proposed_data.songs?.length ? `${p.proposed_data.songs.length} song(s)` : 'Group buy')}
-              meta={<><span>by {p.editor_username ?? 'someone'}</span><span>{relativeTime(p.created_at)}</span></>}
+              meta={<><span>by {p.editor_username ?? 'someone'}</span>{p.status === 'pending' && <SubmitterBadge userId={p.editor_id} />}<span>{relativeTime(p.created_at)}</span></>}
             >
               <div>
                 <CardLabel>Changes</CardLabel>
                 <Changes p={p} />
               </div>
+              <SubmitterPanel userId={p.editor_id} name={p.editor_username} />
               {p.editor_notes && <NoteQuote who={p.editor_username ?? 'Editor'}>{p.editor_notes}</NoteQuote>}
               {p.status === 'pending' ? (
                 <ReviewBar
