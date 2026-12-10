@@ -12,9 +12,9 @@ export type Category = 'released' | 'unreleased' | 'unsurfaced' | 'recording_ses
 export type ViewMode = 'list' | 'detail' | 'grid'
 // 'lyrics' is the phones' Lyrics tab; desktop searches lyrics from the
 // Discography search box instead.
-export type TrackerTab = 'songs' | 'lyrics' | 'calendar' | 'producers' | 'statistics' | 'files'
-export const TRACKER_TABS: TrackerTab[] = ['songs', 'calendar', 'producers', 'statistics', 'files']
-export const PHONE_TRACKER_TABS: TrackerTab[] = ['songs', 'lyrics', 'calendar', 'producers', 'statistics', 'files']
+export type TrackerTab = 'songs' | 'lyrics' | 'calendar' | 'files'
+export const TRACKER_TABS: TrackerTab[] = ['songs', 'calendar', 'files']
+export const PHONE_TRACKER_TABS: TrackerTab[] = ['songs', 'lyrics', 'calendar', 'files']
 export function isTrackerTab(v: string, phone = false): v is TrackerTab {
   return ((phone ? PHONE_TRACKER_TABS : TRACKER_TABS) as string[]).includes(v)
 }

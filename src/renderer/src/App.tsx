@@ -31,7 +31,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // + mini player) and pad their own ends for it (.pb-dock). Every other view
 // gets that room reserved on `main` instead, so its layout ends above the dock
 // exactly as it did when the dock took up space in the column.
-const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs', 'people', 'collabs', 'catalogue-stats', 'song-web']
+const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs', 'people', 'collabs', 'catalogue-stats', 'song-web', 'statistics']
 // Of those, the ones whose large title draws under the status bar: their own
 // nav bar pads itself by --top-inset (mobile/NavBar). Tracker and Files keep
 // the reserved strip - their search and tabs stay pinned at the top.
@@ -46,7 +46,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'

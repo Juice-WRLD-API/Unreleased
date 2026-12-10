@@ -77,8 +77,10 @@ export const INTEGRATION_COMMANDS: TermCommand[] = [
         ctx.print('pushing your profile (it goes out in a moment)', 'ok')
       } else if (sub.toLowerCase() === 'play') {
         const song = await songFromArg(more.join(' '))
-        await appendPlay({ song: song.id, played_at: new Date().toISOString() })
-        ctx.print(`recorded a listen of ${song.name}`, 'ok')
+        const result = await appendPlay({ song: song.id, played_at: new Date().toISOString() })
+        if (result === 'refused') fail('not recorded: too many plays logged recently, try again later')
+        if (result === 'skipped') ctx.print(`not recorded: ${song.name} was already counted moments ago`, 'dim')
+        else ctx.print(`recorded a listen of ${song.name}`, 'ok')
       } else fail('usage: sync [play <song>]')
     },
   },

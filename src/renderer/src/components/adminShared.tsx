@@ -3,6 +3,8 @@
 import { useState, useMemo, memo } from 'react'
 import { Search, X as XIcon, Copy, Check, Minus, Plus } from 'lucide-react'
 import type { SongEditProposal } from '../lib/userApi'
+import { diffWords } from '../lib/textDiff'
+import { diffLines } from './ChangeDiff'
 
 // A field's raw value, not the JSX rendering of it (which may drop blank
 // lines, truncate, or otherwise reformat for display) - copying is for
@@ -213,6 +215,122 @@ function clipText(s: string, expanded: boolean, collapsedLines: number): { text:
   return { text: s.slice(0, end).replace(/\n$/, ''), hidden }
 }
 
+// Past this many characters a side, the diff falls back to the clipped plain
+// columns: a line and word diff of a multi-MB value isn't worth the wait.
+const DIFF_MAX_CHARS = 150_000
+// Unchanged lines kept around each change while folded.
+const CONTEXT_LINES = 2
+
+type DiffRow =
+  | { kind: 'same'; text: string }
+  | { kind: 'gap'; lines: number }
+  | { kind: 'change'; del: string; add: string }
+
+/** Lines as one text block. A trailing empty line needs a second newline, or
+ *  the block loses it. */
+function block(lines: string[]): string {
+  return lines.join('\n') + (lines.length && lines[lines.length - 1] === '' ? '\n' : '')
+}
+
+/** The rows of a before/after diff: unchanged runs, and changes with the
+ *  removed and added lines side by side. Folded, an unchanged run keeps only
+ *  CONTEXT_LINES next to each change. One row is one element a side, never
+ *  one per line (see FieldDiff). */
+function diffRows(before: string, after: string, folded: boolean): { rows: DiffRow[]; added: number; removed: number; folds: number } {
+  const lines = diffLines(before, after)
+  const rows: DiffRow[] = []
+  let added = 0, removed = 0, folds = 0
+  let k = 0
+  while (k < lines.length) {
+    if (lines[k].kind === 'same') {
+      const start = k
+      while (k < lines.length && lines[k].kind === 'same') k++
+      const run = lines.slice(start, k).map((l) => l.text)
+      const first = start === 0
+      const last = k === lines.length
+      const keepHead = first ? 0 : CONTEXT_LINES
+      const keepTail = last ? 0 : CONTEXT_LINES
+      if (!folded || run.length <= keepHead + keepTail + 1) {
+        rows.push({ kind: 'same', text: block(run) })
+      } else {
+        if (keepHead) rows.push({ kind: 'same', text: block(run.slice(0, keepHead)) })
+        rows.push({ kind: 'gap', lines: run.length - keepHead - keepTail })
+        folds++
+        if (keepTail) rows.push({ kind: 'same', text: block(run.slice(run.length - keepTail)) })
+      }
+    } else {
+      const del: string[] = [], add: string[] = []
+      while (k < lines.length && lines[k].kind !== 'same') {
+        if (lines[k].kind === 'del') del.push(lines[k].text)
+        else add.push(lines[k].text)
+        k++
+      }
+      removed += del.length
+      added += add.length
+      rows.push({ kind: 'change', del: block(del), add: block(add) })
+    }
+  }
+  return { rows, added, removed, folds }
+}
+
+/** One side of a changed row: the words that differ are marked, the rest of
+ *  the line stays plain. */
+function ChangeCell({ del, add, side }: { del: string; add: string; side: 'del' | 'add' }): JSX.Element {
+  const parts = useMemo(() => (del && add ? diffWords(del, add) : null), [del, add])
+  const text = side === 'del' ? del : add
+  const isDel = side === 'del'
+  return (
+    <div className={`min-w-0 px-3 py-0.5 whitespace-pre-wrap break-words ${isDel ? 'bg-red-500/10' : 'bg-emerald-500/10'} ${text ? 'text-text-primary' : ''}`}>
+      {!text ? null : !parts
+        ? <span className={isDel ? 'text-red-500' : 'text-emerald-600'}>{text}</span>
+        : parts.map((p, i) => (
+          p.kind === 'same' ? <span key={i}>{p.text}</span>
+            : (p.kind === 'remove') !== isDel ? null
+              : <span key={i} className={`rounded-sm ${isDel ? 'bg-red-500/30 text-red-500 line-through decoration-red-500/60' : 'bg-emerald-500/30 text-emerald-600'}`}>{p.text}</span>
+        ))}
+    </div>
+  )
+}
+
+function DiffBody({ rows, stacked, onUnfold }: { rows: DiffRow[]; stacked: boolean; onUnfold: () => void }): JSX.Element {
+  const sameCls = 'min-w-0 px-3 py-0.5 whitespace-pre-wrap break-words text-text-muted'
+  const gap = (n: number, key: number) => (
+    <button
+      key={key}
+      onClick={onUnfold}
+      className={`${stacked ? '' : 'col-span-2'} px-3 py-0.5 text-left text-[10px] text-text-muted bg-[var(--fill)] hover:text-text-secondary`}
+    >
+      ⋯ {n} unchanged line{n === 1 ? '' : 's'}
+    </button>
+  )
+  if (stacked) {
+    return (
+      <div className="font-mono leading-relaxed py-1">
+        {rows.map((r, i) => r.kind === 'gap' ? gap(r.lines, i)
+          : r.kind === 'same' ? <div key={i} className={sameCls}>{r.text}</div>
+            : (
+              <div key={i}>
+                {r.del && <ChangeCell del={r.del} add={r.add} side="del" />}
+                {r.add && <ChangeCell del={r.del} add={r.add} side="add" />}
+              </div>
+            ))}
+      </div>
+    )
+  }
+  return (
+    <div className="grid grid-cols-2 font-mono leading-relaxed py-1">
+      {rows.map((r, i) => r.kind === 'gap' ? gap(r.lines, i)
+        : r.kind === 'same' ? [
+          <div key={`${i}b`} className={`${sameCls} border-r border-[var(--border)]`}>{r.text}</div>,
+          <div key={`${i}a`} className={sameCls}>{r.text}</div>,
+        ] : [
+          <div key={`${i}b`} className="border-r border-[var(--border)] min-w-0 grid"><ChangeCell del={r.del} add={r.add} side="del" /></div>,
+          <div key={`${i}a`} className="min-w-0 grid"><ChangeCell del={r.del} add={r.add} side="add" /></div>,
+        ])}
+    </div>
+  )
+}
+
 export function FieldDiff({ fieldKey, before, after, stacked = false }: {
   fieldKey: string; before: unknown; after: unknown
   /** Stacked before/after instead of side-by-side - phone width can't fit two columns. */
@@ -222,18 +340,60 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
   const afterStr  = renderValue(after)
   const unchanged = beforeStr === afterStr
   const isLong    = LONG_KEYS.has(fieldKey) || beforeStr.length > LONG_THRESHOLD || afterStr.length > LONG_THRESHOLD
-  // synced_lyrics is LRC - default expanded so content is visible immediately
-  const [exp, setExp] = useState(!isLong || fieldKey === 'synced_lyrics')
+  // Long fields open folded: only the changed lines and a little context.
+  const [exp, setExp] = useState(!isLong)
   const MAX = fieldKey === 'synced_lyrics' ? 60 : 8
 
-  // Each side is ONE <pre> text node, never one element per line: a lyrics or
-  // LRC proposal runs to thousands of lines, and two columns of per-line
-  // elements mounted in a single synchronous render can lock the machine up.
-  // The copy buttons always carry the full untruncated value.
-  const b = useMemo(() => clipText(beforeStr, exp, MAX), [beforeStr, exp, MAX])
-  const a = useMemo(() => clipText(afterStr, exp, MAX), [afterStr, exp, MAX])
+  // Each side is ONE <pre> text node (or one per diff row), never one element
+  // per line: a lyrics or LRC proposal runs to thousands of lines, and two
+  // columns of per-line elements mounted in a single synchronous render can
+  // lock the machine up. The copy buttons always carry the full untruncated value.
   const hasBefore = before !== undefined && !unchanged
   const sideBySide = hasBefore && !unchanged
+  const diffable = sideBySide && beforeStr.length <= DIFF_MAX_CHARS && afterStr.length <= DIFF_MAX_CHARS
+  const diff = useMemo(() => (diffable ? diffRows(beforeStr, afterStr, !exp) : null), [diffable, beforeStr, afterStr, exp])
+  const b = useMemo(() => clipText(beforeStr, exp, MAX), [beforeStr, exp, MAX])
+  const a = useMemo(() => clipText(afterStr, exp, MAX), [afterStr, exp, MAX])
+  // A diff with nothing folded has nothing to expand; once expanded, still
+  // offer folding back if folding would hide something.
+  const canFold = useMemo(() => (diff && exp ? diffRows(beforeStr, afterStr, true).folds > 0 : false), [diff, exp, beforeStr, afterStr])
+  const showToggle = isLong && (!diff || (exp ? canFold : diff.folds > 0))
+
+  if (diff) {
+    return (
+      <div className="rounded-lg overflow-hidden border border-[var(--border)] text-[11px]">
+        <div className="flex items-center justify-between px-3 py-1.5 bg-surface-raised border-b border-[var(--border)]">
+          <span className="font-mono text-[10px] text-text-muted tracking-tight">{fieldKey.replace(/_/g, ' ')}</span>
+          <div className="flex items-center gap-2">
+            {diff.added + diff.removed > 0 && (
+              <span className="font-mono text-[10px] tabular-nums">
+                <span className="text-emerald-600">+{diff.added}</span>{' '}
+                <span className="text-red-500">−{diff.removed}</span>
+              </span>
+            )}
+            {showToggle && (
+              <button onClick={() => setExp(e => !e)} className="text-[10px] text-accent/70 hover:text-accent">
+                {exp ? 'changes only' : 'show all'}
+              </button>
+            )}
+          </div>
+        </div>
+        <div className={stacked ? 'flex border-b border-[var(--border)]' : 'grid grid-cols-2 border-b border-[var(--border)]'}>
+          <div className={`flex items-center gap-1.5 px-3 py-1 ${stacked ? 'flex-1' : 'border-r border-[var(--border)]'}`}>
+            <Minus size={9} className="text-red-500 shrink-0" />
+            <span className="text-[9px] font-bold uppercase tracking-wide text-red-500 flex-1">Before</span>
+            <CopyButton text={beforeStr} label={`${fieldKey} (before)`} />
+          </div>
+          <div className={`flex items-center gap-1.5 px-3 py-1 ${stacked ? 'flex-1' : ''}`}>
+            <Plus size={9} className="text-emerald-600 shrink-0" />
+            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-600 flex-1">After</span>
+            <CopyButton text={afterStr} label={`${fieldKey} (after)`} />
+          </div>
+        </div>
+        <DiffBody rows={diff.rows} stacked={stacked} onUnfold={() => setExp(true)} />
+      </div>
+    )
+  }
 
   return (
     <div className="rounded-lg overflow-hidden border border-[var(--border)] text-[11px]">

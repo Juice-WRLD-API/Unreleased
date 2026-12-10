@@ -3,8 +3,8 @@ import { useState, useEffect, useCallback, useRef, useMemo, memo, Suspense } fro
 import {
   Search, Loader2, Music2, X, Check, ListPlus, ChevronDown, ChevronLeft,
   ChevronRight, MoreHorizontal, Plus, ListMusic, PackageOpen, Link2, Layers, LayoutGrid,
-  LayoutList, Rows3, Mic2, CalendarDays, Users, AlertTriangle, Pencil, SlidersHorizontal,
-  Filter, CheckCircle2, Circle, ArrowLeft, ArrowUp, ArrowDown, MapPin, BarChart3, HardDrive,
+  LayoutList, Rows3, Mic2, CalendarDays, AlertTriangle, Pencil, SlidersHorizontal,
+  Filter, CheckCircle2, Circle, ArrowLeft, ArrowUp, ArrowDown, MapPin, HardDrive,
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -60,14 +60,13 @@ import GrailButton, { isGrailable } from './GrailButton'
 import { RowRating } from './StarRating'
 import { ListeningDot } from './SongExtras'
 
-const StatisticsPanel = lazyView(() => import('./StatisticsPanel.mobile'))
 // The Files page, embedded as a Tracker tab (it's still its own page too).
 const FilesPanel = lazyView(() => import('./ApiFilesView'))
 
 // ─── Tracker ──────────────────────────────────────────────────────────────────
 // Phone-first rewrite of the catalog browser. Every fetch path is unchanged -
 // infinite scroll, the fetch-everything-then-sort mode, compact version groups,
-// lyric search, the client-side parsing behind the calendar/producer tabs, the
+// lyric search, the client-side parsing behind the calendar tab, the
 // bulk ZIP/playlist/link operations, and the virtual windowing that keeps a
 // 2500-song list mountable. What changed is that none of it is driven by a
 // desktop chrome any more:
@@ -78,7 +77,7 @@ const FilesPanel = lazyView(() => import('./ApiFilesView'))
 //   · the four view modes moved into a sheet instead of a four-icon strip
 //   · long-press starts a selection, and the bulk bar's eight buttons collapse
 //     to four primary actions plus a sheet
-//   · producers/engineers/studios drill down instead of sitting in a side column
+//   · studios drill down instead of sitting in a side column
 //
 // SongContextMenu is left alone deliberately: it already has a bottom-sheet
 // mobile mode and is shared with Liked Songs, Playlists, the Player and WRLD, so
@@ -976,7 +975,7 @@ export default function ApiTrackerView(): JSX.Element {
   const calendarFetchedRef = useRef(false)
 
   useEffect(() => {
-    if ((trackerTab !== 'calendar' && trackerTab !== 'producers') || calendarFetchedRef.current) return
+    if (trackerTab !== 'calendar' || calendarFetchedRef.current) return
     calendarFetchedRef.current = true
     setCalendarLoading(true)
     setCalendarError(null)
@@ -1012,28 +1011,6 @@ export default function ApiTrackerView(): JSX.Element {
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length)
   }, [calendarSongs])
 
-  // `producers`/`engineers` are free text, often several names separated by
-  // commas - split so each person gets an entry instead of grouping by the
-  // combined string. Kept as two groupings so a name in both credits still
-  // appears under each.
-  const groupByNameField = (list: JWApiSong[], field: (s: JWApiSong) => string | null | undefined): [string, JWApiSong[]][] => {
-    const map = new Map<string, JWApiSong[]>()
-    for (const song of list) {
-      const raw = field(song)
-      if (!raw) continue
-      for (const part of raw.split(',')) {
-        const name = part.trim()
-        if (!name) continue
-        if (!map.has(name)) map.set(name, [])
-        map.get(name)!.push(song)
-      }
-    }
-    return [...map.entries()].sort((a, b) => b[1].length - a[1].length)
-  }
-
-  const producersByName = useMemo(() => groupByNameField(calendarSongs, (s) => s.producers), [calendarSongs])
-  const engineersByName = useMemo(() => groupByNameField(calendarSongs, (s) => s.engineers), [calendarSongs])
-
   const eraColorMap = useMemo(() => {
     const map = new Map<string, EraColor>()
     eras.forEach((era, i) => map.set(era.name, ERA_COLOR_PALETTE[i % ERA_COLOR_PALETTE.length]))
@@ -1054,17 +1031,14 @@ export default function ApiTrackerView(): JSX.Element {
   }, [calendarMonth])
 
   const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null)
-  // Studios/producers/engineers drill down into their own screen rather than
+  // Studios drill down into their own screen rather than
   // living in a side column there's no room for.
-  const [detail, setDetail] = useState<{ kind: 'studio' | 'producer' | 'engineer'; name: string } | null>(null)
+  const [detail, setDetail] = useState<{ kind: 'studio'; name: string } | null>(null)
 
   const detailSongs = useMemo(() => {
     if (!detail) return []
-    const source = detail.kind === 'studio' ? calendarByStudio
-      : detail.kind === 'producer' ? producersByName
-      : engineersByName
-    return source.find(([name]) => name === detail.name)?.[1] ?? []
-  }, [detail, calendarByStudio, producersByName, engineersByName])
+    return calendarByStudio.find(([name]) => name === detail.name)?.[1] ?? []
+  }, [detail, calendarByStudio])
 
   const shiftCalendarMonth = (delta: number): void => {
     setCalendarMonth((prev) => {
@@ -1284,10 +1258,10 @@ export default function ApiTrackerView(): JSX.Element {
     let sourceSongs: JWApiSong[] = sortedSongs
     if (trackerTab === 'lyrics') {
       sourceSongs = lyricsAll
-    } else if (trackerTab === 'calendar' || trackerTab === 'producers') {
+    } else if (trackerTab === 'calendar') {
       sourceSongs = detail
         ? detailSongs
-        : trackerTab === 'calendar' && selectedDateKey
+        : selectedDateKey
           ? (calendarByDate.get(selectedDateKey) ?? [])
           : [song]
     } else if (compactView) {
@@ -1509,8 +1483,6 @@ export default function ApiTrackerView(): JSX.Element {
     { key: 'songs', label: 'Songs', icon: Music2 },
     { key: 'lyrics', label: 'Lyrics', icon: Mic2 },
     { key: 'calendar', label: 'Overview', icon: CalendarDays },
-    { key: 'producers', label: 'Credits', icon: Users },
-    { key: 'statistics', label: 'Statistics', icon: BarChart3 },
     { key: 'files', label: 'Files', icon: HardDrive },
   ]
 
@@ -1523,9 +1495,7 @@ export default function ApiTrackerView(): JSX.Element {
     : trackerTab === 'lyrics'
       ? debouncedLyricsQuery.trim() ? `${lyricsCount.toLocaleString()} matches` : 'Search the catalog by lyric'
       : trackerTab === 'calendar' ? `${calendarByDate.size.toLocaleString()} recording dates`
-      : trackerTab === 'statistics' ? 'Catalog and play counts'
-      : trackerTab === 'files' ? 'Browse the API file channels'
-      : `${producersByName.length} producers · ${engineersByName.length} engineers`
+      : 'Browse the API file channels'
 
   const viewLabel = compactView ? 'Version groups' : viewMode === 'list' ? 'List' : viewMode === 'detail' ? 'Detailed' : 'Grid'
 
@@ -1547,7 +1517,7 @@ export default function ApiTrackerView(): JSX.Element {
           <div className="flex-1 min-w-0">
             <h1 className="text-title3 text-text-primary truncate">{detail.name}</h1>
             <p className="text-footnote text-text-secondary truncate">
-              {detail.kind === 'studio' ? 'Recorded here' : detail.kind === 'producer' ? 'Produced' : 'Engineered'}
+              Recorded here
               {' · '}{detailSongs.length} song{detailSongs.length === 1 ? '' : 's'}
             </p>
           </div>
@@ -1808,42 +1778,6 @@ export default function ApiTrackerView(): JSX.Element {
         <Suspense fallback={spinner('Loading files…')}>
           <FilesPanel embedded />
         </Suspense>
-      ) : trackerTab === 'statistics' ? (
-        <Suspense fallback={spinner('Loading statistics…')}>
-          <StatisticsPanel onOpenEra={(era) => { setEraFilter(new Set([era])); setTrackerTab('songs') }} />
-        </Suspense>
-      ) : trackerTab === 'producers' ? (
-        <div className="flex-1 overflow-y-auto overscroll-contain px-4 pt-2 pb-dock">
-          {calendarLoading ? spinner('Loading credits…')
-            : calendarError ? emptyState(<X size={24} className="text-text-muted" />, `Failed to load: ${calendarError}`)
-            : producersByName.length === 0 && engineersByName.length === 0
-              ? emptyState(<Users size={24} className="text-text-muted" />, 'No producer or engineer credits found')
-            : (
-              <>
-                {([['producer', 'Producers', producersByName], ['engineer', 'Engineers', engineersByName]] as const).map(([kind, label, list]) => (
-                  list.length > 0 && (
-                    <div key={kind} className="mb-4">
-                      <p className="text-footnote font-semibold text-text-secondary mb-1">{label}</p>
-                      {list.map(([name, songsFor]) => (
-                        <button
-                          key={name}
-                          onClick={() => setDetail({ kind, name })}
-                          className="w-full flex items-center gap-3 py-3 text-left active:bg-surface-overlay rounded-xl px-1 -mx-1"
-                        >
-                          <span className="w-9 h-9 rounded-full bg-surface-overlay flex items-center justify-center shrink-0 text-text-muted text-[13px] font-semibold">
-                            {name.slice(0, 1).toUpperCase()}
-                          </span>
-                          <span className="flex-1 min-w-0 truncate text-text-primary text-[15px]">{name}</span>
-                          <span className="text-text-muted text-xs tabular-nums">{songsFor.length}</span>
-                          <ChevronRight size={16} className="text-text-muted shrink-0" />
-                        </button>
-                      ))}
-                    </div>
-                  )
-                ))}
-              </>
-            )}
-        </div>
       ) : (
         /* ── Songs ─────────────────────────────────────────────────────────── */
         <div
