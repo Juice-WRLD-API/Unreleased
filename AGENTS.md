@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.168** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.169** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -692,6 +692,36 @@ propose, reviewed in admin tab `song-links`, and their view counts are
 refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
 `SOUNDCLOUD_CLIENT_ID`), never from the client.
 
+**Discovery.** People, Collaborations, Catalogue stats and the Song web
+(backend `juicewrld/people.py`, `discovery_views.py`, `docs/36-discovery.md`;
+client `lib/discoveryApi.ts`; pages `people` at `/people` and `/people/<slug>`,
+`collabs` at `/collaborations`, `catalogue-stats` at `/stats/catalogue`,
+`song-web` at `/web`, all in the side menu's Discography group; admin tab
+`person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
+`songweb`). `manage.py build_people` (hourly from `run.sh` /
+`run-status.ps1`) rebuilds the people index from the songs' credit fields
+(and gallery covers' artists, on a server with the cover gallery): names
+split on `, & / ;` and newlines and fold by `person_key` (NFKC, invisible
+characters dropped, casefold, every non-word character removed), so
+spelling twins become one person. Fix a wrong fold with an alias or a merge
+(trusted edit, or an approved suggestion), never a special case in the
+splitter; an alias change reruns the build. Credits a trusted account adds
+(`source='editor'`) survive rebuilds, the rest are rebuilt, and leakers come
+only from those (songs carry no "leaked by" text). The song page's credits
+(`CreditSection` in `SongDetails.tsx`) link names through `CreditNames`,
+which looks them up in `/people/names/` with `personKey` from
+`discoveryApi.ts`; keep that in step with the backend's `person_key`, or
+names quietly stop linking. Open a person with `openPerson`
+(`lib/peopleNav.ts`): it sets `peopleSlug` before `setActiveView`, for the
+same reason as Albums, and from a pop-out asks the main window
+(`open-person`). On `file:` the slug lives only in the store. Collaborations,
+stats and the graph are cached on the server (`DISCOVERY_CACHE_KEYS`, cleared
+by the build). The song web is laid out only in
+`lib/songWebLayout.worker.ts` and cached in IndexedDB by the graph's `hash`
+(bump `LAYOUT_VERSION` when the layout changes); a worker failure shows
+Retry, never a main-thread layout. Songs the BPM/key analysis hasn't reached
+have no tempo or key, so those links and charts say "data coming".
+
 ---
 
 ## 5. The in-app terminal must keep up with the UI
@@ -1043,6 +1073,18 @@ entries that stop being true.
   strip must step aside: App leaves its strip out on the terminal page, whose
   header is the drag strip, and Sidebar drops its strips under a fullscreen
   terminal.
+
+- 2026-12-04: On `web`, `IS_MOBILE` is `IS_IOS || IS_ANDROID` (the native
+  builds), not phone browsers, so the first Discovery port showed phone
+  browsers the desktop layout. Phone layouts on `web` branch on
+  `useIsMobile()`. A page that draws its own phone frame (compact bar,
+  `LargeTitle inset="bar"`, a `pb-dock` scroller) must be on
+  `MOBILE_SCROLL_UNDER` and `MOBILE_BLEED_TOP` in `App.tsx`, or `main` reserves
+  the status strip and the dock height a second time. Also,
+  `terminal:check-coverage` reads `indexedDB.open(` as a call to the socket
+  modules' `open()`, so a `lib/` function that uses IndexedDB shows up as an
+  unreached request; give it a `NOT_APPLICABLE` entry, as
+  `songWeb.songWebLayout` has.
 
 - 2026-12-02: Open editing made the API report `is_editor` true for every
   signed-in account (so old app versions keep their edit buttons). Anything

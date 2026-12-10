@@ -34,7 +34,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -64,6 +64,10 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/socials') return 'socials'
   if (pathname === '/community') return 'community'
   if (pathname === '/groupbuys') return 'groupbuys'
+  if (pathname === '/people' || pathname.startsWith('/people/')) return 'people'
+  if (pathname === '/collaborations') return 'collabs'
+  if (pathname === '/stats/catalogue') return 'catalogue-stats'
+  if (pathname === '/web') return 'song-web'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -177,6 +181,10 @@ const LoreView = lazyView(() => import('./components/LoreView'))
 const SocialsView = lazyView(() => import('./components/SocialsView'))
 const CommunityView = lazyView(() => import('./components/CommunityView'))
 const GroupBuysView = lazyView(() => import('./components/GroupBuysView'))
+const PeopleView = lazyView(() => import('./components/PeopleView'))
+const CollaborationsView = lazyView(() => import('./components/CollaborationsView'))
+const CatalogueStatsView = lazyView(() => import('./components/CatalogueStatsView'))
+const SongWebView = lazyView(() => import('./components/SongWebView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -236,6 +244,10 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'thanks' ? <ThankYouView />
       : v === 'status' ? <StatusView />
       : v === 'groupbuys' ? <GroupBuysView />
+      : v === 'people' ? <PeopleView />
+      : v === 'collabs' ? <CollaborationsView />
+      : v === 'catalogue-stats' ? <CatalogueStatsView />
+      : v === 'song-web' ? <SongWebView />
       : v === 'grails' ? <GrailsView />
       : v === 'lore' ? <LoreView />
       : v === 'socials' ? <SocialsView />

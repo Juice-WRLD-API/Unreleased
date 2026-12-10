@@ -34,6 +34,7 @@ import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
+import { openPerson } from '../lib/peopleNav'
 import { FullTrack, OfflineTrackMeta, Track } from '../types'
 import SongContextMenu, { openInFiles } from './SongContextMenu'
 import { openSongPage } from '../lib/songPage'
@@ -2217,6 +2218,8 @@ export default function Player(): JSX.Element {
     'tracker-search': (arg) => { if (typeof arg === 'string') openTrackerSearch(arg) },
     // "Song page" from a pop-out (Song info, the mini player's song menu).
     'open-song-page': (arg) => { if (typeof arg === 'number' && arg > 0) useStore.getState().openSongPage(arg) },
+    // Credit links (a producer's page) from a pop-out window.
+    'open-person': (arg) => { if (typeof arg === 'string') openPerson(arg) },
   }
   useEffect(() => {
     const el = (window as any).electron
