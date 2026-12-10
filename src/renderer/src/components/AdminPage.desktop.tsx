@@ -35,6 +35,7 @@ import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
+import PersonSuggestionsTab from './PersonSuggestionsTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
 import AdminSidebar from './AdminSidebar'
 import {
@@ -65,7 +66,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'ip-blocklist', 'api-keys'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'person-fixes', 'ip-blocklist', 'api-keys'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -124,7 +125,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'song-links', 'footage-proposals', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'song-links', 'person-fixes', 'footage-proposals', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -346,6 +347,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('song-links') && (
           <div className={tab === 'song-links' ? 'h-full' : 'hidden'}>
             <SongLinksAdminTab />
+          </div>
+        )}
+        {visited.has('person-fixes') && (
+          <div className={tab === 'person-fixes' ? 'h-full' : 'hidden'}>
+            <PersonSuggestionsTab />
           </div>
         )}
         {visited.has('api-keys') && (

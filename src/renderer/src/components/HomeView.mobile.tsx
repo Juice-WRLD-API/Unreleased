@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign } from 'lucide-react'
+import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
+import { openPeopleList } from '../lib/peopleNav'
 import { useStore } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
@@ -398,6 +399,27 @@ export default function HomeViewMobile(): JSX.Element {
                 label="Official socials"
                 sub="His estate's accounts and Live Free 999"
                 onClick={() => setActiveView('socials')}
+              />
+              <GroupedRow
+                icon={Contact}
+                iconColor={BLUE}
+                label="People"
+                sub="Producers, engineers and everyone else credited"
+                onClick={openPeopleList}
+              />
+              <GroupedRow
+                icon={Handshake}
+                iconColor={BLUE}
+                label="Collaborations"
+                sub="Every artist billed with him"
+                onClick={() => setActiveView('collabs')}
+              />
+              <GroupedRow
+                icon={ChartPie}
+                iconColor={BLUE}
+                label="Catalogue stats"
+                sub="The catalogue in numbers"
+                onClick={() => setActiveView('catalogue-stats')}
               />
               {showTools && (
                 <>

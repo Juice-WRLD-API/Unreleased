@@ -59,6 +59,12 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
   { view: 'lore', label: 'Juice Lore', icon: <BookOpenText size={18} />, defaultHidden: true },
   { view: 'socials', label: 'Official socials', icon: <AtSign size={18} />, defaultHidden: true },
+  { view: 'people', label: 'People', icon: <Contact size={18} />, defaultHidden: true },
+  { view: 'collabs', label: 'Collaborations', icon: <Handshake size={18} />, defaultHidden: true },
+  { view: 'catalogue-stats', label: 'Catalogue stats', icon: <ChartPie size={18} />, defaultHidden: true },
+  // The map needs room and a pointer: kept out of the phone nav
+  // (MOBILE_HIDDEN_VIEWS), and a phone opening /web gets a note (SongWebView).
+  { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →
@@ -107,7 +113,7 @@ const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | 
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['lore', 'socials'],
+  discography: ['people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
   'community-group': ['community', 'grails', 'groupbuys', 'news'],
   me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }

@@ -46,6 +46,10 @@ export const DownloadAppView = lazyView(() => import('../components/DownloadAppV
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
+export const PeopleView = lazyView(() => import('../components/PeopleView'))
+export const CollaborationsView = lazyView(() => import('../components/CollaborationsView'))
+export const CatalogueStatsView = lazyView(() => import('../components/CatalogueStatsView'))
+export const SongWebView = lazyView(() => import('../components/SongWebView'))
 export const GrailsView = lazyView(() => import('../components/GrailsView'))
 export const LoreView = lazyView(() => import('../components/LoreView'))
 export const SocialsView = lazyView(() => import('../components/SocialsView'))
@@ -97,6 +101,10 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
   groupbuys: () => import('../components/GroupBuysView'),
+  people: () => import('../components/PeopleView'),
+  collabs: () => import('../components/CollaborationsView'),
+  'catalogue-stats': () => import('../components/CatalogueStatsView'),
+  'song-web': () => import('../components/SongWebView'),
   grails: () => import('../components/GrailsView'),
   lore: () => import('../components/LoreView'),
   socials: () => import('../components/SocialsView'),

@@ -33,13 +33,14 @@ const ICONS: Partial<Record<AdminTab, LucideIcon>> = {
   'group-buys': HandCoins,
   'ip-blocklist': ShieldBan,
   'song-links': Link2,
+  'person-fixes': Contact,
   'api-keys': KeyRound,
   logs: ScrollText,
 }
 
 // A tab missing from every group (a new one) lands in System.
 const GROUPS: { label: string; ids: AdminTab[] }[] = [
-  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'group-buys', 'song-links', 'footage-proposals', 'applications', 'reports', 'feedback'] },
+  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'group-buys', 'song-links', 'person-fixes', 'footage-proposals', 'applications', 'reports', 'feedback'] },
   { label: 'Manage', ids: ['users', 'channels', 'news-channels', 'eras', 'comp-replace', 'beta', 'thanks', 'wrld-footage'] },
   { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'ip-blocklist', 'api-keys', 'logs'] },
 ]
