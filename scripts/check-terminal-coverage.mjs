@@ -83,6 +83,9 @@ const NOT_APPLICABLE = {
   'tierlistSync.fullSync': 'syncs the tier list page’s local copy through a React hook; the same endpoints are reached by the tierlist command',
   'tierlistSync.pushChanges': 'as fullSync',
   'catalogSync.initCatalogSync': 'startup hook that runs the same Sync passes as `offline now`',
+  'presenceApi.startPresence': "the main window's 30 s heartbeat loop; one heartbeat is `listening ping`",
+  'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
+  'presenceApi.useOnlineCount': 'React hook over the online count `listening` prints',
 }
 
 // Bare fetch() calls outside lib/ that are not calls to the app's API.

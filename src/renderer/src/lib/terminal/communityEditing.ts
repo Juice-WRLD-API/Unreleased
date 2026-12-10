@@ -9,8 +9,8 @@ import { asJson, fail, idArg, parseArgs, table, type TermCommand } from './types
 // Community editing from the terminal (backend docs/45-community-editing.md):
 // a song's change history, the edits waiting for review, and votes on them.
 // `history` was already the terminal's command history (and a chat command),
-// so a song's page history lives under `songhistory`. Contributors this week
-// are `leaderboard --week`.
+// so a song's page history lives under `songhistory`. The missing-info board
+// is `missing list`; contributors this week are `leaderboard --week`.
 
 async function songIdFor(words: string[]): Promise<{ id: number; name: string }> {
   const arg = words.join(' ').trim()

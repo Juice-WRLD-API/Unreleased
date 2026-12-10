@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.164** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.165** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -540,7 +540,7 @@ every card's id into one `GET /accounts/admin/submitters/?ids=` per tick
 
 **Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; desktop Help menu, web phones' Home). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits; administrators can do the same from the page's From repo button or `lore reseed`, backed by `/lore/reseed/`, once the backend with the new files is deployed). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
 
-**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. It shipped ahead of song page extras (day 5), so the page has no Missing info tab yet; it comes back with day 5 (see `../ROLLOUT.md`).
+**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. Its Missing info tab (`MissingBoard`) lists songs from `GET /juicewrld/songs/missing/` (song page extras) and opens the editor on the missing field.
 
 **Menu layouts.** The docked side menu (left or right, not the pill) shows
 every page in fixed sections (Archive, Listen, Social, More; the menu
@@ -646,6 +646,30 @@ its search (`TrackerBeats`, `lib/beatIndex.ts`). To run a search from
 anywhere, call `openTrackerSearch` (`lib/trackerNav.ts`), which also works
 from Song info's pop-out. Terminal: `tracker <query>` (not `search`, a chat
 slash command), `beats [query]`.
+
+**Song page extras.** Five blocks on the track page and Song info (backend
+`juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
+`lib/presenceApi.ts`, `lib/songExtrasApi.ts`, UI `components/SongExtras.tsx`;
+terminal `listening`, `related`, `missing`, `links`, `link`). **Listening
+now**: presence lives in Redis (`juicewrld/presence.py`, 75 s TTL, memory
+fallback), fed by one heartbeat from the main window only (`startPresence`
+in `App`: every 30 s while visible, plus on song change); pop-outs and
+other surfaces read through `useListeningCount` / `useOnlineCount`, which
+share one store and batch the ids they watch. Never beat from a second
+window or a component, or a person counts twice. **Also played** comes from
+`SongRelated` rows that `manage.py build_song_extras` fills daily (started by
+`run.sh` / `run-status.ps1`); **recorded the same day** reads
+`Song.recorded_on`, which `Song.save` keeps in step with `record_dates`
+(the first exact single day, `songDates`' label rules; ranges and `[?]`
+days give none). **Missing facts** come from the song detail's `missing`
+(or `songMissingFacts` on list rows) and open the editor on that field:
+`openSongEditor(id, field)` hands the field to `lib/editorFocus.ts`, and the
+editor takes it once the song loads and focuses the row tagged
+`data-edit-field`. Give a new fact row that attribute. **Video links**
+(`SongLink`, YouTube and SoundCloud only) are proposed by anyone who can
+propose, reviewed in admin tab `song-links`, and their view counts are
+refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
+`SOUNDCLOUD_CLIENT_ID`), never from the client.
 
 ---
 

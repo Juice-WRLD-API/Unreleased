@@ -35,6 +35,8 @@ export interface JWApiSong {
   id: number
   public_id?: number | null
   name: string
+  /** Song detail only: facts the page still lacks (docs/33-song-page-extras.md). */
+  missing?: string[]
   original_key?: string | null
   track_titles: string[]
   path: string

@@ -68,6 +68,7 @@ import { isOfflineCopyUnreadable } from '../lib/offlineCopies'
 import { clearNotifications } from '../lib/notificationHistory'
 import { setNotificationsSignedIn } from '../lib/notificationSocket'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
+import { requestEditorField } from '../lib/editorFocus'
 import { setLikedSongIds } from '../lib/searchLookups'
 import { claimGrails } from '../lib/grailsApi'
 
@@ -951,7 +952,8 @@ interface AppActions {
   setPendingEditorSongId: (id: number | null) => void
   // "Edit this song" from anywhere � desktop opens the pop-out editor
   // window, web navigates to the in-app editor view.
-  openSongEditor: (songId: number) => void
+  /** `field`: open on that box (an API field name, e.g. "producers"). */
+  openSongEditor: (songId: number, field?: string) => void
   setPendingEditProposal: (p: { id: number; songId: number | null; proposedData: Record<string, unknown>; editorNotes: string } | null) => void
   setPendingLocalEditTrack: (track: LibraryTrack | null) => void
   // "Edit metadata" on a local track from anywhere � desktop opens the
@@ -3045,11 +3047,11 @@ export const useStore = create<AppStore>((set, get, store) => ({
   closeBulkEditor: () => set({ bulkEdit: null }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
-  openSongEditor: (songId) => {
+  openSongEditor: (songId, field) => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const el = (window as any).electron
     if (el?.openFloatWindow && get().popoutWindows.editor) {
-      el.openFloatWindow('editor', { songId })
+      el.openFloatWindow('editor', field ? { songId, field } : { songId })
       return
     }
     // Pop-outs render whichever view their URL names � they have no in-app
@@ -3057,10 +3059,11 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // how "Edit" in a pop-out song-info window used to be a dead button).
     // Hand it to the main window instead, same as the attach button does.
     if (IS_FLOAT_WINDOW) {
-      el?.windowSyncSend?.({ type: 'attach', target: { view: 'editor', songId } })
+      el?.windowSyncSend?.({ type: 'attach', target: { view: 'editor', songId, field } })
       el?.focusMainWindow?.()
       return
     }
+    requestEditorField(field ?? null, songId)
     set({ pendingEditorSongId: songId })
     get().setActiveView('editor')
   },

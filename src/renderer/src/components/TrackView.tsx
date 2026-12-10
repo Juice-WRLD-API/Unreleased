@@ -14,6 +14,7 @@ import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { SongHistory } from './SongHistory'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
+import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 
 // Public track page - a real, shareable URL for a single song (unlike an
 // in-app chat share card, which only ever renders inside this app). Fetched
@@ -110,6 +111,7 @@ export default function TrackView(): JSX.Element {
           <p className="text-text-muted text-[11px] uppercase tracking-widest font-semibold mb-1">{categoryLabel}</p>
           <h1 className="text-text-primary text-xl font-bold truncate" title={track.title}>{track.title}</h1>
           <p className="text-text-muted text-sm truncate">{track.artist}{song.era?.name ? ` · ${song.era.name}` : ''}{duration !== '0:00' ? ` · ${duration}` : ''}</p>
+          <ListeningPill songId={song.id} className="mt-2" />
 
           {(song.album || song.producers || song.engineers || hasBeatCredits(song)) && (
             <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-1 text-xs">
@@ -155,8 +157,12 @@ export default function TrackView(): JSX.Element {
               )}
             </div>
           </div>
+
+          <MissingFacts song={song} className="mt-3" />
         </div>
         <SongHistory songId={song.id} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
+        <SongRelatedRows songId={song.id} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
+        <SongLinksCard songId={song.id} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
         {/* Comments posted from here carry no time; the player's panel offers one. */}
         <SongRatings songId={song.id} base={song} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
         <SongGroupBuys songId={song.id} songName={track.title} className="mt-4 rounded-2xl border border-[var(--border)] bg-surface-raised p-4" />
