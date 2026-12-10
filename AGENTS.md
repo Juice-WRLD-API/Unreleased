@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.163** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.164** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -513,8 +513,8 @@ The ranking is cached ~90 s server-side, so the page lays your own toggle
 over the cached count (`useLiveCount`). `group=song` folds a version group
 into one row counted by distinct people. The Tracker's `sort:grails` reads
 the store's counts; `trackerSearch` must not import the store. `is:grailed`
-(through `isSongGrailed`) comes with the Tracker's `is:` / `has:` flags, which
-haven't shipped yet; phones' Tracker ignores `sort:` tokens.
+goes through `isSongGrailed` (see Search fields); phones' Tracker ignores
+`sort:` tokens.
 
 **Admin console layout.** `AdminPage` is a grouped glass sidebar
 (`AdminSidebar.tsx`: Review / Manage / System, with pending badges) beside
@@ -583,6 +583,8 @@ block shows on the next load; keep blocklist state out of anything cached there.
 
 **WRLD skin** (`app` and `web`, the default since 2026-12-09). Skin `wrld` (`backdrop: 'wrld'` in `lib/skins.ts`) puts WRLD's background behind every page: `html.skin-wrld` restyles `AmbientBackdrop` to WRLD's blurred, dimmed cover, and `WrldSkinBackdrop` runs WRLD's visualizer over it with WRLD's settings. One engine serves both that backdrop and the WRLD tab (`lib/wrldSkinEngine.ts`), because building a second engine on the switch stuttered; don't give WRLD its own engine while the skin is on. In the tab WRLD only takes over the layout: its background is left out (`data-wrld-clear`) and the canvases stay in the backdrop, so the scene runs on unbroken. Fullscreen WRLD keeps its own background and moves the canvases into its portal. Every way into WRLD now has an entrance: the player bar's slide, or from anything else a cross-fade set up in `setActiveView` (`fadeIntoWrld` in `lib/wrldExpand.ts`), which keeps the page being left mounted under WRLD and, under the skin, fades it out. The cross-fade also leaves a fading copy of the player bar (`ghostPlayerBar`), and the visualizer eases its focus, intensity and protected areas toward each new layout (`easeLayout` in `lib/viz`), so the handover from the backdrop to WRLD doesn't snap. Feed layouts through `setLayoutProvider`; don't bypass the easing. WRLD's engine draws in a worker (`new Visualizer(…, { offThread: true })`; `lib/viz/core.ts` is the drawing, `worker.ts` hosts it, `index.ts` stays on the page with the audio taps, layout reads and artwork sampling, and posts them over), because a view mounting on the main thread (~70 ms for Home in a dev build) froze the always-moving scene into a hitch on every page switch. Profiled 2026-12-10 at 144 Hz over 8 switches: the page missed 21-26 frames, the worker 0-3. A 30 fps cap or a pause on switches helped nothing and 30 fps judders at 144 Hz; don't bring them back. The canvases are placeholders once transferred: never touch their size or context on the page, and move them in the DOM freely (fullscreen does). A worker that fails to load or throws drops back to drawing on the page with new canvases and the last state replayed (`dropWorker`). The Desktop curtain still draws on its page. Every device was moved to this skin once (`initialTheme` in `useStore`, localStorage `wrldSkinApplied`); the first account sync after that keeps it over the server's older theme unless `user_settings.wrld_skin_applied` says another device already did the switch. `web` differs: the page left for WRLD stays mounted under it (App's `bgView`), so WRLD keeps its own background there (`seeThrough` is false in `WrldView.desktop`) and `WrldVisualizer` moves the borrowed engine's canvases into WRLD, as fullscreen does on `app`; phones get the skin's backdrop colors but no backdrop visualizer, and `fadeIntoWrld` does nothing without the desktop player bar. Desktop Discography has no Lyrics tab any more (lyrics are searched from its search box), but the web phones keep theirs (`PHONE_TRACKER_TABS`, `isTrackerTab(v, true)`).
 
+**BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
+
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
@@ -623,6 +625,27 @@ tables: `HeardleMatch`, `HeardleQueueEntry` and `HeardleVersusStats` carry a
 Wordle and HiLo client is `lib/versusSocket.ts` + `GameVersusPanel`, chosen
 through `VersusPicker` (Heardle's Versus tab and the hub). Mount one versus
 panel at a time: each opens the socket, and two would both take the pairing.
+
+**Search fields** (backend `docs/41-search.md`). The Tracker's
+`field:"value"` syntax (`lib/trackerSearch.ts`) also reads what a song was
+made from: `beat:`, `loop:`, `midi:`, `kit:`, `pack:` come from
+`instrumentals` through `lib/beatCredits.ts` (labels are often glued onto the
+previous word or run together on one line; test changes against
+`scripts/beat-credits.test.cjs` and the live `/songs/?all=true`), `og:` from
+`file_names`. `bpm:` takes ranges and falls back to the tempo in the beat's
+name, since `bpm` is empty until the BPM/key analysis runs. `key:` is the
+musical key (`song.key`); the tracker key `original_key` is `trackerkey:`.
+`has:` / `is:` are flags; `is:liked` reads `lib/searchLookups.ts`, which the
+store fills, and `is:grailed` reads `isSongGrailed`, so the search never
+imports a store. `has:groupbuy` also reads `lib/searchLookups.ts`, filled by
+`groupBuySongIds`. `has:snippets` comes back with day 3 (`snippet_count`; see
+`../ROLLOUT.md`). Parsed credits
+are cached per song object (`songBeatCredits`), so typing never reparses.
+There is no app-wide search box: the Beats group lives in the Tracker under
+its search (`TrackerBeats`, `lib/beatIndex.ts`). To run a search from
+anywhere, call `openTrackerSearch` (`lib/trackerNav.ts`), which also works
+from Song info's pop-out. Terminal: `tracker <query>` (not `search`, a chat
+slash command), `beats [query]`.
 
 ---
 

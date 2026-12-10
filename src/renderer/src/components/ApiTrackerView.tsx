@@ -42,7 +42,10 @@ import { useVirtualWindow, useVariableVirtualWindow } from '../hooks/useVirtualW
 import { runLog } from '../lib/runLog'
 import { showAppToast } from '../lib/appToast'
 import { formatDuration, displayDate, dateSortValue, compareDates } from '../lib/format'
-import { parseSearchQuery, matchesFieldFilters, filterApiFields, textMatches } from '../lib/trackerSearch'
+import { parseSearchQuery, matchesFieldFilters, filterApiFields, filterWants, textMatches } from '../lib/trackerSearch'
+import { groupBuySongIds } from '../lib/groupBuysApi'
+import { TRACKER_SEARCH_EVENT, fieldToken } from '../lib/trackerNav'
+import TrackerBeats from './TrackerBeats'
 import { displaySongName } from '../lib/songPrefs'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { loadEraFullNames, eraLabel, listEras } from '../lib/eras'
@@ -2384,6 +2387,20 @@ export default function ApiTrackerView(): JSX.Element {
     return () => window.removeEventListener('popstate', onPopState)
   }, [resetSongs])
 
+  // openTrackerSearch (song page beat links, the Beats strip, the terminal)
+  // while this view is already up.
+  useEffect(() => {
+    const onSearch = (e: Event): void => {
+      const q = (e as CustomEvent<string>).detail ?? ''
+      setTrackerTab('songs')
+      setSearch(q)
+      setDebouncedSearch(q)
+      resetSongs()
+    }
+    window.addEventListener(TRACKER_SEARCH_EVENT, onSearch)
+    return () => window.removeEventListener(TRACKER_SEARCH_EVENT, onSearch)
+  }, [resetSongs])
+
   useEffect(() => {
     apiFetch<JWApiStats>('/stats/').then(setStats).catch(console.error)
     // /eras/ is paginated (34 across 2 pages) - going through the shared loader
@@ -2471,12 +2488,29 @@ export default function ApiTrackerView(): JSX.Element {
   // them and re-sort when they change.
   const grailCounts = useGrailsStore((s) => (activeOrderField === 'grails' ? s.counts : null))
   useEffect(() => { if (activeOrderField === 'grails') void useGrailsStore.getState().loadCounts() }, [activeOrderField])
+  // `is:liked` and `has:groupbuy` read lib/searchLookups.ts, `is:grailed` the
+  // grails store: load what they need and re-filter when it changes.
+  const wantsLiked = filterWants(parsedSearch.filters, 'is', 'liked')
+  const likedForSearch = useStore((s) => (wantsLiked ? s.likedTrackIds : null))
+  const wantsGrailed = filterWants(parsedSearch.filters, 'is', 'grailed')
+  const grailedMap = useGrailsStore((s) => (wantsGrailed ? s.grailed : null))
+  useEffect(() => { if (wantsGrailed) void useGrailsStore.getState().loadMine() }, [wantsGrailed])
+  const wantsGroupBuys = filterWants(parsedSearch.filters, 'has', 'groupbuy')
+  const [groupBuysLoaded, setGroupBuysLoaded] = useState(0)
+  useEffect(() => {
+    if (!wantsGroupBuys) return
+    let cancelled = false
+    groupBuySongIds().then(() => { if (!cancelled) setGroupBuysLoaded((n) => n + 1) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [wantsGroupBuys])
+
   const songs = useMemo(
     () => (renamedHits.length ? [...catalog, ...renamedHits] : catalog)
       .filter((s) => matchesFilters(s) && matchesFieldFilters(s, parsedSearch.filters)),
     // searchPrefs: a title:"..." filter matches renames too.
+    // likedForSearch / grailedMap / groupBuysLoaded: is:liked, is:grailed, has:groupbuy.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [catalog, renamedHits, matchesFilters, parsedSearch.filters, searchPrefs],
+    [catalog, renamedHits, matchesFilters, parsedSearch.filters, searchPrefs, likedForSearch, grailedMap, groupBuysLoaded],
   )
 
   // Only the title sort reads the prefs, so other sorts don't re-run on every
@@ -2589,7 +2623,7 @@ export default function ApiTrackerView(): JSX.Element {
     return sorted
     // searchPrefs: the haystack's displaySongName reads renames.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, libraryFilter, matchesFilters, linkSessionEdit, searchPrefs])
+  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, libraryFilter, matchesFilters, linkSessionEdit, searchPrefs, likedForSearch, grailedMap, groupBuysLoaded])
 
   useEffect(() => {
     const el = listScrollRef.current
@@ -2980,6 +3014,11 @@ export default function ApiTrackerView(): JSX.Element {
               </button>
             )}
           </div>
+
+          <TrackerBeats
+            query={parsedSearch.freeText}
+            onPick={(name) => { const q = fieldToken('beat', name); setSearch(q); setDebouncedSearch(q); resetSongs() }}
+          />
 
           {/* Second row - mobile-only category select (desktop uses the filter popover above) */}
           <div className="md:hidden flex items-center gap-2 flex-wrap">

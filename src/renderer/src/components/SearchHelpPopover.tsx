@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { PopLayer } from './PopLayer'
 import { Info } from 'lucide-react'
-import { SEARCH_FIELD_HELP, SORT_HELP_KEYS } from '../lib/trackerSearch'
+import { SEARCH_FIELD_HELP, SORT_HELP_KEYS, HAS_WORDS, IS_WORDS } from '../lib/trackerSearch'
 import { FILE_SEARCH_HELP } from '../lib/fileSearch'
 
 const CODE = 'text-text-secondary bg-surface-overlay px-1 py-0.5 rounded'
@@ -92,6 +92,16 @@ export default function SearchHelpPopover({ onClose, kind = 'songs' }: { onClose
               Columns: {SORT_HELP_KEYS.join(', ')}.
               Plain words there also search lyrics (shown under the results), and
               {' '}<code className={CODE}>lyrics:"hold me"</code> lists only songs whose lyrics match.
+            </p>
+          )}
+          {kind !== 'files' && (
+            <p className="text-text-muted text-xs mb-2.5 leading-snug">
+              <code className={CODE}>beat</code>, <code className={CODE}>loop</code>, <code className={CODE}>midi</code>,{' '}
+              <code className={CODE}>kit</code> and <code className={CODE}>pack</code> search what a song was made from;{' '}
+              <code className={CODE}>og</code> its OG file names. <code className={CODE}>bpm</code> takes a range
+              (<code className={CODE}>bpm:140-160</code>, <code className={CODE}>bpm:&gt;150</code>) and falls back to
+              the tempo in the beat's name. <code className={CODE}>has:</code> {HAS_WORDS.join(', ')}.{' '}
+              <code className={CODE}>is:</code> {IS_WORDS.join(', ')}. Commas mean "any of".
             </p>
           )}
           <div className="grid grid-cols-1 gap-1">

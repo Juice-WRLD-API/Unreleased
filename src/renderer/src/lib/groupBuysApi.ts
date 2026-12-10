@@ -7,6 +7,7 @@
 import { apiRequest, authedRequest } from './apiClient'
 import { routeUrl } from './apiServers'
 import { getToken } from './userApi'
+import { setGroupBuySongIds } from './searchLookups'
 
 const BASE = routeUrl('/groupbuys/')
 const PROPOSALS = `${BASE}proposals/`
@@ -231,7 +232,27 @@ export function onGroupBuysChanged(listener: () => void): () => void {
 /** Call after an edit lands: drops the per-song cache and tells open views to reload. */
 export function groupBuysChanged(): void {
   songCache.clear()
+  songIdsJob = null
+  setGroupBuySongIds(null)
   changeListeners.forEach((l) => l())
+}
+
+let songIdsJob: Promise<Set<number>> | null = null
+
+/** Every song id with a group buy (fakes left out), for the Tracker's
+ *  `has:groupbuy`. Loaded once and kept until an edit lands; it also fills
+ *  lib/searchLookups.ts. */
+export function groupBuySongIds(): Promise<Set<number>> {
+  if (!songIdsJob) {
+    const job = fetchAllGroupBuys().then((buys) => {
+      const ids = new Set(buys.flatMap((b) => (b.songs ?? []).map((s) => s.id)))
+      if (songIdsJob === job) setGroupBuySongIds(ids)
+      return ids
+    })
+    job.catch(() => { if (songIdsJob === job) songIdsJob = null })
+    songIdsJob = job
+  }
+  return songIdsJob
 }
 
 /** A song's buys, fakes included (marked), cached until an edit lands. */

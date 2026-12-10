@@ -45,8 +45,14 @@ export interface JWApiSong {
   recording_locations?: string | null
   record_dates?: string | null
   bitrate?: string | null
-  bpm?: number | null
+  /** Text on the server ("150", "142.5"); older payloads and forms used numbers. */
+  bpm?: string | number | null
   key?: string | null
+  /** Where bpm/key came from; see lib/bpmKey.ts (docs/40-bpm-and-key.md). */
+  bpm_source?: BpmKeySource | null
+  key_source?: BpmKeySource | null
+  bpm_confidence?: number | null
+  key_confidence?: number | null
   additional_information?: string | null
   file_names?: string | null
   instrumentals?: string | null
@@ -63,6 +69,9 @@ export interface JWApiSong {
   category: 'released' | 'unreleased' | 'unsurfaced' | 'recording_session'
   lyrics: string | null
   synced_lyrics: string | null
+  /** On list rows, which leave the lyrics out (older servers omit them). */
+  has_lyrics?: boolean
+  has_synced_lyrics?: boolean
   leak_type: string | null
   date_leaked: string | null
   album?: string | null
@@ -1145,3 +1154,5 @@ export function songSearchPageUrl(title: string | null | undefined): string | un
   if (!q) return undefined
   return `${PLAYER_SITE}/tracker?q=${encodeURIComponent(q)}`
 }
+
+export type BpmKeySource = 'editor' | 'analysis' | 'filename' | ''
