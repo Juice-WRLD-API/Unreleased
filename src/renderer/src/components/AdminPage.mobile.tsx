@@ -36,6 +36,7 @@ import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
+import ApiKeysAdminTab from './ApiKeysAdminTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -185,7 +186,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'ip-blocklist' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -343,6 +344,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('song-links') && canReviewCoverArt && (
           <div className={tab === 'song-links' ? 'h-full' : 'hidden'}>
             <SongLinksAdminTab />
+          </div>
+        )}
+        {visited.has('api-keys') && (
+          <div className={tab === 'api-keys' ? 'h-full' : 'hidden'}>
+            <ApiKeysAdminTab />
           </div>
         )}
         {visited.has('logs') && (

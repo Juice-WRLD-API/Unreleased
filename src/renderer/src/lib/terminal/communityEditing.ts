@@ -1,10 +1,10 @@
 import { useStore } from '../../store/useStore'
 import {
-  fieldLabel, getPublicProposals, getSongHistory, getSongHistoryField, historyValueText, setProposalVote,
-  type HistoryChange, type SuggestionSort,
+  fieldLabel, getPublicProposalDetail, getPublicProposals, getSongHistory, getSongHistoryField, historyValueText,
+  setProposalVote, type HistoryChange, type PendingChange, type SuggestionSort,
 } from '../communityApi'
 import { completeSongs, songFromArg } from './player'
-import { asJson, fail, idArg, parseArgs, table, type TermCommand } from './types'
+import { asJson, fail, idArg, parseArgs, table, type TermCommand, type TermCtx } from './types'
 
 // Community editing from the terminal (backend docs/45-community-editing.md):
 // a song's change history, the edits waiting for review, and votes on them.
@@ -33,7 +33,28 @@ function changeLine(c: HistoryChange): string {
   return `  ${fieldLabel(c.field)}: ${before ? oneLine(before, 40) : '(empty)'} → ${after ? oneLine(after, 40) : '(empty)'}`
 }
 
-const SUGGESTION_SUBS = ['vote', 'unvote']
+function printPending(ctx: TermCtx, c: PendingChange, creating: boolean): void {
+  const before = historyValueText(c.before)
+  const after = historyValueText(c.after)
+  const multiline = before.includes('\n') || after.includes('\n') || before.length + after.length > 120
+  if (!multiline) {
+    ctx.print(creating ? `  ${fieldLabel(c.field)}: ${after || '(empty)'}` : `  ${fieldLabel(c.field)}: ${before || '(empty)'} → ${after || '(empty)'}`, 'plain')
+  } else {
+    ctx.print(`  ${fieldLabel(c.field)}:`, 'plain')
+    if (!creating) {
+      ctx.print('  before:', 'dim')
+      ctx.print(before || '(empty)', 'plain')
+    }
+    ctx.print(creating ? '  value:' : '  after:', 'dim')
+    ctx.print(after || '(empty)', 'plain')
+  }
+  if ('now' in c) {
+    const now = historyValueText(c.now)
+    ctx.print(`  (the song has changed since this was sent${now.includes('\n') || now.length > 80 ? '' : `; it now says: ${now || '(empty)'}`})`, 'dim')
+  }
+}
+
+const SUGGESTION_SUBS = ['show', 'vote', 'unvote']
 
 export const COMMUNITY_EDITING_COMMANDS: TermCommand[] = [
   {
@@ -80,7 +101,7 @@ export const COMMUNITY_EDITING_COMMANDS: TermCommand[] = [
   {
     name: 'suggestions', group: 'Editor',
     usage: 'suggestions [--sort votes|new] [--song S] [--page N] [--json]',
-    description: 'Edits waiting for review, everyone’s, with votes. Vote with suggestion vote <id>.',
+    description: 'Edits waiting for review, everyone’s, with votes. See one with suggestion show <id>, vote with suggestion vote <id>.',
     covers: ['communityApi.getPublicProposals'],
     run: async (args, ctx) => {
       const { bool, value } = parseArgs(args, ['sort', 'song', 'page'])
@@ -108,16 +129,32 @@ export const COMMUNITY_EDITING_COMMANDS: TermCommand[] = [
   },
   {
     name: 'suggestion', group: 'Editor',
-    usage: 'suggestion vote|unvote <id>',
-    description: 'Vote for an edit waiting for review (or take your vote back). Not your own.',
-    covers: ['communityApi.setProposalVote'],
+    usage: 'suggestion show|vote|unvote <id> [--json]',
+    description: [
+      'An edit waiting for review: see what it changes, then vote for it (or take your vote back). Not your own.',
+      '  suggestion show 9001     every field it changes, before → after',
+      '  suggestion vote 9001     back it',
+    ].join('\n'),
+    covers: ['communityApi.setProposalVote', 'communityApi.getPublicProposalDetail'],
     complete: (before, partial) => (before.length === 0 ? SUGGESTION_SUBS.filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       const { rest, bool } = parseArgs(args)
       const sub = rest[0]?.toLowerCase()
-      if (sub !== 'vote' && sub !== 'unvote') fail('usage: suggestion vote|unvote <id>')
+      if (sub !== 'show' && sub !== 'vote' && sub !== 'unvote') fail('usage: suggestion show|vote|unvote <id>')
       if (!useStore.getState().account) fail('sign in first (login)')
-      const id = idArg(rest[1], 'suggestion vote|unvote <id>')
+      const id = idArg(rest[1], `suggestion ${sub} <id>`)
+      if (sub === 'show') {
+        const d = await getPublicProposalDetail(id, ctx.signal)
+        if (asJson(ctx, bool.has('json'), d)) return
+        const who = d.mine ? 'you' : d.author?.name ?? 'someone'
+        ctx.print(`#${d.id}  ${d.title || '(untitled)'}  ${d.change_type}  by ${who}  ${d.vote_count} ${d.vote_count === 1 ? 'vote' : 'votes'}${d.voted ? ' (yours included)' : ''}`, 'plain')
+        if (d.summary) ctx.print(`“${d.summary}”`, 'dim')
+        if (d.change_type === 'delete') { ctx.print('  removes this song from the catalogue', 'plain'); return }
+        if (!d.changes.length) { ctx.print('  nothing here differs from what the song says now', 'dim'); return }
+        for (const c of d.changes) printPending(ctx, c, d.change_type === 'create')
+        if (!d.mine) ctx.print(`vote: suggestion ${d.voted ? 'unvote' : 'vote'} ${d.id}`, 'dim')
+        return
+      }
       const res = await setProposalVote(id, sub === 'vote')
       if (asJson(ctx, bool.has('json'), res)) return
       ctx.print(`${res.voted ? 'voted for' : 'took your vote back from'} #${id} · ${res.vote_count} ${res.vote_count === 1 ? 'vote' : 'votes'}`, 'ok')

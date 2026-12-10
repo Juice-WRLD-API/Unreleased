@@ -37,6 +37,7 @@ import { toFileUrl } from '../lib/fileTypes'
 import { IS_IOS, IS_MOBILE } from '../lib/platform'
 import { iosEqKey, iosEqSettings, renderIosEq, type IosEqSettings } from '../lib/iosEqRender'
 import { FullTrack, Track } from '../types'
+import { openSongPage } from '../lib/songPage'
 import { lazyOverlay } from '../lib/lazyView'
 import EqualizerPanel from './EqualizerPanel'
 import { Sheet } from './mobile/Sheet'
@@ -3029,7 +3030,9 @@ export default function Player(): JSX.Element {
               >
                 {radioFmActive && radioFmNowPlaying
                   ? radioFmNowPlaying.title
-                  : (currentTrack?.title || 'Not playing')}
+                  : currentSongId != null && currentTrack
+                    ? <button onClick={() => openSongPage(currentSongId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button>
+                    : (currentTrack?.title || 'Not playing')}
               </p>
               <div className="flex items-center gap-0 shrink-0">
                 {currentSongId != null && (

@@ -261,7 +261,9 @@ export default function App(): JSX.Element {
         return
       }
       const view = getViewFromPath(path)
-      useStore.setState({ activeView: view })
+      // The song page reads its id from the store (see openSongPage).
+      if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
+      else useStore.setState({ activeView: view })
       // Playlists keeps its open playlist selected across tab switches (it
       // doesn't unmount cleanly otherwise), so a mount-time read of ?id=
       // alone can't catch a bare back/forward navigation while already on

@@ -14,6 +14,7 @@ import { clockTime } from '../lyrics/scene'
 import { DEFAULT_LIGHT, hsbToRgb, type HSB } from '../light/engine'
 import { Live, page, seeThrough, dragToMove, menuOnRightClick, frosted, justDragged, escapeText, clockText, type DesktopTrack } from './page'
 import { icons } from './icons'
+import { onHoverEdge, onHoverMove } from '../hoverMove'
 
 const live = new Live()
 
@@ -218,8 +219,8 @@ class Bar {
       }, 80)
     })
     const strip = $('.strip', host)
-    strip.addEventListener('pointerenter', () => { this.hovered = true; this.paintTime(); this.timeLeft.classList.add('shown'); this.progress.classList.add('thick') })
-    strip.addEventListener('pointerleave', () => { this.hovered = false; if (this.scrub == null) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') } })
+    onHoverEdge(strip, 'enter', () => { this.hovered = true; this.paintTime(); this.timeLeft.classList.add('shown'); this.progress.classList.add('thick') })
+    onHoverEdge(strip, 'leave', () => { this.hovered = false; if (this.scrub == null) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') } })
     this.progress.addEventListener('pointerdown', (event) => {
       if (!((live.state.track?.duration ?? 0) > 0)) return
       event.stopPropagation()
@@ -836,13 +837,13 @@ function render(): void {
 // ---- pointer ----
 
 const carousel = $('#carousel')
-carousel.addEventListener('pointermove', (event) => {
+onHoverMove(carousel, (event) => {
   if (live.settings?.player.lyricsOpen) { if (hoveredKey) { hoveredKey = null; render() } return }
   const hit = cards.hit(event.clientX, event.clientY)
   if ((hit?.key ?? null) !== hoveredKey) { hoveredKey = hit?.key ?? null; render() }
   cards.lean(hit?.key ?? null, hit?.spot ?? null)
 })
-carousel.addEventListener('pointerleave', () => { if (hoveredKey) { hoveredKey = null; render() } cards.lean(null, null) })
+onHoverEdge(carousel, 'leave', () => { if (hoveredKey) { hoveredKey = null; render() } cards.lean(null, null) })
 carousel.addEventListener('click', (event) => {
   // A click on the lyrics themselves is theirs (their menu is a right-click), not the cards'.
   if (justDragged() || onLyrics(event.clientX, event.clientY)) return

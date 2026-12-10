@@ -1,46 +1,62 @@
+import { copyText } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
-import { Play, Loader2, Music2, ChevronLeft, Share2, Download, Check } from 'lucide-react'
-import { useStorePick } from '../store/useStore'
-import { getSongById, songToTrack, buildStreamUrl, CATEGORY_LABELS, JWApiSong } from '../lib/juicewrldApi'
+import { Play, Loader2, Music2, ChevronLeft, Share2, Download, Check, Clock, Pencil, MoreHorizontal, ListEnd, Info } from 'lucide-react'
+import { useStore, useStorePick } from '../store/useStore'
+import { getSongById, songToTrack, buildStreamUrl, buildImageUrl, resolvePrefCoverUrl, parseDuration, CATEGORY_LABELS, JWApiSong } from '../lib/juicewrldApi'
 import { isSessionEditPlaceholder } from '../lib/sessionEditLinksMirror'
 import { resolveTrackFile } from '../lib/sessionEditsApi'
 import { trackShareUrl } from '../lib/platform'
 import { formatDuration } from '../lib/format'
-import { AlbumArtThumbnail } from './AlbumArtThumbnail'
+import { openSongPage } from '../lib/songPage'
+import { useCanEdit } from '../hooks/useChannelRoles'
+import { ProgressiveCover } from './ProgressiveCover'
 import SongComments from './SongComments'
 import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { SongHistory } from './SongHistory'
-import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
-import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import { ListeningPill, MissingFacts, SongRelatedRows } from './SongExtras'
+import { SongFacts, SongLyrics, SongReportButtons, altTitlesOf } from './SongDetails'
+import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 
-// Public track page - a real, shareable URL for a single song (unlike an
-// in-app chat share card, which only ever renders inside this app). Fetched
-// by internal song id, the same id every other surface already fetches
-// `/songs/{id}/` with (see juicewrldApi.ts) - no separate public identifier
-// needed. See seo.ts (noindex - one URL per song is a lot of near-duplicate
-// pages, not worth it in Google) and server/social-preview.mjs (per-track
-// Discord/Twitter unfurl - that service re-fetches the same song server-side
-// since this component's tags only ever reach a JS-executing visitor).
+// A song's page: everything Song info shows, laid out as a page, plus a real
+// shareable URL (/track/<id>; unlike an in-app chat share card, which only
+// ever renders inside this app). Fetched by internal song id, the same id
+// every other surface fetches `/songs/{id}/` with (see juicewrldApi.ts). See
+// seo.ts (noindex - one URL per song is a lot of near-duplicate pages, not
+// worth it in Google) and server/social-preview.mjs (per-track
+// Discord/Twitter unfurl). Open it with openSongPage (lib/songPage.ts).
 function trackIdFromPath(pathname: string): number | null {
   const m = pathname.match(/^\/track\/(\d+)\/?$/)
   return m ? Number(m[1]) : null
 }
 
+const CARD = 'glass-card relative rounded-2xl p-4'
+
 export default function TrackView(): JSX.Element {
-  const { playTrack, setActiveView } = useStorePick('playTrack', 'setActiveView')
-  // Read once on mount: TrackView stays mounted behind WRLD while the URL
-  // moves to /wrld, so re-deriving this per render would lose the id.
-  const [songId] = useState(() => trackIdFromPath(window.location.pathname))
+  const { playTrack, playNext, addToQueue, setActiveView, previousView } = useStorePick('playTrack', 'playNext', 'addToQueue', 'setActiveView', 'previousView')
+  const signedIn = useStore((s) => !!s.account)
+  const canEdit = useCanEdit()
+  // The store carries the id (file:// has no path, and the path moves to
+  // /wrld while this page stays mounted under WRLD); a link opened straight
+  // into /track/<id> before the store knows it falls back to the path.
+  const storeId = useStore((s) => s.songPageId)
+  const [pathId] = useState(() => trackIdFromPath(window.location.pathname))
+  const songId = storeId ?? pathId
+  const pref = useStore((s) => (songId != null ? s.songPrefs[songId] : undefined))
 
   const [song, setSong] = useState<JWApiSong | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [menu, setMenu] = useState<SongContextMenuState | null>(null)
 
   useEffect(() => {
+    setSong(null)
+    setError(false)
+    setMenu(null)
     if (songId == null) { setError(true); setLoading(false); return }
+    setLoading(true)
     let cancelled = false
     getSongById(songId)
       .then((s) => { if (!cancelled) setSong(s) })
@@ -48,6 +64,16 @@ export default function TrackView(): JSX.Element {
       .finally(() => { if (!cancelled) setLoading(false) })
     return () => { cancelled = true }
   }, [songId])
+
+  const back = (): void => setActiveView(previousView && previousView !== 'track' ? previousView : 'api-tracker')
+  const backButton = (
+    <button
+      onClick={back}
+      className="relative z-10 flex items-center gap-0.5 -ml-1.5 mb-3 px-1 py-1 rounded-lg text-accent text-[15px] hover:opacity-80 transition-opacity"
+    >
+      <ChevronLeft size={20} /> Back
+    </button>
+  )
 
   if (loading) {
     return (
@@ -61,112 +87,158 @@ export default function TrackView(): JSX.Element {
     return (
       <div className="flex-1 flex flex-col items-center justify-center gap-3 text-text-muted">
         <Music2 size={40} className="opacity-20" />
-        <p className="text-subhead md:text-sm md:tracking-normal">Track not found.</p>
+        <p className="text-sm">Song not found.</p>
         <button
-          onClick={() => setActiveView('api-tracker')}
-          className="flex items-center gap-1.5 text-accent md:text-text-muted hover:text-text-primary text-body md:text-sm md:tracking-normal max-md:active:opacity-60 transition-colors mt-1"
+          onClick={back}
+          className="flex items-center gap-1.5 text-text-muted hover:text-text-primary text-sm transition-colors mt-1"
         >
-          <ChevronLeft size={15} /> Back to app
+          <ChevronLeft size={15} /> Back
         </button>
       </div>
     )
   }
 
   const track = songToTrack(song)
-  const duration = formatDuration(track.duration)
+  const seconds = parseDuration(song.length)
   const categoryLabel = CATEGORY_LABELS[song.category] ?? song.category
+  const coverUrl = resolvePrefCoverUrl(pref?.cover_url) ?? buildImageUrl(song.image_url)
+  const title = pref?.name || song.name
+  const altTitles = altTitlesOf(song)
   // Same rule as SongContextMenu's isUnplayable - unsurfaced songs and
   // pathless sessions have no audio to play or download.
   const isUnplayable = song.category === 'unsurfaced' || (song.category === 'recording_session' && !track.path)
   const canPlay = !!track.path && !isUnplayable
+  const eyebrow = [categoryLabel, song.era?.name].filter(Boolean).join(' · ')
 
   const handleShare = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(trackShareUrl(songId))
+      await copyText(trackShareUrl(songId))
       setCopied(true)
       setTimeout(() => setCopied(false), 2500)
     } catch {}
   }
 
-  const btnSecondary = 'flex-1 flex items-center justify-center gap-2 px-4 h-11 md:h-auto md:py-2.5 rounded-full bg-[var(--fill)] md:bg-surface-overlay text-text-primary text-subhead md:text-sm md:tracking-normal font-semibold hover:bg-surface-highest max-md:active:bg-[var(--fill-strong)] transition-colors'
+  const suggestEdit = (): void => {
+    if (!signedIn) { useStore.getState().setShowUserAuth(true); return }
+    useStore.getState().openSongEditor(song.id)
+  }
+
+  const primary = 'flex items-center justify-center gap-2 h-11 md:h-9 px-6 rounded-lg text-[13px] font-semibold bg-accent text-white hover:opacity-90 transition-opacity'
+  const secondary = 'flex items-center justify-center gap-2 h-11 md:h-9 px-4 rounded-lg text-[13px] font-medium bg-[var(--fill)] text-text-primary hover:bg-[var(--fill-strong)] max-md:active:bg-[var(--fill-strong)] transition-colors'
+  const round = 'w-11 h-11 md:w-9 md:h-9 flex items-center justify-center rounded-full bg-[var(--fill)] text-text-primary hover:bg-[var(--fill-strong)] transition-colors'
 
   return (
-    // my-auto rather than justify-center: with the comments below, a centered
-    // column taller than the view would cut its top off out of scroll reach.
-    <div className="flex-1 flex flex-col items-center min-h-0 overflow-y-auto px-4 py-8 pb-player">
-      <div className="w-full max-w-sm my-auto">
-        <button
-          onClick={() => setActiveView('api-tracker')}
-          className="flex items-center gap-1.5 text-accent md:text-text-muted hover:text-text-primary text-body md:text-sm md:tracking-normal max-md:active:opacity-60 transition-colors mb-3"
-        >
-          <ChevronLeft size={15} /> Back to app
-        </button>
-
-        <div className="rounded-[28px] md:rounded-2xl md:border md:border-[var(--border)] bg-[var(--grouped)] md:bg-surface-raised p-5 md:shadow-2xl">
-          <div className="aspect-square w-full rounded-xl overflow-hidden bg-surface-overlay mb-4">
-            <AlbumArtThumbnail track={track} fill res={512} className="w-full h-full" />
+    <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto relative isolate pb-player">
+        {/* The cover's colors washed over the page top, as on an album's page. */}
+        {coverUrl && (
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
+            <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
           </div>
+        )}
+        <div className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1200px] mx-auto">
+          {backButton}
 
-          <p className="text-footnote font-semibold text-accent md:text-text-muted md:text-[11px] md:uppercase md:tracking-widest mb-1">{categoryLabel}</p>
-          <h1 className="text-title2 md:text-xl md:font-bold md:tracking-normal text-text-primary truncate" title={track.title}>{track.title}</h1>
-          <p className="text-subhead md:text-sm md:tracking-normal text-text-secondary md:text-text-muted truncate">{track.artist}{song.era?.name ? ` · ${song.era.name}` : ''}{duration !== '0:00' ? ` · ${duration}` : ''}</p>
-          <ListeningPill songId={song.id} className="mt-2" />
-
-          {(song.album || song.producers || song.engineers || hasBeatCredits(song)) && (
-            <div className="mt-3 pt-3 border-t border-[var(--separator)] md:border-[var(--border)] space-y-1 text-footnote md:text-xs md:tracking-normal">
-              {song.album && <p className="truncate"><span className="text-text-muted">Album: </span><span className="text-text-primary">{song.album}</span></p>}
-              {song.producers && <p className="truncate"><span className="text-text-muted">Producers: </span><span className="text-text-primary">{song.producers}</span></p>}
-              {song.engineers && <p className="truncate"><span className="text-text-muted">Engineers: </span><span className="text-text-primary">{song.engineers}</span></p>}
-              <BeatCreditLinks song={song} compact />
+          <header className="flex flex-col items-center text-center md:flex-row md:items-end md:text-left gap-5 md:gap-8">
+            <div className="w-[min(68vw,260px)] md:w-[240px] aspect-square shrink-0 rounded-xl overflow-hidden shadow-[0_12px_40px_rgba(0,0,0,0.28)] ring-1 ring-[var(--border)] bg-[var(--fill)]">
+              {coverUrl
+                ? <ProgressiveCover src={coverUrl} alt={title} className="w-full h-full object-cover" />
+                : <div className="w-full h-full flex items-center justify-center"><Music2 size={56} className="text-text-muted opacity-30" /></div>}
             </div>
-          )}
-
-          <div className="flex flex-col gap-2 mt-5">
-            {canPlay && (
-              <button
-                onClick={() => playTrack(track, [track])}
-                className="flex items-center justify-center gap-2 px-6 h-12 md:h-auto md:py-3 rounded-full bg-accent text-black text-headline md:text-sm md:font-bold md:tracking-normal hover:scale-[1.02] active:scale-95 transition-transform md:shadow-lg"
-              >
-                <Play size={17} fill="currentColor" /> Play
-              </button>
-            )}
-            <GrailButton songId={song.id} category={song.category} variant="pill" />
-            <div className="flex gap-2">
-              <button onClick={handleShare} className={btnSecondary}>
-                {copied ? <Check size={15} /> : <Share2 size={15} />} {copied ? 'Copied' : 'Copy link'}
-              </button>
-              {canPlay && (
-                <a
-                  href={track.streamUrl ?? buildStreamUrl(track.path)}
-                  download={`${track.title}.mp3`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={btnSecondary}
-                  onClick={(e) => {
-                    // A session not yet looked up only has its marker as an
-                    // href - find its file first, then follow that.
-                    const a = e.currentTarget
-                    if (!isSessionEditPlaceholder(a.getAttribute('href') ?? undefined)) return
-                    e.preventDefault()
-                    resolveTrackFile(track).then(({ url }) => { a.href = url; a.click() }, console.error)
-                  }}
+            <div className="min-w-0 flex-1 md:pb-1">
+              {eyebrow && <p className="text-text-muted text-[11px] font-semibold uppercase tracking-wide">{eyebrow}</p>}
+              <h1 className="text-text-primary text-[24px] md:text-[32px] font-bold leading-tight mt-1 select-text">{title}</h1>
+              <p className="text-accent text-[17px] md:text-[20px] font-medium leading-tight mt-0.5">{track.artist}</p>
+              {altTitles.length > 0 && <p className="text-text-muted text-xs mt-1.5 italic truncate">aka {altTitles.join(' · ')}</p>}
+              <div className="flex items-center gap-1.5 mt-3 flex-wrap justify-center md:justify-start">
+                {!!seconds && (
+                  <span className="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full bg-[var(--fill)] text-text-secondary">
+                    <Clock size={10} /> {formatDuration(seconds)}
+                  </span>
+                )}
+                {song.leak_type && <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--fill)] text-text-secondary">{song.leak_type}</span>}
+                <GrailButton songId={song.id} category={song.category} variant="chip" />
+                <ListeningPill songId={song.id} />
+              </div>
+              <div className="flex items-center gap-2 mt-5 flex-wrap justify-center md:justify-start">
+                {canPlay && (
+                  <button onClick={() => playTrack(track, [track])} className={primary}>
+                    <Play size={14} fill="currentColor" /> Play
+                  </button>
+                )}
+                {canPlay && (
+                  <button onClick={() => addToQueue(track)} className={secondary} title="Add to queue">
+                    <ListEnd size={14} /> Queue
+                  </button>
+                )}
+                <button onClick={handleShare} className={secondary}>
+                  {copied ? <Check size={14} /> : <Share2 size={14} />} {copied ? 'Copied' : 'Copy link'}
+                </button>
+                {canPlay && (
+                  <a
+                    href={track.streamUrl ?? buildStreamUrl(track.path)}
+                    download={`${track.title}.mp3`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={secondary}
+                    onClick={(e) => {
+                      // A session not yet looked up only has its marker as an
+                      // href - find its file first, then follow that.
+                      const a = e.currentTarget
+                      if (!isSessionEditPlaceholder(a.getAttribute('href') ?? undefined)) return
+                      e.preventDefault()
+                      resolveTrackFile(track).then(({ url }) => { a.href = url; a.click() }, console.error)
+                    }}
+                  >
+                    <Download size={14} /> Download
+                  </a>
+                )}
+                <button onClick={suggestEdit} className={round} title={signedIn ? 'Suggest an edit' : 'Sign in to suggest an edit'} aria-label="Suggest an edit">
+                  <Pencil size={15} />
+                </button>
+                <button
+                  onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ track, songId: song.id, x: r.left, y: r.bottom + 6 }) }}
+                  className={round}
+                  title="More"
+                  aria-label="More"
                 >
-                  <Download size={15} /> Download
-                </a>
-              )}
+                  <MoreHorizontal size={17} />
+                </button>
+              </div>
             </div>
-          </div>
+          </header>
 
-          <MissingFacts song={song} className="mt-3" />
+          <MissingFacts song={song} className="mt-6" />
+
+          <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(300px,380px)] items-start">
+            <section className="min-w-0">
+              <h2 className="flex items-center gap-1.5 text-text-primary text-[17px] font-semibold mb-2"><Info size={16} className="text-text-muted" /> About</h2>
+              <SongFacts song={song} onLeave={() => {}} onOpenVersion={openSongPage} />
+              <SongLyrics song={song} />
+              <SongComments key={song.id} songId={song.id} className={`mt-6 ${CARD}`} />
+              <SongReportButtons song={song} />
+            </section>
+            <aside className="min-w-0 space-y-4">
+              <SongRatings key={`rt-${song.id}`} songId={song.id} base={song} className={CARD} />
+              <SongRelatedRows songId={song.id} className={CARD} />
+              <SongGroupBuys key={`gb-${song.id}`} songId={song.id} songName={song.name} className={CARD} />
+              <SongHistory songId={song.id} className={CARD} />
+            </aside>
+          </div>
         </div>
-        <SongHistory songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
-        <SongRelatedRows songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
-        <SongLinksCard songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
-        {/* Comments posted from here carry no time; the player's panel offers one. */}
-        <SongRatings songId={song.id} base={song} className="mt-4 rounded-2xl glass-card relative p-4" />
-        <SongGroupBuys songId={song.id} songName={track.title} className="mt-4 rounded-2xl glass-card relative p-4" />
-        <SongComments songId={song.id} className="mt-4 rounded-2xl glass-card relative p-4" />
       </div>
+
+      {menu && (
+        <SongContextMenu
+          state={menu}
+          onClose={() => setMenu(null)}
+          canEdit={canEdit}
+          song={song}
+          onInfo={() => useStore.getState().setInfoSongId(song.id)}
+          onPlay={canPlay ? () => playTrack(track, [track]) : undefined}
+          onPlayNext={canPlay ? () => playNext(track) : undefined}
+        />
+      )}
     </div>
   )
 }

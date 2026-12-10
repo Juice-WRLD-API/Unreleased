@@ -6,6 +6,8 @@ import {
 } from '../lib/communityApi'
 import { relativeTime } from './adminShared'
 import { SuggestionVote } from './SuggestionVote'
+import { diffLines, LineDiff, type DiffLine } from './ChangeDiff'
+import { SuggestionChanges } from './SuggestionChanges'
 
 // A song's page history (backend docs/45-community-editing.md): who changed
 // what and when, before → after per field, plus the edits to it still waiting
@@ -17,33 +19,6 @@ const ACTION_WORD: Record<HistoryEntry['action'], string> = { create: 'Added the
 function fullDate(iso: string): string {
   const d = new Date(iso)
   return isNaN(d.getTime()) ? '' : d.toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-}
-
-type DiffLine = { kind: 'same' | 'add' | 'del'; text: string }
-
-/** Line diff by longest common subsequence; past ~600 lines a side it just
- *  shows everything removed then everything added. */
-function diffLines(before: string, after: string): DiffLine[] {
-  const a = before ? before.split(/\r?\n/) : []
-  const b = after ? after.split(/\r?\n/) : []
-  if (a.length > 600 || b.length > 600) {
-    return [...a.map((text) => ({ kind: 'del' as const, text })), ...b.map((text) => ({ kind: 'add' as const, text }))]
-  }
-  const m = a.length, n = b.length
-  const dp: Uint16Array[] = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1))
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
-  }
-  const out: DiffLine[] = []
-  let i = 0, j = 0
-  while (i < m && j < n) {
-    if (a[i] === b[j]) { out.push({ kind: 'same', text: a[i] }); i++; j++ }
-    else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ kind: 'del', text: a[i++] })
-    else out.push({ kind: 'add', text: b[j++] })
-  }
-  while (i < m) out.push({ kind: 'del', text: a[i++] })
-  while (j < n) out.push({ kind: 'add', text: b[j++] })
-  return out
 }
 
 function LongChange({ songId, entryId, change }: {
@@ -78,18 +53,7 @@ function LongChange({ songId, entryId, change }: {
         </button>
       </div>
       {error && <p className="mt-1 text-[11px] text-red-400">{error}</p>}
-      {lines && (
-        <pre className="mt-1.5 max-h-72 overflow-auto rounded-lg bg-[var(--fill)] p-2 text-[11px] leading-relaxed whitespace-pre-wrap font-sans">
-          {lines.map((l, i) => (
-            <div
-              key={i}
-              className={l.kind === 'add' ? 'bg-emerald-500/15 text-emerald-300' : l.kind === 'del' ? 'bg-red-500/15 text-red-300 line-through decoration-red-400/50' : 'text-text-muted'}
-            >
-              {l.kind === 'add' ? '+ ' : l.kind === 'del' ? '− ' : '  '}{l.text || ' '}
-            </div>
-          ))}
-        </pre>
-      )}
+      {lines && <LineDiff lines={lines} className="mt-1.5" />}
     </div>
   )
 }
@@ -149,14 +113,21 @@ function EntryRow({ songId, entry }: { songId: number; entry: HistoryEntry }): J
 }
 
 function PendingRow({ p }: { p: PublicProposal }): JSX.Element {
+  const [open, setOpen] = useState(false)
   return (
-    <li className="flex items-center gap-2 px-2.5 py-1.5 text-xs">
-      <div className="min-w-0 flex-1">
-        <span className="font-semibold text-text-primary">{p.author?.name ?? 'Someone'}</span>
-        <span className="text-text-muted"> · {p.changed_fields.length ? p.changed_fields.map(fieldLabel).join(', ') : p.change_type}</span>
-        {p.summary && <p className="truncate text-[11px] italic text-text-muted">“{p.summary}”</p>}
+    <li className="px-2.5 py-1.5 text-xs">
+      <div className="flex items-center gap-2">
+        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} title={open ? 'Hide the change' : 'See what this edit changes'} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+          <div className="min-w-0 flex-1">
+            <span className="font-semibold text-text-primary">{p.mine ? 'You' : p.author?.name ?? 'Someone'}</span>
+            <span className="text-text-muted"> · {p.changed_fields.length ? p.changed_fields.map(fieldLabel).join(', ') : p.change_type}</span>
+            {p.summary && <p className="truncate text-[11px] italic text-text-muted">“{p.summary}”</p>}
+          </div>
+          <ChevronDown size={12} className={`shrink-0 text-text-muted transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        <SuggestionVote proposal={p} size="sm" />
       </div>
-      <SuggestionVote proposal={p} size="sm" />
+      {open && <SuggestionChanges proposal={p} className="mt-2 mb-1" />}
     </li>
   )
 }

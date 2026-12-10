@@ -1,186 +1,28 @@
-import { useEffect, useMemo, useState, ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { ModalOverlay, LockToggle } from './Modal'
-import {
-  X, Music2, Pencil, Flag,
-  Clock, Hash, MicVocal, Music, Wrench, FileText, Piano, MapPin,
-  Calendar, CalendarClock, CalendarDays, Droplets, Gauge, Layers,
-  GitBranch, Info, StickyNote, Quote, Copy, Download, Loader2, LucideIcon,
-  Activity, Music4, ImagePlus, Clapperboard, Play, FolderOpen, Star
-} from 'lucide-react'
+import { X, Music2, Pencil, Clock, Copy, Download, Loader2, ArrowUpRight } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useDragToDismiss } from '../hooks/useDragToDismiss'
 import { useCanEdit } from '../hooks/useChannelRoles'
-import { JWApiSong, CATEGORY_LABELS, buildImageUrl, buildStreamUrl, parseDuration, getSongById, resolvePrefCoverUrl } from '../lib/juicewrldApi'
-import { isReleasedPath, loadMusicVideoIndex, videoFromPath, videosFor, VIDEO_KIND_LABEL, type MusicVideo } from '../lib/musicVideos'
-import { clearMusicVideoDefault, getMusicVideoDefaults, onMusicVideoDefaultsChange, setMusicVideoDefault } from '../lib/musicVideoDefaultsApi'
-import { openInFiles } from './SongContextMenu'
-import MediaLightbox from './MediaLightbox'
-import { versionsEnabled } from '../lib/versionsApi'
-import { useVersionEntries } from '../hooks/useSongVersions'
-import { formatDuration, displayDate } from '../lib/format'
+import { JWApiSong, CATEGORY_LABELS, buildImageUrl, parseDuration, getSongById, resolvePrefCoverUrl } from '../lib/juicewrldApi'
+import { formatDuration } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
-import SongPrefsSection from './SongPrefsSection'
+import { openSongPage } from '../lib/songPage'
 import SongComments from './SongComments'
 import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { ProgressiveCover } from './ProgressiveCover'
-import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
-import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import { showAppToast } from '../lib/appToast'
 import { SongHistory } from './SongHistory'
-import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
+import { ListeningPill, MissingFacts, SongRelatedRows } from './SongExtras'
+import { SongFacts, SongLyrics, SongReportButtons, altTitlesOf } from './SongDetails'
 
 const CATEGORY_COLORS: Record<string, string> = {
   released:          'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
   unreleased:        'bg-blue-500/15 text-blue-400 border-blue-500/25',
   unsurfaced:        'bg-orange-500/15 text-orange-400 border-orange-500/25',
   recording_session: 'bg-purple-500/15 text-purple-400 border-purple-500/25',
-}
-
-// One info block styled like the reference design: a squircle icon chip on
-// the left, an uppercase tracked label, and the value(s) underneath. The row
-// highlights on hover and its values are text-selectable for copying.
-function Section({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }): JSX.Element {
-  return (
-    <div className="group flex gap-3.5 px-3 py-3 -mx-3 rounded-xl border border-transparent hover:border-[var(--border)] hover:bg-surface-raised transition-colors">
-      <div className="shrink-0 w-9 h-9 rounded-xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center text-text-muted group-hover:text-text-primary transition-colors">
-        <Icon size={15} strokeWidth={1.75} />
-      </div>
-      <div className="flex-1 min-w-0 pt-0.5">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-1.5 select-none">{label}</p>
-        <div className="select-text cursor-text">{children}</div>
-      </div>
-    </div>
-  )
-}
-
-function TextSection({ icon, label, value, mono = false }: {
-  icon: LucideIcon
-  label: string
-  value: string | null | undefined
-  mono?: boolean
-}): JSX.Element | null {
-  if (!value) return null
-  return (
-    <Section icon={icon} label={label}>
-      <p className={`text-text-primary leading-relaxed whitespace-pre-wrap ${mono ? 'text-[11px] font-mono' : 'text-xs'}`}>
-        {value}
-      </p>
-    </Section>
-  )
-}
-
-// A "Label: value" line inside a Section that holds several related fields.
-function SubVal({ label, value }: { label: string; value: string | null | undefined }): JSX.Element | null {
-  if (!value) return null
-  return (
-    <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">
-      <span className="text-text-muted">{label}: </span>{value}
-    </p>
-  )
-}
-
-// The song's official videos in Files (Footage/Youtube): what WRLD plays in place of the visualizer. Listed by title,
-// so for a song WRLD hasn't played yet this doesn't say whether a video's sound lines up; it nearly always does.
-function MusicVideoSection({ song, onLeave }: { song: JWApiSong; onLeave: () => void }): JSX.Element | null {
-  const [videos, setVideos] = useState<MusicVideo[]>([])
-  const [watching, setWatching] = useState<number | null>(null)
-  // The administrators' default for every player: a video's path, '' for no video, null for none set.
-  const [serverDefault, setServerDefault] = useState<string | null>(null)
-  const [defaultsTurn, setDefaultsTurn] = useState(0)
-  useEffect(() => onMusicVideoDefaultsChange(() => setDefaultsTurn((n) => n + 1)), [])
-  const isAdmin = useStore((s) => !!s.account?.is_administrator)
-  const released = song.category === 'released' && isReleasedPath(song.path)
-  useEffect(() => {
-    setVideos([])
-    setServerDefault(null)
-    if (!released || !song.path) return
-    let live = true
-    const songPath = song.path
-    Promise.all([loadMusicVideoIndex(), getMusicVideoDefaults().catch(() => new Map<string, string>())])
-      .then(([map, defaults]) => {
-        if (!live) return
-        const list = videosFor(map, song.name, 'all')
-        const def = defaults.get(songPath) ?? null
-        if (def && !list.some((v) => v.path === def)) list.unshift(videoFromPath(def))
-        setVideos(list)
-        setServerDefault(def)
-      })
-      .catch(() => { /* no section without the list */ })
-    return () => { live = false }
-  }, [song.name, song.path, released, defaultsTurn])
-  if (!videos.length) return null
-
-  // Optimistic: shown at once, put back with a note if the server says no.
-  const setDefault = (next: string | null): void => {
-    const before = serverDefault
-    setServerDefault(next)
-    const job = next === null ? clearMusicVideoDefault(song.id) : setMusicVideoDefault(song.id, next)
-    job.then(() => showAppToast(next === null ? 'Back to the automatic video for everyone' : next === '' ? 'No video for everyone' : 'Default video for everyone set', { tone: 'info' }))
-      .catch((err) => { setServerDefault(before); showAppToast(`Couldn’t change the default: ${err instanceof Error ? err.message : err}`) })
-  }
-
-  const showInFiles = (v: MusicVideo): void => {
-    const at = { folder: v.path.split('/').slice(0, -1).join('/'), channel: useStore.getState().channels.find((c) => c.is_primary)?.slug ?? null }
-    openInFiles(at)
-    onLeave()
-  }
-  const icon = 'shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors'
-  return (
-    <Section icon={Clapperboard} label={videos.length > 1 ? 'Music Videos' : 'Music Video'}>
-      <div className="space-y-1">
-        {videos.map((v, i) => (
-          <div key={v.path} className="flex items-center gap-2 -mx-1.5 px-1.5 py-0.5 rounded-lg">
-            <div className="flex-1 min-w-0">
-              <p className="text-text-primary text-xs truncate" title={v.path}>{v.path.split('/').pop()?.replace(/\.[^.]+$/, '')}</p>
-              <p className="text-text-muted text-[11px]">{VIDEO_KIND_LABEL[v.kind]}{v.date ? ` · uploaded ${new Date(`${v.date}T12:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}` : ''}</p>
-            </div>
-            {serverDefault === v.path && !isAdmin && <span className="shrink-0 text-[10.5px] font-semibold text-text-muted">Default</span>}
-            {isAdmin && (
-              <button
-                onClick={() => setDefault(serverDefault === v.path ? null : v.path)}
-                className={`${icon} ${serverDefault === v.path ? 'text-[var(--accent)] hover:text-[var(--accent)]' : ''}`}
-                title={serverDefault === v.path ? 'The default for everyone - click to go back to the automatic pick' : 'Make this the video every player shows for this song'}
-                aria-label="Default for everyone"
-                aria-pressed={serverDefault === v.path}
-              >
-                <Star size={14} fill={serverDefault === v.path ? 'currentColor' : 'none'} />
-              </button>
-            )}
-            <button onClick={() => setWatching(i)} className={icon} title="Watch" aria-label="Watch"><Play size={14} /></button>
-            <button onClick={() => showInFiles(v)} className={icon} title="Show in Files" aria-label="Show in Files"><FolderOpen size={14} /></button>
-          </div>
-        ))}
-      </div>
-      {serverDefault === '' && <p className="mt-1.5 text-text-muted text-[11px]">No video in WRLD for everyone: an administrator turned it off for this song.</p>}
-      {isAdmin && (
-        <div className="mt-1.5 flex flex-wrap gap-1.5">
-          <button
-            onClick={() => setDefault(serverDefault === '' ? null : '')}
-            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors ${serverDefault === '' ? 'bg-[rgb(var(--accent-rgb)/0.16)] text-[var(--accent)]' : 'bg-[var(--fill)] text-text-muted hover:text-text-primary'}`}
-            title="Every player shows the visualizer for this song instead of a video"
-            aria-pressed={serverDefault === ''}
-          >
-            No video for everyone
-          </button>
-          {serverDefault !== null && (
-            <button onClick={() => setDefault(null)} className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-[var(--fill)] text-text-muted hover:text-text-primary transition-colors">
-              Use the automatic pick
-            </button>
-          )}
-        </div>
-      )}
-      {watching !== null && (
-        <MediaLightbox
-          items={videos.map((v) => ({ url: buildStreamUrl(v.path), type: 'video' as const, name: v.path.split('/').pop() ?? v.path }))}
-          index={watching}
-          onClose={() => setWatching(null)}
-          onNav={setWatching}
-        />
-      )}
-    </Section>
-  )
 }
 
 interface Props {
@@ -191,8 +33,6 @@ interface Props {
 
 export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Element | null {
   const songPrefs = useStore((s) => s.songPrefs)
-  const openReport = useStore((s) => s.openReport)
-  const openCoverArtSubmit = useStore((s) => s.openCoverArtSubmit)
   const signedIn = useStore((s) => !!s.account)
 
   // Clicking a linked version swaps the displayed song in place, without the
@@ -212,16 +52,6 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song?.id])
   const displaySong = overrideSong ?? (fullSong && fullSong.id === song?.id ? fullSong : song)
-
-  // "Other versions" - a separate database from juicewrldapi.com (see
-  // lib/versionsApi.ts), since that API has no concept of grouping e.g.
-  // "Song (v1)" / "(v2)" / "(TV Mix)" together as the same underlying song.
-  // Linking/unlinking only happens from the editor (Edit song → Versions) -
-  // this view is read-only. Same list and cache as Change version
-  // (useVersionEntries), unplayable siblings included.
-  const versionEntries = useVersionEntries(versionsEnabled && displaySong ? displaySong.id : null)
-  const versions = useMemo(() => versionEntries.entries ?? [], [versionEntries.entries])
-  const loadingVersions = versionEntries.loading
 
   // Cover art actions (copy to clipboard / save to disk). `coverMsg` briefly
   // takes over the cover tile to report the outcome, since neither action
@@ -259,18 +89,10 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
   const coverUrl = resolvePrefCoverUrl(pref?.cover_url) ?? apiCoverUrl
   const apiPrimaryTitle = displaySong.name
   const primaryTitle = pref?.name || apiPrimaryTitle
-  // Every OTHER known title, not just track_titles[1:] - track_titles is an
-  // unordered alias list, so its first entry isn't reliably the primary name
-  // (see EditorPage's baseline() for the same mismatch). Excluding by value
-  // rather than by index keeps a real alias from vanishing off this list just
-  // because it happened to sort first.
-  const altTitles = (displaySong.track_titles ?? []).filter(t => t && t !== apiPrimaryTitle)
+  const altTitles = altTitlesOf(displaySong)
   const duration = formatDuration(parseDuration(displaySong.length), '—')
   const catColor = CATEGORY_COLORS[displaySong.category] ?? 'bg-surface-overlay text-text-muted border-[var(--border)]'
   const catLabel = CATEGORY_LABELS[displaySong.category] ?? displaySong.category
-
-  const hasInstrumentals = displaySong.instrumentals || displaySong.instrumental_names
-  const hasSession = displaySong.session_titles || displaySong.session_tracking
 
   const flashCoverMsg = (msg: string): void => {
     setCoverMsg(msg)
@@ -291,23 +113,6 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
       flashCoverMsg(kind === 'copy' ? "Couldn't copy" : "Couldn't save")
     } finally {
       setCoverBusy(null)
-    }
-  }
-
-  let notesDisplay: string | null = null
-  if (displaySong.notes) {
-    try {
-      const parsed = JSON.parse(displaySong.notes)
-      if (typeof parsed === 'object' && parsed !== null) {
-        notesDisplay = Object.entries(parsed)
-          .filter(([, v]) => v)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('\n')
-      } else {
-        notesDisplay = String(parsed)
-      }
-    } catch {
-      notesDisplay = displaySong.notes
     }
   }
 
@@ -369,6 +174,15 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
                 <Pencil size={13} />
               </button>
             )}
+            {/* The whole page for this song. */}
+            <button
+              onClick={() => { openSongPage(displaySong.id); onClose() }}
+              className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
+              title="Open song page"
+              aria-label="Open song page"
+            >
+              <ArrowUpRight size={14} />
+            </button>
             <button
               onClick={onClose}
               title="Close"
@@ -450,134 +264,11 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
 
           <MissingFacts song={displaySong} onLeave={onClose} className="mb-3" />
 
-          <SongPrefsSection
-            songId={displaySong.id}
-            apiTitle={apiPrimaryTitle}
-            apiImageUrl={apiCoverUrl}
-            ownImageRaw={displaySong.image_url}
-            ownHasFile={!!displaySong.path}
-            versions={versions}
-            altTitles={altTitles}
-          />
-
-          {/* Alt names as chips right under the hero, like the reference -
-              they're also what widens the cover picker's search (see
-              SongPrefsSection's altTitles prop). */}
-          {altTitles.length > 0 && (
-            <div className="px-3 py-3 -mx-3 rounded-xl border border-transparent hover:border-[var(--border)] hover:bg-surface-raised transition-colors">
-              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-2 select-none">
-                <Hash size={11} /> Also Known As
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {altTitles.map((t) => (
-                  <span key={t} className="select-text cursor-text text-xs px-2.5 py-1 rounded-full bg-surface-overlay border border-[var(--border)] text-text-primary">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <TextSection icon={MicVocal} label="Credited Artist(s)" value={displaySong.credited_artists || 'Juice WRLD'} />
-          <TextSection icon={Music} label="Producer(s)" value={displaySong.producers} />
-          <TextSection icon={Wrench} label="Engineer(s)" value={displaySong.engineers} />
-
-          {displaySong.file_names && (
-            <Section icon={FileText} label="File Name(s)">
-              <p className="text-text-primary text-[11px] font-mono leading-relaxed whitespace-pre-wrap">
-                {displaySong.file_names}
-              </p>
-            </Section>
-          )}
-
-          {hasInstrumentals && (
-            <Section icon={Piano} label="Instrumental Name(s)">
-              {hasBeatCredits(displaySong) ? (
-                // Parsed into beat / MIDI / loop / kit / pack, each a Tracker search.
-                <BeatCreditLinks song={displaySong} onNavigate={onClose} />
-              ) : <div className="space-y-0.5">
-                {displaySong.instrumentals && (
-                  <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumentals}</p>
-                )}
-                {displaySong.instrumental_names && displaySong.instrumental_names !== displaySong.instrumentals && (
-                  <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumental_names}</p>
-                )}
-              </div>}
-            </Section>
-          )}
-
-          <TextSection icon={MapPin} label="Recording Location" value={displaySong.recording_locations} />
-          <TextSection icon={Calendar} label="Record Date(s)" value={displaySong.record_dates} />
-          <TextSection icon={CalendarClock} label="Preview Date" value={displayDate(displaySong.preview_date)} />
-          <TextSection icon={CalendarDays} label="Release Date" value={displayDate(displaySong.release_date)} />
-          <TextSection icon={CalendarDays} label="Other Date(s)" value={displaySong.dates} />
-
-          {(displaySong.leak_type || displaySong.date_leaked) && (
-            <Section icon={Droplets} label="Leak Info">
-              <div className="space-y-0.5">
-                <SubVal label="Type" value={displaySong.leak_type} />
-                <SubVal label="Date leaked" value={displayDate(displaySong.date_leaked)} />
-              </div>
-            </Section>
-          )}
-
-          <TextSection icon={Gauge} label="Bitrate" value={displaySong.bitrate} />
-          {hasBpmKey(displaySong) && (
-            <Section icon={Activity} label="Tempo & Key">
-              <BpmKeyDetails song={displaySong} />
-            </Section>
-          )}
-
-          {hasSession && (
-            <Section icon={Layers} label="Session">
-              <div className="space-y-0.5">
-                <SubVal label="Titles" value={displaySong.session_titles} />
-                <SubVal label="Tracking" value={displaySong.session_tracking} />
-              </div>
-            </Section>
-          )}
-
-          {versionsEnabled && (
-            <Section icon={GitBranch} label="Other Versions">
-              {loadingVersions ? (
-                <p className="text-text-muted text-xs py-0.5">Loading…</p>
-              ) : versions.length === 0 ? (
-                <p className="text-text-muted text-xs py-0.5">No other versions linked.</p>
-              ) : (
-                <div className="space-y-1">
-                  {versions.map(({ song: v, meta }) => (
-                    <button
-                      key={v.id}
-                      onClick={() => handleViewVersion(v.id)}
-                      className="w-full text-left cursor-pointer hover:bg-surface-overlay rounded-lg px-1.5 py-1 -mx-1.5 transition-colors"
-                    >
-                      <span className="text-text-primary text-xs truncate block">
-                        {v.name}
-                        {meta.version && <span className="text-text-muted"> ({meta.version}{meta.versionTitle ? ` - ${meta.versionTitle}` : ''})</span>}
-                        {!meta.version && meta.versionTitle && <span className="text-text-muted"> ({meta.versionTitle})</span>}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </Section>
-          )}
-
-          <MusicVideoSection song={displaySong} onLeave={onClose} />
-
-          <SongLinksCard key={`links-${displaySong.id}`} songId={displaySong.id} className="px-3 py-3 -mx-3" />
-          <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
-          <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
+          <SongFacts song={displaySong} onLeave={onClose} onOpenVersion={handleViewVersion} />
           <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
-          {displaySong.lyrics && (
-            <Section icon={Quote} label="Lyrics">
-              <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
-                {displaySong.lyrics}
-              </pre>
-            </Section>
-          )}
+          <SongLyrics song={displaySong} />
           <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongRatings
@@ -595,20 +286,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
             className="mt-3 pt-4 border-t border-[var(--border)]"
           />
 
-          <button
-            onClick={() => openReport({ kind: 'song', songId: displaySong.id, songName: apiPrimaryTitle })}
-            className="mt-4 w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors text-xs"
-          >
-            <Flag size={13} /> Report wrong or missing info / lyrics
-          </button>
-          {signedIn && (
-            <button
-              onClick={() => openCoverArtSubmit({ songId: displaySong.id, songName: apiPrimaryTitle, currentCover: displaySong.image_url })}
-              className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors text-xs"
-            >
-              <ImagePlus size={13} /> Submit cover art
-            </button>
-          )}
+          <SongReportButtons song={displaySong} />
 
         </div>
       </div>

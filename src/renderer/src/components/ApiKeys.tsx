@@ -141,7 +141,7 @@ export default function ApiKeys(): JSX.Element {
       const res = await createApiKey(name, draft.scopes)
       const summary: UserApiKey = {
         id: res.id, name: res.name, key_prefix: res.key_prefix, scopes: res.scopes,
-        is_active: res.is_active, last_used_at: res.last_used_at, created_at: res.created_at,
+        is_active: res.is_active, unthrottled: res.unthrottled, last_used_at: res.last_used_at, created_at: res.created_at,
       }
       setKeys((prev) => [summary, ...(prev ?? [])])
       setCreated(res)
@@ -222,6 +222,9 @@ export default function ApiKeys(): JSX.Element {
                   <span className={`truncate ${k.is_active ? 'text-text-primary' : 'text-text-muted line-through'}`}>{k.name}</span>
                   <ScopeBadges scopes={k.scopes} />
                   {!k.is_active && <span className="text-[10px] font-semibold uppercase tracking-wide text-red-400">Revoked</span>}
+                  {k.unthrottled && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-400" title="An administrator let this key skip rate limits">No rate limits</span>
+                  )}
                 </p>
                 <p className="text-text-muted text-[11px] truncate">
                   <code className="font-mono">{k.key_prefix}…</code>

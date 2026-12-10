@@ -78,14 +78,27 @@ export interface PublicProposalQuery {
   signal?: AbortSignal
 }
 
-/** Everyone's pending song proposals, safe fields only (no proposed values).
- *  Signed in, rows say whether you voted. */
+/** Everyone's pending song proposals, safe fields only (no proposed values;
+ *  getPublicProposalDetail has those). Signed in, rows say whether you voted. */
 export function getPublicProposals(q: PublicProposalQuery = {}): Promise<Paged<PublicProposal>> {
   const params = new URLSearchParams({ status: 'pending' })
   if (q.sort === 'votes') params.set('sort', 'votes')
   if (q.song) params.set('song', String(q.song))
   if (q.page && q.page > 1) params.set('page', String(q.page))
   return authedRequest<Paged<PublicProposal>>(`${ACCOUNT_BASE}/proposals/public/?${params}`, { signal: q.signal }, getToken())
+}
+
+/** One field a pending proposal changes, in full (lyrics included).
+ *  `before` is the song as the author saw it; `now` is there only when the
+ *  song has changed since. `era` comes as the era's name. */
+export interface PendingChange { field: string; before: unknown; after: unknown; now?: unknown }
+
+export interface PublicProposalDetail extends PublicProposal { changes: PendingChange[] }
+
+/** One pending proposal with its full change, so people can see what they
+ *  vote on. Signed in only; 404 once it has been reviewed. */
+export function getPublicProposalDetail(id: number, signal?: AbortSignal): Promise<PublicProposalDetail> {
+  return authedRequest<PublicProposalDetail>(`${ACCOUNT_BASE}/proposals/public/${id}/`, { signal }, getToken())
 }
 
 export interface VoteState { id: number; vote_count: number; voted: boolean }

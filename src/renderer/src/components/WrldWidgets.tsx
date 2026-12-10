@@ -7,6 +7,7 @@ import type { Track } from '../types'
 import { FRAME_MARK, isOurs, type FromFrame, type ToFrame } from '../desktop/frame'
 import { DEFAULT_PLACES, fitOf, playerMetrics, playlistMetrics } from '../desktop/metrics'
 import { listenToMeter } from '../desktop/meter'
+import { onHoverMove } from '../desktop/hoverMove'
 import { SHARE_LYRICS_EVENT, answerDesktopRequest, runDesktopCommand, watchDesktopState, widgetMenuOf } from '../lib/desktopBridge'
 import { WIDGET_TITLES, type WidgetMenuEntry, type WidgetPart } from '../desktop/widgetMenu'
 import { setEqAnchor } from '../lib/eqAnchor'
@@ -247,7 +248,7 @@ export default function WrldWidgets(): JSX.Element {
       const frame = kept.player
       if (frame) frame.style.pointerEvents = on ? 'auto' : 'none'
     }
-    const onPointer = (event: PointerEvent): void => {
+    const onPointer = (event: MouseEvent): void => {
       const frame = kept.player
       if (!frame || frame.style.pointerEvents !== 'none') return
       const r = frame.getBoundingClientRect()
@@ -256,7 +257,7 @@ export default function WrldWidgets(): JSX.Element {
       pointerIn.current = inside
       tell('desktop:pointer', inside ? { x: event.clientX - r.left, y: event.clientY - r.top } : null, 'player')
     }
-    window.addEventListener('pointermove', onPointer, { passive: true })
+    const stopPointer = onHoverMove(window, onPointer, { passive: true })
 
     // ---- dragged ----
     let drag: { which: Which; base: { x: number; y: number }; from: { x: number; y: number } | null; at: { x: number; y: number } } | null = null
@@ -355,7 +356,7 @@ export default function WrldWidgets(): JSX.Element {
     return () => {
       stopState()
       stopMeter()
-      window.removeEventListener('pointermove', onPointer)
+      stopPointer()
       window.removeEventListener('message', onMessage)
     }
   }, [])

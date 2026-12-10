@@ -29,7 +29,7 @@ import { getFootageProposals } from '../lib/wrldFootageApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'song-links' | 'ip-blocklist' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -60,6 +60,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   'group-buys': '/admin-group-buys',
   'ip-blocklist': '/admin-ip-blocklist',
   'song-links': '/admin-song-links',
+  'api-keys': '/admin-api-keys',
   logs: '/logs',
 }
 
@@ -74,7 +75,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'song-links' | 'ip-blocklist' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'logs'
   badge?: number
 }
 
@@ -285,6 +286,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     { id: 'thanks',       label: 'Thank you',    iconKey: 'thanks' },
     { id: 'wrld-footage', label: 'WRLD footage', iconKey: 'wrld-footage' },
     { id: 'ip-blocklist', label: 'IP blocklist', iconKey: 'ip-blocklist' },
+    { id: 'api-keys',     label: 'API keys',     iconKey: 'api-keys' },
     { id: 'logs',         label: 'Logs',         iconKey: 'logs' },
   ]
   const nav = isFullAdmin ? fullNav : fullNav.filter(n => managerNavIds.includes(n.id))

@@ -2,6 +2,7 @@
 // WRLD tab, frameBridge.ts), the shapes of what it hears, and the two habits of a window on the desktop - letting
 // clicks through its clear parts, and moving when its empty glass is dragged.
 import { frameBridge } from './frameBridge'
+import { onHoverEdge, onHoverMove } from '../hoverMove'
 import type { DesktopSettings } from '../../store/desktopSlice'
 import type { AlbumColors, Meter } from '../light/engine'
 import type { LyricTune, StageClock } from '../lyrics/scene'
@@ -146,8 +147,8 @@ export function seeThrough(isSolid: (x: number, y: number) => boolean): void {
     page.solid(on)
   }
   page.on('desktop:pointer', (at) => { say(Boolean(at) && isSolid(at!.x, at!.y)) })
-  document.addEventListener('pointermove', (e) => { if (!e.buttons) say(isSolid(e.clientX, e.clientY)) })
-  document.addEventListener('pointerleave', () => say(false))
+  onHoverMove(document, (e) => { if (!e.buttons) say(isSolid(e.clientX, e.clientY)) })
+  onHoverEdge(document, 'leave', () => say(false))
 }
 
 /** A right-click opens the widget's menu - its settings, its place, hiding it - which the app shows: its own menu in

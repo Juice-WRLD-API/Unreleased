@@ -643,6 +643,12 @@ interface AppActions {
   /** Navigates to any user's public profile (/u/<id>) - used by avatar/name
    *  clicks in chat messages and member lists. */
   openPublicProfile: (userId: number) => void
+  /** Opens a catalogue song's page (/track/<id>). Use `openSongPage` in
+   *  lib/songPage.ts from UI. */
+  openSongPage: (songId: number) => void
+  // Song the `track` view shows: the path moves to /wrld while the page
+  // stays mounted under WRLD, so the page reads the id from here.
+  songPageId: number | null
   setShowDiagnostics: (show: boolean) => void
   setShowRecognition: (show: boolean) => void
   setShowQueue: (show: boolean) => void
@@ -1635,6 +1641,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (path !== window.location.pathname) window.history.pushState({ view: 'public-profile' }, '', path)
     set((s) => ({ activeView: 'public-profile', previousView: s.activeView === 'public-profile' ? s.previousView : s.activeView }))
   },
+  openSongPage: (songId) => {
+    // Same shape as openPublicProfile: the id lives in the path, so push it
+    // directly and always set state, even from another song's page.
+    const path = `/track/${songId}`
+    if (get().activeView !== 'track') recordNav(get().activeView)
+    if (path !== window.location.pathname) window.history.pushState({ view: 'track' }, '', path)
+    set((s) => ({ songPageId: songId, activeView: 'track', previousView: s.activeView === 'track' ? s.previousView : s.activeView }))
+  },
   setShowDiagnostics: (showDiagnostics) => set({ showDiagnostics }),
   setShowRecognition: (showRecognition) => set({ showRecognition }),
   setShowQueue: (showQueue) => set({ showQueue }),
@@ -1969,6 +1983,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
 
   // ── Muted users ───────────────────────────────────────────────────────────
+  songPageId: null,
   mutedUserIds: ls.get<number[]>('mutedUserIds') ?? [],
   // Mirrors chatStore's own local mutedServers/mutedConversations (that
   // store owns them; see chatStore's loadMuted/saveMuted) so they can ride
