@@ -25,6 +25,8 @@ import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
 import { ProgressiveCover } from './ProgressiveCover'
+import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
+import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import { showAppToast } from '../lib/appToast'
 import { SongHistory } from './SongHistory'
 
@@ -486,14 +488,17 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
 
           {hasInstrumentals && (
             <Section icon={Piano} label="Instrumental Name(s)">
-              <div className="space-y-0.5">
+              {hasBeatCredits(displaySong) ? (
+                // Parsed into beat / MIDI / loop / kit / pack, each a Tracker search.
+                <BeatCreditLinks song={displaySong} onNavigate={onClose} />
+              ) : <div className="space-y-0.5">
                 {displaySong.instrumentals && (
                   <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumentals}</p>
                 )}
                 {displaySong.instrumental_names && displaySong.instrumental_names !== displaySong.instrumentals && (
                   <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumental_names}</p>
                 )}
-              </div>
+              </div>}
             </Section>
           )}
 
@@ -513,8 +518,11 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
           )}
 
           <TextSection icon={Gauge} label="Bitrate" value={displaySong.bitrate} />
-          <TextSection icon={Activity} label="BPM" value={displaySong.bpm != null ? String(displaySong.bpm) : null} />
-          <TextSection icon={Music4} label="Key" value={displaySong.key} />
+          {hasBpmKey(displaySong) && (
+            <Section icon={Activity} label="Tempo & Key">
+              <BpmKeyDetails song={displaySong} />
+            </Section>
+          )}
 
           {hasSession && (
             <Section icon={Layers} label="Session">
