@@ -346,7 +346,10 @@ export default function App(): JSX.Element {
         useStore.setState({ activeView: 'home' })
         return
       }
-      useStore.setState({ activeView: getViewFromPath(path) })
+      const view = getViewFromPath(path)
+      // The song page reads its id from the store (file:// has no path to read).
+      if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
+      else useStore.setState({ activeView: view })
     }
     syncFromPath()
     window.addEventListener('popstate', syncFromPath)

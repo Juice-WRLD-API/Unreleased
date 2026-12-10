@@ -131,7 +131,7 @@ const passkeyLine = (p: Passkey): string[] => [
 ]
 
 const apiKeyLine = (k: UserApiKey): string[] => [
-  k.id.slice(0, 8), k.name, `${k.key_prefix}…`, k.scopes.join(','), k.is_active ? 'active' : 'revoked',
+  k.id.slice(0, 8), k.name, `${k.key_prefix}…`, k.scopes.join(','), k.is_active ? (k.unthrottled ? 'active, unthrottled' : 'active') : 'revoked',
   k.last_used_at ? `used ${relativeTime(k.last_used_at)}` : 'never used',
 ]
 

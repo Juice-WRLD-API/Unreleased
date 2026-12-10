@@ -1855,6 +1855,8 @@ export interface UserApiKey {
   key_prefix: string
   scopes: ApiKeyScope[]
   is_active: boolean
+  /** Set by an administrator for bots: the key skips most rate limits. Missing on older servers. */
+  unthrottled?: boolean
   last_used_at: string | null
   created_at: string | null
 }

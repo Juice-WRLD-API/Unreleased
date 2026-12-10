@@ -36,6 +36,7 @@ import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
 import { FullTrack, OfflineTrackMeta, Track } from '../types'
 import SongContextMenu, { openInFiles } from './SongContextMenu'
+import { openSongPage } from '../lib/songPage'
 import { openTrackerSearch } from '../lib/trackerNav'
 import ContextMenu from './ContextMenu'
 import EqualizerPanel from './EqualizerPanel'
@@ -2214,6 +2215,8 @@ export default function Player(): JSX.Element {
     },
     // Song info's beat / loop / kit links from its pop-out window.
     'tracker-search': (arg) => { if (typeof arg === 'string') openTrackerSearch(arg) },
+    // "Song page" from a pop-out (Song info, the mini player's song menu).
+    'open-song-page': (arg) => { if (typeof arg === 'number' && arg > 0) useStore.getState().openSongPage(arg) },
   }
   useEffect(() => {
     const el = (window as any).electron
@@ -2760,7 +2763,9 @@ export default function Player(): JSX.Element {
             >
               {radioFmActive && radioFmNowPlaying
                 ? radioFmNowPlaying.title
-                : (currentTrack?.title || 'Not playing')}
+                : currentSongId != null && currentTrack
+                  ? <button onClick={() => openSongPage(currentSongId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button>
+                  : (currentTrack?.title || 'Not playing')}
             </p>
             <p className="text-xs text-text-muted truncate">
               {radioFmActive && radioFmNowPlaying
@@ -2840,7 +2845,9 @@ export default function Player(): JSX.Element {
               >
                 {radioFmActive && radioFmNowPlaying
                   ? radioFmNowPlaying.title
-                  : (currentTrack?.title || 'Not playing')}
+                  : currentSongId != null && currentTrack
+                    ? <button onClick={() => openSongPage(currentSongId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button>
+                    : (currentTrack?.title || 'Not playing')}
               </p>
               <div className="flex items-center gap-0 shrink-0">
                 {currentSongId != null && (

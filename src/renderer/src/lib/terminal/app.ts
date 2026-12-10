@@ -28,8 +28,8 @@ const VIEWS: Record<string, ViewType> = {
   lore: 'lore', story: 'lore', socials: 'socials',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'library', 'app', 'developer', 'about']
-const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'ip-blocklist', 'logs']
-const OPEN_TARGETS = [...Object.keys(VIEWS), 'party', 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song']
+const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'ip-blocklist', 'api-keys', 'logs']
+const OPEN_TARGETS = [...Object.keys(VIEWS), 'party', 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song', 'track']
 // `notifications` filters, by the names the notification area shows.
 const NOTIFY_KINDS: Record<string, NotificationKind> = { chat: 'chat', news: 'news', announcements: 'broadcast', app: 'app' }
 const NOTIFY_SUBS = ['ls', 'show', 'open', 'rm', 'read', 'clear']
@@ -44,14 +44,14 @@ const offered = (target: string): boolean => {
 export const APP_COMMANDS: TermCommand[] = [
   {
     name: 'open', aliases: ['go', 'goto'], group: 'Navigation',
-    get usage() { return `open <page> · open settings [tab] · ${offered('admin') ? 'open admin [tab] · ' : ''}open user <id> · open song <title> · open party|queue|eq|diagnostics|notifications|fm-chat|identify` },
+    get usage() { return `open <page> · open settings [tab] · ${offered('admin') ? 'open admin [tab] · ' : ''}open user <id> · open song <title> · open track <title|id> · open party|queue|eq|diagnostics|notifications|fm-chat|identify` },
     description: 'Go to any page, as if you had clicked it. The terminal keeps its place for when you return (Ctrl+` or the Terminal button)',
     complete: (before, partial) => {
       const p = partial.toLowerCase()
       if (before.length === 0) return OPEN_TARGETS.filter((t) => t.startsWith(p) && offered(t))
       if (before.length === 1 && before[0].toLowerCase() === 'settings') return SETTINGS_TABS.filter((t) => t.startsWith(p))
       if (before.length === 1 && before[0].toLowerCase() === 'admin') return ADMIN_TABS.filter((t) => t.startsWith(p))
-      if (before.length >= 1 && before[0].toLowerCase() === 'song') return completeSongs(before.slice(1), partial)
+      if (before.length >= 1 && ['song', 'track'].includes(before[0].toLowerCase())) return completeSongs(before.slice(1), partial)
       return []
     },
     run: async (args, ctx) => {
@@ -90,6 +90,16 @@ export const APP_COMMANDS: TermCommand[] = [
       if (key === 'user') {
         if (!/^\d+$/.test(rest)) fail('usage: open user <numeric id>')
         s.openPublicProfile(Number(rest))
+        return
+      }
+      if (key === 'track' || key === 'songpage') {
+        if (!rest) fail('usage: open track <title | song id>')
+        const { openSongPage } = await import('../songPage')
+        if (/^\d+$/.test(rest)) { openSongPage(Number(rest)); ctx.print(`opening song ${rest}`, 'ok'); return }
+        const { resolveTitleToSong } = await import('../juicewrldApi')
+        const song = (await resolveTitleToSong(rest)) ?? fail(`no song found for "${rest}"`)
+        openSongPage(song.id)
+        ctx.print(`opening ${song.name}`, 'ok')
         return
       }
       if (key === 'song') {

@@ -2,7 +2,7 @@ import { copyText } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
 import type { ComponentProps } from 'react'
 import {
-  Info, ListPlus, ListEnd, Plus, Folder, Pencil, Download, HardDrive, PackageOpen, Check, Loader2, CheckSquare2, Heart, Trash2, ListMusic, CircleArrowDown, Flag, FileAudio2, Clipboard, ClipboardCopy, Copy, FolderInput, FileCog, Share2, X, Link2, Layers, MicVocal, Sparkles, Ellipsis, ImagePlus, Trophy, Star, AudioWaveform,
+  Info, ListPlus, ListEnd, Plus, Folder, Pencil, Download, HardDrive, PackageOpen, Check, Loader2, CheckSquare2, Heart, Trash2, ListMusic, CircleArrowDown, Flag, FileAudio2, Clipboard, ClipboardCopy, Copy, FolderInput, FileCog, Share2, X, Link2, Layers, MicVocal, Sparkles, Ellipsis, ImagePlus, Trophy, Star, AudioWaveform, ArrowUpRight,
 } from 'lucide-react'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -22,6 +22,7 @@ import { downloadFileSmart } from '../lib/cdn'
 import { showAppToast } from '../lib/appToast'
 import { isGrailable, useGrail } from './GrailButton'
 import { RatePanel } from './StarRating'
+import { openSongPage } from '../lib/songPage'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -449,6 +450,7 @@ export default function SongContextMenu({
         onPlay && canQueue && { icon: ListEnd, label: 'Play', onSelect: onPlay },
         onPlayNext && canQueue && { icon: ListEnd, label: 'Play next', onSelect: onPlayNext },
         hasValidSong && { icon: Info, label: 'Song info', onSelect: onInfo },
+        hasValidSong && { icon: ArrowUpRight, label: 'Song page', onSelect: () => { if (songId != null) openSongPage(songId) } },
         onSelect && { icon: CheckSquare2, label: 'Select', onSelect },
         onAddToQueue && canQueue && { icon: ListPlus, label: 'Add to queue', onSelect: onAddToQueue },
         canAddToPlaylist && {

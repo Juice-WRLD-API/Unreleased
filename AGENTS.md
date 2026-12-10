@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.165** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.167** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -202,6 +202,11 @@ fails silently.
   410 for the others). `is_administrator` and `is_news` are unchanged. Read
   `can_propose` / `is_trusted` defensively; older payloads omit them.
 - The server enforces roles with 403.
+- An API key an administrator marks `unthrottled` (for bots) skips most rate
+  limits on every view, public ones included; sign-in, game answers, play
+  counts, review submissions and heavy jobs still hold. Admin → API keys
+  (`ApiKeysAdminTab`, `lib/apiKeysAdminApi.ts`), terminal `keyadmin`; backend
+  `accounts/throttle_bypass.py`, docs/11 "Admin: API keys".
 - Beta builds use their own `X-Beta-Code` header, outside the token system.
 
 ### Files, streams and images
@@ -540,7 +545,19 @@ every card's id into one `GET /accounts/admin/submitters/?ids=` per tick
 
 **Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; desktop Help menu, web phones' Home). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits; administrators can do the same from the page's From repo button or `lore reseed`, backed by `/lore/reseed/`, once the backend with the new files is deployed). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
 
-**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). Votes are optimistic and not allowed on your own proposal. Its Missing info tab (`MissingBoard`) lists songs from `GET /juicewrld/songs/missing/` (song page extras) and opens the editor on the missing field.
+**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion show|vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). What a pending edit would change comes from `GET /accounts/proposals/public/{id}/`, signed in only (the same people who can vote) and pending only (404 after review): `SuggestionChanges` shows it when a Community row or a page-history pending row is opened (diffs in `components/ChangeDiff.tsx`). Its `before` is the submit-time snapshot and `now` appears only when the song has changed since. Votes are optimistic and not allowed on your own proposal. Its Missing info tab (`MissingBoard`) lists songs from `GET /juicewrld/songs/missing/` (song page extras) and opens the editor on the missing field.
+
+**Song page.** The `track` view (`TrackView.tsx`, `/track/<id>`) is a whole
+page per song, not just the share-link card it started as. Open it only
+through `openSongPage` (`lib/songPage.ts`): the store's `songPageId` carries
+the id, because `file://` has no path to read and the path moves to `/wrld`
+while the page stays mounted under WRLD; from a pop-out it asks the main
+window (`open-song-page` player command). Ways in: the song menu's Song page,
+the player bar and Now Playing titles, Song info's arrow button, the app
+menu's Edit → Song page, terminal `open track <title|id>`. Song info and the
+page share their facts (`SongDetails.tsx`: `SongFacts`, `SongLyrics`,
+`SongReportButtons`); a new song field goes there once, never into
+`SongInfoModal` or `TrackView` alone.
 
 **Menu layouts.** The docked side menu (left or right, not the pill) shows
 every page in fixed sections (Archive, Listen, Social, More; the menu

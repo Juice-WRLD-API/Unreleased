@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, ChevronLeft, Loader2, Music2, Pencil, Play, Users } from 'lucide-react'
+import { AlertCircle, ChevronDown, ChevronLeft, Loader2, Music2, Pencil, Play, Users } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import {
   fieldLabel, getPublicProposals, type PublicProposal, type SuggestionSort,
@@ -20,6 +20,8 @@ import ThemedSelect from './ThemedSelect'
 import ChangesFeedPanel from './ChangesFeedPanel'
 import { TrustedInvite } from './TrustedInvite'
 import { SuggestionVote } from './SuggestionVote'
+import { SuggestionChanges } from './SuggestionChanges'
+import { MotionDisclosure } from './MotionDisclosure'
 import { relativeTime } from './adminShared'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 
@@ -60,29 +62,44 @@ function ErrorLine({ message, onRetry }: { message: string; onRetry: () => void 
 const CHANGE_WORD: Record<PublicProposal['change_type'], string> = { create: 'New song', update: 'Edit', delete: 'Removal' }
 
 function SuggestionRow({ p }: { p: PublicProposal }): JSX.Element {
+  const [open, setOpen] = useState(false)
   return (
-    <li className="glass-card relative flex items-center gap-3 rounded-2xl px-3 py-2.5">
-      <button
-        onClick={() => p.song && openInfo(p.song.id)}
-        disabled={!p.song}
-        className="flex min-w-0 flex-1 items-center gap-3 text-left disabled:cursor-default"
-      >
-        <Cover url={p.song?.image_url ?? null} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <span className="shrink-0 rounded bg-[var(--fill)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">{CHANGE_WORD[p.change_type]}</span>
-            <span className="truncate text-sm font-semibold text-text-primary">{p.title || 'Untitled'}</span>
+    <li className="glass-card relative rounded-2xl px-3 py-2.5">
+      <div className="flex items-center gap-3">
+        <button
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          title={open ? 'Hide the change' : 'See what this edit changes'}
+          className="flex min-w-0 flex-1 items-center gap-3 text-left"
+        >
+          <Cover url={p.song?.image_url ?? null} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <span className="shrink-0 rounded bg-[var(--fill)] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-text-muted">{CHANGE_WORD[p.change_type]}</span>
+              <span className="truncate text-sm font-semibold text-text-primary">{p.title || 'Untitled'}</span>
+            </div>
+            {p.changed_fields.length > 0 && p.change_type === 'update' && (
+              <p className="mt-0.5 truncate text-xs text-text-secondary">{p.changed_fields.map(fieldLabel).join(', ')}</p>
+            )}
+            {p.summary && <p className="mt-0.5 truncate text-[11px] italic text-text-muted">“{p.summary}”</p>}
+            <p className="mt-0.5 text-[11px] text-text-muted">
+              {p.mine ? 'You' : p.author?.name ?? 'Someone'} · {relativeTime(p.created_at)}
+            </p>
           </div>
-          {p.changed_fields.length > 0 && p.change_type === 'update' && (
-            <p className="mt-0.5 truncate text-xs text-text-secondary">{p.changed_fields.map(fieldLabel).join(', ')}</p>
+          <ChevronDown size={15} className={`shrink-0 text-text-muted transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        <SuggestionVote proposal={p} />
+      </div>
+      <MotionDisclosure open={open}>
+        <div className="ml-[52px] mt-2 border-t border-[var(--fill)] pt-2.5 pb-1">
+          <SuggestionChanges proposal={p} />
+          {p.song && (
+            <button onClick={() => p.song && openInfo(p.song.id)} className="mt-3 text-[11px] font-medium text-accent hover:underline">
+              Open the song
+            </button>
           )}
-          {p.summary && <p className="mt-0.5 truncate text-[11px] italic text-text-muted">“{p.summary}”</p>}
-          <p className="mt-0.5 text-[11px] text-text-muted">
-            {p.mine ? 'You' : p.author?.name ?? 'Someone'} · {relativeTime(p.created_at)}
-          </p>
         </div>
-      </button>
-      <SuggestionVote proposal={p} />
+      </MotionDisclosure>
     </li>
   )
 }
@@ -130,7 +147,7 @@ function Suggestions(): JSX.Element {
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="flex-1 text-sm text-text-muted">
-          {loading ? 'Loading…' : `${count.toLocaleString()} ${count === 1 ? 'edit' : 'edits'} waiting for review. Vote for the ones you know are right.`}
+          {loading ? 'Loading…' : `${count.toLocaleString()} ${count === 1 ? 'edit' : 'edits'} waiting for review. Open one to see the change, and vote for the ones you know are right.`}
         </p>
         <GlassSegmented<SuggestionSort>
           ariaLabel="Sort"

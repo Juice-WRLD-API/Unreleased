@@ -713,6 +713,12 @@ interface AppActions {
   // Id of the profile being shown. The /u/<id> path can't carry it under
   // file:// (packaged app), so the view falls back to this.
   publicProfileId: number | null
+  /** Opens a catalogue song's page (/track/<id>). Use `openSongPage` in
+   *  lib/songPage.ts from UI, which also works from pop-out windows. */
+  openSongPage: (songId: number) => void
+  // Song the `track` view shows. Like publicProfileId: file:// can't carry
+  // /track/<id>, and the path moves on while the page stays mounted under WRLD.
+  songPageId: number | null
   // Account ids of users whose chat messages are hidden from this account.
   mutedUserIds: number[]
   muteUser: (userId: number) => void
@@ -1823,6 +1829,16 @@ export const useStore = create<AppStore>((set, get, store) => ({
     } catch { /* file:// can't change path - publicProfileId carries the id */ }
     set((s) => ({ publicProfileId: userId, activeView: 'public-profile', previousView: s.activeView === 'public-profile' ? s.previousView : s.activeView }))
   },
+  openSongPage: (songId) => {
+    // Same shape as openPublicProfile: the id lives in the path, so push it
+    // directly and always set state, even from another song's page.
+    const path = `/track/${songId}`
+    if (get().activeView !== 'track') recordNav(get().activeView)
+    try {
+      if (path !== window.location.pathname) window.history.pushState({ view: 'track' }, '', path)
+    } catch { /* file:// can't change path - songPageId carries the id */ }
+    set((s) => ({ songPageId: songId, activeView: 'track', previousView: s.activeView === 'track' ? s.previousView : s.activeView }))
+  },
   muteUser: (userId) => {
     const { mutedUserIds } = get()
     if (mutedUserIds.includes(userId)) return
@@ -2689,6 +2705,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   showUserAuth: false,
   pendingPlaylistId: null,
   publicProfileId: null,
+  songPageId: null,
   mutedUserIds: ls.get<number[]>('mutedUserIds') ?? [],
   // Mirrors chatStore's own local mutedServers/mutedConversations (that store
   // owns them; see chatStore's loadMuted/saveMuted). Empty until chatStore's
