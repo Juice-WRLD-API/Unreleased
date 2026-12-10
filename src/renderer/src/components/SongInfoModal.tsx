@@ -7,7 +7,7 @@ import { useCanEdit } from '../hooks/useChannelRoles'
 import { JWApiSong, CATEGORY_LABELS, buildImageUrl, parseDuration, getSongById, resolvePrefCoverUrl } from '../lib/juicewrldApi'
 import { formatDuration } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
-import { openSongPage } from '../lib/songPage'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import SongComments from './SongComments'
 import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
@@ -32,6 +32,15 @@ interface Props {
 }
 
 export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Element | null {
+  // Song info is off for now: every opening goes to the song page instead.
+  const redirectToPage = !SONG_INFO_ENABLED
+  useEffect(() => {
+    if (redirectToPage && song) {
+      openSongPage(song.id)
+      onClose()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redirectToPage, song?.id])
   const songPrefs = useStore((s) => s.songPrefs)
   const signedIn = useStore((s) => !!s.account)
 
@@ -78,7 +87,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
   // we're actually rendering the modal.
   const { dragY, dragging, handlers: dragHandlers } = useDragToDismiss(onClose)
 
-  if (!displaySong) return null
+  if (redirectToPage || !displaySong) return null
 
   // The user's per-song override (custom name/cover). Subscribing to the whole
   // map keeps the hero in step when it's edited from the Personalize section
