@@ -66,7 +66,8 @@ export default function AmbientBackdrop(): JSX.Element {
   const drop = (id: number): void => setLayers((ls) => ls.filter((l) => l.id !== id))
 
   return (
-    <div className="app-ambient" aria-hidden>
+    // is-radio: the WRLD skin's resting glow turns red on 999 FM, as WRLD's does.
+    <div className={`app-ambient${radioFmActive ? ' is-radio' : ''}`} aria-hidden>
       <div className="app-ambient-glow" />
       {layers.map((l) => (
         <FallbackImg

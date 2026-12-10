@@ -90,6 +90,16 @@ interface VizState {
   wrldFmTab: 'radio' | 'chat'
   /** A sound for new chat lines from others and for a vote starting, while the card is up. Off by default. */
   wrldFmSound: boolean
+  /** The listening party card in WRLD (WrldPartyWidget): up while in a party, or opened from WRLD's toolbar. */
+  wrldParty: boolean
+  /** Where it was left (center as a share of the tab); null for the default spot. */
+  wrldPartyPlace: { x: number; y: number } | null
+  /** Its size as dragged from the corner; null for the default size. */
+  wrldPartySize: { w: number; h: number } | null
+  /** Kept up outside a party, to start or join one. */
+  wrldPartyOpen: boolean
+  /** Folded down to its header. */
+  wrldPartyCollapsed: boolean
   /** The Edge light (its look's id) drawn round the edges: over the visualizer, or on its own with it Off; null for none. */
   vizEdgeOverlay: string | null
   /** How many pickers are open over the page (not saved). WRLD's visualizer and Edge light keep moving under them
@@ -121,6 +131,11 @@ interface VizState {
   setWrldFmCollapsed: (on: boolean) => void
   setWrldFmTab: (tab: 'radio' | 'chat') => void
   setWrldFmSound: (on: boolean) => void
+  setWrldParty: (on: boolean) => void
+  setWrldPartyPlace: (place: { x: number; y: number } | null) => void
+  setWrldPartySize: (size: { w: number; h: number } | null) => void
+  setWrldPartyOpen: (on: boolean) => void
+  setWrldPartyCollapsed: (on: boolean) => void
   setVizEdgeOverlay: (look: string | null) => void
   /** A picker opened (true) or closed (false). */
   coverViz: (on: boolean) => void
@@ -149,6 +164,11 @@ export const useVizStore = create<VizState>((set) => ({
   wrldFmCollapsed: ls.get<boolean>('wrldFmCollapsed') ?? false,
   wrldFmTab: ls.get('wrldFmTab') === 'chat' ? 'chat' : 'radio',
   wrldFmSound: ls.get<boolean>('wrldFmSound') === true,
+  wrldParty: ls.get<boolean>('wrldParty') ?? true,
+  wrldPartyPlace: fmPlace(ls.get('wrldPartyPlace')),
+  wrldPartySize: fmSize(ls.get('wrldPartySize')),
+  wrldPartyOpen: ls.get<boolean>('wrldPartyOpen') ?? false,
+  wrldPartyCollapsed: ls.get<boolean>('wrldPartyCollapsed') ?? false,
   vizCovered: 0,
   wrldVideos: pick(ls.get('wrldVideos'), VIDEO_CHOICES, 'music'),
   wrldVideoShown: false,
@@ -181,6 +201,11 @@ export const useVizStore = create<VizState>((set) => ({
   setWrldFmCollapsed: (wrldFmCollapsed) => { set({ wrldFmCollapsed }); ls.set('wrldFmCollapsed', wrldFmCollapsed) },
   setWrldFmTab: (wrldFmTab) => { set({ wrldFmTab }); ls.set('wrldFmTab', wrldFmTab) },
   setWrldFmSound: (wrldFmSound) => { set({ wrldFmSound }); ls.set('wrldFmSound', wrldFmSound) },
+  setWrldParty: (wrldParty) => { set({ wrldParty }); ls.set('wrldParty', wrldParty) },
+  setWrldPartyPlace: (place) => { const wrldPartyPlace = fmPlace(place); set({ wrldPartyPlace }); ls.set('wrldPartyPlace', wrldPartyPlace) },
+  setWrldPartySize: (size) => { const wrldPartySize = fmSize(size); set({ wrldPartySize }); ls.set('wrldPartySize', wrldPartySize) },
+  setWrldPartyOpen: (wrldPartyOpen) => { set({ wrldPartyOpen }); ls.set('wrldPartyOpen', wrldPartyOpen) },
+  setWrldPartyCollapsed: (wrldPartyCollapsed) => { set({ wrldPartyCollapsed }); ls.set('wrldPartyCollapsed', wrldPartyCollapsed) },
   // A light picked for WRLD is the screen light's look too: there's one look, the screen light's (Settings > Desktop).
   setVizEdgeOverlay: (look) => {
     const vizEdgeOverlay = edgeLook(look)
@@ -227,6 +252,11 @@ if (typeof window !== 'undefined') {
       case 'wrldFmCollapsed': useVizStore.setState({ wrldFmCollapsed: value === true }); break
       case 'wrldFmTab': useVizStore.setState({ wrldFmTab: value === 'chat' ? 'chat' : 'radio' }); break
       case 'wrldFmSound': useVizStore.setState({ wrldFmSound: value === true }); break
+      case 'wrldParty': useVizStore.setState({ wrldParty: value !== false }); break
+      case 'wrldPartyPlace': useVizStore.setState({ wrldPartyPlace: fmPlace(value) }); break
+      case 'wrldPartySize': useVizStore.setState({ wrldPartySize: fmSize(value) }); break
+      case 'wrldPartyOpen': useVizStore.setState({ wrldPartyOpen: value === true }); break
+      case 'wrldPartyCollapsed': useVizStore.setState({ wrldPartyCollapsed: value === true }); break
       case 'wrldVideos': useVizStore.setState({ wrldVideos: pick(value, VIDEO_CHOICES, 'music') }); break
       case 'wrldVideoPicks': useVizStore.setState({ wrldVideoPicks: videoPicks(value) }); break
       case 'wrldFootage': useVizStore.setState({ wrldFootage: value === true }); break

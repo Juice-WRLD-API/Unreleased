@@ -49,7 +49,7 @@ export default function ChangeVersionPanel({ songId, onChangeVersion, mobile }: 
     return (
       <div
         key={song.id}
-        className={`flex items-center gap-1 ${mobile ? 'pl-5 pr-3' : `pr-1.5 ${isCurrent ? '' : 'hover:bg-surface-overlay transition-colors'}`}`}
+        className={`flex items-center gap-1 ${mobile ? 'pl-5 pr-3' : `pr-1.5 ${isCurrent ? '' : 'hover:bg-[var(--fill)] transition-colors'}`}`}
       >
         {isCurrent ? (
           // Already this version, so nothing to switch to.

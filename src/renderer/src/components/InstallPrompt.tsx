@@ -114,7 +114,7 @@ export default function InstallPrompt(): JSX.Element | null {
       onClick={(e) => { if (e.currentTarget === e.target) close() }}
     >
       <div
-        className="bg-surface border border-[var(--border)] rounded-t-2xl md:rounded-2xl shadow-2xl w-full md:max-w-sm max-h-[92svh] overflow-y-auto"
+        className="modal-frost bg-surface border border-[var(--border)] rounded-t-2xl md:rounded-2xl shadow-2xl w-full md:max-w-sm max-h-[92svh] overflow-y-auto"
         style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">

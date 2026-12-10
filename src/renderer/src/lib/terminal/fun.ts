@@ -6,7 +6,8 @@ import { resolveStatsSongs, statsSongToTrack } from '../statsCatalog'
 import { fetchSongChart, chartRangePhrase, rankMovement, type ChartRange } from '../songChartsApi'
 import { loadAllSongsWithLyricsAbortable } from '../juicewrldApi'
 import { termAccess, termUserName } from './access'
-import { asJson, fail, parseArgs, table, type TermCommand } from './types'
+import { asJson, fail, parseArgs, profileLinkPadded, table, type TermCommand } from './types'
+import { fetchListenBoard, type ListenBoardRange } from '../listeningLeaderboardApi'
 import { getTermFullscreen, setTermFullscreen } from './fullscreenStore'
 import { getTermTheme, setTermTheme, TERM_THEMES } from './themeStore'
 import { openRunnerGame } from '../runnerGame'
@@ -286,6 +287,34 @@ export const FUN_COMMANDS: TermCommand[] = [
         ...barRows(stats.categories, 5),
         ...(stats.collaborators.length ? ['', 'Collaborators', ...barRows(stats.collaborators, 5)] : []),
       ].join('\n'))
+    },
+  },
+  {
+    name: 'listeners', aliases: ['toplisteners'], group: 'Library', usage: 'listeners [week | month | all] [N] [--json]',
+    description: 'The listening leaderboard from Wrapped: who played the most this week, in 30 days or all time, and where you stand. Only public play histories are listed',
+    covers: ['listeningLeaderboardApi.fetchListenBoard'],
+    complete: (before, partial) => (before.length === 0 ? ['week', 'month', 'all'].filter((p) => p.startsWith(partial)) : []),
+    run: async (args, ctx) => {
+      const { rest, bool } = parseArgs(args)
+      const range = (rest.find((w) => w === 'week' || w === 'month' || w === 'all') ?? 'week') as ListenBoardRange
+      const limit = Math.min(100, Math.max(1, Number(rest.find((w) => /^\d+$/.test(w))) || 20))
+      const board = await fetchListenBoard(range, limit)
+      if (asJson(ctx, bool.has('json'), board)) return
+      const phrase = range === 'week' ? 'this week' : range === 'month' ? 'in the last 30 days' : 'all time'
+      if (board.entries.length === 0) ctx.print(`nobody on the board ${phrase} yet`, 'dim')
+      else {
+        const width = Math.min(24, Math.max(...board.entries.map((e) => e.display_name.length), 4))
+        ctx.print(`Top listeners ${phrase} (${board.total} listed)`)
+        ctx.print(table(board.entries.map((e) => [
+          `#${e.rank}`, profileLinkPadded(e.user_id, e.display_name.slice(0, width), width), `${e.plays} plays`, `${e.songs} songs`,
+        ])))
+      }
+      const me = board.me
+      if (!me) { ctx.print('sign in with login to see where you rank', 'dim'); return }
+      if (me.plays === 0) { ctx.print(`you haven't played anything ${phrase}`, 'dim'); return }
+      ctx.print(me.listed
+        ? `you: #${me.rank} with ${me.plays} plays`
+        : `you'd be #${me.rank} with ${me.plays} plays; your history is private (set public-history on to join)`, 'dim')
     },
   },
 ]

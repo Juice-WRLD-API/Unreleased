@@ -715,7 +715,7 @@ export default function Settings(): JSX.Element {
               }}
               onDoubleClick={() => { if (skin.custom) { setEditingSkinId(skin.id); setPickerOpen(null) } }}
               className="w-full text-left"
-              title={skin.dynamic ? 'Palette follows the current song’s cover art' : skin.name}
+              title={skin.dynamic ? 'Palette follows the current song’s cover art' : skin.backdrop === 'wrld' ? 'WRLD’s background behind the whole app' : skin.name}
             >
               {/* Mini app mock: sidebar strip, two "text" lines, and a
                   player bar with the skin's accent - a live swatch of
@@ -723,12 +723,15 @@ export default function Settings(): JSX.Element {
               <div
                 className="h-16 rounded-xl overflow-hidden flex border transition-transform group-active:scale-[0.97]"
                 style={{
-                  background: skin.vars['--surface'],
+                  // WRLD skin: a dim cover-colored wash, like its backdrop.
+                  background: skin.backdrop === 'wrld'
+                    ? 'radial-gradient(80% 90% at 85% 15%, #3b1d5c, transparent 70%), radial-gradient(70% 80% at 15% 90%, #12324a, transparent 70%), #000'
+                    : skin.vars['--surface'],
                   borderColor: active ? 'var(--accent)' : 'var(--border)',
                   boxShadow: active ? '0 0 0 1px var(--accent)' : undefined,
                 }}
               >
-                <div className="w-1/4 h-full border-r" style={{ background: skin.vars['--sidebar'], borderColor: skin.vars['--border'] }} />
+                <div className="w-1/4 h-full border-r" style={{ background: skin.backdrop === 'wrld' ? 'rgba(0, 0, 0, 0.35)' : skin.vars['--sidebar'], borderColor: skin.vars['--border'] }} />
                 <div className="flex-1 p-1.5 flex flex-col gap-1 min-w-0">
                   <div className="h-1.5 rounded-full w-3/4" style={{ background: skin.vars['--text-primary'] }} />
                   <div className="h-1.5 rounded-full w-1/2" style={{ background: skin.vars['--text-secondary'], opacity: 0.7 }} />

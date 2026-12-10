@@ -37,11 +37,22 @@ export interface PartyTrack {
   duration: number
 }
 
+/** The host's equalizer, which members hear the party through (lib/partyEq.ts).
+ *  `fx` is the player's AudioFx; read it through sanitizeFx. */
+export interface PartySound {
+  enabled: boolean
+  gains: number[]
+  boost: number
+  fx: Record<string, number | boolean>
+}
+
 export interface PartyState {
   track: PartyTrack | null
   playing: boolean
   /** Seconds, at server time `at` (ms). */
   position: number
+  /** The host's EQ; missing from older servers and clients. */
+  eq?: PartySound | null
   at: number
   /** User id of whoever sent it. */
   by: number

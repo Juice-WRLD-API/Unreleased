@@ -735,7 +735,7 @@ export default function ApiTrackerView(): JSX.Element {
   useEffect(() => { loadEraFullNames().catch(() => {}) }, [])
 
   const [trackerTab, setTrackerTab] = useState<TrackerTab>(
-    () => (isTrackerTab(apiTrackerTab) ? apiTrackerTab : 'songs'),
+    () => (isTrackerTab(apiTrackerTab, true) ? apiTrackerTab : 'songs'),
   )
   // Deep link is one-shot - consumed into the initial state above, so it must
   // not linger and re-apply on a later render (e.g. after switching tabs by

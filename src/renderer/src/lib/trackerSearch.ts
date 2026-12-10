@@ -103,14 +103,26 @@ function parseSort(value: string): SortSpec | null {
   return { field, dir: dir ?? (field === 'date_leaked' || field === 'date_added' || field === 'grails' ? 'desc' : 'asc') }
 }
 
-export interface ParsedSearch { freeText: string; filters: FieldFilter[]; sort: SortSpec | null }
+// `lyrics:"..."` (Discography only, opted into with `lyrics: true`) limits the
+// list to songs whose lyrics match. It isn't a FIELD_DEF: the bulk catalogue
+// is fetched without lyrics, so the view matches it against its own copy that
+// keeps them (lib/lyricSearch.ts). Elsewhere the token stays plain text.
+const LYRICS_KEYS = new Set(['lyrics', 'lyric'])
 
-export function parseSearchQuery(raw: string): ParsedSearch {
+export interface ParsedSearch { freeText: string; filters: FieldFilter[]; sort: SortSpec | null; lyrics: string | null }
+
+export function parseSearchQuery(raw: string, opts: { lyrics?: boolean } = {}): ParsedSearch {
   const filters: FieldFilter[] = []
   let sort = null as SortSpec | null
+  let lyrics = null as string | null
   const freeText = raw
     .replace(TOKEN_RE, (match, rawField: string, dq?: string, sq?: string, plain?: string) => {
       const lower = rawField.toLowerCase()
+      if (opts.lyrics && LYRICS_KEYS.has(lower)) {
+        const value = (dq ?? sq ?? plain ?? '').trim()
+        if (value) lyrics = lyrics ? `${lyrics} ${value}` : value
+        return ''
+      }
       if (lower === 'sort' || lower === 'order' || lower === 'sortby') {
         const spec = parseSort((dq ?? sq ?? plain ?? '').trim())
         if (!spec) return match
@@ -127,7 +139,7 @@ export function parseSearchQuery(raw: string): ParsedSearch {
     .replace(AND_OPERATOR_RE, ' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return { freeText, filters, sort }
+  return { freeText, filters, sort, lyrics }
 }
 
 // Apostrophe-insensitive substring match, matching compactGroups.ts's

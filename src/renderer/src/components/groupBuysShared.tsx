@@ -344,93 +344,95 @@ export function GroupBuyEditor({ buy = null, presetSongs = [], onClose }: {
       minWidth={380} minHeight={420}
     >
       {({ onHandleMouseDown }) => (
-        <div className="bg-surface w-full h-full overflow-y-auto">
-          <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface z-10" onMouseDown={onHandleMouseDown}>
+        <div className="bg-surface w-full h-full flex flex-col min-h-0">
+          <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0" onMouseDown={onHandleMouseDown}>
             <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
               {buy ? <Pencil size={15} /> : <Plus size={15} />} {buy ? 'Edit group buy' : 'Add a group buy'}
             </h2>
             <button onClick={onClose} aria-label="Close" className="p-1 rounded-md text-text-muted hover:text-text-primary hover:bg-[var(--fill)]"><X size={16} /></button>
           </div>
-          <div className="px-5 py-4 space-y-4">
-            <div>
-              <span className={LABEL}>Songs</span>
-              <SongPicker value={draft.songs} onChange={(v) => set('songs', v)} />
-            </div>
-            <label className="block">
-              <span className={LABEL}>Title (defaults to the song names)</span>
-              <input value={draft.title} onChange={(e) => set('title', e.target.value)} maxLength={255} className={FIELD} />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className={LABEL}>Listed goal (USD)</span>
-                <input value={draft.goal} onChange={(e) => set('goal', e.target.value)} inputMode="decimal" placeholder="Unknown" className={FIELD} />
-              </label>
-              <label className="block">
-                <span className={LABEL}>Listed raised (USD)</span>
-                <input value={draft.raised} onChange={(e) => set('raised', e.target.value)} inputMode="decimal" placeholder="Unknown" className={FIELD} />
-              </label>
-              <label className="block">
-                <span className={LABEL}>Started</span>
-                <input type="date" value={draft.started} onChange={(e) => set('started', e.target.value)} className={FIELD} />
-              </label>
-              <label className="block">
-                <span className={LABEL}>Ended</span>
-                <input type="date" value={draft.ended} onChange={(e) => set('ended', e.target.value)} className={FIELD} />
-              </label>
+          <div className="flex-1 min-h-0 overflow-y-auto">
+            <div className="px-5 py-4 space-y-4">
               <div>
-                <span className={LABEL}>Outcome</span>
-                <ThemedSelect value={draft.outcome} onChange={(v) => set('outcome', v as GroupBuyOutcome)} options={outcomeOptions} className={FIELD} />
+                <span className={LABEL}>Songs</span>
+                <SongPicker value={draft.songs} onChange={(v) => set('songs', v)} />
               </div>
-              <div>
-                <span className={LABEL}>OG file surfaced</span>
-                <ThemedSelect value={draft.og} onChange={(v) => set('og', v as GroupBuyOg)} options={ogOptions} className={FIELD} />
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-4 text-sm text-text-primary">
-              <label className="inline-flex items-center gap-2">
-                <input type="checkbox" checked={draft.blind} onChange={(e) => set('blind', e.target.checked)} className="accent-[var(--accent)]" />
-                Blind buy (song not named beforehand)
-              </label>
-              <label className="inline-flex items-center gap-2">
-                <input type="checkbox" checked={draft.fake} onChange={(e) => set('fake', e.target.checked)} className="accent-[var(--accent)]" />
-                Fake or scam
-              </label>
-            </div>
-            <label className="block">
-              <span className={LABEL}>Host (a name only)</span>
-              <input value={draft.host} onChange={(e) => set('host', e.target.value)} maxLength={120} className={FIELD} />
-            </label>
-            <label className="block">
-              <span className={LABEL}>Notes</span>
-              <textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} rows={3} maxLength={4000} className={`${FIELD} resize-y`} />
-            </label>
-            <p className="text-[11px] text-text-muted leading-relaxed">
-              History only: no seller contact, invites or payment links. Links are removed when it's saved.
-            </p>
-            {!canReview && (
               <label className="block">
-                <span className={LABEL}>Note for the reviewer (optional)</span>
-                <input value={editorNotes} onChange={(e) => setEditorNotes(e.target.value)} maxLength={2000} className={FIELD} />
+                <span className={LABEL}>Title (defaults to the song names)</span>
+                <input value={draft.title} onChange={(e) => set('title', e.target.value)} maxLength={255} className={FIELD} />
               </label>
-            )}
-            {(goalBad || datesBad || error) && (
-              <p className="text-xs text-red-400">
-                {goalBad ? 'Amounts must be numbers.' : datesBad ? 'The end date is before the start.' : error}
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className={LABEL}>Listed goal (USD)</span>
+                  <input value={draft.goal} onChange={(e) => set('goal', e.target.value)} inputMode="decimal" placeholder="Unknown" className={FIELD} />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Listed raised (USD)</span>
+                  <input value={draft.raised} onChange={(e) => set('raised', e.target.value)} inputMode="decimal" placeholder="Unknown" className={FIELD} />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Started</span>
+                  <input type="date" value={draft.started} onChange={(e) => set('started', e.target.value)} className={FIELD} />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Ended</span>
+                  <input type="date" value={draft.ended} onChange={(e) => set('ended', e.target.value)} className={FIELD} />
+                </label>
+                <div>
+                  <span className={LABEL}>Outcome</span>
+                  <ThemedSelect value={draft.outcome} onChange={(v) => set('outcome', v as GroupBuyOutcome)} options={outcomeOptions} className={FIELD} />
+                </div>
+                <div>
+                  <span className={LABEL}>OG file surfaced</span>
+                  <ThemedSelect value={draft.og} onChange={(v) => set('og', v as GroupBuyOg)} options={ogOptions} className={FIELD} />
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-4 text-sm text-text-primary">
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={draft.blind} onChange={(e) => set('blind', e.target.checked)} className="accent-[var(--accent)]" />
+                  Blind buy (song not named beforehand)
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input type="checkbox" checked={draft.fake} onChange={(e) => set('fake', e.target.checked)} className="accent-[var(--accent)]" />
+                  Fake or scam
+                </label>
+              </div>
+              <label className="block">
+                <span className={LABEL}>Host (a name only)</span>
+                <input value={draft.host} onChange={(e) => set('host', e.target.value)} maxLength={120} className={FIELD} />
+              </label>
+              <label className="block">
+                <span className={LABEL}>Notes</span>
+                <textarea value={draft.notes} onChange={(e) => set('notes', e.target.value)} rows={3} maxLength={4000} className={`${FIELD} resize-y`} />
+              </label>
+              <p className="text-[11px] text-text-muted leading-relaxed">
+                History only: no seller contact, invites or payment links. Links are removed when it's saved.
               </p>
-            )}
-            <div className="flex gap-2 justify-end pt-1">
-              {buy && (
-                <button
-                  onClick={() => { onClose(); void proposeRemoveGroupBuy(buy) }}
-                  className="mr-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10"
-                >
-                  <Trash2 size={13} /> Remove
-                </button>
+              {!canReview && (
+                <label className="block">
+                  <span className={LABEL}>Note for the reviewer (optional)</span>
+                  <input value={editorNotes} onChange={(e) => setEditorNotes(e.target.value)} maxLength={2000} className={FIELD} />
+                </label>
               )}
-              <button onClick={onClose} className="px-3 py-1.5 rounded-lg bg-[var(--fill)] text-text-primary text-xs">Cancel</button>
-              <button onClick={() => { void submit() }} disabled={busy || goalBad || datesBad || empty} className="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50">
-                {canReview ? 'Save' : 'Send for review'}
-              </button>
+              {(goalBad || datesBad || error) && (
+                <p className="text-xs text-red-400">
+                  {goalBad ? 'Amounts must be numbers.' : datesBad ? 'The end date is before the start.' : error}
+                </p>
+              )}
+              <div className="flex gap-2 justify-end pt-1">
+                {buy && (
+                  <button
+                    onClick={() => { onClose(); void proposeRemoveGroupBuy(buy) }}
+                    className="mr-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs text-red-400 hover:bg-red-500/10"
+                  >
+                    <Trash2 size={13} /> Remove
+                  </button>
+                )}
+                <button onClick={onClose} className="px-3 py-1.5 rounded-lg bg-[var(--fill)] text-text-primary text-xs">Cancel</button>
+                <button onClick={() => { void submit() }} disabled={busy || goalBad || datesBad || empty} className="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50">
+                  {canReview ? 'Save' : 'Send for review'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

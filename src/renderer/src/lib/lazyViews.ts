@@ -45,7 +45,6 @@ export const NewsView = lazyView(() => import('../components/NewsView'))
 export const DownloadAppView = lazyView(() => import('../components/DownloadAppView'))
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
-export const PartyView = lazyView(() => import('../components/PartyView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const GrailsView = lazyView(() => import('../components/GrailsView'))
 export const LoreView = lazyView(() => import('../components/LoreView'))
@@ -97,7 +96,6 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   download: () => import('../components/DownloadAppView'),
   thanks: () => import('../components/ThankYouView'),
   status: () => import('../components/StatusView'),
-  party: () => import('../components/PartyView'),
   groupbuys: () => import('../components/GroupBuysView'),
   grails: () => import('../components/GrailsView'),
   lore: () => import('../components/LoreView'),

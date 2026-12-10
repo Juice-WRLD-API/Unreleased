@@ -1,20 +1,19 @@
 import { Users } from 'lucide-react'
-import { useStore } from '../store/useStore'
-import { usePartyStore } from '../store/partyStore'
+import { openPartyDialog, usePartyStore } from '../store/partyStore'
 import { formatPartyCode } from '../lib/partyApi'
 
-/** The player bar's way back to the party page, shown only while in a party.
+/** The player bar's way back to the party pop-up, shown only while in a party.
  *  Its own component so party updates don't re-render the Player. */
 export default function PartyBarButton(): JSX.Element | null {
   const party = usePartyStore((s) => s.party)
   const unread = usePartyStore((s) => s.unread)
   const following = usePartyStore((s) => s.following)
-  const onPage = useStore((s) => s.activeView === 'party')
+  const onPage = usePartyStore((s) => s.dialogOpen)
   if (!party) return null
   const listening = party.members.filter((m) => !m.away).length
   return (
     <button
-      onClick={() => useStore.getState().setActiveView('party')}
+      onClick={() => openPartyDialog()}
       title={`Listening party ${formatPartyCode(party.code)} · ${listening} listening${following ? '' : ' · not in sync'}`}
       aria-label="Open the listening party"
       className={`bar-tool ${onPage || following ? 'is-on' : ''}`}

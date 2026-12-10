@@ -353,13 +353,12 @@ export function fetchTrackerCatalog(search: string, omit: string, signal: AbortS
 const ALL_WITH_LYRICS = { all: 'true', omit: 'synced_lyrics' }
 const loadAllSongsWithLyrics = createTtlCache(5 * 60_000, () => apiFetch<JWApiSong[]>('/songs/', ALL_WITH_LYRICS))
 
-// The whole catalogue *with* plain lyrics, cancellable. A warm or in-flight
-// shared copy is just waited on (it belongs to whoever started it, so the wait
-// stops but the fetch runs on); with none, this makes its own request and the
-// signal really aborts it.
+// The whole catalogue *with* plain lyrics, cancellable. Always goes through the
+// shared copy: the Discography search box searches lyrics on every settled
+// query, so a ~10 MB refetch per query is not an option. The signal stops the
+// wait; the fetch itself runs on and stays cached for the next caller.
 export function loadAllSongsWithLyricsAbortable(signal?: AbortSignal): Promise<JWApiSong[]> {
-  const shared = loadAllSongsWithLyrics.peek()
-  return shared ? untilAborted(shared, signal) : apiFetch<JWApiSong[]>('/songs/', ALL_WITH_LYRICS, signal)
+  return untilAborted(loadAllSongsWithLyrics(), signal)
 }
 
 // Shared TTL + in-flight cache for single-song lookups by id. Player's lyrics

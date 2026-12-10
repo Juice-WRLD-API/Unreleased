@@ -273,7 +273,7 @@ function onFrame(frame: Frame): void {
       const message = frame.message as PartyMessage
       patch({
         messages: mergePartyLines(s.messages, [message]),
-        unread: useStore.getState().activeView === 'party' ? 0 : s.unread + 1,
+        unread: s.dialogOpen ? 0 : s.unread + 1,
       })
       break
     }
@@ -470,7 +470,7 @@ export function removeFromParty(userId: number): void {
 }
 
 /** Send what this controller is playing. False when it couldn't go out. */
-export function sendPartyState(state: { track: PartyState['track']; playing: boolean; position: number }): boolean {
+export function sendPartyState(state: { track: PartyState['track']; playing: boolean; position: number; eq?: PartyState['eq'] }): boolean {
   const s = usePartyStore.getState()
   if (!s.party || !s.me) return false
   const ok = send({ type: 'state', ...state })

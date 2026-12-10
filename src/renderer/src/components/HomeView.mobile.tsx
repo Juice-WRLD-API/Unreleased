@@ -8,7 +8,7 @@ import { useMobileNavSplit } from '../hooks/useMobileNavTabs'
 import { useHomeData, HOME_ALBUMS_SHOWN } from '../hooks/useHomeData'
 import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
 import { hasChatAccess } from '../lib/chatAccess'
-import { usePartyStore } from '../store/partyStore'
+import { openPartyDialog, usePartyStore } from '../store/partyStore'
 import { formatPartyCode } from '../lib/partyApi'
 import OnThisDayTile from './OnThisDayTile'
 import { lazyOverlay } from '../lib/lazyView'
@@ -42,7 +42,7 @@ function PartyToolRow(): JSX.Element {
       iconColor={PURPLE}
       label="Listening Party"
       sub={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
-      onClick={() => useStore.getState().setActiveView('party')}
+      onClick={() => openPartyDialog()}
     />
   )
 }

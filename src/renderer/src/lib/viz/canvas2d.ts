@@ -86,11 +86,13 @@ export class Canvas2DRenderer {
   private particles: Particle[] = [];
   // Per-mode state; reset() drops it on every mode switch.
   private spiralRot = 0;
-  private trail: HTMLCanvasElement | null = null;
+  private trail: OffscreenCanvas | null = null;
   private scopePeak = 0.2;
 
-  constructor(readonly canvas: HTMLCanvasElement) {
-    this.ctx = canvas.getContext("2d");
+  constructor(readonly canvas: HTMLCanvasElement | OffscreenCanvas) {
+    // The two contexts draw alike; an OffscreenCanvas's (in the worker) just
+    // has no link back to a page element.
+    this.ctx = canvas.getContext("2d") as CanvasRenderingContext2D | null;
   }
 
   reset() {
@@ -483,11 +485,9 @@ export class Canvas2DRenderer {
     const { x: cx, y: cy, r: R } = i.focus;
     const f = i.frame;
     if (!this.trail || this.trail.width !== w || this.trail.height !== h) {
-      this.trail = document.createElement("canvas");
-      this.trail.width = w;
-      this.trail.height = h;
+      this.trail = new OffscreenCanvas(w, h);
     }
-    const t = this.trail.getContext("2d")!;
+    const t = this.trail.getContext("2d")! as OffscreenCanvasRenderingContext2D;
     t.globalCompositeOperation = "destination-out";
     t.fillStyle = `rgba(0, 0, 0, ${1 - Math.exp(-i.dt * 10)})`;
     t.fillRect(0, 0, w, h);

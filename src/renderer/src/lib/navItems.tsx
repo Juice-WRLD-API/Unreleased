@@ -1,4 +1,4 @@
-import { SearchCode, SquareTerminal, HardDrive, ListMusic, Heart, BookOpen, Disc3, Newspaper, Gamepad2, BarChart3, Shield, House, User, Download, Upload, Info, Settings, Bell, MessagesSquare, AtSign, BookOpenText, Clapperboard, Dna, TrendingUp, Image as ImageIcon, Trophy, HandCoins, Users, AudioWaveform, ChartPie, Contact, Handshake, Waypoints } from 'lucide-react'
+import { BarChart3, Bell, Disc3, Download, Gamepad2, HardDrive, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users, UsersRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -55,13 +55,11 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'stats', label: 'Wrapped', icon: <BarChart3 size={18} />, defaultHidden: true },
   { view: 'news', label: 'News', icon: <Newspaper size={18} />, defaultHidden: true },
   // Extras - off by default, addable from Settings → Appearance → Menu items.
-  { view: 'liked', label: 'Liked Songs', icon: <Heart size={18} />, defaultHidden: true },
   { view: 'grails', label: 'Grails', icon: <Trophy size={18} />, defaultHidden: true },
   { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
   { view: 'lore', label: 'Juice Lore', icon: <BookOpenText size={18} />, defaultHidden: true },
   { view: 'socials', label: 'Official socials', icon: <AtSign size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
-  { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →
   // Menu items; desktop only (mobile's bottom bar already carries the profile button).
@@ -80,24 +78,38 @@ export const DEFAULT_NAV_ORDER: ViewType[] = NAV_ITEMS.map((i) => i.view)
 // phone tab bar). A page added to NAV_ITEMS without a spot below lands in
 // More, so nothing goes missing.
 export type NavSectionId = 'main' | 'archive' | 'listen' | 'community' | 'more'
-export type NavGroupId = 'discography'
+// A group id shares sideNavHidden and the `nav` command's names with the
+// views, so it must never equal a view id ('community' is a page).
+export type NavGroupId = 'discography' | 'community-group' | 'me'
 
-export interface NavGroupDef { id: NavGroupId; label: string; icon: ReactNode }
+export interface NavGroupDef {
+  id: NavGroupId
+  label: string
+  icon: ReactNode
+  /** A page the group hangs off: its row opens that page, and a chevron beside
+   *  it folds the group's other pages out. Hiding the page leaves the rest as a
+   *  plain group; hidden[group.id] isn't used for such a group. */
+  page?: ViewType
+}
 
 export const NAV_GROUPS: NavGroupDef[] = [
-  { id: 'discography', label: 'Discography', icon: <Disc3 size={18} /> },
+  { id: 'discography', label: 'Discography', icon: <Disc3 size={18} />, page: 'api-tracker' },
+  { id: 'community-group', label: 'Community', icon: <UsersRound size={18} /> },
+  { id: 'me', label: 'Me', icon: <User size={18} /> },
 ]
 
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
-  { id: 'archive', label: 'Archive', rows: ['api-tracker', 'api-files', 'discography', 'grails', 'groupbuys', 'news'] },
-  { id: 'listen', label: 'Listen', rows: ['playlists', 'liked', 'stats'] },
-  { id: 'community', label: 'Community', rows: ['community', 'heardle', 'chat'] },
-  { id: 'more', label: 'More', rows: ['editor-profile', 'docs', 'terminal'] },
+  { id: 'archive', label: 'Archive', rows: ['discography', 'api-files'] },
+  { id: 'listen', label: 'Listen', rows: ['playlists'] },
+  { id: 'community', label: 'Social', rows: ['community-group'] },
+  { id: 'more', label: 'More', rows: ['me'] },
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
   discography: ['lore', 'socials'],
+  'community-group': ['community', 'grails', 'groupbuys', 'news'],
+  me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }
 
 const groupById = new Map(NAV_GROUPS.map((g) => [g.id, g]))
@@ -105,7 +117,7 @@ const isGroupId = (id: string): id is NavGroupId => groupById.has(id as NavGroup
 
 export type SideNavRow =
   | { kind: 'item'; item: NavItemDef }
-  | { kind: 'group'; group: NavGroupDef; items: NavItemDef[] }
+  | { kind: 'group'; group: NavGroupDef; items: NavItemDef[]; page?: NavItemDef }
 
 export interface SideNavSection { id: NavSectionId; label: string | null; rows: SideNavRow[] }
 
@@ -123,9 +135,14 @@ export function sideNavLayout(opts: SideNavOpts): SideNavSection[] {
     label: s.label,
     rows: s.rows.flatMap((id): SideNavRow[] => {
       if (isGroupId(id)) {
+        const group = groupById.get(id)!
+        const head = group.page ? byView.get(group.page) : undefined
+        const page = eligible(head) ? head : undefined
         const items = GROUP_PAGES[id].map((v) => byView.get(v)).filter(eligible)
+        if (page) placed.add(page.view)
         items.forEach((i) => placed.add(i.view))
-        return items.length ? [{ kind: 'group', group: groupById.get(id)!, items }] : []
+        if (!items.length) return page ? [{ kind: 'item', item: page }] : []
+        return [{ kind: 'group', group, items, ...(page ? { page } : {}) }]
       }
       const item = byView.get(id)
       if (!eligible(item)) return []
@@ -146,6 +163,13 @@ export function sideNavSections(opts: SideNavOpts, hidden: Record<string, boolea
     ...s,
     rows: s.rows.flatMap((r): SideNavRow[] => {
       if (r.kind === 'item') return shown(r.item) ? [r] : []
+      if (r.page) {
+        const items = r.items.filter(shown)
+        if (shown(r.page)) return items.length ? [{ ...r, items }] : [{ kind: 'item', item: r.page }]
+        if (items.length === 0) return []
+        if (items.length === 1) return [{ kind: 'item', item: items[0] }]
+        return [{ kind: 'group', group: r.group, items }]
+      }
       if (hidden[r.group.id]) return []
       const items = r.items.filter(shown)
       if (items.length === 0) return []
@@ -153,6 +177,12 @@ export function sideNavSections(opts: SideNavOpts, hidden: Record<string, boolea
       return [{ ...r, items }]
     }),
   })).filter((s) => s.rows.length > 0)
+}
+
+/** Every page a row stands for: a group's head page first, then its pages. */
+export function rowPages(r: SideNavRow): NavItemDef[] {
+  if (r.kind === 'item') return [r.item]
+  return r.page ? [r.page, ...r.items] : r.items
 }
 
 /** True when the menu is the docked side menu, the layout that shows sections. */

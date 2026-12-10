@@ -23,7 +23,7 @@ function PreviewCard({ url }: { url: string }): JSX.Element | null {
       target="_blank"
       rel="noopener noreferrer"
       onClick={(e) => e.stopPropagation()}
-      className="mt-1 flex w-full max-w-md overflow-hidden rounded-xl border border-[var(--border)] border-l-[3px] border-l-accent bg-surface-raised/60 hover:bg-surface-raised transition-colors"
+      className="mt-1 flex w-full max-w-md overflow-hidden rounded-xl border border-[var(--border)] border-l-[3px] border-l-accent bg-[var(--fill)] hover:bg-[var(--fill-strong)] transition-colors"
     >
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2.5">
         <span className="truncate text-[11px] text-text-muted">{preview.siteName}</span>

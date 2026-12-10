@@ -144,7 +144,7 @@ export default function CompProposalList({ proposals, loading, onSelect, onWithd
         // The hover highlight belongs to the whole card, so the action buttons
         // sit inside it rather than beside a separately highlighted box.
         return (
-          <div key={p.id} className={`rounded-xl border border-[var(--border)] bg-surface-raised/40 flex items-start overflow-hidden transition-colors ${onSelect ? 'hover:bg-surface-raised' : ''}`}>
+          <div key={p.id} className={`rounded-xl border border-[var(--border)] bg-[var(--fill)] flex items-start overflow-hidden transition-colors ${onSelect ? 'hover:bg-[var(--fill-strong)]' : ''}`}>
             {onSelect ? (
               <button onClick={() => onSelect(p)} className="flex-1 min-w-0 text-left px-4 py-3">
                 {body}

@@ -119,7 +119,7 @@ function ResultRow({ f, terms, showRoom, roomLabel, onOpen }: {
   return (
     <button
       onClick={() => onOpen(m)}
-      className="chat-in w-full text-left rounded-xl border border-[var(--border)] bg-surface-raised/50 p-3 hover:border-accent/50 hover:bg-surface-raised transition-colors focus:outline-none focus-visible:border-accent"
+      className="chat-in w-full text-left rounded-xl border border-[var(--border)] bg-[var(--fill)] p-3 hover:border-accent/50 hover:bg-[var(--fill-strong)] transition-colors focus:outline-none focus-visible:border-accent"
     >
       <div className="flex items-center gap-2 mb-1">
         <ChatAvatar user={m.author} size={20} />
@@ -477,7 +477,7 @@ export default function SearchPanel({ room, onClose, onNavigate }: {
                   <button
                     key={h.key}
                     onClick={() => setAndFocus(`${query.trim()} ${h.example}`.trim())}
-                    className="w-full flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-surface-raised"
+                    className="w-full flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-left hover:bg-[var(--fill)]"
                   >
                     <span className={`shrink-0 w-6 h-6 rounded-md border flex items-center justify-center ${CHIP_TONE[h.key]}`}><KeyIcon k={h.key} size={13} /></span>
                     <span className="min-w-0">

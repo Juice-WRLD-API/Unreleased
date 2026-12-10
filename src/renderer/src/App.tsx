@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
+import { getSkin } from './lib/skins'
 import { useRadioChatStore } from './store/radioChatStore'
 import { setToken, getToken } from './lib/userApi'
 import { useThemeEffects } from './lib/themeEffects'
@@ -44,7 +45,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'party', 'grails', 'lore', 'socials', 'community', 'groupbuys']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -80,7 +81,6 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/download') return 'download'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
-  if (pathname === '/party' || pathname.startsWith('/party/')) return 'party'
   if (pathname === '/grails') return 'grails'
   if (pathname === '/groupbuys') return 'groupbuys'
   if (pathname === '/lore') return 'lore'
@@ -136,7 +136,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, PartyView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, GamesHomeView, CatalogueGameView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, GamesHomeView, CatalogueGameView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -145,7 +145,8 @@ import { startLyricsJobWatch } from './lib/lyricsJobWatch'
 import { startOutageMonitor } from './lib/serviceStatus'
 import { startPartySocket } from './lib/partySocket'
 import { startPartySync } from './lib/partySync'
-import { takePartyInvite } from './lib/partyApi'
+import { partyCodeFrom, takePartyInvite } from './lib/partyApi'
+import { closePartyDialog, openPartyDialog, usePartyStore } from './store/partyStore'
 import { takePlaylistInvite } from './lib/playlistInvitePending'
 
 // Overlays that only mount while open - fetched on first open rather than
@@ -154,6 +155,7 @@ import { UserCardHost } from './components/chat/UserCard'
 const UserAuthModal = lazyOverlay(() => import('./components/UserAuthModal'))
 const DebugLogViewer = lazyView(() => import('./components/DebugLogViewer'))
 const RecognitionModal = lazyView(() => import('./components/RecognitionModal'))
+const PartyDialog = lazyView(() => import('./components/PartyDialog'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
@@ -164,6 +166,8 @@ const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
 const FmChatPopup = lazyOverlay(() => import('./components/FmChatPopup'))
 const GlobalSongInfoHost = lazyOverlay(async () => ({ default: (await import('./components/SongInfoModal')).GlobalSongInfoHost }))
+// The WRLD skin's visualizer behind every page - fetched once that skin is on.
+const WrldSkinBackdrop = lazyOverlay(() => import('./components/WrldSkinBackdrop'))
 
 
 
@@ -190,6 +194,7 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
+  const wrldSkin = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -219,6 +224,7 @@ export default function App(): JSX.Element {
   }, [activeView])
   const isMobile = useIsMobile()
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
+  const partyOpen = usePartyStore((s) => s.dialogOpen)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
   const coverArtOpen = useStore((s) => s.coverArtModal !== null)
   useThemeEffects()
@@ -243,7 +249,17 @@ export default function App(): JSX.Element {
       // component's own popstate listener handles resyncing its embedded
       // panel instead.
       if (state && typeof state === 'object' && (state as { view?: string }).view === 'editor-profile') return
-      const view = getViewFromPath(window.location.pathname)
+      // Listening parties are a pop-up: /party and invite links (/party/<code>)
+      // open it over Home. The code leaves the address bar at once, or Leave
+      // followed by a reload would rejoin.
+      const path = window.location.pathname
+      if (path === '/party' || path.startsWith('/party/')) {
+        openPartyDialog(partyCodeFrom(path))
+        window.history.replaceState(window.history.state, '', '/home')
+        useStore.setState({ activeView: 'home' })
+        return
+      }
+      const view = getViewFromPath(path)
       useStore.setState({ activeView: view })
       // Playlists keeps its open playlist selected across tab switches (it
       // doesn't unmount cleanly otherwise), so a mount-time read of ?id=
@@ -310,8 +326,9 @@ export default function App(): JSX.Element {
         // comes back to where it was.
         const invite = takePartyInvite()
         const playlistInvite = invite ? '' : takePlaylistInvite()
-        window.history.replaceState({}, '', invite ? `/party/${invite}` : playlistInvite ? `/playlists/join/${playlistInvite}` : '/discography')
-        useStore.setState({ activeView: invite ? 'party' : playlistInvite ? 'playlists' : 'api-tracker' })
+        window.history.replaceState({}, '', invite ? '/home' : playlistInvite ? `/playlists/join/${playlistInvite}` : '/discography')
+        useStore.setState({ activeView: invite ? 'home' : playlistInvite ? 'playlists' : 'api-tracker' })
+        if (invite) openPartyDialog(invite)
       }
       if (code && state) {
         completeDiscordLogin(code, state).catch(() => undefined).finally(finish)
@@ -418,6 +435,9 @@ export default function App(): JSX.Element {
     <UserCardHost>
     <div className="app-shell flex flex-col overflow-hidden">
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
+      {/* WRLD skin: WRLD's visualizer over that. Stays mounted on WRLD, which
+          borrows its engine (lib/wrldSkinEngine) instead of building one. */}
+      {wrldSkin && !isMobile && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
       {/* Sidebar stays first in the DOM; reverse variants place it visually
           on the right/bottom without reordering focus/tab order. */}
       <div className={`relative flex flex-1 overflow-hidden ${
@@ -522,7 +542,6 @@ export default function App(): JSX.Element {
               : bgView === 'download' ? <DownloadAppView />
               : bgView === 'thanks' ? <ThankYouView />
               : bgView === 'status' ? <StatusView />
-              : bgView === 'party' ? <PartyView />
               : bgView === 'groupbuys' ? <GroupBuysView />
               : bgView === 'grails' ? <GrailsView />
               : bgView === 'lore' ? <LoreView />
@@ -633,6 +652,11 @@ export default function App(): JSX.Element {
       {fmChatOpen && activeView !== 'wrld' && (
         <ErrorBoundary variant="overlay" onDismiss={() => useRadioChatStore.getState().setPopupOpen(false)}>
           <FmChatPopup />
+        </ErrorBoundary>
+      )}
+      {partyOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={closePartyDialog}>
+          <Suspense fallback={null}><PartyDialog /></Suspense>
         </ErrorBoundary>
       )}
       {showUserAuth && (

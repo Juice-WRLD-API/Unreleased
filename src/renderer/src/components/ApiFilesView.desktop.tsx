@@ -1240,7 +1240,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
           the drag itself can't say. */}
       {bundlePrompt && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setBundlePrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">New folder</h3>
             <p className="text-text-muted text-xs mb-3">
               Queues a new folder holding {bundlePrompt.items.filter(d => d.path !== bundlePrompt.target.path).length + 1} items, in {parentFolder(bundlePrompt.target.path) || 'the root folder'}.
@@ -1270,7 +1270,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
 
       {renamePrompt && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setRenamePrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">Rename {renamePrompt.target.isDir ? 'folder' : 'file'}</h3>
             <p className="text-text-muted text-xs mb-3">
               Proposes a new name for {basename(renamePrompt.target.path)}. It stays in {parentFolder(renamePrompt.target.path) || 'the root folder'}.
@@ -1488,7 +1488,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
 
       {newFolderPrompt !== null && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setNewFolderPrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">New folder</h3>
             <p className="text-text-muted text-xs mb-3">
               Queues a new folder in {currentPath || 'the root folder'}.

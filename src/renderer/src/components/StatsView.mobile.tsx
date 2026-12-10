@@ -14,6 +14,7 @@ import { clickable } from '../lib/a11y'
 import { Segmented } from './mobile/Segmented'
 import { CompactBar, LargeTitle, LARGE_TITLE_COLLAPSE, useScrolledPast } from './mobile/NavBar'
 import { GroupedSection } from './mobile/Grouped'
+import ListenLeaderboard from './ListenLeaderboard'
 import { ListRow, RowDuration, RowMenuButton } from './mobile/ListRow'
 
 // "Your Wrapped" - a listening summary built entirely from lib/listeningPlays'
@@ -166,6 +167,10 @@ export default function StatsView(): JSX.Element {
               <BarList title="Top producers" entries={stats.producers} empty="No producer credits on your played songs." />
               <BarList title="Top features" entries={stats.collaborators} empty="No features on your played songs." />
             </div>
+          </div>
+
+          <div className="px-4 mt-7">
+            <ListenLeaderboard period={period} />
           </div>
 
           {/* ── Top songs ── */}

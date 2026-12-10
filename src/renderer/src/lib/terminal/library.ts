@@ -314,24 +314,31 @@ export const LIBRARY_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'liked', group: 'Library', usage: 'liked [play]', description: 'List your liked songs, or play them all',
+    name: 'liked', group: 'Library', usage: 'liked [play] [search words]', description: 'List your liked songs, or play them all; words narrow the list like the Liked Songs search',
     complete: (before, partial) => (before.length === 0 ? ['play'].filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       const ids = st().likedTrackIds
       const songIds = ids.map(trackIdToSongId).filter((n): n is number => n != null)
-      const other = ids.length - songIds.length
       // Liked comp files, rebuilt with their comp like the Liked Songs page does.
-      const files = ids.map((id) => { const ref = apiFileIdToRef(id); return ref ? apiFileRefToTrack(ref) : null }).filter((t): t is Track => t != null)
-      const play = args.trim().toLowerCase() === 'play'
+      const allFiles = ids.map((id) => { const ref = apiFileIdToRef(id); return ref ? apiFileRefToTrack(ref) : null }).filter((t): t is Track => t != null)
+      const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const play = words[0] === 'play'
+      if (play) words.shift()
+      const matches = (text: string): boolean => { const hay = text.toLowerCase(); return words.every((w) => hay.includes(w)) }
+      const files = allFiles.filter((t) => matches(`${t.title} ${t.artist ?? ''} ${t.album ?? ''}`))
+      const other = words.length ? 0 : ids.length - songIds.length
       if (songIds.length === 0 && !(play && files.length)) { ctx.print(other ? `${other} liked file${other === 1 ? '' : 's'} (no library songs)` : 'no liked songs yet', 'dim'); return }
       const byId = songIds.length ? songsById(await loadAllSongs()) : new Map<number, JWApiSong>()
       const songs = songIds.map((id) => byId.get(id)).filter((s): s is JWApiSong => !!s)
+        .filter((s) => !words.length || matches(`${displaySongName(s)} ${s.era?.name ?? ''}`))
+      if (words.length && songs.length === 0 && files.length === 0) { ctx.print(`no liked songs match "${words.join(' ')}"`, 'dim'); return }
       if (play) {
         st().playCollection([...songs.map(songToTrack), ...files], null, null)
         ctx.print(`▶ ${songs.length + files.length} liked track${songs.length + files.length === 1 ? '' : 's'}`, 'ok')
         return
       }
-      ctx.print(`${pageRows(songs.length, (i) => `${String(i + 1).padStart(3)}  ${displaySongName(songs[i])}`, 80)}${other ? `\n  + ${other} liked file${other === 1 ? '' : 's'}` : ''}`)
+      const fileLines = words.length ? files.map((t) => `\n  file  ${t.title}`).join('') : ''
+      ctx.print(`${songs.length ? pageRows(songs.length, (i) => `${String(i + 1).padStart(3)}  ${displaySongName(songs[i])}`, 80) : ''}${fileLines}${other ? `\n  + ${other} liked file${other === 1 ? '' : 's'}` : ''}`.replace(/^\n/, ''))
     },
   },
   {

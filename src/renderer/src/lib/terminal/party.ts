@@ -1,5 +1,5 @@
 import { useStore } from '../../store/useStore'
-import { canControlParty, isPartyHost, usePartyStore } from '../../store/partyStore'
+import { canControlParty, isPartyHost, openPartyDialog, setUseHostEq, usePartyStore } from '../../store/partyStore'
 import { formatPartyCode, partyCodeFrom, partyInviteUrl } from '../partyApi'
 import {
   createParty, currentPosition, endParty, joinParty, leaveParty, makePartyHost, removeFromParty,
@@ -9,7 +9,7 @@ import { syncToParty } from '../partySync'
 import { asJson, confirmAction, fail, parseArgs, type TermCommand, type TermCtx } from './types'
 
 // Listening parties from the terminal: the same socket and player sync as the
-// party page (lib/partySocket.ts, lib/partySync.ts).
+// party dialog (lib/partySocket.ts, lib/partySync.ts).
 
 const USAGE = [
   'party [--json]                      the party you are in',
@@ -20,6 +20,7 @@ const USAGE = [
   'party say <text>                    post in the party chat',
   'party chat [--limit N] [--json]     the last lines',
   'party sync                          follow the party again after playing on your own',
+  'party eq <on|off>                   hear the party through the host’s EQ (on by default)',
   'party control <on|off>              host: let everyone control playback',
   'party lock <on|off>                 host: keep new people out',
   'party host <member>                 host: hand the party over',
@@ -28,7 +29,7 @@ const USAGE = [
   'party open                          open the party page',
 ].join('\n  ')
 
-const SUBS = ['start', 'join', 'leave', 'end', 'say', 'chat', 'sync', 'control', 'lock', 'host', 'kick', 'invite', 'open']
+const SUBS = ['start', 'join', 'leave', 'end', 'say', 'chat', 'sync', 'eq', 'control', 'lock', 'host', 'kick', 'invite', 'open']
 
 function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
@@ -87,7 +88,7 @@ function printParty(ctx: TermCtx): void {
 
 export const PARTY_COMMANDS: TermCommand[] = [
   {
-    name: 'party', group: 'Player', usage: 'party [start | join | leave | end | say | chat | sync | control | lock | host | kick | invite | open] ...',
+    name: 'party', group: 'Player', usage: 'party [start | join | leave | end | say | chat | sync | eq | control | lock | host | kick | invite | open] ...',
     description: 'Listening parties: start one or join with a code, and everyone hears the same song at the same moment',
     covers: [
       'partyApi.fetchPartyTicket', 'partyApi.trackFromParty', 'partySync.syncToParty',
@@ -98,7 +99,7 @@ export const PARTY_COMMANDS: TermCommand[] = [
     complete: (before, partial) => {
       const p = partial.toLowerCase()
       if (before.length === 0) return SUBS.filter((v) => v.startsWith(p))
-      if ((before[0] === 'control' || before[0] === 'lock') && before.length === 1) return ['on', 'off'].filter((v) => v.startsWith(p))
+      if ((before[0] === 'control' || before[0] === 'lock' || before[0] === 'eq') && before.length === 1) return ['on', 'off'].filter((v) => v.startsWith(p))
       if ((before[0] === 'host' || before[0] === 'kick') && before.length === 1) {
         return (usePartyStore.getState().party?.members ?? []).map((m) => m.name).filter((n) => n.toLowerCase().startsWith(p))
       }
@@ -110,7 +111,7 @@ export const PARTY_COMMANDS: TermCommand[] = [
       const json = bool.has('json')
       if (!sub) {
         const s = usePartyStore.getState()
-        if (asJson(ctx, json, { status: s.status, party: s.party, state: s.state, following: s.following })) return
+        if (asJson(ctx, json, { status: s.status, party: s.party, state: s.state, following: s.following, useHostEq: s.useHostEq })) return
         printParty(ctx)
         return
       }
@@ -164,6 +165,16 @@ export const PARTY_COMMANDS: TermCommand[] = [
           syncToParty()
           ctx.print('following the party', 'ok')
           return
+        case 'eq': {
+          if (!rest[0]) {
+            ctx.print(usePartyStore.getState().useHostEq ? 'you hear parties through the host’s EQ' : 'you hear parties through your own EQ', 'plain')
+            return
+          }
+          const on = onOff(rest[0])
+          setUseHostEq(on)
+          ctx.print(on ? 'hearing the party through the host’s EQ' : 'hearing the party through your own EQ', 'ok')
+          return
+        }
         case 'control':
           needHost()
           setPartySettings({ everyoneControls: onOff(rest[0]) })
@@ -194,7 +205,7 @@ export const PARTY_COMMANDS: TermCommand[] = [
           return
         }
         case 'open':
-          useStore.getState().setActiveView('party')
+          openPartyDialog()
           return
         default:
           fail(`usage:\n  ${USAGE}`)

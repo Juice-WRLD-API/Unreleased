@@ -111,6 +111,10 @@ export interface UserSettings {
   muted_user_ids?: number[]
   /** Active theme/skin id. */
   theme?: string
+  /** Set once this account has been moved to the WRLD skin (the one-time
+   *  switch in useStore's `initialTheme`), so another device doesn't move it
+   *  again over a skin picked since. */
+  wrld_skin_applied?: boolean
 
   // ── Appearance ──────────────────────────────────────────────────────────
   custom_skins?: Skin[]

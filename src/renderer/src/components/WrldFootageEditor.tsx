@@ -408,8 +408,8 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
       minWidth={620} minHeight={520}
     >
       {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-        <div ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown} className="bg-surface w-full h-full overflow-y-auto outline-none">
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[var(--border)] sticky top-0 bg-surface z-20" onMouseDown={onHandleMouseDown}>
+        <div ref={rootRef} tabIndex={-1} onKeyDown={onKeyDown} className="bg-surface w-full h-full flex flex-col min-h-0 outline-none">
+          <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[var(--border)] shrink-0" onMouseDown={onHandleMouseDown}>
             <div className="min-w-0">
               <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
                 <Film size={15} className="text-accent shrink-0" /> WRLD footage
@@ -423,176 +423,178 @@ export default function WrldFootageEditor({ path, onClose, onSaved }: {
               </button>
             </div>
           </div>
+          <div className="flex-1 min-h-0 overflow-y-auto">
 
-          <div className="p-5 space-y-4">
-            <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-h-[46svh] mx-auto">
-              <video
-                ref={videoRef}
-                src={src}
-                muted={muted}
-                playsInline
-                preload="auto"
-                onClick={togglePlay}
-                onLoadedMetadata={(e) => {
-                  const d = e.currentTarget.duration
-                  if (Number.isFinite(d) && d > 0) setDuration(d)
-                }}
-                onPlay={() => setPlaying(true)}
-                onPause={() => { setPlaying(false); paint(now()) }}
-                onSeeked={(e) => {
-                  const next = queuedSeek.current
-                  queuedSeek.current = null
-                  if (next !== null) e.currentTarget.currentTime = next
-                  else paint(e.currentTarget.currentTime)
-                }}
-                onTimeUpdate={(e) => { if (!playing) paint(e.currentTarget.currentTime) }}
-                className="w-full h-full object-contain cursor-pointer"
-              />
-              {!ready && (
-                <div className="absolute inset-0 grid place-items-center text-white/70">
-                  <Loader2 size={20} className="animate-spin" />
+            <div className="p-5 space-y-4">
+              <div className="relative rounded-xl overflow-hidden bg-black aspect-video max-h-[46svh] mx-auto">
+                <video
+                  ref={videoRef}
+                  src={src}
+                  muted={muted}
+                  playsInline
+                  preload="auto"
+                  onClick={togglePlay}
+                  onLoadedMetadata={(e) => {
+                    const d = e.currentTarget.duration
+                    if (Number.isFinite(d) && d > 0) setDuration(d)
+                  }}
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => { setPlaying(false); paint(now()) }}
+                  onSeeked={(e) => {
+                    const next = queuedSeek.current
+                    queuedSeek.current = null
+                    if (next !== null) e.currentTarget.currentTime = next
+                    else paint(e.currentTarget.currentTime)
+                  }}
+                  onTimeUpdate={(e) => { if (!playing) paint(e.currentTarget.currentTime) }}
+                  className="w-full h-full object-contain cursor-pointer"
+                />
+                {!ready && (
+                  <div className="absolute inset-0 grid place-items-center text-white/70">
+                    <Loader2 size={20} className="animate-spin" />
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <button onClick={togglePlay} disabled={!ready} title="Play or pause (Space)" className={`${quiet} w-9 px-0 justify-center`}>
+                  {playing ? <Pause size={14} /> : <Play size={14} />}
+                </button>
+                <button onClick={() => setMuted((m) => !m)} title={muted ? 'Sound on' : 'Sound off'} className={`${quiet} w-9 px-0 justify-center`}>
+                  {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                </button>
+                <span className="text-xs tabular-nums text-text-secondary px-1">
+                  <span ref={clockRef}>0:00</span>
+                  <span className="text-text-muted"> / {ready ? footageTime(duration, false) : '-:--'}</span>
+                </span>
+                <div className="flex-1" />
+                {markIn === null ? (
+                  <button onClick={markStart} disabled={!ready} title="Start a clip where the video is (I)" className={`${button} bg-accent text-white hover:opacity-90`}>
+                    <Scissors size={13} /> Start clip here <span className={kbd}>I</span>
+                  </button>
+                ) : (
+                  <>
+                    <span className="text-[11px] text-text-muted">from {footageTime(markIn, false)}</span>
+                    <button onClick={() => setMarkIn(null)} className={quiet}>Cancel</button>
+                    <button onClick={markEnd} title="End the clip where the video is (O)" className={`${button} bg-accent text-white hover:opacity-90`}>
+                      <Scissors size={13} /> End clip here <span className={kbd}>O</span>
+                    </button>
+                  </>
+                )}
+              </div>
+
+              <div>
+                <div
+                  ref={barRef}
+                  onPointerDown={onBarDown}
+                  onPointerMove={onBarMove}
+                  onPointerUp={onBarUp}
+                  onPointerCancel={onBarUp}
+                  onPointerLeave={() => setHover(null)}
+                  className={`relative h-14 rounded-lg select-none touch-none ${ready ? 'cursor-pointer' : 'opacity-50'}`}
+                >
+                  {ready && <Filmstrip src={src} duration={duration} />}
+                  <div className="absolute inset-0 rounded-lg bg-black/35 pointer-events-none" />
+                  {ready && sorted.map((c, i) => {
+                    const on = c.key === selected
+                    return (
+                      <div
+                        key={c.key}
+                        onPointerDown={(e) => {
+                          setSelected(c.key)
+                          grab(e, { kind: 'move', key: c.key, offset: timeAt(e.clientX) - lo(c), length: hi(c) - lo(c) })
+                        }}
+                        title={`${c.label || `Clip ${i + 1}`}: ${footageTime(lo(c))}–${footageTime(hi(c))}`}
+                        className={`absolute inset-y-0 rounded-md cursor-grab active:cursor-grabbing ${on ? 'bg-accent/40 ring-2 ring-accent z-10' : 'bg-accent/20 ring-1 ring-accent/70 hover:bg-accent/30'}`}
+                        style={{ left: pct(lo(c)), width: pct(hi(c) - lo(c)) }}
+                      >
+                        <span className="absolute left-2 top-1 text-[10px] font-bold text-white drop-shadow pointer-events-none">{i + 1}</span>
+                        <div onPointerDown={(e) => { setSelected(c.key); grab(e, { kind: 'start', key: c.key }) }}
+                          className={`absolute -left-1 inset-y-0 w-2.5 cursor-ew-resize rounded-l-md ${on ? 'bg-accent' : ''}`} />
+                        <div onPointerDown={(e) => { setSelected(c.key); grab(e, { kind: 'end', key: c.key }) }}
+                          className={`absolute -right-1 inset-y-0 w-2.5 cursor-ew-resize rounded-r-md ${on ? 'bg-accent' : ''}`} />
+                      </div>
+                    )
+                  })}
+                  {ready && markIn !== null && (
+                    <div ref={pendingRef} className="absolute inset-y-1 rounded-md border-2 border-dashed border-white/80 bg-white/15 pointer-events-none z-10" />
+                  )}
+                  {ready && <div ref={playheadRef} className="absolute -top-1 -bottom-1 w-0.5 -ml-px bg-white rounded-full shadow pointer-events-none z-20" />}
+                  {ready && hover && (
+                    <div className="absolute -top-6 -translate-x-1/2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] tabular-nums text-white pointer-events-none z-30" style={{ left: hover.x }}>
+                      {footageTime(hover.t, false)}
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-between mt-1 text-[10px] tabular-nums text-text-muted">
+                  {[0, 0.25, 0.5, 0.75, 1].map((f) => <span key={f}>{ready ? footageTime(duration * f, false) : ''}</span>)}
+                </div>
+              </div>
+
+              {loadError ? (
+                <p className="text-xs text-red-400">{loadError}</p>
+              ) : !cuts ? (
+                <div className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
+              ) : !sorted.length ? (
+                <div className="rounded-xl bg-[var(--fill)] px-4 py-5 text-center space-y-2">
+                  <p className="text-xs text-text-secondary">
+                    Play the video and press <b>Start clip here</b> (I) where a good part begins, then <b>End clip here</b> (O)
+                    where it ends. Do it again for every part worth showing. WRLD plays a random stretch of a random clip.
+                  </p>
+                  <button onClick={() => { const c: Cut = { key: newKey(), start: null, end: null, label: '' }; setCuts([c]); setSelected(c.key) }}
+                    disabled={!ready} className={quiet}>
+                    Use the whole video
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  {sorted.map((c, i) => {
+                    const on = c.key === selected
+                    return (
+                      <div
+                        key={c.key}
+                        onClick={() => setSelected(c.key)}
+                        className={`flex flex-wrap md:flex-nowrap items-center gap-2 rounded-xl px-2.5 py-1.5 transition-colors ${on ? 'bg-accent/10 ring-1 ring-accent/50' : 'bg-[var(--fill)] hover:bg-[var(--fill-strong)]'}`}
+                      >
+                        <span className={`w-6 h-6 shrink-0 grid place-items-center rounded-md text-[11px] font-bold ${on ? 'bg-accent text-white' : 'bg-accent/20 text-accent'}`}>{i + 1}</span>
+                        <button onClick={(e) => { e.stopPropagation(); playCut(c) }} title="Play this clip" className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)]">
+                          <Play size={13} />
+                        </button>
+                        <input
+                          value={c.label}
+                          onChange={(e) => update(c.key, { label: e.target.value })}
+                          maxLength={120}
+                          placeholder={`Clip ${i + 1}`}
+                          className="order-last basis-full md:order-none md:basis-0 flex-1 min-w-0 h-7 rounded-lg bg-transparent px-2 text-xs text-text-primary outline-none focus:bg-[var(--fill)] focus:ring-1 focus:ring-accent"
+                        />
+                        <TimeField value={c.start} placeholder="start" title="Start (m:ss), empty for the video's start" onCommit={(t) => setEdge(c, 'start', t)} />
+                        <span className="text-text-muted text-[11px]">–</span>
+                        <TimeField value={c.end} placeholder="end" title="End (m:ss), empty for the video's end" onCommit={(t) => setEdge(c, 'end', t)} />
+                        <span className="hidden md:block w-12 text-right text-[11px] tabular-nums text-text-muted">{ready ? footageTime(hi(c) - lo(c), false) : ''}</span>
+                        <button onClick={(e) => { e.stopPropagation(); removeCut(c.key) }} title="Remove this clip (Delete)" className="ml-auto md:ml-0 p-1.5 rounded-lg text-text-muted hover:text-red-400 hover:bg-[var(--fill-strong)]">
+                          <Trash2 size={13} />
+                        </button>
+                      </div>
+                    )
+                  })}
+                  {selectedCut && (
+                    <div className="flex items-center gap-2 pt-1 pl-1 text-[11px] text-text-muted">
+                      <span>Clip {numberOf(selectedCut.key)}:</span>
+                      <button onClick={() => setEdge(selectedCut, 'start', round(now()))} className="text-accent hover:underline">start where the video is</button>
+                      <span>·</span>
+                      <button onClick={() => setEdge(selectedCut, 'end', round(now()))} className="text-accent hover:underline">end where the video is</button>
+                      <span className="hidden md:inline ml-auto">Drag a clip on the timeline to move it, its edges to trim it</span>
+                    </div>
+                  )}
+                  {overlaps.length > 0 && (
+                    <p className="text-[11px] text-amber-400 pl-1">Clips {overlaps.join(', ')} overlap, so that part comes up more often.</p>
+                  )}
                 </div>
               )}
             </div>
 
-            <div className="flex items-center gap-2 flex-wrap">
-              <button onClick={togglePlay} disabled={!ready} title="Play or pause (Space)" className={`${quiet} w-9 px-0 justify-center`}>
-                {playing ? <Pause size={14} /> : <Play size={14} />}
-              </button>
-              <button onClick={() => setMuted((m) => !m)} title={muted ? 'Sound on' : 'Sound off'} className={`${quiet} w-9 px-0 justify-center`}>
-                {muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-              </button>
-              <span className="text-xs tabular-nums text-text-secondary px-1">
-                <span ref={clockRef}>0:00</span>
-                <span className="text-text-muted"> / {ready ? footageTime(duration, false) : '-:--'}</span>
-              </span>
-              <div className="flex-1" />
-              {markIn === null ? (
-                <button onClick={markStart} disabled={!ready} title="Start a clip where the video is (I)" className={`${button} bg-accent text-white hover:opacity-90`}>
-                  <Scissors size={13} /> Start clip here <span className={kbd}>I</span>
-                </button>
-              ) : (
-                <>
-                  <span className="text-[11px] text-text-muted">from {footageTime(markIn, false)}</span>
-                  <button onClick={() => setMarkIn(null)} className={quiet}>Cancel</button>
-                  <button onClick={markEnd} title="End the clip where the video is (O)" className={`${button} bg-accent text-white hover:opacity-90`}>
-                    <Scissors size={13} /> End clip here <span className={kbd}>O</span>
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div>
-              <div
-                ref={barRef}
-                onPointerDown={onBarDown}
-                onPointerMove={onBarMove}
-                onPointerUp={onBarUp}
-                onPointerCancel={onBarUp}
-                onPointerLeave={() => setHover(null)}
-                className={`relative h-14 rounded-lg select-none touch-none ${ready ? 'cursor-pointer' : 'opacity-50'}`}
-              >
-                {ready && <Filmstrip src={src} duration={duration} />}
-                <div className="absolute inset-0 rounded-lg bg-black/35 pointer-events-none" />
-                {ready && sorted.map((c, i) => {
-                  const on = c.key === selected
-                  return (
-                    <div
-                      key={c.key}
-                      onPointerDown={(e) => {
-                        setSelected(c.key)
-                        grab(e, { kind: 'move', key: c.key, offset: timeAt(e.clientX) - lo(c), length: hi(c) - lo(c) })
-                      }}
-                      title={`${c.label || `Clip ${i + 1}`}: ${footageTime(lo(c))}–${footageTime(hi(c))}`}
-                      className={`absolute inset-y-0 rounded-md cursor-grab active:cursor-grabbing ${on ? 'bg-accent/40 ring-2 ring-accent z-10' : 'bg-accent/20 ring-1 ring-accent/70 hover:bg-accent/30'}`}
-                      style={{ left: pct(lo(c)), width: pct(hi(c) - lo(c)) }}
-                    >
-                      <span className="absolute left-2 top-1 text-[10px] font-bold text-white drop-shadow pointer-events-none">{i + 1}</span>
-                      <div onPointerDown={(e) => { setSelected(c.key); grab(e, { kind: 'start', key: c.key }) }}
-                        className={`absolute -left-1 inset-y-0 w-2.5 cursor-ew-resize rounded-l-md ${on ? 'bg-accent' : ''}`} />
-                      <div onPointerDown={(e) => { setSelected(c.key); grab(e, { kind: 'end', key: c.key }) }}
-                        className={`absolute -right-1 inset-y-0 w-2.5 cursor-ew-resize rounded-r-md ${on ? 'bg-accent' : ''}`} />
-                    </div>
-                  )
-                })}
-                {ready && markIn !== null && (
-                  <div ref={pendingRef} className="absolute inset-y-1 rounded-md border-2 border-dashed border-white/80 bg-white/15 pointer-events-none z-10" />
-                )}
-                {ready && <div ref={playheadRef} className="absolute -top-1 -bottom-1 w-0.5 -ml-px bg-white rounded-full shadow pointer-events-none z-20" />}
-                {ready && hover && (
-                  <div className="absolute -top-6 -translate-x-1/2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] tabular-nums text-white pointer-events-none z-30" style={{ left: hover.x }}>
-                    {footageTime(hover.t, false)}
-                  </div>
-                )}
-              </div>
-              <div className="flex justify-between mt-1 text-[10px] tabular-nums text-text-muted">
-                {[0, 0.25, 0.5, 0.75, 1].map((f) => <span key={f}>{ready ? footageTime(duration * f, false) : ''}</span>)}
-              </div>
-            </div>
-
-            {loadError ? (
-              <p className="text-xs text-red-400">{loadError}</p>
-            ) : !cuts ? (
-              <div className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
-            ) : !sorted.length ? (
-              <div className="rounded-xl bg-[var(--fill)] px-4 py-5 text-center space-y-2">
-                <p className="text-xs text-text-secondary">
-                  Play the video and press <b>Start clip here</b> (I) where a good part begins, then <b>End clip here</b> (O)
-                  where it ends. Do it again for every part worth showing. WRLD plays a random stretch of a random clip.
-                </p>
-                <button onClick={() => { const c: Cut = { key: newKey(), start: null, end: null, label: '' }; setCuts([c]); setSelected(c.key) }}
-                  disabled={!ready} className={quiet}>
-                  Use the whole video
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-1.5">
-                {sorted.map((c, i) => {
-                  const on = c.key === selected
-                  return (
-                    <div
-                      key={c.key}
-                      onClick={() => setSelected(c.key)}
-                      className={`flex flex-wrap md:flex-nowrap items-center gap-2 rounded-xl px-2.5 py-1.5 transition-colors ${on ? 'bg-accent/10 ring-1 ring-accent/50' : 'bg-[var(--fill)] hover:bg-[var(--fill-strong)]'}`}
-                    >
-                      <span className={`w-6 h-6 shrink-0 grid place-items-center rounded-md text-[11px] font-bold ${on ? 'bg-accent text-white' : 'bg-accent/20 text-accent'}`}>{i + 1}</span>
-                      <button onClick={(e) => { e.stopPropagation(); playCut(c) }} title="Play this clip" className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)]">
-                        <Play size={13} />
-                      </button>
-                      <input
-                        value={c.label}
-                        onChange={(e) => update(c.key, { label: e.target.value })}
-                        maxLength={120}
-                        placeholder={`Clip ${i + 1}`}
-                        className="order-last basis-full md:order-none md:basis-0 flex-1 min-w-0 h-7 rounded-lg bg-transparent px-2 text-xs text-text-primary outline-none focus:bg-[var(--fill)] focus:ring-1 focus:ring-accent"
-                      />
-                      <TimeField value={c.start} placeholder="start" title="Start (m:ss), empty for the video's start" onCommit={(t) => setEdge(c, 'start', t)} />
-                      <span className="text-text-muted text-[11px]">–</span>
-                      <TimeField value={c.end} placeholder="end" title="End (m:ss), empty for the video's end" onCommit={(t) => setEdge(c, 'end', t)} />
-                      <span className="hidden md:block w-12 text-right text-[11px] tabular-nums text-text-muted">{ready ? footageTime(hi(c) - lo(c), false) : ''}</span>
-                      <button onClick={(e) => { e.stopPropagation(); removeCut(c.key) }} title="Remove this clip (Delete)" className="ml-auto md:ml-0 p-1.5 rounded-lg text-text-muted hover:text-red-400 hover:bg-[var(--fill-strong)]">
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  )
-                })}
-                {selectedCut && (
-                  <div className="flex items-center gap-2 pt-1 pl-1 text-[11px] text-text-muted">
-                    <span>Clip {numberOf(selectedCut.key)}:</span>
-                    <button onClick={() => setEdge(selectedCut, 'start', round(now()))} className="text-accent hover:underline">start where the video is</button>
-                    <span>·</span>
-                    <button onClick={() => setEdge(selectedCut, 'end', round(now()))} className="text-accent hover:underline">end where the video is</button>
-                    <span className="hidden md:inline ml-auto">Drag a clip on the timeline to move it, its edges to trim it</span>
-                  </div>
-                )}
-                {overlaps.length > 0 && (
-                  <p className="text-[11px] text-amber-400 pl-1">Clips {overlaps.join(', ')} overlap, so that part comes up more often.</p>
-                )}
-              </div>
-            )}
           </div>
-
-          <div className="flex items-center gap-2 px-5 py-3 border-t border-[var(--border)] sticky bottom-0 bg-surface z-20">
+          <div className="flex items-center gap-2 px-5 py-3 border-t border-[var(--border)] shrink-0">
             <span className="text-[11px] text-text-muted">
               {cuts && sorted.length ? `${sorted.length} clip${sorted.length === 1 ? '' : 's'} · ${footageTime(total, false)} in all` : ''}
             </span>

@@ -10,10 +10,13 @@ import { locateFuzzy } from './lyricSearch'
 
 export type Category = 'released' | 'unreleased' | 'unsurfaced' | 'recording_session' | ''
 export type ViewMode = 'list' | 'detail' | 'grid'
+// 'lyrics' is the phones' Lyrics tab; desktop searches lyrics from the
+// Discography search box instead.
 export type TrackerTab = 'songs' | 'lyrics' | 'calendar' | 'producers' | 'statistics' | 'files'
-export const TRACKER_TABS: TrackerTab[] = ['songs', 'lyrics', 'calendar', 'producers', 'statistics', 'files']
-export function isTrackerTab(v: string): v is TrackerTab {
-  return (TRACKER_TABS as string[]).includes(v)
+export const TRACKER_TABS: TrackerTab[] = ['songs', 'calendar', 'producers', 'statistics', 'files']
+export const PHONE_TRACKER_TABS: TrackerTab[] = ['songs', 'lyrics', 'calendar', 'producers', 'statistics', 'files']
+export function isTrackerTab(v: string, phone = false): v is TrackerTab {
+  return ((phone ? PHONE_TRACKER_TABS : TRACKER_TABS) as string[]).includes(v)
 }
 
 export const LS_TRACKER_SEARCH = 'api-tracker:search'

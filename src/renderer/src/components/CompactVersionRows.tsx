@@ -158,7 +158,7 @@ export default function CompactVersionRows({
             key={meta.songId}
             onContextMenu={e => { e.preventDefault(); e.stopPropagation(); onMenu(track, meta.songId, e) }}
             onDoubleClick={() => onPlay(track, inPlaylist)}
-            className="group grid items-center gap-3 px-4 rounded-lg hover:bg-surface-raised transition-colors cursor-default select-none"
+            className="group grid items-center gap-3 px-4 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
             style={{ gridTemplateColumns: gridCols, height: rowHeight }}
           >
             {selectMode && <span />}
