@@ -345,13 +345,30 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
   )
 }
 
-export function SongLyrics({ song }: { song: JWApiSong }): JSX.Element | null {
+// Lines the song page shows before "Show all lyrics".
+const FOLDED_LINES = 12
+
+/** `fold` (the song page) shows the first lines with a button for the rest,
+ *  so a long song doesn't push everything under it far down the page. */
+export function SongLyrics({ song, fold = false }: { song: JWApiSong; fold?: boolean }): JSX.Element | null {
+  const [open, setOpen] = useState(false)
+  useEffect(() => { setOpen(false) }, [song.id])
   if (!song.lyrics) return null
+  const lines = song.lyrics.split('\n')
+  const folded = fold && !open && lines.length > FOLDED_LINES + 3
   return (
     <Section icon={Quote} label="Lyrics">
       <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
-        {song.lyrics}
+        {folded ? lines.slice(0, FOLDED_LINES).join('\n') : song.lyrics}
       </pre>
+      {fold && lines.length > FOLDED_LINES + 3 && (
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className="mt-2 text-accent text-xs font-medium hover:opacity-80 transition-opacity"
+        >
+          {open ? 'Show less' : `Show all lyrics (${lines.length} lines)`}
+        </button>
+      )}
     </Section>
   )
 }

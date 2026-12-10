@@ -22,7 +22,7 @@ import { downloadFileSmart } from '../lib/cdn'
 import { showAppToast } from '../lib/appToast'
 import { isGrailable, useGrail } from './GrailButton'
 import { RatePanel } from './StarRating'
-import { openSongPage } from '../lib/songPage'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -449,7 +449,7 @@ export default function SongContextMenu({
       items={[
         onPlay && canQueue && { icon: ListEnd, label: 'Play', onSelect: onPlay },
         onPlayNext && canQueue && { icon: ListEnd, label: 'Play next', onSelect: onPlayNext },
-        hasValidSong && { icon: Info, label: 'Song info', onSelect: onInfo },
+        hasValidSong && SONG_INFO_ENABLED && { icon: Info, label: 'Song info', onSelect: onInfo },
         hasValidSong && { icon: ArrowUpRight, label: 'Song page', onSelect: () => { if (songId != null) openSongPage(songId) } },
         onSelect && { icon: CheckSquare2, label: 'Select', onSelect },
         onAddToQueue && canQueue && { icon: ListPlus, label: 'Add to queue', onSelect: onAddToQueue },

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.167** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.168** · updated 2026-12-10. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -557,7 +557,11 @@ the player bar and Now Playing titles, Song info's arrow button, the app
 menu's Edit → Song page, terminal `open track <title|id>`. Song info and the
 page share their facts (`SongDetails.tsx`: `SongFacts`, `SongLyrics`,
 `SongReportButtons`); a new song field goes there once, never into
-`SongInfoModal` or `TrackView` alone.
+`SongInfoModal` or `TrackView` alone. Song info is off for now (the user's
+call, 2026-12-10): `SONG_INFO_ENABLED` in `lib/songPage.ts` is false, so
+`SongInfoModal` sends every opening to the page and the menus drop Song
+info; keep new entry points on `openSongPage`. Double-clicking a song in
+Discography opens its page (other lists still play on double-click).
 
 **Menu layouts.** The docked side menu (left or right, not the pill) shows
 every page in fixed sections (Archive, Listen, Social, More; the menu

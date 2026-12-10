@@ -10,7 +10,7 @@ import { attachToMainWindow } from '../lib/windowSync'
 import { JWApiSong, CATEGORY_LABELS, buildImageUrl, parseDuration, getSongById, resolvePrefCoverUrl } from '../lib/juicewrldApi'
 import { formatDuration } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
-import { openSongPage } from '../lib/songPage'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import SongComments from './SongComments'
 import { ListeningPill, MissingFacts, SongRelatedRows } from './SongExtras'
 import { SongFacts, SongLyrics, SongReportButtons, altTitlesOf } from './SongDetails'
@@ -53,7 +53,17 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
   const popoutSongInfo = useStore((s) => s.popoutWindows.songInfo)
   const songPrefs = useStore((s) => s.songPrefs)
   const signedIn = useStore((s) => !!s.account)
-  const redirectToFloat = !floating && !docked && !!el?.openFloatWindow && popoutSongInfo
+  // Song info is off for now: every opening goes to the song page instead
+  // (openSongPage sends a pop-out's request to the main window).
+  const redirectToPage = !SONG_INFO_ENABLED
+  useEffect(() => {
+    if (redirectToPage && song) {
+      openSongPage(song.id)
+      onClose()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redirectToPage, song?.id])
+  const redirectToFloat = !redirectToPage && !floating && !docked && !!el?.openFloatWindow && popoutSongInfo
   useEffect(() => {
     if (redirectToFloat && song) {
       el.openFloatWindow('song-info', { songId: song.id })
@@ -105,7 +115,7 @@ export default function SongInfoModal({ song, onClose, onEdit, floating = false,
   // we're actually rendering the modal.
   const { dragY, dragging, handlers: dragHandlers } = useDragToDismiss(onClose)
 
-  if (redirectToFloat || !displaySong) return null
+  if (redirectToPage || redirectToFloat || !displaySong) return null
 
   // The user's per-song override (custom name/cover). Subscribing to the whole
   // map keeps the hero in step when it's edited from the Personalize section

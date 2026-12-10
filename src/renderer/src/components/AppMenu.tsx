@@ -5,7 +5,7 @@ import { openPartyDialog } from '../store/partyStore'
 import { useCatalogSync } from '../store/catalogSyncStore'
 import { effectiveBinding, comboTokens, runHotkeyAction } from '../lib/hotkeys'
 import { trackIdToSongId } from '../lib/userApi'
-import { openSongPage } from '../lib/songPage'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import { orderedNavItems } from '../lib/navItems'
 import type { ViewType } from '../types'
 import { APP_VERSION } from '../lib/appVersion'
@@ -268,7 +268,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     {
       id: 'edit', label: 'Edit',
       entries: [
-        { kind: 'item', label: 'Song info', hotkey: 'song-info', onClick: hk('song-info'), disabled: !currentTrack },
+        ...(SONG_INFO_ENABLED ? [{ kind: 'item' as const, label: 'Song info', hotkey: 'song-info', onClick: hk('song-info'), disabled: !currentTrack }] : []),
         { kind: 'item', label: 'Song page', onClick: run(() => { if (currentSongId != null) openSongPage(currentSongId) }), disabled: currentSongId == null },
         { kind: 'item', label: 'Edit current song', hotkey: 'edit-song', onClick: hk('edit-song'), disabled: !currentTrack },
         { kind: 'item', label: 'Like current song', hotkey: 'like', onClick: hk('like'), disabled: !currentTrack },
