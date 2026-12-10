@@ -58,6 +58,7 @@ import { ListRow, RowDuration, RowMenuButton } from './mobile/ListRow'
 import { SearchField } from './mobile/SearchField'
 import GrailButton, { isGrailable } from './GrailButton'
 import { RowRating } from './StarRating'
+import { ListeningDot } from './SongExtras'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel.mobile'))
 // The Files page, embedded as a Tracker tab (it's still its own page too).
@@ -219,6 +220,7 @@ const SongRow = memo(function SongRow({
           </span>
         )}
         <RowRating song={song} className="shrink-0 text-[11px]" />
+        {!selectMode && <ListeningDot songId={song.id} />}
         <RowDuration>{formatDuration(parseDuration(song.length), '--:--')}</RowDuration>
         {!selectMode ? <RowMenuButton onClick={(e) => onMenu(song, e)} /> : <span className="w-2 shrink-0" />}
       </>}

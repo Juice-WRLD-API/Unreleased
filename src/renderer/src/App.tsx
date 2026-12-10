@@ -2,7 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'r
 import { useStore, useStorePick } from './store/useStore'
 import { getSkin } from './lib/skins'
 import { useRadioChatStore } from './store/radioChatStore'
-import { setToken, getToken } from './lib/userApi'
+import { setToken, getToken, trackIdToSongId } from './lib/userApi'
+import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, isStandalonePWA } from './lib/platform'
 import { startOfflineDownloads } from './lib/offlineDownloads'
@@ -311,6 +312,22 @@ export default function App(): JSX.Element {
 
   // Watches for juicewrldapi.com going down (banner, Status page).
   useEffect(() => startOutageMonitor(), [])
+
+  // Listening now: a heartbeat with the playing song every 30 s while the tab
+  // is visible. A song change is reported within seconds.
+  useEffect(() => {
+    const playingId = (): number | null => {
+      const s = useStore.getState()
+      return s.isPlaying && s.currentTrack ? trackIdToSongId(s.currentTrack.id) : null
+    }
+    const presence = startPresence(() => ({ songId: playingId(), view: useStore.getState().activeView }))
+    let last = playingId()
+    const unsub = useStore.subscribe(() => {
+      const id = playingId()
+      if (id !== last) { last = id; presence.nudge() }
+    })
+    return () => { unsub(); presence.stop() }
+  }, [])
 
   // Listening parties: rejoin the one this browser was in, and keep the player in step.
   useEffect(() => { startPartySocket(); return startPartySync() }, [])

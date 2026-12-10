@@ -74,6 +74,7 @@ import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton, glassPillButton } fro
 import GrailButton, { isGrailable } from './GrailButton'
 import { RowRating } from './StarRating'
 import { useGrailsStore } from '../store/grailsStore'
+import { ListeningDot } from './SongExtras'
 
 const StatisticsPanel = lazyView(() => import('./StatisticsPanel.desktop'))
 // The Files page, embedded as a Tracker tab (it's still its own page too).
@@ -409,6 +410,7 @@ function SongActions({
           <GrailButton songId={song.id} category={song.category} size={size} />
         </span>
       )}
+      {song && <ListeningDot songId={song.id} />}
       <button
         className="opacity-0 group-hover:opacity-100 p-1.5 rounded-lg hover:bg-surface-raised text-text-muted hover:text-text-primary transition-all shrink-0"
         onMouseDown={(e) => e.stopPropagation()}

@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertCircle, ChevronLeft, Loader2, Music2, Users } from 'lucide-react'
+import { AlertCircle, ChevronLeft, Loader2, Music2, Pencil, Play, Users } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import {
   fieldLabel, getPublicProposals, type PublicProposal, type SuggestionSort,
 } from '../lib/communityApi'
-import { getLeaderboard, isTrusted, type LeaderboardRow } from '../lib/userApi'
-import { buildImageUrl } from '../lib/juicewrldApi'
+import {
+  FACT_FIELDS, FACT_LABELS, getMissingSongs, isFactField, type FactField, type MissingSongRow,
+} from '../lib/songExtrasApi'
+import { canPropose, getLeaderboard, isTrusted, type LeaderboardRow } from '../lib/userApi'
+import { buildImageUrl, getSongById, songToTrack } from '../lib/juicewrldApi'
+import { listEras, loadEraFullNames } from '../lib/eras'
 import { isAbortError } from '../lib/apiClient'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
 import { GlassSegmented } from './GlassSegmented'
 import { glassPillButton } from './glassControls'
 import { FallbackImg } from './ProgressiveCover'
+import ThemedSelect from './ThemedSelect'
 import ChangesFeedPanel from './ChangesFeedPanel'
 import { TrustedInvite } from './TrustedInvite'
 import { SuggestionVote } from './SuggestionVote'
@@ -19,10 +24,11 @@ import { relativeTime } from './adminShared'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 
 // Community (/community): fixing the archive together. Edits waiting for
-// review with members' votes, recent changes and this week's top
-// contributors. Backend docs/45-community-editing.md.
+// review with members' votes, recent changes, songs with facts missing, and
+// this week's top contributors. Backend docs/45-community-editing.md (the
+// missing-info board is docs/33-song-page-extras.md).
 
-export type CommunityTab = 'suggestions' | 'changes' | 'contributors'
+export type CommunityTab = 'suggestions' | 'changes' | 'missing' | 'contributors'
 
 // Kept across visits: the view remounts each time it's opened.
 let lastTab: CommunityTab = 'suggestions'
@@ -149,6 +155,133 @@ function Suggestions(): JSX.Element {
   )
 }
 
+// --- Missing info --------------------------------------------------------------
+
+async function playSong(id: number, name: string): Promise<void> {
+  try {
+    const track = songToTrack(await getSongById(id))
+    useStore.getState().playTrack(track, [track])
+  } catch (err) {
+    showAppToast(`Couldn't play ${name}: ${err instanceof Error ? err.message : String(err)}`)
+  }
+}
+
+function MissingRow({ row, onFill }: { row: MissingSongRow; onFill: (row: MissingSongRow, field: FactField) => void }): JSX.Element {
+  return (
+    <li className="glass-card relative flex items-center gap-3 rounded-2xl px-3 py-2.5">
+      <Cover url={row.image_url} />
+      <div className="min-w-0 flex-1">
+        <button onClick={() => openInfo(row.id)} className="block max-w-full truncate text-left text-sm font-semibold text-text-primary hover:underline">
+          {row.name}
+        </button>
+        <p className="truncate text-[11px] text-text-muted">{row.era?.name ?? 'No era'}</p>
+        <div className="mt-1 flex flex-wrap gap-1">
+          {row.missing.map((f) => (
+            <button
+              key={f}
+              onClick={() => onFill(row, f)}
+              title={`Add the ${FACT_LABELS[f].toLowerCase()}`}
+              className="inline-flex items-center gap-1 rounded-full bg-[var(--fill)] px-2 py-0.5 text-[11px] text-text-secondary hover:bg-[var(--fill-strong)] hover:text-text-primary transition-colors"
+            >
+              <Pencil size={10} /> {FACT_LABELS[f]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {row.playable && (
+        <button
+          onClick={() => { void playSong(row.id, row.name) }}
+          title="Play"
+          aria-label={`Play ${row.name}`}
+          className="shrink-0 rounded-full p-2 text-text-muted hover:bg-[var(--fill)] hover:text-text-primary transition-colors"
+        >
+          <Play size={15} />
+        </button>
+      )}
+    </li>
+  )
+}
+
+function MissingBoard(): JSX.Element {
+  const { account, openSongEditor, setShowUserAuth } = useStorePick('account', 'openSongEditor', 'setShowUserAuth')
+  const [eras, setEras] = useState(() => listEras())
+  useEffect(() => { loadEraFullNames().then(() => setEras(listEras()), () => setEras(listEras())) }, [])
+  const [era, setEra] = useState('')
+  const [field, setField] = useState('')
+  const [rows, setRows] = useState<MissingSongRow[]>([])
+  const [count, setCount] = useState(0)
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [more, setMore] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ctrl = useRef<AbortController | null>(null)
+
+  const load = useCallback(async (nextPage: number) => {
+    if (nextPage === 1) { ctrl.current?.abort(); setLoading(true); setError(null) } else setMore(true)
+    const c = nextPage === 1 ? new AbortController() : ctrl.current ?? new AbortController()
+    ctrl.current = c
+    try {
+      const data = await getMissingSongs({
+        field: isFactField(field) ? field : undefined, era: era || undefined, page: nextPage, signal: c.signal,
+      })
+      if (c.signal.aborted) return
+      setRows((prev) => (nextPage === 1 ? data.results : [...prev, ...data.results]))
+      setCount(data.count)
+      setPage(nextPage)
+      setHasMore(!!data.next)
+    } catch (err) {
+      if (isAbortError(err) || c.signal.aborted) return
+      if (nextPage === 1) setError(err instanceof Error ? err.message : String(err))
+      else setHasMore(false)
+    } finally {
+      if (!c.signal.aborted) { setLoading(false); setMore(false) }
+    }
+  }, [era, field])
+
+  useEffect(() => { void load(1) }, [load])
+  useEffect(() => () => ctrl.current?.abort(), [])
+
+  const fill = (row: MissingSongRow, f: FactField): void => {
+    if (!account) { showAppToast('Sign in to suggest an edit'); setShowUserAuth(true); return }
+    if (!canPropose(account)) { showAppToast("Your account can't send edits right now"); return }
+    openSongEditor(row.id, f)
+  }
+
+  const eraOptions = useMemo(
+    () => [{ value: '', label: 'All eras' }, ...eras.map((e) => ({ value: e.name, label: e.name }))],
+    [eras],
+  )
+  const fieldOptions = useMemo(
+    () => [{ value: '', label: 'Any fact' }, ...FACT_FIELDS.map((f) => ({ value: f, label: FACT_LABELS[f] }))],
+    [],
+  )
+
+  return (
+    <>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <p className="min-w-[12rem] flex-1 text-sm text-text-muted">
+          {loading ? 'Loading…' : `${count.toLocaleString()} ${count === 1 ? 'song is' : 'songs are'} missing something. Songs you can play come first.`}
+        </p>
+        <ThemedSelect value={era} onChange={setEra} options={eraOptions} className={`${glassPillButton(!!era)} min-w-[8rem] justify-between`} title="Era" />
+        <ThemedSelect value={field} onChange={setField} options={fieldOptions} className={`${glassPillButton(!!field)} min-w-[8rem] justify-between`} title="Missing fact" />
+      </div>
+      {loading ? (
+        <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
+      ) : error ? (
+        <ErrorLine message={error} onRetry={() => { void load(1) }} />
+      ) : rows.length === 0 ? (
+        <p className="py-14 text-center text-sm text-text-muted">Nothing missing there.</p>
+      ) : (
+        <ul className="flex flex-col gap-2">
+          {rows.map((r) => <MissingRow key={r.id} row={r} onFill={fill} />)}
+          <LoadMoreSentinel hasMore={hasMore} loading={more} onVisible={() => { void load(page + 1) }} />
+        </ul>
+      )}
+    </>
+  )
+}
+
 // --- Contributors --------------------------------------------------------------
 
 function Contributors(): JSX.Element {
@@ -261,12 +394,14 @@ export default function CommunityView(): JSX.Element {
           options={[
             { value: 'suggestions', label: mobile ? 'Review' : 'Waiting for review' },
             { value: 'changes', label: mobile ? 'Changes' : 'Recent changes' },
+            { value: 'missing', label: mobile ? 'Missing' : 'Missing info' },
             { value: 'contributors', label: mobile ? 'People' : 'Contributors' },
           ]}
         />
         {tab === 'suggestions' ? <Suggestions />
           : tab === 'changes' ? <ChangesFeedPanel />
-            : <Contributors />}
+            : tab === 'missing' ? <MissingBoard />
+              : <Contributors />}
       </div>
     </div>
   )

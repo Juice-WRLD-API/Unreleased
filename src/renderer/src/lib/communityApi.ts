@@ -1,6 +1,7 @@
 // Community editing: a song's change history, everyone's pending proposals
 // in public, and members' votes on them. Backend docs/45-community-editing.md.
-// The weekly contributors board is userApi.getLeaderboard with range 'week'.
+// The missing-info board reads songExtrasApi.getMissingSongs; the weekly
+// contributors board is userApi.getLeaderboard with range 'week'.
 
 import { authedRequest } from './apiClient'
 import { routeUrl } from './apiServers'

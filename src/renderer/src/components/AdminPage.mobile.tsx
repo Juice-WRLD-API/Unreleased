@@ -35,6 +35,7 @@ import WrldFootageAdminTab from './WrldFootageAdminTab'
 import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
+import SongLinksAdminTab from './SongLinksAdminTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -123,7 +124,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'group-buys', 'footage-proposals', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'group-buys', 'song-links', 'footage-proposals', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -337,6 +338,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('ip-blocklist') && (
           <div className={tab === 'ip-blocklist' ? 'h-full' : 'hidden'}>
             <IpBlocklistAdminTab />
+          </div>
+        )}
+        {visited.has('song-links') && canReviewCoverArt && (
+          <div className={tab === 'song-links' ? 'h-full' : 'hidden'}>
+            <SongLinksAdminTab />
           </div>
         )}
         {visited.has('logs') && (

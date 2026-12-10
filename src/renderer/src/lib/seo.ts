@@ -159,7 +159,7 @@ const ROUTES: Record<ViewType, SeoEntry> = {
   community: {
     path: '/community',
     title: 'Community',
-    description: 'Help fix the Juice WRLD archive: edits waiting for review, recent changes and top contributors.',
+    description: 'Help fix the Juice WRLD archive: edits waiting for review, recent changes, songs with missing info and top contributors.',
   },
   albums: { path: '/albums', title: 'Albums', description: "Juice WRLD's albums, EPs and mixtapes." },
   'albums-admin': { title: 'Albums', description: 'Album administration.', noindex: true },

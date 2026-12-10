@@ -29,6 +29,7 @@ import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import { showAppToast } from '../lib/appToast'
 import { SongHistory } from './SongHistory'
+import { ListeningPill, MissingFacts, SongLinksCard, SongRelatedRows } from './SongExtras'
 
 const CATEGORY_COLORS: Record<string, string> = {
   released:          'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
@@ -438,6 +439,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
                   </span>
                 )}
                 <GrailButton songId={displaySong.id} category={displaySong.category} variant="chip" />
+                <ListeningPill songId={displaySong.id} onDark />
               </div>
             </div>
           </div>
@@ -445,6 +447,8 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
 
         {/* Scrollable info */}
         <div className="overflow-y-auto flex-1 min-h-0 px-5 py-4">
+
+          <MissingFacts song={displaySong} onLeave={onClose} className="mb-3" />
 
           <SongPrefsSection
             songId={displaySong.id}
@@ -561,8 +565,10 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
 
           <MusicVideoSection song={displaySong} onLeave={onClose} />
 
+          <SongLinksCard key={`links-${displaySong.id}`} songId={displaySong.id} className="px-3 py-3 -mx-3" />
           <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
           <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
+          <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           {displaySong.lyrics && (

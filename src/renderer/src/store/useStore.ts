@@ -70,6 +70,7 @@ import { isMobileViewport } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
 import { clearNotifications } from '../lib/notificationHistory'
 import { setNotificationsSignedIn } from '../lib/notificationSocket'
+import { requestEditorField } from '../lib/editorFocus'
 
 // Lightweight localStorage persistence helper - see lib/persist.ts (it lives
 // there so queueSlice can share it without importing this module back).
@@ -862,7 +863,8 @@ interface AppActions {
 
   setPendingCompProposal: (v: { paths: string[]; changeType: 'delete' | 'replace' | 'upload' } | null) => void
   setPendingEditorSongId: (id: number | null) => void
-  openSongEditor: (songId: number) => void
+  /** `field` jumps to that field's box once the song loads (song page missing facts). */
+  openSongEditor: (songId: number, field?: string) => void
   setPendingEditProposal: (p: { id: number; songId: number | null; proposedData: Record<string, unknown>; editorNotes: string } | null) => void
   // "Edit" on a multi-song selection - opens the bulk editor dialog, which
   // submits one update proposal per song.
@@ -2869,7 +2871,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
   closeCommunityEditSubmit: () => set({ communityEditModal: false }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
-  openSongEditor: (songId) => {
+  openSongEditor: (songId, field) => {
+    requestEditorField(field ?? null, songId)
     set({ pendingEditorSongId: songId })
     get().setActiveView('editor')
   },
