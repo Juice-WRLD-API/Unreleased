@@ -34,7 +34,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -56,20 +56,20 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/beat-credit') return 'beatcredit'
   if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
-  if (pathname === '/stats' || pathname === '/wrapped') return 'stats'
+  if (pathname === '/stats' || pathname === '/wrapped' || pathname === '/dna') return 'stats'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
   if (pathname === '/grails') return 'grails'
   if (pathname === '/lore') return 'lore'
   if (pathname === '/socials') return 'socials'
-  if (pathname === '/community') return 'community'
+  if (pathname === '/contribute' || pathname === '/community') return 'community'
   if (pathname === '/groupbuys') return 'groupbuys'
   if (pathname === '/people' || pathname.startsWith('/people/')) return 'people'
   if (pathname === '/collaborations') return 'collabs'
+  if (pathname === '/community-works') return 'community-works'
   if (pathname === '/stats/catalogue') return 'catalogue-stats'
   if (pathname === '/web') return 'song-web'
   if (pathname === '/charts') return 'charts'
-  if (pathname === '/dna') return 'dna'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
   if (pathname === '/statistics') return 'statistics'
@@ -112,6 +112,7 @@ import UserAuthModal from './components/UserAuthModal'
 import ReportModal from './components/ReportModal'
 import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import CommunityEditSubmitModal from './components/CommunityEditSubmitModal'
+import FootageSubmitModal from './components/FootageSubmitModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import BulkEditModal from './components/BulkEditModal'
 import UrlImportModal from './components/UrlImportModal'
@@ -188,10 +189,10 @@ const CommunityView = lazyView(() => import('./components/CommunityView'))
 const GroupBuysView = lazyView(() => import('./components/GroupBuysView'))
 const PeopleView = lazyView(() => import('./components/PeopleView'))
 const CollaborationsView = lazyView(() => import('./components/CollaborationsView'))
+const CommunityWorksView = lazyView(() => import('./components/CommunityWorksView'))
 const CatalogueStatsView = lazyView(() => import('./components/CatalogueStatsView'))
 const SongWebView = lazyView(() => import('./components/SongWebView'))
 const ChartsView = lazyView(() => import('./components/ChartsView'))
-const DnaView = lazyView(() => import('./components/DnaView'))
 const SnippetsView = lazyView(() => import('./components/SnippetsView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
@@ -254,6 +255,7 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'groupbuys' ? <GroupBuysView />
       : v === 'people' ? <PeopleView />
       : v === 'collabs' ? <CollaborationsView />
+      : v === 'community-works' ? <CommunityWorksView />
       : v === 'catalogue-stats' ? <CatalogueStatsView />
       : v === 'song-web' ? <SongWebView />
       : v === 'grails' ? <GrailsView />
@@ -261,7 +263,6 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'socials' ? <SocialsView />
       : v === 'community' ? <CommunityView />
       : v === 'charts' ? <ChartsView />
-      : v === 'dna' ? <DnaView />
       : v === 'snippets' ? <SnippetsView mode="snippets" />
       : v === 'footage' ? <SnippetsView mode="footage" />
       : v === 'editor-profile' ? <EditorProfileView />
@@ -737,6 +738,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary variant="overlay"><ReportModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CoverArtSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CommunityEditSubmitModal /></ErrorBoundary>
+      <ErrorBoundary variant="overlay"><FootageSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><ConvertFormatModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><UrlImportModal /></ErrorBoundary>

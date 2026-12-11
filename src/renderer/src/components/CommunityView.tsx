@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AlertCircle, ChevronDown, ChevronLeft, Loader2, Music2, Pencil, Play, Users } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import {
@@ -10,7 +10,7 @@ import {
 import { canPropose, getLeaderboard, isTrusted, type LeaderboardRow } from '../lib/userApi'
 import { buildImageUrl, getSongById, songToTrack } from '../lib/juicewrldApi'
 import { listEras, loadEraFullNames } from '../lib/eras'
-import { isAbortError } from '../lib/apiClient'
+import { useCachedFeed, type FeedCache } from '../hooks/useCachedFeed'
 import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import { showAppToast } from '../lib/appToast'
 import { GlassSegmented } from './GlassSegmented'
@@ -25,7 +25,7 @@ import { MotionDisclosure } from './MotionDisclosure'
 import { relativeTime } from './adminShared'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 
-// Community (/community): fixing the archive together. Edits waiting for
+// Contribute (/contribute; /community still opens it): fixing the archive together. Edits waiting for
 // review with members' votes, recent changes, songs with facts missing, and
 // this week's top contributors. Backend docs/45-community-editing.md (the
 // missing-info board is docs/33-song-page-extras.md).
@@ -35,6 +35,7 @@ export type CommunityTab = 'suggestions' | 'changes' | 'missing' | 'contributors
 // Kept across visits: the view remounts each time it's opened.
 let lastTab: CommunityTab = 'suggestions'
 let lastSort: SuggestionSort = 'votes'
+let lastRange: 'week' | 'all' = 'week'
 
 const openInfo = (songId: number): void => useStore.getState().setInfoSongId(songId)
 
@@ -61,7 +62,7 @@ function ErrorLine({ message, onRetry }: { message: string; onRetry: () => void 
 
 const CHANGE_WORD: Record<PublicProposal['change_type'], string> = { create: 'New song', update: 'Edit', delete: 'Removal' }
 
-function SuggestionRow({ p }: { p: PublicProposal }): JSX.Element {
+function SuggestionRow({ p, onVote }: { p: PublicProposal; onVote: (id: number, state: { vote_count: number; voted: boolean }) => void }): JSX.Element {
   const [open, setOpen] = useState(false)
   return (
     <li className="glass-card relative rounded-2xl px-3 py-2.5">
@@ -88,7 +89,7 @@ function SuggestionRow({ p }: { p: PublicProposal }): JSX.Element {
           </div>
           <ChevronDown size={15} className={`shrink-0 text-text-muted transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />
         </button>
-        <SuggestionVote proposal={p} />
+        <SuggestionVote proposal={p} onChange={(s) => onVote(p.id, s)} />
       </div>
       <MotionDisclosure open={open}>
         <div className="ml-[52px] mt-2 border-t border-[var(--fill)] pt-2.5 pb-1">
@@ -104,44 +105,30 @@ function SuggestionRow({ p }: { p: PublicProposal }): JSX.Element {
   )
 }
 
+// Each tab keeps its last result per query (useCachedFeed), so switching tabs
+// or coming back to the page shows it at once and refreshes it quietly.
+const suggestionsCache: FeedCache<PublicProposal> = new Map()
+const missingCache: FeedCache<MissingSongRow> = new Map()
+const contributorsCache: FeedCache<LeaderboardRow> = new Map()
+
 function Suggestions(): JSX.Element {
   const [sort, setSortState] = useState<SuggestionSort>(lastSort)
   const setSort = (s: SuggestionSort): void => { lastSort = s; setSortState(s) }
-  const [rows, setRows] = useState<PublicProposal[]>([])
-  const [count, setCount] = useState(0)
-  const [page, setPage] = useState(1)
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [more, setMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const gen = useRef(0)
-  const signedIn = useStore((s) => !!s.account)
-
-  const load = useCallback(async (nextPage: number) => {
-    const g = nextPage === 1 ? ++gen.current : gen.current
-    if (nextPage === 1) { setLoading(true); setError(null) } else setMore(true)
-    try {
-      const data = await getPublicProposals({ sort, page: nextPage })
-      if (g !== gen.current) return
-      setRows((prev) => {
-        if (nextPage === 1) return data.results
-        const seen = new Set(prev.map((r) => r.id))
-        return [...prev, ...data.results.filter((r) => !seen.has(r.id))]
-      })
-      setCount(data.count)
-      setPage(nextPage)
-      setHasMore(!!data.next)
-    } catch (err) {
-      if (g !== gen.current) return
-      if (nextPage === 1) setError(err instanceof Error ? err.message : String(err))
-      else setHasMore(false)
-    } finally {
-      if (g === gen.current) { setLoading(false); setMore(false) }
-    }
-  }, [sort])
-
-  // Signing in changes `voted` on every row.
-  useEffect(() => { void load(1) }, [load, signedIn])
+  // Signing in (or as someone else) changes `voted` and `mine` on every row.
+  const accountId = useStore((s) => s.account?.id ?? 0)
+  const { rows, count, hasMore, loading, more, refreshing, error, reload, loadMore, patch } = useCachedFeed(
+    suggestionsCache,
+    `${sort}|${accountId}`,
+    async (cursor, signal) => {
+      const page = cursor ?? 1
+      const data = await getPublicProposals({ sort, page, signal })
+      return { results: data.results, count: data.count, next: data.next ? page + 1 : null }
+    },
+  )
+  // A vote also lands in the other sort's cached copy of the row.
+  const onVote = useCallback((id: number, s: { vote_count: number; voted: boolean }) => {
+    patch((r) => (r.id === id ? { ...r, ...s } : r))
+  }, [patch])
 
   return (
     <>
@@ -159,13 +146,13 @@ function Suggestions(): JSX.Element {
       {loading ? (
         <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
       ) : error ? (
-        <ErrorLine message={error} onRetry={() => { void load(1) }} />
+        <ErrorLine message={error} onRetry={reload} />
       ) : rows.length === 0 ? (
         <p className="py-14 text-center text-sm text-text-muted">Nothing waiting for review right now.</p>
       ) : (
         <ul className="flex flex-col gap-2">
-          {rows.map((p) => <SuggestionRow key={p.id} p={p} />)}
-          <LoadMoreSentinel hasMore={hasMore} loading={more} onVisible={() => { void load(page + 1) }} />
+          {rows.map((p) => <SuggestionRow key={p.id} p={p} onVote={onVote} />)}
+          <LoadMoreSentinel hasMore={hasMore} loading={more || refreshing} onVisible={loadMore} />
         </ul>
       )}
     </>
@@ -225,39 +212,17 @@ function MissingBoard(): JSX.Element {
   useEffect(() => { loadEraFullNames().then(() => setEras(listEras()), () => setEras(listEras())) }, [])
   const [era, setEra] = useState('')
   const [field, setField] = useState('')
-  const [rows, setRows] = useState<MissingSongRow[]>([])
-  const [count, setCount] = useState(0)
-  const [page, setPage] = useState(1)
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [more, setMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const ctrl = useRef<AbortController | null>(null)
-
-  const load = useCallback(async (nextPage: number) => {
-    if (nextPage === 1) { ctrl.current?.abort(); setLoading(true); setError(null) } else setMore(true)
-    const c = nextPage === 1 ? new AbortController() : ctrl.current ?? new AbortController()
-    ctrl.current = c
-    try {
+  const { rows, count, hasMore, loading, more, refreshing, error, reload, loadMore } = useCachedFeed(
+    missingCache,
+    `${era}|${field}`,
+    async (cursor, signal) => {
+      const page = cursor ?? 1
       const data = await getMissingSongs({
-        field: isFactField(field) ? field : undefined, era: era || undefined, page: nextPage, signal: c.signal,
+        field: isFactField(field) ? field : undefined, era: era || undefined, page, signal,
       })
-      if (c.signal.aborted) return
-      setRows((prev) => (nextPage === 1 ? data.results : [...prev, ...data.results]))
-      setCount(data.count)
-      setPage(nextPage)
-      setHasMore(!!data.next)
-    } catch (err) {
-      if (isAbortError(err) || c.signal.aborted) return
-      if (nextPage === 1) setError(err instanceof Error ? err.message : String(err))
-      else setHasMore(false)
-    } finally {
-      if (!c.signal.aborted) { setLoading(false); setMore(false) }
-    }
-  }, [era, field])
-
-  useEffect(() => { void load(1) }, [load])
-  useEffect(() => () => ctrl.current?.abort(), [])
+      return { results: data.results, count: data.count, next: data.next ? page + 1 : null }
+    },
+  )
 
   const fill = (row: MissingSongRow, f: FactField): void => {
     if (!account) { showAppToast('Sign in to suggest an edit'); setShowUserAuth(true); return }
@@ -286,13 +251,13 @@ function MissingBoard(): JSX.Element {
       {loading ? (
         <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
       ) : error ? (
-        <ErrorLine message={error} onRetry={() => { void load(1) }} />
+        <ErrorLine message={error} onRetry={reload} />
       ) : rows.length === 0 ? (
         <p className="py-14 text-center text-sm text-text-muted">Nothing missing there.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {rows.map((r) => <MissingRow key={r.id} row={r} onFill={fill} />)}
-          <LoadMoreSentinel hasMore={hasMore} loading={more} onVisible={() => { void load(page + 1) }} />
+          <LoadMoreSentinel hasMore={hasMore} loading={more || refreshing} onVisible={loadMore} />
         </ul>
       )}
     </>
@@ -302,24 +267,8 @@ function MissingBoard(): JSX.Element {
 // --- Contributors --------------------------------------------------------------
 
 function Contributors(): JSX.Element {
-  const { account, setShowUserAuth, openPublicProfile } = useStorePick('account', 'setShowUserAuth', 'openPublicProfile')
-  const [range, setRange] = useState<'week' | 'all'>('week')
-  const [rows, setRows] = useState<LeaderboardRow[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const signedIn = !!account
-
-  const load = useCallback(async () => {
-    if (!signedIn) return
-    setRows(null); setError(null)
-    try {
-      setRows(await getLeaderboard(range === 'week' ? 'week' : undefined))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    }
-  }, [range, signedIn])
-  useEffect(() => { void load() }, [load])
-
-  if (!signedIn) {
+  const { account, setShowUserAuth } = useStorePick('account', 'setShowUserAuth')
+  if (!account) {
     return (
       <div className="flex flex-col items-center gap-3 py-14 text-center">
         <p className="text-sm text-text-secondary">Sign in to see who's been fixing the archive.</p>
@@ -327,6 +276,19 @@ function Contributors(): JSX.Element {
       </div>
     )
   }
+  return <ContributorsBoard accountId={account.id} />
+}
+
+function ContributorsBoard({ accountId }: { accountId: number }): JSX.Element {
+  const openPublicProfile = useStore((s) => s.openPublicProfile)
+  const [range, setRangeState] = useState<'week' | 'all'>(lastRange)
+  const setRange = (r: 'week' | 'all'): void => { lastRange = r; setRangeState(r) }
+  const { rows, loading, error, reload } = useCachedFeed(
+    contributorsCache,
+    `${range}|${accountId}`,
+    async () => ({ results: await getLeaderboard(range === 'week' ? 'week' : undefined), next: null }),
+    (r) => r.user_id,
+  )
 
   return (
     <>
@@ -340,8 +302,8 @@ function Contributors(): JSX.Element {
         />
       </div>
       {error ? (
-        <ErrorLine message={error} onRetry={() => { void load() }} />
-      ) : !rows ? (
+        <ErrorLine message={error} onRetry={reload} />
+      ) : loading ? (
         <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
       ) : rows.length === 0 ? (
         <p className="py-14 text-center text-sm text-text-muted">
@@ -398,7 +360,7 @@ export default function CommunityView(): JSX.Element {
             <ChevronLeft size={18} />
           </button>
           <Users size={20} className="text-accent shrink-0" />
-          <h1 className="text-text-primary text-xl font-bold">Community</h1>
+          <h1 className="text-text-primary text-xl font-bold">Contribute</h1>
         </div>
         <p className="text-text-muted text-sm mb-4">
           The archive is fixed by the people who use it. Anyone signed in can suggest an edit; trusted members review them.
@@ -406,7 +368,7 @@ export default function CommunityView(): JSX.Element {
         {!trusted && <TrustedInvite className="mb-4" />}
         <GlassSegmented<CommunityTab>
           className="mb-4"
-          ariaLabel="Community"
+          ariaLabel="Contribute"
           value={tab}
           onChange={setTab}
           options={[

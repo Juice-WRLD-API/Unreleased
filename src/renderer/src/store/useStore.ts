@@ -482,6 +482,8 @@ interface AppState {
   // Whether the "Submit a remix or edit" dialog is open. See
   // components/CommunityEditSubmitModal.
   communityEditModal: boolean
+  // Whether the "Submit footage" dialog is open. See components/FootageSubmitModal.
+  footageSubmitModal: boolean
 
   // Playlist folders � a local-first grouping over both synced and local
   // playlists (keyed by "api:<id>"/"local:<id>"). Persisted to localStorage and
@@ -880,6 +882,9 @@ interface AppActions {
   /** Opens / closes the "Submit a remix or edit" dialog. */
   openCommunityEditSubmit: () => void
   closeCommunityEditSubmit: () => void
+  /** Opens / closes the "Submit footage" dialog. */
+  openFootageSubmit: () => void
+  closeFootageSubmit: () => void
   /** Queues a general feedback report and tries to deliver it. `contact` is
    *  the optional reach-me field the endpoint accepts. Resolves once that
    *  delivery attempt settles: `true` if it actually reached the server this
@@ -1675,14 +1680,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'groupbuys': '/groupbuys',
       'people': '/people',
       'collabs': '/collaborations',
+      'community-works': '/community-works',
       'catalogue-stats': '/stats/catalogue',
       'song-web': '/web',
       'grails': '/grails',
       'lore': '/lore',
       'socials': '/socials',
-      'community': '/community',
+      'community': '/contribute',
       'charts': '/charts',
-      'dna': '/dna',
       'snippets': '/snippets',
       'footage': '/snippets/footage',
       'settings': '/settings',
@@ -2502,6 +2507,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   communityEditModal: false,
   openCommunityEditSubmit: () => set({ communityEditModal: true }),
   closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  footageSubmitModal: false,
+  openFootageSubmit: () => set({ footageSubmitModal: true }),
+  closeFootageSubmit: () => set({ footageSubmitModal: false }),
 
   _enqueueReport: async (report: PendingReport) => {
     const next = [...get().pendingReports, report]

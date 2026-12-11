@@ -6,7 +6,11 @@ import {
   Hash, Plus, UserCheck, FileCheck, Activity, Pencil, X as XIcon, ChevronDown as ChevronDownIcon,
   History, Play, PictureInPicture2,
 } from 'lucide-react'
-import { apiFetch, songToTrack } from '../lib/juicewrldApi'
+import { apiFetch, loadAllSongs, songToTrack } from '../lib/juicewrldApi'
+import type { Track } from '../types'
+import { AlbumArtThumbnail } from './AlbumArtThumbnail'
+import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
+import { openSongPage } from '../lib/songPage'
 import { navigateFromWindow, attachToMainWindow } from '../lib/windowSync'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import { useStore, useStorePick, IS_FLOAT_WINDOW } from '../store/useStore'
@@ -22,6 +26,7 @@ import CompReplaceTab from './CompReplaceTab'
 import CoverArtTab from './CoverArtTab'
 import ArtistFolderField from './ArtistFolderField'
 import CommunityEditsTab from './CommunityEditsTab'
+import FootageSubmissionsTab from './FootageSubmissionsTab'
 import LoreSuggestionsTab from './LoreSuggestionsTab'
 import ChannelsTab from './ChannelsTab'
 import NewsChannelsTab from './NewsChannelsTab'
@@ -46,7 +51,7 @@ import {
 } from './adminQueue'
 import { FilePen } from 'lucide-react'
 import { useStaffRoles } from '../hooks/useStaffRoles'
-import { useCanManage } from '../hooks/useChannelRoles'
+import { useCanEdit, useCanManage } from '../hooks/useChannelRoles'
 import { useAdminQueue, type AdminTab } from '../hooks/useAdminQueue'
 import { useOtpGate } from '../hooks/useOtpGate'
 import { useVisitedTabs } from '../hooks/useVisitedTabs'
@@ -68,7 +73,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'person-fixes', 'ip-blocklist', 'api-keys', 'snippet-fixes'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'person-fixes', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'footage-submissions'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -128,6 +133,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refresh,
     refreshCoverArtCount,
     refreshCommunityEditCount,
+    refreshFootageSubmissionCount,
     refreshLoreCount,
     refreshFootageCount,
     nav,
@@ -137,7 +143,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'group-buys', 'song-links', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -279,6 +285,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('community-edits') && canReviewCoverArt && (
           <div className={tab === 'community-edits' ? 'h-full' : 'hidden'}>
             <CommunityEditsTab onCountsChanged={refreshCommunityEditCount} />
+          </div>
+        )}
+        {visited.has('footage-submissions') && canReviewCoverArt && (
+          <div className={tab === 'footage-submissions' ? 'h-full' : 'hidden'}>
+            <FootageSubmissionsTab onCountsChanged={refreshFootageSubmissionCount} />
           </div>
         )}
         {visited.has('lore-suggestions') && (
@@ -555,11 +566,15 @@ function FieldChips({ fields }: { fields: string[] }): JSX.Element | null {
 // Memoized because the "All" filter holds the whole proposal archive: a closed
 // card's props don't change while the reviewer types in the search box or in
 // the open card's note. `onToggle` is stable; only the open card gets children.
-const ProposalCard = memo(function ProposalCard({ item, open, showStatus, onToggle, children }: {
+const ProposalCard = memo(function ProposalCard({ item, track, open, showStatus, onToggle, onMenu, children }: {
   item: SongEditProposal
+  /** The song the proposal targets, from the shared catalogue copy. Absent
+   *  for new-song proposals and until the catalogue loads. */
+  track?: Track
   open: boolean
   showStatus: boolean
   onToggle: (id: number) => void
+  onMenu: (track: Track, songId: number, e: React.MouseEvent) => void
   children?: React.ReactNode
 }): JSX.Element {
   return (
@@ -567,10 +582,11 @@ const ProposalCard = memo(function ProposalCard({ item, open, showStatus, onTogg
       id={item.id}
       open={open}
       onToggle={() => onToggle(item.id)}
+      onContextMenu={track && item.song != null ? e => onMenu(track, item.song as number, e) : undefined}
       status={item.status}
       showStatus={showStatus}
       muted={item.status !== 'pending'}
-      leading={<CardThumb><FilePen size={18} /></CardThumb>}
+      leading={<CardThumb>{track ? <AlbumArtThumbnail track={track} fill className="w-full h-full" /> : <FilePen size={18} />}</CardThumb>}
       eyebrow={<>
         <span className="font-medium text-text-secondary capitalize">{item.change_type}</span>
         {item.song_public_id != null && <span className="flex items-center gap-0.5"><Hash size={9} />{item.song_public_id}</span>}
@@ -626,6 +642,22 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
   useEffect(() => { setShownCards(FEED_PAGE) }, [status, sortBy])
 
   const { playTrack } = useStorePick('playTrack')
+  const canEdit = useCanEdit()
+
+  // Covers and the song menu come from the shared catalogue copy (one bulk
+  // fetch, cached), keyed by the internal song id the proposals carry.
+  const [tracksById, setTracksById] = useState<Map<number, Track>>(() => new Map())
+  useEffect(() => {
+    let live = true
+    loadAllSongs()
+      .then(songs => { if (live) setTracksById(new Map(songs.map(s => [s.id, songToTrack(s)]))) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+  const [ctxMenu, setCtxMenu] = useState<SongContextMenuState | null>(null)
+  const openMenu = useCallback((track: Track, songId: number, e: React.MouseEvent) => {
+    setCtxMenu({ track, songId, x: e.clientX, y: e.clientY })
+  }, [])
 
   // Plays the song a proposal targets, so a reviewer can hear what they're
   // approving without leaving the queue. Fetched per click rather than per
@@ -840,7 +872,8 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
       <QueueList loading={loading && proposals.length > 0}>
         {cards.flatMap((item, idx) => {
           const card = (
-            <ProposalCard key={item.id} item={item} open={queueOpen === item.id} showStatus={status === ''} onToggle={toggle}>
+            <ProposalCard key={item.id} item={item} track={item.song != null ? tracksById.get(item.song) : undefined}
+              open={queueOpen === item.id} showStatus={status === ''} onToggle={toggle} onMenu={openMenu}>
               {queueOpen === item.id ? body(item) : undefined}
             </ProposalCard>
           )
@@ -865,6 +898,16 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
       </QueueList>
 
       <LoadMore left={sortedProposals.length - cards.length} step={FEED_PAGE} onClick={() => setShownCards(s => s + FEED_PAGE)} />
+
+      {ctxMenu && (
+        <SongContextMenu
+          state={ctxMenu}
+          onClose={() => setCtxMenu(null)}
+          canEdit={canEdit}
+          onInfo={() => ctxMenu.songId != null && openSongPage(ctxMenu.songId)}
+          onPlay={ctxMenu.track.path ? () => playTrack(ctxMenu.track, [ctxMenu.track]) : undefined}
+        />
+      )}
     </QueuePage>
   )
 }

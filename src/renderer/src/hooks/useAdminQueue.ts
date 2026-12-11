@@ -24,12 +24,13 @@ import * as reportsApi from '../lib/reportsApi'
 import type { FeedbackRow, SongReportRow, SongReportStatus } from '../lib/reportsApi'
 import { adminCoverArtCounts } from '../lib/coverArtApi'
 import { adminCommunityEditCounts } from '../lib/communityEditsApi'
+import { adminFootageCounts } from '../lib/footageSubmissionsApi'
 import { getLoreSuggestionCounts } from '../lib/loreApi'
 import { getFootageProposals } from '../lib/wrldFootageApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -63,6 +64,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   'person-fixes': '/admin-person-fixes',
   'api-keys': '/admin-api-keys',
   'snippet-fixes': '/admin-snippet-fixes',
+  'footage-submissions': '/admin-footage-submissions',
   logs: '/logs',
 }
 
@@ -77,7 +79,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'logs'
   badge?: number
 }
 
@@ -133,6 +135,18 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       .catch(() => { if (!stale) setPendingCommunityEdits(null) })
     return () => { stale = true }
   }, [canLoad, canReviewCoverArt, communityEditCountKey])
+
+  // New footage people sent in (videos for Files), the same reviewers again.
+  const [pendingFootageSubmissions, setPendingFootageSubmissions] = useState<number | null>(null)
+  const [footageSubmissionCountKey, setFootageSubmissionCountKey] = useState(0)
+  useEffect(() => {
+    if (!canLoad || !canReviewCoverArt) { setPendingFootageSubmissions(null); return }
+    let stale = false
+    adminFootageCounts()
+      .then((c) => { if (!stale) setPendingFootageSubmissions(c.pending) })
+      .catch(() => { if (!stale) setPendingFootageSubmissions(null) })
+    return () => { stale = true }
+  }, [canLoad, canReviewCoverArt, footageSubmissionCountKey])
 
   // WRLD footage clips people suggested, reviewed by the same trusted accounts.
   const [pendingFootage, setPendingFootage] = useState<number | null>(null)
@@ -267,6 +281,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     ...(canReviewCoverArt ? [
       { id: 'cover-art' as const, label: 'Cover art', iconKey: 'cover-art' as const, badge: pendingCoverArt || undefined },
       { id: 'community-edits' as const, label: 'Remixes & edits', iconKey: 'community-edits' as const, badge: pendingCommunityEdits || undefined },
+      { id: 'footage-submissions' as const, label: 'New footage', iconKey: 'footage-submissions' as const, badge: pendingFootageSubmissions || undefined },
       { id: 'group-buys' as const, label: 'Group buys', iconKey: 'group-buys' as const },
       { id: 'footage-proposals' as const, label: 'Footage clips', iconKey: 'footage-proposals' as const, badge: pendingFootage || undefined },
       { id: 'song-links' as const, label: 'Song links', iconKey: 'song-links' as const },
@@ -318,6 +333,8 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     refreshCoverArtCount: () => setCoverArtCountKey(k => k + 1),
     pendingCommunityEdits,
     refreshCommunityEditCount: () => setCommunityEditCountKey(k => k + 1),
+    pendingFootageSubmissions,
+    refreshFootageSubmissionCount: () => setFootageSubmissionCountKey(k => k + 1),
     pendingLore,
     refreshLoreCount: () => setLoreCountKey(k => k + 1),
     pendingFootage,

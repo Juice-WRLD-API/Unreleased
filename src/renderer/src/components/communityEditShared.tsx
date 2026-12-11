@@ -23,10 +23,12 @@ export function openCommunityEditMatch(match: CommunityEditMatch): boolean {
 }
 
 /** What the server already has, with a way there. Shown in place of the form. */
-export function MatchCard({ match, message, onOpened }: {
+export function MatchCard({ match, message, onOpened, pendingNote }: {
   match: CommunityEditMatch
   message: string
   onOpened: () => void
+  /** What to say about a match that is still waiting for review. */
+  pendingNote?: string
 }): JSX.Element {
   const where = match.target === 'file' ? match.path : match.target === 'song' ? match.song.name : match.title ?? null
   return (
@@ -41,9 +43,9 @@ export function MatchCard({ match, message, onOpened }: {
       )}
       {match.target === 'pending' ? (
         <p className="text-[11px] text-text-muted">
-          {match.mine
+          {pendingNote ?? (match.mine
             ? 'You sent this one in already. It is in Settings → Account → My remixes & edits.'
-            : 'Someone sent it in already. It shows up in Files once a manager approves it.'}
+            : 'Someone sent it in already. It shows up in Files once a manager approves it.')}
         </p>
       ) : (
         <button

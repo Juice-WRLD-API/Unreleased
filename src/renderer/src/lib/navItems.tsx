@@ -1,4 +1,4 @@
-import { BarChart3, Bell, Disc3, Download, Gamepad2, HardDrive, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartColumn, ChartPie, Contact, Handshake, Waypoints, Dna, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users, UsersRound } from 'lucide-react'
+import { BarChart3, Bell, Disc3, Download, Gamepad2, HardDrive, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartColumn, ChartPie, Contact, AudioLines, Handshake, Waypoints, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users, UsersRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -56,7 +56,6 @@ export const NAV_ITEMS: NavItemDef[] = [
   // like any other optional tab - a direct bar slot, subject to the cap.)
   { view: 'stats', label: 'Wrapped', icon: <BarChart3 size={18} />, defaultHidden: true },
   { view: 'charts', label: 'Charts', icon: <TrendingUp size={18} />, defaultHidden: true },
-  { view: 'dna', label: 'Your DNA', icon: <Dna size={18} />, defaultHidden: true },
   { view: 'news', label: 'News', icon: <Newspaper size={18} />, defaultHidden: true },
   // Extras - off by default, addable from Settings → Appearance → Menu items.
   { view: 'grails', label: 'Grails', icon: <Trophy size={18} />, defaultHidden: true },
@@ -65,11 +64,12 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'socials', label: 'Official socials', icon: <AtSign size={18} />, defaultHidden: true },
   { view: 'people', label: 'People', icon: <Contact size={18} />, defaultHidden: true },
   { view: 'collabs', label: 'Collaborations', icon: <Handshake size={18} />, defaultHidden: true },
+  { view: 'community-works', label: 'Community works', icon: <AudioLines size={18} />, defaultHidden: true },
   { view: 'catalogue-stats', label: 'Catalogue stats', icon: <ChartPie size={18} />, defaultHidden: true },
   { view: 'statistics', label: 'Statistics', icon: <ChartColumn size={18} />, defaultHidden: true },
   // The map needs room and a pointer; phones get a note instead (SongWebView).
   { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
-  { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
+  { view: 'community', label: 'Contribute', icon: <Users size={18} />, defaultHidden: true },
   { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →
@@ -112,13 +112,13 @@ export const NAV_GROUPS: NavGroupDef[] = [
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
   { id: 'archive', label: 'Archive', rows: ['discography', 'api-files', 'snippets'] },
-  { id: 'listen', label: 'Listen', rows: ['library', 'playlists', 'charts', 'dna'] },
+  { id: 'listen', label: 'Listen', rows: ['library', 'playlists'] },
   { id: 'community', label: 'Social', rows: ['community-group'] },
   { id: 'more', label: 'More', rows: ['me'] },
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['statistics', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
+  discography: ['statistics', 'charts', 'community-works', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
   'community-group': ['community', 'grails', 'groupbuys', 'news'],
   me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }

@@ -359,13 +359,14 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
       entries: [
         { kind: 'item', label: 'Listening party…', onClick: run(() => openPartyDialog()) },
         { kind: 'item', label: 'Group buys', onClick: run(() => setActiveView('groupbuys')) },
-        { kind: 'item', label: 'Community edits', onClick: run(() => setActiveView('community')) },
+        { kind: 'item', label: 'Contribute', onClick: run(() => setActiveView('community')) },
         { kind: 'item', label: 'Identify song…', onClick: () => useStore.getState().setShowRecognition(true) },
         { kind: 'item', label: 'Convert current song…', onClick: run(() => { if (canConvert && currentTrack) openConvert({ id: currentTrack.id, path: currentTrack.path, title: currentTrack.title }) }), disabled: !canConvert },
         // Timing lyrics by hand is for everyone; its Whisper side is a donor
         // feature, and administrators also see everyone's jobs there.
         { kind: 'item', label: 'Synced lyrics…', onClick: run(() => openLyricsGen()) },
         { kind: 'item', label: 'Submit a remix or edit…', onClick: () => useStore.getState().openCommunityEditSubmit() },
+        { kind: 'item', label: 'Submit footage…', onClick: () => useStore.getState().openFootageSubmit() },
         { kind: 'item', label: 'Sync…', onClick: run(() => useCatalogSync.getState().setOpen(true)) },
         { kind: 'sep' },
         { kind: 'item', label: 'Mini player', hotkey: 'mini-player', onClick: hk('mini-player') },

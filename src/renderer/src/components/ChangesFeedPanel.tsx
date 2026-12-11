@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useState, useMemo } from 'react'
 import {
   RefreshCw, AlertCircle, Folder, ChevronRight, Activity,
   Plus, Upload, Pencil, Repeat, ArrowRightLeft, Trash2, FolderPlus, FileEdit,
@@ -8,7 +8,7 @@ import {
   fetchTrackerChangesPage, fetchCompChangesPage,
   type TrackerChange, type CompChange,
 } from '../lib/changesApi'
-import { errorMessage } from '../lib/format'
+import { useCachedFeed, type FeedCache } from '../hooks/useCachedFeed'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 import { GlassSegmented } from './GlassSegmented'
 import { glassPillButton, glassToolButton } from './glassControls'
@@ -182,75 +182,23 @@ function TrackerRow({ item, onOpen }: { item: TrackerChange; onOpen: (i: Tracker
   )
 }
 
+// Kept across visits (News and Contribute both show this feed), so coming back
+// shows the last rows at once and refreshes them quietly (useCachedFeed).
+const feedCache: FeedCache<TrackerChange | CompChange> = new Map()
+let lastFeedTab: FeedTab = 'tracker'
+
 export default function ChangesFeedPanel(): JSX.Element {
   const { setActiveView, setApiFilesPath, setInfoSongId } = useStorePick('setActiveView', 'setApiFilesPath', 'setInfoSongId')
-  const [tab, setTab] = useState<FeedTab>('tracker')
-  const [tracker, setTracker] = useState<TrackerChange[]>([])
-  const [comp, setComp] = useState<CompChange[]>([])
-  const [next, setNext] = useState<Record<FeedTab, number | null>>({ tracker: null, comp: null })
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // Bumped on every fresh load so a page that lands after a refresh or a tab
-  // switch is dropped instead of appended to the new list.
-  const gen = useRef(0)
-
-  const load = useCallback(async (which: FeedTab) => {
-    const g = ++gen.current
-    setLoading(true)
-    setLoadingMore(false)
-    setError(null)
-    try {
-      if (which === 'tracker') {
-        const page = await fetchTrackerChangesPage(0)
-        if (g !== gen.current) return
-        setTracker(page.results)
-        setNext((n) => ({ ...n, tracker: page.nextOffset }))
-      } else {
-        const page = await fetchCompChangesPage(0)
-        if (g !== gen.current) return
-        setComp(page.results)
-        setNext((n) => ({ ...n, comp: page.nextOffset }))
-      }
-    } catch (err) {
-      if (g === gen.current) setError(errorMessage(err, 'Failed to load changes'))
-    } finally {
-      if (g === gen.current) setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load(tab) }, [tab, load])
-
-  const loadMore = useCallback(async () => {
-    const offset = next[tab]
-    if (offset == null || loading || loadingMore) return
-    const g = gen.current
-    setLoadingMore(true)
-    try {
-      // Rows can shift down between pages when new edits land, so drop any
-      // id we already show rather than rendering it twice.
-      const appendNew = <T extends { id: string }>(prev: T[], rows: T[]): T[] => {
-        const seen = new Set(prev.map((r) => r.id))
-        return [...prev, ...rows.filter((r) => !seen.has(r.id))]
-      }
-      if (tab === 'tracker') {
-        const page = await fetchTrackerChangesPage(offset)
-        if (g !== gen.current) return
-        setTracker((prev) => appendNew(prev, page.results))
-        setNext((n) => ({ ...n, tracker: page.results.length ? page.nextOffset : null }))
-      } else {
-        const page = await fetchCompChangesPage(offset)
-        if (g !== gen.current) return
-        setComp((prev) => appendNew(prev, page.results))
-        setNext((n) => ({ ...n, comp: page.results.length ? page.nextOffset : null }))
-      }
-    } catch {
-      // Leave what's shown; stop paging so the sentinel doesn't retry in a loop.
-      if (g === gen.current) setNext((n) => ({ ...n, [tab]: null }))
-    } finally {
-      if (g === gen.current) setLoadingMore(false)
-    }
-  }, [next, tab, loading, loadingMore])
+  const [tab, setTabState] = useState<FeedTab>(lastFeedTab)
+  const setTab = (t: FeedTab): void => { lastFeedTab = t; setTabState(t) }
+  const feed = useCachedFeed<TrackerChange | CompChange>(feedCache, tab, async (offset) => {
+    const page = tab === 'tracker' ? await fetchTrackerChangesPage(offset ?? 0) : await fetchCompChangesPage(offset ?? 0)
+    return { results: page.results, next: page.nextOffset }
+  })
+  const { loading, refreshing, more: loadingMore, reload, loadMore } = feed
+  const error = feed.error === null ? null : feed.error || 'Failed to load changes'
+  const tracker = tab === 'tracker' ? feed.rows as TrackerChange[] : []
+  const comp = tab === 'comp' ? feed.rows as CompChange[] : []
 
   const openComp = (item: CompChange): void => {
     setApiFilesPath(item.folder || '')
@@ -275,13 +223,13 @@ export default function ChangesFeedPanel(): JSX.Element {
           options={[{ value: 'tracker', label: 'Song edits' }, { value: 'comp', label: 'Comp files' }]}
         />
         <button
-          onClick={() => load(tab)}
-          disabled={loading}
+          onClick={reload}
+          disabled={loading || refreshing}
           title="Refresh"
           aria-label="Refresh feed"
           className={`ml-auto ${glassToolButton(false)}`}
         >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          <RefreshCw size={15} className={loading || refreshing ? 'animate-spin' : ''} />
         </button>
       </div>
 
@@ -296,7 +244,7 @@ export default function ChangesFeedPanel(): JSX.Element {
           <AlertCircle size={26} className="text-red-400 mb-3" />
           <p className="text-sm text-text-secondary mb-4">{error}</p>
           <button
-            onClick={() => load(tab)}
+            onClick={reload}
             className={glassPillButton(false)}
           >
             Try again
@@ -331,7 +279,7 @@ export default function ChangesFeedPanel(): JSX.Element {
                   </div>
                 </div>
               ))}
-          <LoadMoreSentinel hasMore={next[tab] != null} loading={loadingMore} onVisible={loadMore} />
+          <LoadMoreSentinel hasMore={feed.hasMore} loading={loadingMore || refreshing} onVisible={loadMore} />
         </div>
       )}
     </div>

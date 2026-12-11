@@ -117,7 +117,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'account', label: 'Show listening history', sub: 'Visible to anyone with your profile link', page: 'profile' },
   { tab: 'account', label: 'Show public playlists', sub: 'Lists playlists already marked public', page: 'profile' },
   { tab: 'account', label: "Share what you're listening to", sub: "Shows the track you're currently playing on your profile", page: 'profile' },
-  { tab: 'account', label: 'Hide me from Community', sub: 'Trusted accounts: stay off the contributors board', page: 'profile' },
+  { tab: 'account', label: 'Hide me from Contribute', sub: 'Trusted accounts: stay off the contributors board', page: 'profile' },
   { tab: 'account', label: 'Username', sub: 'Choose or change the name you sign in with', page: 'security' },
   { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too', page: 'security' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code', page: 'security' },

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.174** · updated 2026-12-11. Bump the version and date whenever you
+**Version 1.180** · updated 2026-12-11. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -379,6 +379,36 @@ backfill) "too similar" is 75%; against catalogue songs it is 95%, because a rem
 to sound like its song. Don't lower that one. A pending match from someone
 else is never named.
 
+**Footage submissions.** Home → Tools → Submit footage (and the Tools menu)
+sends in a video of Juice for Files (`FootageSubmitModal`,
+`lib/footageSubmissionsApi.ts`, admin tab `footage-submissions` "New
+footage", Settings → Account → Footage, terminal `newfootage`; backend
+`accounts/footage_submissions.py`, `docs/48-footage-submissions.md`). Not
+the `footage` command or the `footage-proposals` tab, which are WRLD's
+background clips. Videos run past the proxy's 100 MB, so the bytes go up as
+a staged comp upload on the primary channel (`stageCompFiles`) and the
+submission names its `upload_id`; never post the file to the submission
+itself. The app hashes the video in slices (`lib/sha256Stream.ts`;
+`crypto.subtle` needs the whole file in memory) and asks `check/` first.
+The server turns away an exact copy of any Files file (its MD5) and anything
+whose soundtrack is 75% like a video in Files (similarity source
+`comp_footage`, backfilled once with `manage.py fingerprint --source
+comp_footage`) or another pending/approved submission. Approving files it at
+`Footage/<title>.<ext>` (freestyles under `Footage/Freestyles/`) and writes
+its `SongSnippet` row as edited, so `index_snippets` keeps the submitter's
+kind and song. Pending videos play from a signed `?t=` link in `video_url`
+(a `<video>` can't send the token); rejecting deletes the video.
+
+**Community works** (`community-works`, `/community-works`, Discography group;
+`CommunityWorksView`, `lib/communityWorks.ts`, terminal `works`) lists three sources
+together: `Session Edits/` (linked to songs as playback links them), seven of the
+primary channel's `Remixes & Edits/` folders (`ARCHIVE_EDIT_FOLDERS`; the rest there,
+Features, Live, OG, Tracks…, are not edits), and approved fan uploads from
+`GET /accounts/community-edits/public/` (backend docs/23, "Public list"). Archive files
+are matched to songs by title with brackets dropped; a tie between two songs of the
+same category is left unmatched, not guessed. The submit button opens the existing
+`CommunityEditSubmitModal`.
+
 **Music videos in WRLD.** The official YouTube uploads live in the primary
 channel under `Footage/Youtube/<year>/<date>/`, tagged in the file name
 ("(Official Music Video)", "(Official Visualizer)", "(Official Lyric Video)";
@@ -545,7 +575,7 @@ every card's id into one `GET /accounts/admin/submitters/?ids=` per tick
 
 **Juice Lore and official socials.** Two public pages (backend `juicewrld/lore.py`, `socials.py`, `lore_views.py`, `docs/37-lore-and-socials.md`; client `lib/loreApi.ts`, `lib/socialsApi.ts`, `LoreView`, `SocialsView`, frame `LoreShell`; terminal `lore`, `socials`; desktop Help menu, web phones' Home). The article, its numbered sources and the chronology are seeded from `juicewrld/lore_data/` on the first read and then edited by administrators on the page (`seed_lore --force` reloads the files over edits; administrators can do the same from the page's From repo button or `lore reseed`, backed by `/lore/reseed/`, once the backend with the new files is deployed). The server refuses a save whose body or events cite a number the source list lacks; keep it that way, every fact carries a source. Heading anchors are the server's `chapters` ids, matched to headings by title; don't slugify on the client. Follower counts are only what a platform shows publicly (YouTube's page count is rounded: `followers_approx`), always shown with `followers_at`, and a failed refresh never clears the last count; Instagram, X and Facebook have no public count or feed, so administrators may enter a count by hand (`manual`). Posts come only from the YouTube and SoundCloud RSS feeds (`manage.py refresh_socials --every 10800`). Handles were checked against the YouTube channel's own links and livefree999.org on 2026-12-03; TikTok and Apple Music were left out for want of an official link. Write about his death and addiction plainly and kindly, and keep the help lines (988, findahelpline.com, Live Free 999) on both pages.
 
-**Community editing.** Page history, the `/community` page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion show|vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). What a pending edit would change comes from `GET /accounts/proposals/public/{id}/`, signed in only (the same people who can vote) and pending only (404 after review): `SuggestionChanges` shows it when a Community row or a page-history pending row is opened (diffs in `components/ChangeDiff.tsx`). Its `before` is the submit-time snapshot and `now` appears only when the song has changed since. Votes are optimistic and not allowed on your own proposal. Its Missing info tab (`MissingBoard`) lists songs from `GET /juicewrld/songs/missing/` (song page extras) and opens the editor on the missing field.
+**Community editing.** Page history, the Contribute page and votes on pending song proposals (backend `accounts/community_editing.py`, model `ProposalVote`, `docs/45-community-editing.md`; client `lib/communityApi.ts`, `SongHistory` on the track page and Song info, `CommunityView`, `SuggestionVote`; terminal `songhistory`, `suggestions`, `suggestion show|vote|unvote`, `leaderboard --week`, `proposals --votes`). History is built from approved and reversed proposals only: `before` is the snapshot taken when the proposal was sent, `after` is `applied_data` or `proposed_data`, so direct Django-admin edits never show. Long fields come as lengths only; fetch the text per change (`getSongHistoryField`). The public pending list carries no proposed values and refuses any status but `pending`; keep it that way (rejected content and reviewer notes stay private). What a pending edit would change comes from `GET /accounts/proposals/public/{id}/`, signed in only (the same people who can vote) and pending only (404 after review): `SuggestionChanges` shows it when a Community row or a page-history pending row is opened (diffs in `components/ChangeDiff.tsx`). Its `before` is the submit-time snapshot and `now` appears only when the song has changed since. Votes are optimistic and not allowed on your own proposal. Its Missing info tab (`MissingBoard`) lists songs from `GET /juicewrld/songs/missing/` (song page extras) and opens the editor on the missing field. The page was called Community until 2026-12-11 (the user's call): it shows as Contribute at `/contribute`, but its view id, `sideNavHidden` key and `nav` name stay `community`, and `/community` and `open community` still open it. Its tabs (and the Recent changes feed, which News shares) keep each query's last result in memory through `hooks/useCachedFeed.ts`: shown at once on a tab switch, refetched quietly once over a minute old. Votes go into every cached copy (`patch`). Give a new tab or list there the same hook rather than its own fetch on mount.
 
 **Song page.** The `track` view (`TrackView.tsx`, `/track/<id>`) is a whole
 page per song, not just the share-link card it started as. Open it only
@@ -567,8 +597,8 @@ Discography opens its page (other lists still play on double-click).
 every page in fixed sections (Archive, Listen, Social, More; the menu
 itself shows them as one list with no headings or gaps, only Settings and
 the collapsed menu's rules mark them), some folded
-into an expandable group (Community holds Community, Grails, Group buys
-and News; Me holds My proposals, Terminal, Games and Chat). A group can hang off a page (`NavGroupDef.page`): Discography's
+into an expandable group (Community holds Contribute, Grails, Group buys
+and News; Me holds Wrapped, My proposals, Terminal, Games and Chat). A group can hang off a page (`NavGroupDef.page`): Discography's
 row opens the Discography page and its chevron folds out Juice Lore and
 Official socials. Hiding that page leaves the rest as a plain group, and its
 group id is not a hide key. A group's id shares `sideNavHidden` and the `nav`
@@ -606,7 +636,7 @@ block shows on the next load; keep blocklist state out of anything cached there.
 
 **BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
 
-**Charts and DNA.** Charts (`charts`, `/charts`, `ChartsView`,
+**Charts and Wrapped.** Charts (`charts`, `/charts`, `ChartsView`,
 `hooks/useChartsPage.ts`; backend `docs/39-charts.md`) reads
 `/plays/top-songs|top-albums|top-producers/` (shared `range`, `era`,
 `category`), best rated from `/library/ratings/top/`, and
@@ -614,11 +644,19 @@ block shows on the next load; keep blocklist state out of anything cached there.
 from `SongExternalStats`, filled daily by `build_song_extras` from server env
 keys (`LASTFM_API_KEY`, `YOUTUBE_API_KEY`, `YOUTUBE_OFFICIAL_CHANNEL_ID`);
 Spotify has no stream counts and is skipped. Always show those counts with
-their `fetched_at`. DNA (`dna`, `/dna`, `lib/listeningDna.ts`) is built on
+their `fetched_at`. Wrapped (`stats`, `/wrapped`; `/dna` opens it too) is
+one page with Your DNA folded in since 2026-12-11 (the user's call): there
+is no `dna` view any more. `StatsView` (web: `.desktop` / `.mobile`) reads
+everything from `hooks/useWrapped.ts`, which resolves every song ever played
+once and slices by `DnaPeriod` (7 / 30 days, this month, this year, all
+time); the DNA parts are in `WrappedDna.tsx`. The terminal keeps `stats`
+and `dna` as separate commands. DNA (`lib/listeningDna.ts`) is built on
 the device from `listeningPlays` + `songPrefs` and never sent anywhere; the
 share card (`lib/dnaCard.ts`) is a plain canvas, so don't draw cover images
 on it (they'd taint the export). Every DNA tag must carry its `why`
-sentence. Home's Wrapped link opens DNA; `/wrapped` still opens Wrapped.
+sentence. The listener board only ranks 7 days, 30 days and all time:
+`ListenLeaderboard` shows 30 days for this month and all time for this
+year, and says so in its header.
 
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
@@ -636,6 +674,11 @@ account's proposal applies at once. Money is what fans listed: label it
 "listed goal". Never show seller or payment links; the server strips links
 from every text field, so don't add a URL field. New songs from a sheet sync
 get buys from `manage.py import_group_buys`; the sheet has no group buy tab.
+The server refuses a buy that repeats another (409 with `duplicate_of`: it
+shares a song and runs over the same days); edit that buy instead. Most rows
+come from juicewrld.io's group buy log, read 2026-12-11 (backend
+`juicewrld/group_buy_data/`, loaded once by a data migration that also folds
+repeated buys together).
 
 **Catalogue games.** HiLo, Leaked First, Beat Credit and Buy-In (backend
 `accounts/games.py`, `games_views.py`, `docs/34-games.md`; client
@@ -712,7 +755,7 @@ refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
 client `lib/discoveryApi.ts`; pages `people` at `/people` and `/people/<slug>`,
 `collabs` at `/collaborations`, `catalogue-stats` at `/stats/catalogue`,
 `song-web` at `/web`, all in the side menu's Discography group with
-`statistics` (`/statistics`); admin tab `person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
+`statistics` (`/statistics`) and `charts`; admin tab `person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
 `songweb`). `manage.py build_people` (hourly from `run.sh` /
 `run-status.ps1`) rebuilds the people index from the songs' credit fields
 (and gallery covers' artists, on a server with the cover gallery): names

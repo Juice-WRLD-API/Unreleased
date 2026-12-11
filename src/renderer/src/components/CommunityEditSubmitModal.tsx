@@ -50,9 +50,10 @@ function duplicateMessage(match: CommunityEditMatch): string {
   return match.mine ? 'You already sent in this exact file. It is waiting for review.' : 'Someone already sent in this exact file. It is waiting for review.'
 }
 
-function SongPicker({ value, onChange }: {
+export function SongPicker({ value, onChange, placeholder = 'Made from which song? (optional)' }: {
   value: { id: number; name: string } | null
   onChange: (song: { id: number; name: string } | null) => void
+  placeholder?: string
 }): JSX.Element {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<JWApiSong[]>([])
@@ -86,7 +87,7 @@ function SongPicker({ value, onChange }: {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Made from which song? (optional)"
+          placeholder={placeholder}
           className="w-full bg-surface border border-[var(--border)] rounded-lg pl-8 pr-3 py-2 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50"
         />
         {loading && <Loader2 size={12} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-text-muted" />}

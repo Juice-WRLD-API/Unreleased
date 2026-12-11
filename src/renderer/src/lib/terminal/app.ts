@@ -24,12 +24,12 @@ const VIEWS: Record<string, ViewType> = {
   home: 'home', discography: 'api-tracker', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', editor: 'editor', library: 'library', contributor: 'contributor',
-  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', grails: 'grails', community: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
-  lore: 'lore', story: 'lore', socials: 'socials', charts: 'charts', dna: 'dna',
+  albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', grails: 'grails', community: 'community', contribute: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
+  lore: 'lore', story: 'lore', socials: 'socials', charts: 'charts', dna: 'stats', wrapped: 'stats',
   snippets: 'snippets', footage: 'footage',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'library', 'app', 'developer', 'about']
-const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'person-fixes', 'song-links', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'logs']
+const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'person-fixes', 'song-links', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'footage-submissions', 'logs']
 const OPEN_TARGETS = [...Object.keys(VIEWS), 'party', 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'notifications', 'fm-chat', 'identify', 'user', 'song', 'track']
 // `notifications` filters, by the names the notification area shows.
 const NOTIFY_KINDS: Record<string, NotificationKind> = { chat: 'chat', news: 'news', announcements: 'broadcast', app: 'app' }

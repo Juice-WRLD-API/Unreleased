@@ -1137,7 +1137,8 @@ input[type='range']:active::-moz-range-thumb {
    iOS glass edges read. A masked ::after, so it follows the radius and sits
    over children that reach the edge. The element must be positioned. */
 .glass-specular::after,
-.glass-pane::after {
+.glass-pane::after,
+.glass-card::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -1178,6 +1179,38 @@ input[type='range']:active::-moz-range-thumb {
 }
 .glass-pane .glass-pane::after { display: none; }
 .glass-pane .glass-pane.glass-press:hover { background-color: var(--fill-strong); }
+
+/* Cards that sit on a page (Games, Grails, Charts, the song page...): the
+   docked-pane veil without the lift, since a grid of drop shadows weighs a page
+   down, with the lit edge on top. The edge needs a positioned card; :where keeps
+   that at zero specificity, so a card a virtualized grid places `absolute`
+   stays absolute. Plain fill once inside a pane or another card. */
+:where(.glass-card) { position: relative; }
+.glass-card {
+  background-color: var(--glass-pane);
+  box-shadow: inset 0 0 0 0.5px var(--glass-rim);
+}
+.glass-card.glass-press { transition: background-color 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
+.glass-card.glass-press:hover { background-color: color-mix(in srgb, var(--text-primary) 8%, var(--glass-pane)); }
+.glass-pane .glass-card,
+.glass-card .glass-card {
+  background-color: var(--fill);
+  box-shadow: none;
+}
+.glass-pane .glass-card::after,
+.glass-card .glass-card::after { display: none; }
+
+/* A capsule that sits on the page or in a card: a search field or segmented
+   track. The same veil as a card, plain fill once inside one. */
+.glass-track {
+  background-color: var(--glass-pane);
+  box-shadow: inset 0 0 0 0.5px var(--glass-rim);
+}
+.glass-pane .glass-track,
+.glass-card .glass-track {
+  background-color: var(--fill);
+  box-shadow: none;
+}
 
 /* Controls that sit straight on the ambient backdrop, like a view's toolbar
    (search field, round icon buttons): the docked-pane veil at control scale,
@@ -1478,7 +1511,8 @@ html.skin-wrld .app-ambient-tint {
   }
   .app-ambient, .app-wrld-viz { display: none; }
   .glass-pane { background-color: var(--pane-color, var(--surface-raised)); background-image: none; }
-  .glass-field, .glass-seg { background-color: var(--surface-raised); }
+  .glass-card { background-color: var(--grouped); }
+  .glass-field, .glass-seg, .glass-track { background-color: var(--surface-raised); }
   :is(.modal-glass, .modal-frost) {
     --surface-raised: var(--solid-raised);
     --surface-overlay: var(--solid-overlay);

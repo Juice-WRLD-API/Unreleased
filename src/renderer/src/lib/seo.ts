@@ -149,6 +149,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Collaborations',
     description: 'Every artist billed with Juice WRLD, ranked by songs together, with released counts and their best-known songs.',
   },
+  'community-works': {
+    path: '/community-works',
+    title: 'Community works',
+    description: 'Juice WRLD session edits, remixes and edits from the archive and from fans, each linked to the song it comes from.',
+  },
   'catalogue-stats': {
     path: '/stats/catalogue',
     title: 'Catalogue stats',
@@ -178,13 +183,12 @@ const ROUTES: Record<ViewType, SeoEntry> = {
   // index, and in several cases they render empty for a signed-out crawler.
   liked: { path: '/liked', title: 'Liked songs', description: 'Your liked Juice WRLD songs.', noindex: true },
   playlists: { path: '/playlists', title: 'Playlists', description: 'Your playlists and folders.', noindex: true },
-  stats: { path: '/wrapped', title: 'Listening stats', description: 'Your all-time listening stats.', noindex: true },
+  stats: { path: '/wrapped', title: 'Your Wrapped', description: 'Your listening: top songs, eras, habits and your listening DNA.', noindex: true },
   charts: {
     path: '/charts',
     title: 'Charts',
     description: 'The most played Juice WRLD songs this week, this month and all time, with top albums, producers, best rated and Last.fm counts.',
   },
-  dna: { path: '/dna', title: 'Your listening DNA', description: 'Your eras, how deep you dig, your habits and the tags you earned.', noindex: true },
   settings: { path: '/settings', title: 'Settings', description: 'App settings and preferences.', noindex: true },
   editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },
   contributor: { path: '/contributor', title: 'Contributor', description: 'Contributor tools.', noindex: true },
@@ -195,8 +199,8 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description: 'A history of Juice WRLD fan group buys: listed goals, dates, how each ended and whether the original file surfaced.',
   },
   community: {
-    path: '/community',
-    title: 'Community',
+    path: '/contribute',
+    title: 'Contribute',
     description: 'Help fix the Juice WRLD archive: edits waiting for review, recent changes, songs with missing info and top contributors.',
   },
   albums: { path: '/albums', title: 'Albums', description: "Juice WRLD's albums, EPs and mixtapes." },

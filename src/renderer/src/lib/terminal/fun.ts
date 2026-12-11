@@ -141,7 +141,7 @@ function barRows(entries: RankedEntry[], limit: number): string[] {
 const PERIODS = ['all', '7', '30']
 const CHART_LISTS = ['songs', 'plays', 'liked', 'rated', 'everywhere', 'lastfm', 'albums', 'producers']
 const CHART_RANGES_T = ['7d', '30d', 'all']
-const DNA_PERIOD_WORDS: string[] = ['month', '30', 'year', 'all']
+const DNA_PERIOD_WORDS: string[] = ['7', '30', 'month', 'year', 'all']
 
 // ─── the commands ─────────────────────────────────────────────────────────────
 
@@ -323,15 +323,15 @@ export const FUN_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'dna', group: 'Library', usage: 'dna [month | 30 | year | all] [--json]  ·  dna card [period]',
-    description: 'Your listening DNA: eras, how deep you dig, top songs, habits and the tags you earned (private); `dna card` saves the share image',
+    name: 'dna', group: 'Library', usage: 'dna [7 | 30 | month | year | all] [--json]  ·  dna card [period]',
+    description: 'Your listening DNA from Wrapped: eras, how deep you dig, top songs, habits and the tags you earned (private); `dna card` saves the share image',
     complete: (before, partial) => (before.length === 0 ? ['card', ...DNA_PERIOD_WORDS] : before[0] === 'card' && before.length === 1 ? DNA_PERIOD_WORDS : []).filter((p) => p.startsWith(partial)),
     run: async (args, ctx) => {
       const { rest, bool } = parseArgs(args)
       const card = rest[0] === 'card'
       const word = (card ? rest[1] : rest[0]) ?? 'month'
-      const period = (word === '30d' ? '30' : word) as DnaPeriod
-      if (!DNA_PERIOD_WORDS.includes(period)) fail('period is month, 30, year or all')
+      const period = (word === '30d' ? '30' : word === '7d' ? '7' : word) as DnaPeriod
+      if (!DNA_PERIOD_WORDS.includes(period)) fail('period is 7, 30, month, year or all')
       const st = useStore.getState()
       const counts = dnaCounts(st.listeningPlays, 'all', st.songPrefs)
       if (counts.size === 0) { ctx.print('nothing played yet', 'dim'); return }
