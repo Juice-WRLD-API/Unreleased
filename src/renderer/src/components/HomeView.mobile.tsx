@@ -331,7 +331,7 @@ export default function HomeViewMobile(): JSX.Element {
           )}
 
           {showSection('listening') && (
-            <Section title="Your Listening" onMore={() => setActiveView('stats')}>
+            <Section title="Your Listening" onMore={() => setActiveView('dna')}>
               {totalPlays === 0 ? (
                 <EmptyNote>Play something and your stats will show up here.</EmptyNote>
               ) : (
@@ -377,6 +377,13 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => { useGrailsStore.getState().setTab('top'); setActiveView('grails') }}
                 />
               )}
+              <GroupedRow
+                icon={TrendingUp}
+                iconColor={BLUE}
+                label="Charts"
+                sub="The Top 100 this week, month and all time"
+                onClick={() => setActiveView('charts')}
+              />
               <GroupedRow
                 icon={BookOpenText}
                 iconColor={BLUE}

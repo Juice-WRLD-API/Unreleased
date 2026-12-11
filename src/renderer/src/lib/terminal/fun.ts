@@ -3,7 +3,14 @@ import { useStore } from '../../store/useStore'
 import { APP_VERSION } from '../appVersion'
 import { formatListeningTime, joinPlayedSongs, buildListeningStats, prefsForPeriod, type ListeningPeriod, type RankedEntry } from '../listeningStats'
 import { resolveStatsSongs, statsSongToTrack } from '../statsCatalog'
-import { fetchSongChart, chartRangePhrase, rankMovement, type ChartRange } from '../songChartsApi'
+import {
+  fetchSongChart, fetchAlbumChart, fetchProducerChart, fetchExternalChart, chartRangePhrase, rankMovement,
+  type ChartRange, type ChartCategory, type ExternalChartKind,
+} from '../songChartsApi'
+import { getTopRated, formatStars } from '../ratingsApi'
+import { buildListeningDna, busiest, dnaCounts, dnaPeriodLabel, partOfDay, WEEKDAY_NAMES, type DnaPeriod } from '../listeningDna'
+import { dnaCardBlob, dnaCardFileName } from '../dnaCard'
+import { useGrailsStore } from '../../store/grailsStore'
 import { loadAllSongsWithLyricsAbortable } from '../juicewrldApi'
 import { termAccess, termUserName } from './access'
 import { asJson, fail, parseArgs, profileLinkPadded, table, type TermCommand } from './types'
@@ -132,7 +139,9 @@ function barRows(entries: RankedEntry[], limit: number): string[] {
 }
 
 const PERIODS = ['all', '7', '30']
-const CHART_TABS = ['7d', '30d', 'all', 'liked']
+const CHART_LISTS = ['songs', 'plays', 'liked', 'rated', 'everywhere', 'lastfm', 'albums', 'producers']
+const CHART_RANGES_T = ['7d', '30d', 'all']
+const DNA_PERIOD_WORDS: string[] = ['month', '30', 'year', 'all']
 
 // ─── the commands ─────────────────────────────────────────────────────────────
 
@@ -219,22 +228,89 @@ export const FUN_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'charts', group: 'Content', usage: 'charts [7d | 30d | all | liked] [N] [--era <name>] [--play | --shuffle | --queue] [--json]',
-    description: 'Most played songs across every listener (the Statistics page chart): plays, minutes, listeners and rank movement',
-    covers: ['songChartsApi.fetchSongChart'],
-    complete: (before, partial) => (before.length === 0 ? CHART_TABS.filter((p) => p.startsWith(partial)) : []),
+    name: 'charts', group: 'Content',
+    usage: 'charts [songs | liked | rated | everywhere | lastfm | albums | producers] [7d | 30d | all] [N] [--era <name>] [--status <category>] [--play | --shuffle | --queue] [--json]',
+    description: 'The Charts page from the command line: most played (plays, minutes, listeners, movement), liked, best rated, plays everywhere, Last.fm, top albums and producers',
+    covers: ['songChartsApi.fetchSongChart', 'songChartsApi.fetchAlbumChart', 'songChartsApi.fetchProducerChart', 'songChartsApi.fetchExternalChart', 'ratingsApi.getTopRated'],
+    complete: (before, partial) => (before.length <= 1 ? [...CHART_LISTS, ...CHART_RANGES_T].filter((p) => p.startsWith(partial)) : []),
     run: async (args, ctx) => {
-      const { rest, bool, value } = parseArgs(args, ['era'])
-      const tab = rest.find((w) => CHART_TABS.includes(w)) ?? '7d'
+      const { rest, bool, value } = parseArgs(args, ['era', 'status', 'range', 'list'])
+      const listWord = (value.get('list') ?? rest.find((w) => CHART_LISTS.includes(w)) ?? 'songs').toLowerCase()
+      if (!CHART_LISTS.includes(listWord)) fail(`unknown list "${listWord}" (${CHART_LISTS.join(', ')})`)
+      const list = listWord === 'plays' ? 'songs' : listWord
+      const rangeWord = (value.get('range') ?? rest.find((w) => CHART_RANGES_T.includes(w)) ?? '7d').toLowerCase()
+      if (!CHART_RANGES_T.includes(rangeWord)) fail('range is 7d, 30d or all')
+      const range = rangeWord as ChartRange
+      const status = value.get('status')?.toLowerCase().replace(/s$/, '').replace(/^session$|^recording$/, 'recording_session').replace(/^leak$/, 'unreleased') as ChartCategory | undefined
+      if (status && !['released', 'unreleased', 'unsurfaced', 'recording_session'].includes(status)) fail('status is released, unreleased, unsurfaced or recording_session')
+      const era = value.get('era')
       const limit = Math.min(200, Math.max(1, Number(rest.find((w) => /^\d+$/.test(w))) || 20))
-      const range: ChartRange = tab === 'liked' ? 'all' : tab as ChartRange
-      const sort = tab === 'liked' ? 'likes' : 'plays'
-      const chart = await fetchSongChart({ range, sort, era: value.get('era'), limit }, ctx.signal)
-      if (asJson(ctx, bool.has('json'), chart)) return
-      if (chart.songs.length === 0) { ctx.print('no songs in this chart', 'dim'); return }
+      const q = { range, era, category: status, limit }
+      const where = `${era ? ` from ${era}` : ''}${status ? ` (${status.replace('_', ' ')})` : ''}`
+      const move = (m: number | 'new' | null): string => (m === null ? '' : m === 'new' ? 'new' : m === 0 ? '-' : m > 0 ? `+${m}` : `${m}`)
+      const moveOf = (rank: number, prev: number | null): string => move(range === 'all' ? null : prev == null ? 'new' : prev - rank)
+
+      if (list === 'albums') {
+        const chart = await fetchAlbumChart({ ...q, limit: Math.min(100, limit) }, ctx.signal)
+        if (asJson(ctx, bool.has('json'), chart)) return
+        if (chart.albums.length === 0) { ctx.print('no album plays in this range', 'dim'); return }
+        ctx.print([`Top albums ${chartRangePhrase(range)}${where}`, '', table([
+          ['#', '', 'album', 'type', 'plays', 'listeners'],
+          ...chart.albums.map((a) => [String(a.rank), moveOf(a.rank, a.previous_rank), a.title, a.type, a.plays.toLocaleString(), a.listeners.toLocaleString()]),
+        ], 40)].join('\n'))
+        return
+      }
+      if (list === 'producers') {
+        const chart = await fetchProducerChart({ ...q, limit: Math.min(100, limit) }, ctx.signal)
+        if (asJson(ctx, bool.has('json'), chart)) return
+        if (chart.producers.length === 0) { ctx.print('no producer credits in this range', 'dim'); return }
+        ctx.print([`Top producers ${chartRangePhrase(range)}${where}`, '', table([
+          ['#', '', 'producer', 'songs', 'plays', 'listeners'],
+          ...chart.producers.map((p) => [String(p.rank), moveOf(p.rank, p.previous_rank), p.name, String(p.songs), p.plays.toLocaleString(), p.listeners.toLocaleString()]),
+        ], 40)].join('\n'))
+        return
+      }
+
+      // Song lists: one shape for printing and playing.
+      let heading = ''
+      let rows: { id: number; cells: string[] }[] = []
+      let header: string[] = []
+      let raw: unknown
+      if (list === 'songs' || list === 'liked') {
+        const sort = list === 'liked' ? 'likes' : 'plays'
+        const r = list === 'liked' ? 'all' : range
+        const chart = await fetchSongChart({ ...q, range: r, sort }, ctx.signal)
+        raw = chart
+        const t = chart.totals
+        heading = sort === 'likes'
+          ? `Most liked songs${where}`
+          : `${t.plays.toLocaleString()} plays · ${t.minutes.toLocaleString()} min · ${t.listeners.toLocaleString()} listeners · ${t.songs.toLocaleString()} songs ${chartRangePhrase(r)}${where}`
+        header = ['#', '', 'song', 'era', sort === 'likes' ? 'likes' : 'plays', 'min', 'listeners']
+        rows = chart.songs.map((s) => ({ id: s.id, cells: [String(s.rank), move(rankMovement(s, r, sort)), s.name, s.era_name, (sort === 'likes' ? s.likes : s.plays).toLocaleString(), s.minutes.toLocaleString(), s.listeners.toLocaleString()] }))
+      } else if (list === 'rated') {
+        const top = await getTopRated({ minCount: 5, limit, era, category: status, signal: ctx.signal })
+        raw = top
+        heading = `Best rated${where} (at least ${top.min_count} ratings, weighted toward the overall average of ${top.mean.toFixed(2)})`
+        header = ['#', 'song', 'era', 'stars', 'ratings']
+        rows = top.results.map((r) => ({ id: r.song.id, cells: [String(r.rank), r.song.name, r.song.era ?? '', formatStars(r.rating_avg), String(r.rating_count)] }))
+      } else {
+        const chart = await fetchExternalChart(list as ExternalChartKind, { era, category: status, limit }, ctx.signal)
+        raw = chart
+        heading = `${list === 'lastfm' ? 'Last.fm scrobbles' : 'Plays everywhere (here + YouTube + Last.fm)'}${where}${chart.fetched_at ? ` · counts from ${new Date(chart.fetched_at).toLocaleDateString()}` : ' · not fetched yet'}`
+        const n = (v?: { count: number } | undefined): string => (v ? v.count.toLocaleString() : '-')
+        header = list === 'lastfm' ? ['#', 'song', 'era', 'scrobbles', 'listeners'] : ['#', 'song', 'era', 'total', 'here', 'youtube', 'last.fm']
+        rows = chart.songs.map((s) => ({
+          id: s.id,
+          cells: list === 'lastfm'
+            ? [String(s.rank), s.name, s.era_name, s.total.toLocaleString(), s.sources.lastfm?.listeners?.toLocaleString() ?? '-']
+            : [String(s.rank), s.name, s.era_name, s.total.toLocaleString(), n(s.sources.app), n(s.sources.youtube), n(s.sources.lastfm)],
+        }))
+      }
+      if (asJson(ctx, bool.has('json'), raw)) return
+      if (rows.length === 0) { ctx.print('no songs in this chart', 'dim'); return }
       if (bool.has('play') || bool.has('shuffle') || bool.has('queue')) {
-        const songs = await resolveStatsSongs(chart.songs.map((s) => s.id), () => undefined, () => false, ctx.signal)
-        const tracks = chart.songs.map((s) => songs.get(s.id)).filter((s) => s?.path).map((s) => statsSongToTrack(s!))
+        const songs = await resolveStatsSongs(rows.map((s) => s.id), () => undefined, () => false, ctx.signal)
+        const tracks = rows.map((s) => songs.get(s.id)).filter((s) => s?.path).map((s) => statsSongToTrack(s!))
         if (tracks.length === 0) fail('none of these songs have audio')
         const st = useStore.getState()
         if (bool.has('queue')) tracks.forEach((t) => st.addToQueue(t))
@@ -243,17 +319,61 @@ export const FUN_COMMANDS: TermCommand[] = [
         ctx.print(`${bool.has('queue') ? 'queued' : bool.has('shuffle') ? 'shuffling' : 'playing'} ${tracks.length} songs`)
         return
       }
-      const t = chart.totals
-      const move = (m: number | 'new' | null): string => (m === null ? '' : m === 'new' ? 'new' : m === 0 ? '-' : m > 0 ? `+${m}` : `${m}`)
+      ctx.print([heading, '', table([header, ...rows.map((r) => r.cells)], 36)].join('\n'))
+    },
+  },
+  {
+    name: 'dna', group: 'Library', usage: 'dna [month | 30 | year | all] [--json]  ·  dna card [period]',
+    description: 'Your listening DNA: eras, how deep you dig, top songs, habits and the tags you earned (private); `dna card` saves the share image',
+    complete: (before, partial) => (before.length === 0 ? ['card', ...DNA_PERIOD_WORDS] : before[0] === 'card' && before.length === 1 ? DNA_PERIOD_WORDS : []).filter((p) => p.startsWith(partial)),
+    run: async (args, ctx) => {
+      const { rest, bool } = parseArgs(args)
+      const card = rest[0] === 'card'
+      const word = (card ? rest[1] : rest[0]) ?? 'month'
+      const period = (word === '30d' ? '30' : word) as DnaPeriod
+      if (!DNA_PERIOD_WORDS.includes(period)) fail('period is month, 30, year or all')
+      const st = useStore.getState()
+      const counts = dnaCounts(st.listeningPlays, 'all', st.songPrefs)
+      if (counts.size === 0) { ctx.print('nothing played yet', 'dim'); return }
+      ctx.print(`reading ${counts.size} played songs…`, 'dim')
+      const songs = await resolveStatsSongs([...counts.keys()], () => undefined, () => false, ctx.signal)
+      const grails = useGrailsStore.getState()
+      const dna = buildListeningDna({ period, events: st.listeningPlays, songPrefs: st.songPrefs, songs, grailCount: grails.mineLoaded ? Object.keys(grails.grailed).length : null })
+      if (card) {
+        if (dna.plays === 0) fail(`no plays for ${dnaPeriodLabel(period).toLowerCase()}`)
+        const name = st.account && st.account.username_chosen !== false ? st.account.username : null
+        const blob = await dnaCardBlob(dna, { name })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = dnaCardFileName(dna)
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
+        ctx.print(`saved ${dnaCardFileName(dna)} (1080x1350)`)
+        return
+      }
+      if (asJson(ctx, bool.has('json'), { ...dna, top: dna.top.map((t) => ({ id: t.song.id, name: t.song.name, plays: t.plays })) })) return
+      if (dna.plays === 0) { ctx.print(`no plays for ${dnaPeriodLabel(period).toLowerCase()}`, 'dim'); return }
+      const pct = (x: number): string => `${Math.round(x * 100)}%`.padStart(4)
+      const bar = (x: number): string => '█'.repeat(Math.max(1, Math.round(x * 24)))
+      const h = dna.habits
       ctx.print([
-        sort === 'likes'
-          ? `Most liked songs${chart.era ? ` from ${chart.era}` : ''}`
-          : `${t.plays.toLocaleString()} plays · ${t.minutes.toLocaleString()} min · ${t.listeners.toLocaleString()} listeners · ${t.songs.toLocaleString()} songs ${chartRangePhrase(range)}${chart.era ? ` (${chart.era})` : ''}`,
+        `${dnaPeriodLabel(period)}: ${dna.plays.toLocaleString()} plays · ${dna.songs.toLocaleString()} songs · ${formatListeningTime(dna.seconds)}`,
         '',
-        table([
-          ['#', '', 'song', 'era', sort === 'likes' ? 'likes' : 'plays', 'min', 'listeners'],
-          ...chart.songs.map((s) => [String(s.rank), move(rankMovement(s, range, sort)), s.name, s.era_name, (sort === 'likes' ? s.likes : s.plays).toLocaleString(), s.minutes.toLocaleString(), s.listeners.toLocaleString()]),
-        ], 36),
+        'Eras',
+        ...dna.eras.slice(0, 6).map((e) => `  ${e.label.slice(0, 14).padEnd(14)} ${pct(e.share)} ${bar(e.share)}`),
+        '',
+        'Depth',
+        ...dna.depth.map((d) => `  ${d.label.padEnd(14)} ${pct(d.share)} ${d.plays ? bar(d.share) : ''}`),
+        '',
+        'Top songs',
+        ...dna.top.slice(0, 5).map((t, i) => `  ${i + 1}. ${t.song.name} (${t.plays})`),
+        ...(h.timedPlays ? ['', `Habits: mostly ${partOfDay(busiest(h.hours))} listening, ${WEEKDAY_NAMES[busiest(h.weekdays)]}s most · longest streak ${h.longestStreak} days · current ${h.currentStreak}`] : []),
+        '',
+        dna.tags.length ? 'Tags' : 'No tags yet',
+        ...dna.tags.map((t) => `  ${t.label}: ${t.why}`),
       ].join('\n'))
     },
   },

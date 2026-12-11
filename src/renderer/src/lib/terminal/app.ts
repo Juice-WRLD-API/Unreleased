@@ -24,7 +24,7 @@ const VIEWS: Record<string, ViewType> = {
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics', download: 'download',
   heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', thanks: 'thanks', editor: 'editor', contributor: 'contributor',
   albums: 'albums', 'albums-admin': 'albums-admin', status: 'status', grails: 'grails', community: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
-  lore: 'lore', story: 'lore', socials: 'socials',
+  lore: 'lore', story: 'lore', socials: 'socials', charts: 'charts', dna: 'dna',
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'app', 'developer', 'about']
 const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'person-fixes', 'song-links', 'ip-blocklist', 'api-keys', 'logs']
