@@ -70,6 +70,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   // The map needs room and a pointer; phones get a note instead (SongWebView).
   { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'community', label: 'Community', icon: <Users size={18} />, defaultHidden: true },
+  { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →
   // Menu items; desktop only (mobile's bottom bar already carries the profile button).
@@ -110,7 +111,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
 
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
-  { id: 'archive', label: 'Archive', rows: ['discography', 'api-files'] },
+  { id: 'archive', label: 'Archive', rows: ['discography', 'api-files', 'snippets'] },
   { id: 'listen', label: 'Listen', rows: ['library', 'playlists', 'charts', 'dna'] },
   { id: 'community', label: 'Social', rows: ['community-group'] },
   { id: 'more', label: 'More', rows: ['me'] },

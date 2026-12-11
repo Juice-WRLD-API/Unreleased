@@ -34,7 +34,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -70,6 +70,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/web') return 'song-web'
   if (pathname === '/charts') return 'charts'
   if (pathname === '/dna') return 'dna'
+  if (pathname === '/snippets/footage') return 'footage'
+  if (pathname === '/snippets') return 'snippets'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -97,6 +99,7 @@ import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
+import SnippetViewerHost from './components/SnippetViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -189,6 +192,7 @@ const CatalogueStatsView = lazyView(() => import('./components/CatalogueStatsVie
 const SongWebView = lazyView(() => import('./components/SongWebView'))
 const ChartsView = lazyView(() => import('./components/ChartsView'))
 const DnaView = lazyView(() => import('./components/DnaView'))
+const SnippetsView = lazyView(() => import('./components/SnippetsView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -258,6 +262,8 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'community' ? <CommunityView />
       : v === 'charts' ? <ChartsView />
       : v === 'dna' ? <DnaView />
+      : v === 'snippets' ? <SnippetsView mode="snippets" />
+      : v === 'footage' ? <SnippetsView mode="footage" />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />
@@ -694,6 +700,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>

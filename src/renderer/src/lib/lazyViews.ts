@@ -43,6 +43,8 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   grails: () => import('../components/GrailsView'),
   lore: () => import('../components/LoreView'),
   socials: () => import('../components/SocialsView'),
+  snippets: () => import('../components/SnippetsView'),
+  footage: () => import('../components/SnippetsView'),
 }
 
 // Views only staff can reach. Everyone else never opens them, so loading them

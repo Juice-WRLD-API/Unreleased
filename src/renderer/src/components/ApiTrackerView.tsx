@@ -204,7 +204,7 @@ function SidebarCheckRow({ label, count, checked, onClick }: {
 // SearchHelpPopover, and only takes up space while actually in use.
 function FilterPopover({
   stats, eras, selectedCategories, selectedEras, onCategory, onEra, onClearCategories, onClearEras, onClearAll, onClose,
-  libraryFilter, onLibraryFilter, hasLibrary,
+  libraryFilter, onLibraryFilter, hasLibrary, snippetFilter, onSnippetFilter,
 }: {
   stats: JWApiStats | null
   eras: JWApiEra[]
@@ -219,6 +219,9 @@ function FilterPopover({
   libraryFilter: 'all' | 'have' | 'missing'
   onLibraryFilter: (f: 'all' | 'have' | 'missing') => void
   hasLibrary: boolean
+  /** Only songs with linked snippets (docs/47-snippets.md). */
+  snippetFilter: boolean
+  onSnippetFilter: (on: boolean) => void
 }): JSX.Element {
   const ref = useRef<HTMLDivElement>(null)
   const fullEraNames = useStore((s) => s.fullEraNames)
@@ -242,7 +245,7 @@ function FilterPopover({
     unsurfaced:        stats?.category_stats.unsurfaced,
     recording_session: stats?.category_stats.recording_session,
   }
-  const hasFilters = selectedCategories.size > 0 || selectedEras.size > 0 || libraryFilter !== 'all'
+  const hasFilters = selectedCategories.size > 0 || selectedEras.size > 0 || libraryFilter !== 'all' || snippetFilter
 
   return (
     <div
@@ -293,6 +296,11 @@ function FilterPopover({
           </div>
         </>
       )}
+
+      <p className="text-[0.625rem] font-bold uppercase tracking-widest text-text-muted pt-3 pb-1">Media</p>
+      <div className="flex flex-col gap-0.5">
+        <SidebarCheckRow label="Has snippets" checked={snippetFilter} onClick={() => onSnippetFilter(!snippetFilter)} />
+      </div>
 
       <p className="text-[0.625rem] font-bold uppercase tracking-widest text-text-muted pt-3 pb-1">Offline downloads</p>
       <div className="flex flex-col gap-0.5">
@@ -2199,6 +2207,8 @@ export default function ApiTrackerView(): JSX.Element {
   }, [])
   // Electron: narrow to songs that are / aren't downloaded for offline playback.
   const [libraryFilter, setLibraryFilter] = useState<'all' | 'have' | 'missing'>('all')
+  // Only songs with linked snippets (the list rows' snippet_count).
+  const [snippetFilter, setSnippetFilter] = useState(false)
   const songInLibrary = useCallback((song: JWApiSong): boolean => !!offlineTracks[`jw-${song.id}`], [offlineTracks])
   const matchesFilters = useCallback((song: JWApiSong): boolean => {
     if (categoryFilter.size > 0 && !categoryFilter.has(song.category as Category)) return false
@@ -2208,8 +2218,9 @@ export default function ApiTrackerView(): JSX.Element {
       if (libraryFilter === 'have' && !has) return false
       if (libraryFilter === 'missing' && has) return false
     }
+    if (snippetFilter && !song.snippet_count) return false
     return true
-  }, [categoryFilter, eraFilter, libraryFilter, songInLibrary])
+  }, [categoryFilter, eraFilter, libraryFilter, songInLibrary, snippetFilter])
 
   useEffect(() => {
     if (apiTrackerCategory) { setCategoryFilter(new Set([apiTrackerCategory as Category])); setApiTrackerCategory('') }
@@ -2593,7 +2604,7 @@ export default function ApiTrackerView(): JSX.Element {
     // whole catalog is always fetched - see fetchAllCompactGroups above), so
     // apply them here instead. A group counts as a match if any of its
     // versions does, same as clicking a member's own category/era badge.
-    if (categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all') {
+    if (categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all' || snippetFilter) {
       filtered = filtered.filter(g => g.members.some(m => matchesFilters(m.item)))
     }
     if (!compactSort.field) return filtered
@@ -2609,7 +2620,7 @@ export default function ApiTrackerView(): JSX.Element {
     return sorted
     // searchPrefs: the haystack's displaySongName reads renames.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, libraryFilter, matchesFilters, linkSessionEdit, searchPrefs, likedForSearch, grailedMap, groupBuysLoaded])
+  }, [compactGroups, parsedSearch, compactSort, categoryFilter, eraFilter, libraryFilter, snippetFilter, matchesFilters, linkSessionEdit, searchPrefs, likedForSearch, grailedMap, groupBuysLoaded])
 
   useEffect(() => {
     const el = listScrollRef.current
@@ -2918,13 +2929,13 @@ export default function ApiTrackerView(): JSX.Element {
               <button
                 onClick={() => setShowFilterMenu((v) => !v)}
                 onMouseDown={(e) => e.stopPropagation()}
-                className={glassToolButton(showFilterMenu || multiFilterActive || categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all')}
+                className={glassToolButton(showFilterMenu || multiFilterActive || categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all' || snippetFilter)}
                 title="Filters"
               >
                 <ListFilter size={15} />
-                {(categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0)) > 0 && (
+                {(categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0) + (snippetFilter ? 1 : 0)) > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-[3px] rounded-full bg-accent text-[0.5625rem] leading-[15px] font-bold text-white text-center">
-                    {categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0)}
+                    {categoryFilter.size + eraFilter.size + (libraryFilter !== 'all' ? 1 : 0) + (snippetFilter ? 1 : 0)}
                   </span>
                 )}
               </button>
@@ -2938,11 +2949,13 @@ export default function ApiTrackerView(): JSX.Element {
                   onEra={(e) => { toggleEraFilter(e); resetSongs() }}
                   onClearCategories={() => { setCategoryFilter(new Set()); resetSongs() }}
                   onClearEras={() => { setEraFilter(new Set()); resetSongs() }}
-                  onClearAll={() => { setCategoryFilter(new Set()); setEraFilter(new Set()); setLibraryFilter('all'); resetSongs() }}
+                  onClearAll={() => { setCategoryFilter(new Set()); setEraFilter(new Set()); setLibraryFilter('all'); setSnippetFilter(false); resetSongs() }}
                   onClose={() => setShowFilterMenu(false)}
                   libraryFilter={libraryFilter}
                   onLibraryFilter={(f) => { setLibraryFilter(f); resetSongs() }}
                   hasLibrary={Object.keys(offlineTracks).length > 0}
+                  snippetFilter={snippetFilter}
+                  onSnippetFilter={(on) => { setSnippetFilter(on); resetSongs() }}
                 />
               )}
             </div>
@@ -3014,7 +3027,7 @@ export default function ApiTrackerView(): JSX.Element {
           {/* Active filter chips - one per selected category/era, each
               individually removable so multi-select filters can be trimmed
               down one at a time instead of all-or-nothing. */}
-          {(categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all') && (
+          {(categoryFilter.size > 0 || eraFilter.size > 0 || libraryFilter !== 'all' || snippetFilter) && (
             <div className="flex gap-1.5 flex-wrap">
               {[...categoryFilter].map((cat) => (
                 <button
@@ -3042,6 +3055,15 @@ export default function ApiTrackerView(): JSX.Element {
                   className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/15 text-accent text-xs font-medium"
                 >
                   {libraryFilter === 'have' ? 'Downloaded offline' : 'Not downloaded'}
+                  <X size={10} />
+                </button>
+              )}
+              {snippetFilter && (
+                <button
+                  onClick={() => { setSnippetFilter(false); resetSongs() }}
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-accent/15 text-accent text-xs font-medium"
+                >
+                  Has snippets
                   <X size={10} />
                 </button>
               )}

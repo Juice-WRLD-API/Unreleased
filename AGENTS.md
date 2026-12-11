@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.173** · updated 2026-12-11. Bump the version and date whenever you
+**Version 1.174** · updated 2026-12-11. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -673,8 +673,7 @@ musical key (`song.key`); the tracker key `original_key` is `trackerkey:`.
 `has:` / `is:` are flags; `is:liked` reads `lib/searchLookups.ts`, which the
 store fills, and `is:grailed` reads `isSongGrailed`, so the search never
 imports a store. `has:groupbuy` also reads `lib/searchLookups.ts`, filled by
-`groupBuySongIds`. `has:snippets` comes back with day 3 (`snippet_count`; see
-`../ROLLOUT.md`). Parsed credits
+`groupBuySongIds`. `has:snippets` reads the list rows' `snippet_count`. Parsed credits
 are cached per song object (`songBeatCredits`), so typing never reparses.
 There is no app-wide search box: the Beats group lives in the Tracker under
 its search (`TrackerBeats`, `lib/beatIndex.ts`). To run a search from
@@ -746,6 +745,28 @@ Discography's own tabs are Songs, Overview and Files (web phones add
 Lyrics). Statistics left them for its own page and the Producers tab was
 dropped, since People and Collaborations cover it (the user's call,
 2026-12-10); a stale stored tab falls back to Songs (`isTrackerTab`).
+
+**Snippets and footage.** `SongSnippet` rows (backend
+`juicewrld/snippet_index.py`, `snippet_views.py`, `docs/47-snippets.md`;
+client `lib/snippetsApi.ts`, pages `snippets` and `footage`, song section
+`SongSnippets`, terminal `snippets` / `snippet`) index every video under
+`Snippets/` and `Footage/` in the primary channel; `Song.snippets` is unused,
+don't build on it. `manage.py index_snippets` (hourly from `run.sh` and
+`run-status.ps1`) matches a snippet's song folder to a song by title and
+leaves a folder it can't match unlinked. Trusted accounts (primary-channel
+managers, administrators) fix the song or kind with PATCH; anyone else signed
+in sends a suggestion (`/snippets/{id}/suggest/`, admin tab `snippet-fixes`,
+`snippet suggestions` / `snippet review` in the terminal). The index never
+undoes an edited row. `snippet_count` is on
+`/songs/` rows and the song detail only. Every surface opens videos through
+`openSnippet` (`lib/snippetViewer.ts`), shown by the one `SnippetViewerHost`
+(main window and the Song info pop-out), which also counts the view; cards
+never create a `<video>`, they show `/files/thumbnail/` frames (not
+`/files/image-thumbnail/`, which doesn't take videos). The viewer sits at
+`z-[175]`, over Song info. Every fix goes through `editSnippet`: optimistic
+plus `publishSnippetChange` (which every list follows) for trusted accounts,
+a suggestion with a "sent for review" note for everyone else. The page sits in
+the side menu's Archive section; Footage is its second tab, not a menu row.
 
 ---
 
@@ -1144,6 +1165,24 @@ entries that stop being true.
   this (likely false matches too); to find which name a function matched,
   rerun the script's fixpoint loop printing the request names whose
   `\bname\s*[(<]` hits that function's body.
+
+- 2026-12-02: Files folder names under `Snippets/` lost characters on disk:
+  `&` and `$` are gone ("You I" for "You & I", "Ran om" for "Ran$om"), and a
+  credit's `&` takes its bracket with it ("Feline (with Polo G ) Trippie
+  Redd"). Matching folder names to songs on exact titles alone left 90 of
+  1,384 folders unlinked; comparing titles with and without `&`, taking the
+  text before the first bracket as an alternate, and a whole-title prefix
+  brought it to 30. Match Files names to songs the way `snippet_index.py`
+  does, and test against the live `/files/list-all/` and `/songs/?all=true`
+  before trusting a matcher. Plan docs numbers can be taken already: the
+  snippets plan's doc 27 went to waveforms, so it is `47-snippets.md`.
+
+- 2026-12-02: A Python edit script opened files with no `encoding`, and on
+  Windows that is cp1252, so a replacement holding `·` or `…` failed to match
+  (and would have been written back as cp1252). Pass `encoding='utf-8'` (and
+  `newline=''` to keep CRLF) to every `open` in an edit script. Bash heredocs
+  that hold quotes and backticks also broke; write the script to the
+  scratchpad and run it.
 
 - 2026-11-30: The song dropped out for about half a second on the first visit
   to WRLD. The Edge light/widgets meter added the first AudioWorklet module

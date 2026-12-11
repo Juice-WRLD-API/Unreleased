@@ -60,6 +60,7 @@ const filled = (v: string | null | undefined): boolean => !!v && !/^\s*(n\/?a|no
 // empty the list.
 
 const HAS_FLAGS: Record<string, (s: JWApiSong) => boolean> = {
+  snippets: (s) => !!s.snippet_count,
   lyrics: (s) => s.has_lyrics ?? !!s.lyrics?.trim(),
   synced: (s) => s.has_synced_lyrics ?? !!s.synced_lyrics?.trim(),
   instrumental: (s) => songBeatCredits(s).instrumental.length > 0,
@@ -68,6 +69,7 @@ const HAS_FLAGS: Record<string, (s: JWApiSong) => boolean> = {
   groupbuy: (s) => songHasGroupBuy(s.id),
 }
 const HAS_ALIASES: Record<string, string> = {
+  snippet: 'snippets', video: 'snippets', videos: 'snippets',
   lyric: 'lyrics',
   sync: 'synced', syncedlyrics: 'synced', lrc: 'synced', timed: 'synced',
   instrumentals: 'instrumental', inst: 'instrumental', beat: 'instrumental',
@@ -149,8 +151,8 @@ const FIELD_DEFS: FieldDef[] = [
   { keys: ['key', 'musicalkey'],                            label: 'key',        get: (s) => s.key ?? '', api: ['key'] },
   { keys: ['mode', 'scale'],                                label: 'mode',       test: (s, v) => { const want = /^min/i.test(v) ? 'minor' : /^maj/i.test(v) ? 'major' : null; return !want || keyMode(s.key) === want }, api: ['key'] },
   // Flags. `is:grailed` reads your grails (docs/29-grails.md), `is:liked` your
-  // likes, `has:groupbuy` the group buys (docs/28-group-buys.md), loaded when
-  // asked for.
+  // likes; `has:snippets` the linked videos (docs/47-snippets.md), `has:groupbuy`
+  // the group buys (docs/28-group-buys.md), loaded when asked for.
   { keys: ['is'],                                           label: 'is',         test: flagTest(IS_FLAGS, IS_ALIASES), api: ['date_leaked', 'leak_type'] },
   { keys: ['has'],                                          label: 'has',        test: flagTest(HAS_FLAGS, HAS_ALIASES), api: [...BEAT_API, 'session_titles', 'session_tracking'] },
 ]
