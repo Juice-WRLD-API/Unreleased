@@ -34,7 +34,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -68,6 +68,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/collaborations') return 'collabs'
   if (pathname === '/stats/catalogue') return 'catalogue-stats'
   if (pathname === '/web') return 'song-web'
+  if (pathname === '/charts') return 'charts'
+  if (pathname === '/dna') return 'dna'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -185,6 +187,8 @@ const PeopleView = lazyView(() => import('./components/PeopleView'))
 const CollaborationsView = lazyView(() => import('./components/CollaborationsView'))
 const CatalogueStatsView = lazyView(() => import('./components/CatalogueStatsView'))
 const SongWebView = lazyView(() => import('./components/SongWebView'))
+const ChartsView = lazyView(() => import('./components/ChartsView'))
+const DnaView = lazyView(() => import('./components/DnaView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -252,6 +256,8 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'lore' ? <LoreView />
       : v === 'socials' ? <SocialsView />
       : v === 'community' ? <CommunityView />
+      : v === 'charts' ? <ChartsView />
+      : v === 'dna' ? <DnaView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />

@@ -30,7 +30,7 @@ type Metric = { key: 'plays' | 'minutes' | 'listeners' | 'likes'; label: string 
 
 const fmt = (n: number): string => n.toLocaleString()
 
-function Movement({ value }: { value: number | 'new' | null }): JSX.Element | null {
+export function Movement({ value }: { value: number | 'new' | null }): JSX.Element | null {
   if (value === null) return null
   if (value === 'new') return <span className="text-[9px] font-bold tracking-wide text-accent">NEW</span>
   if (value === 0) return <span className="text-[11px] text-text-muted leading-none">–</span>

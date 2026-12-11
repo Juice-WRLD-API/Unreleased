@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.171** · updated 2026-12-10. Bump the version and date whenever you
+**Version 1.173** · updated 2026-12-11. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -606,6 +606,20 @@ block shows on the next load; keep blocklist state out of anything cached there.
 
 **BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
 
+**Charts and DNA.** Charts (`charts`, `/charts`, `ChartsView`,
+`hooks/useChartsPage.ts`; backend `docs/39-charts.md`) reads
+`/plays/top-songs|top-albums|top-producers/` (shared `range`, `era`,
+`category`), best rated from `/library/ratings/top/`, and
+`/charts/everywhere|lastfm/`, whose Last.fm and official-YouTube counts come
+from `SongExternalStats`, filled daily by `build_song_extras` from server env
+keys (`LASTFM_API_KEY`, `YOUTUBE_API_KEY`, `YOUTUBE_OFFICIAL_CHANNEL_ID`);
+Spotify has no stream counts and is skipped. Always show those counts with
+their `fetched_at`. DNA (`dna`, `/dna`, `lib/listeningDna.ts`) is built on
+the device from `listeningPlays` + `songPrefs` and never sent anywhere; the
+share card (`lib/dnaCard.ts`) is a plain canvas, so don't draw cover images
+on it (they'd taint the export). Every DNA tag must carry its `why`
+sentence. Home's Wrapped link opens DNA; `/wrapped` still opens Wrapped.
+
 **News channels.** Admin tab id `news-channels` is `NewsChannelsEditor`, not
 the Files-tab Channels tab (`channels`). `all` is a client-only tab and is
 never a channel id. Terminal: `news channels`.
@@ -707,7 +721,12 @@ split on `, & / ;` and newlines and fold by `person_key` (NFKC, invisible
 characters dropped, casefold, every non-word character removed), so
 spelling twins become one person. Fix a wrong fold with an alias or a merge
 (trusted edit, or an approved suggestion), never a special case in the
-splitter; an alias change reruns the build. Credits a trusted account adds
+splitter; an alias change reruns the build. The build also reads the
+backend's `juicewrld/people_data/extra_credits.json`: credits the songs' text
+lacks and lists of spellings that are one person, both read from
+juicewrld.io's song pages on 2026-12-10 (its README says how). A list there
+renames a person nobody edited (the slug stays, old spellings become
+aliases); trusted edits still win. Credits a trusted account adds
 (`source='editor'`) survive rebuilds, the rest are rebuilt, and leakers come
 only from those (songs carry no "leaked by" text). The song page's credits
 (`CreditSection` in `SongDetails.tsx`) link names through `CreditNames`,

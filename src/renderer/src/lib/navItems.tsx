@@ -55,6 +55,8 @@ export const NAV_ITEMS: NavItemDef[] = [
   // enabled this and it still isn't in the bar." Once shown, these behave
   // like any other optional tab - a direct bar slot, subject to the cap.)
   { view: 'stats', label: 'Wrapped', icon: <BarChart3 size={18} />, defaultHidden: true },
+  { view: 'charts', label: 'Charts', icon: <TrendingUp size={18} />, defaultHidden: true },
+  { view: 'dna', label: 'Your DNA', icon: <Dna size={18} />, defaultHidden: true },
   { view: 'news', label: 'News', icon: <Newspaper size={18} />, defaultHidden: true },
   // Extras - off by default, addable from Settings → Appearance → Menu items.
   { view: 'grails', label: 'Grails', icon: <Trophy size={18} />, defaultHidden: true },
@@ -109,7 +111,7 @@ export const NAV_GROUPS: NavGroupDef[] = [
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
   { id: 'archive', label: 'Archive', rows: ['discography', 'api-files'] },
-  { id: 'listen', label: 'Listen', rows: ['library', 'playlists'] },
+  { id: 'listen', label: 'Listen', rows: ['library', 'playlists', 'charts', 'dna'] },
   { id: 'community', label: 'Social', rows: ['community-group'] },
   { id: 'more', label: 'More', rows: ['me'] },
 ]
