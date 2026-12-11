@@ -889,7 +889,9 @@ export default function ApiTrackerView(): JSX.Element {
   // client-side over the loaded catalogue.
   const [categoryFilter, setCategoryFilter] = useState<Set<Category>>(new Set())
   const [eraFilter, setEraFilter] = useState<Set<string>>(new Set())
-  const filterCount = categoryFilter.size + eraFilter.size
+  // Only songs with linked snippets (the list rows' snippet_count).
+  const [snippetFilter, setSnippetFilter] = useState(false)
+  const filterCount = categoryFilter.size + eraFilter.size + (snippetFilter ? 1 : 0)
 
   const toggleCategoryFilter = useCallback((cat: Category) => {
     setCategoryFilter(prev => {
@@ -910,8 +912,9 @@ export default function ApiTrackerView(): JSX.Element {
   const matchesFilters = useCallback((song: JWApiSong): boolean => {
     if (categoryFilter.size > 0 && !categoryFilter.has(song.category as Category)) return false
     if (eraFilter.size > 0 && !(song.era && eraFilter.has(song.era.name))) return false
+    if (snippetFilter && !song.snippet_count) return false
     return true
-  }, [categoryFilter, eraFilter])
+  }, [categoryFilter, eraFilter, snippetFilter])
 
   // `field:"value"` search syntax (e.g. `artists:"Juice WRLD"`) has no
   // server-side equivalent - the API's `searchall` is a single plain-text
@@ -1232,7 +1235,7 @@ export default function ApiTrackerView(): JSX.Element {
     }
     // Category/era filters aren't sent server-side for compact view, so apply
     // them here. A group matches if any of its versions does.
-    if (categoryFilter.size > 0 || eraFilter.size > 0) {
+    if (categoryFilter.size > 0 || eraFilter.size > 0 || snippetFilter) {
       filtered = filtered.filter(g => g.members.some(m => matchesFilters(m.item)))
     }
     if (!orderField) return filtered
@@ -1249,7 +1252,7 @@ export default function ApiTrackerView(): JSX.Element {
     return sorted
     // searchPrefs: the haystack's displaySongName reads renames.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [compactGroups, parsedSearch, orderField, orderDir, categoryFilter, eraFilter, matchesFilters, searchPrefs])
+  }, [compactGroups, parsedSearch, orderField, orderDir, categoryFilter, eraFilter, snippetFilter, matchesFilters, searchPrefs])
 
   const handlePlay = useCallback((song: JWApiSong) => {
     const track = songToTrack(song)
@@ -1622,6 +1625,14 @@ export default function ApiTrackerView(): JSX.Element {
                   {eraName}<X size={13} />
                 </button>
               ))}
+              {snippetFilter && (
+                <button
+                  onClick={() => { setSnippetFilter(false); resetSongs() }}
+                  className="shrink-0 flex items-center gap-1.5 h-8 pl-3 pr-2.5 rounded-full bg-accent/15 text-accent text-footnote font-medium"
+                >
+                  Has snippets<X size={13} />
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -2007,7 +2018,7 @@ export default function ApiTrackerView(): JSX.Element {
           title="Filters"
           header={filterCount > 0 ? (
             <button
-              onClick={() => { setCategoryFilter(new Set()); setEraFilter(new Set()); resetSongs() }}
+              onClick={() => { setCategoryFilter(new Set()); setEraFilter(new Set()); setSnippetFilter(false); resetSongs() }}
               className="mx-5 mt-2 h-9 px-4 rounded-full bg-surface-overlay text-text-primary text-[13px] font-semibold active:bg-surface-highest"
             >Clear all</button>
           ) : undefined}
@@ -2045,6 +2056,14 @@ export default function ApiTrackerView(): JSX.Element {
               })}
             </>
           )}
+          <SheetDivider />
+          <p className="px-5 pt-1 pb-1 text-footnote font-semibold text-text-secondary">Media</p>
+          <SheetItem
+            icon={snippetFilter ? CheckCircle2 : Circle}
+            label="Has snippets"
+            active={snippetFilter}
+            onClick={() => { setSnippetFilter((v) => !v); resetSongs() }}
+          />
         </Sheet>
       )}
 

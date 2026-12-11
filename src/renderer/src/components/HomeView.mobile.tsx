@@ -143,6 +143,7 @@ export default function HomeViewMobile(): JSX.Element {
 
   const showLiked = showSection('liked') && likedTrackIds.length > 0
   const showGrails = showSection('grails')
+  const showSnippets = showSection('snippets')
   const showTools = showSection('tools')
 
   return (
@@ -357,7 +358,7 @@ export default function HomeViewMobile(): JSX.Element {
             </Section>
           )}
 
-          {(showLiked || showGrails || showTools) && (
+          {(showLiked || showGrails || showSnippets || showTools) && (
             <GroupedSection className="px-4 mb-7">
               {showLiked && (
                 <GroupedRow
@@ -375,6 +376,15 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Grails"
                   sub="The unsurfaced songs fans want most"
                   onClick={() => { useGrailsStore.getState().setTab('top'); setActiveView('grails') }}
+                />
+              )}
+              {showSnippets && (
+                <GroupedRow
+                  icon={Clapperboard}
+                  iconColor={PURPLE}
+                  label="Snippets"
+                  sub="Song previews and footage, newest first"
+                  onClick={() => setActiveView('snippets')}
                 />
               )}
               <GroupedRow

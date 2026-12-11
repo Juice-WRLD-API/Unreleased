@@ -18,6 +18,7 @@ import { SongHistory } from './SongHistory'
 import { ListeningPill, MissingFacts, SongRelatedRows } from './SongExtras'
 import { SongFacts, SongLyrics, SongReportButtons, altTitlesOf } from './SongDetails'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
+import SongSnippets from './SongSnippets'
 
 // A song's page: everything Song info shows, laid out as a page, plus a real
 // shareable URL (/track/<id>; unlike an in-app chat share card, which only
@@ -214,6 +215,7 @@ export default function TrackView(): JSX.Element {
             <section className="min-w-0">
               <h2 className="flex items-center gap-1.5 text-text-primary text-[17px] font-semibold mb-2"><Info size={16} className="text-text-muted" /> About</h2>
               <SongFacts song={song} onLeave={() => {}} onOpenVersion={openSongPage} />
+              <SongSnippets songId={song.id} count={song.snippet_count} className={`mt-6 ${CARD}`} />
               {/* Comments before the lyrics: a whole song's words above them was a long scroll. */}
               <SongComments key={song.id} songId={song.id} className={`mt-6 mb-3 ${CARD}`} />
               <SongLyrics song={song} fold />

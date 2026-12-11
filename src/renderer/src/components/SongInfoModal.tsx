@@ -12,6 +12,7 @@ import SongComments from './SongComments'
 import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
 import GrailButton from './GrailButton'
+import SongSnippets from './SongSnippets'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
 import { SongHistory } from './SongHistory'
@@ -276,6 +277,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
           <SongFacts song={displaySong} onLeave={onClose} onOpenVersion={handleViewVersion} />
           <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
           <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
+          <SongSnippets songId={displaySong.id} count={displaySong.snippet_count} className="mt-3 pt-4 border-t border-[var(--border)]" />
 
           <SongLyrics song={displaySong} />
           <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />

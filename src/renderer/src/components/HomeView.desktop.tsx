@@ -22,6 +22,7 @@ import { formatPartyCode } from '../lib/partyApi'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import GrailsHomeCard from './GrailsHomeCard'
+import SnippetsHomeCard from './SnippetsHomeCard'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -490,12 +491,13 @@ export default function HomeView(): JSX.Element {
   const showRadio = showSection('radio')
   const showLiked = showSection('liked') && likedTrackIds.length > 0
   const showGrails = showSection('grails')
+  const showSnippets = showSection('snippets')
   const showGames = showSection('games')
   const showChat = showSection('chat') && hasChatAccess(account)
   const showTools = showSection('tools')
 
   const mainShown = showRecent || showOnThisDay || showPlaylists || showAlbums || showTools
-  const sideShown = showChat || showNews || showRadio || showLiked || showGrails || showGames
+  const sideShown = showChat || showNews || showRadio || showLiked || showGrails || showSnippets || showGames
   const mainSections = ([
     showRecent && 'recent',
     showOnThisDay && 'onthisday',
@@ -634,6 +636,7 @@ export default function HomeView(): JSX.Element {
                   />
                 )}
                 {showGrails && <GrailsHomeCard />}
+                {showSnippets && <SnippetsHomeCard />}
                 {showGames && (
                   <GamesCard games={games} onOpen={(view) => setActiveView(view)} />
                 )}

@@ -46,7 +46,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -93,6 +93,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/community') return 'community'
   if (pathname === '/charts') return 'charts'
   if (pathname === '/dna') return 'dna'
+  if (pathname === '/snippets/footage') return 'footage'
+  if (pathname === '/snippets') return 'snippets'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
   if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
@@ -115,6 +117,7 @@ import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
+import SnippetViewerHost from './components/SnippetViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import ServiceDownBanner from './components/ServiceDownBanner'
@@ -143,7 +146,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CatalogueStatsView, SongWebView, ChartsView, DnaView, GamesHomeView, CatalogueGameView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CatalogueStatsView, SongWebView, ChartsView, DnaView, GamesHomeView, CatalogueGameView, SnippetsView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -578,6 +581,8 @@ export default function App(): JSX.Element {
               : bgView === 'community' ? <CommunityView />
               : bgView === 'charts' ? <ChartsView />
               : bgView === 'dna' ? <DnaView />
+              : bgView === 'snippets' ? <SnippetsView mode="snippets" />
+              : bgView === 'footage' ? <SnippetsView mode="footage" />
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}
@@ -646,6 +651,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>

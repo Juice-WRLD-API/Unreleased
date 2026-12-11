@@ -36,6 +36,9 @@ export interface JWApiSong {
   name: string
   /** Song detail only: facts the page still lacks (docs/33-song-page-extras.md). */
   missing?: string[]
+  /** Videos under Snippets/ linked to the song (song list and detail reads
+   *  only; absent elsewhere and from older servers). docs/47-snippets.md. */
+  snippet_count?: number
   original_key?: string | null
   track_titles: string[]
   path: string
