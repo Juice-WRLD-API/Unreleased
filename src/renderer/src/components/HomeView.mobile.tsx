@@ -332,7 +332,7 @@ export default function HomeViewMobile(): JSX.Element {
           )}
 
           {showSection('listening') && (
-            <Section title="Your Listening" onMore={() => setActiveView('dna')}>
+            <Section title="Your Listening" onMore={() => setActiveView('stats')}>
               {totalPlays === 0 ? (
                 <EmptyNote>Play something and your stats will show up here.</EmptyNote>
               ) : (
@@ -461,9 +461,16 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => useStore.getState().openCommunityEditSubmit()}
                 />
                 <GroupedRow
+                  icon={Clapperboard}
+                  iconColor={PURPLE}
+                  label="Submit footage"
+                  sub="Send in a video of Juice we don't have"
+                  onClick={() => useStore.getState().openFootageSubmit()}
+                />
+                <GroupedRow
                   icon={Users}
                   iconColor={PURPLE}
-                  label="Community edits"
+                  label="Contribute"
                   sub="Vote on edits, see recent changes"
                   onClick={() => setActiveView('community')}
                 />

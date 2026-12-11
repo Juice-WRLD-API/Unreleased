@@ -48,6 +48,7 @@ export const StatusView = lazyView(() => import('../components/StatusView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const PeopleView = lazyView(() => import('../components/PeopleView'))
 export const CollaborationsView = lazyView(() => import('../components/CollaborationsView'))
+export const CommunityWorksView = lazyView(() => import('../components/CommunityWorksView'))
 export const CatalogueStatsView = lazyView(() => import('../components/CatalogueStatsView'))
 export const SongWebView = lazyView(() => import('../components/SongWebView'))
 export const GrailsView = lazyView(() => import('../components/GrailsView'))
@@ -55,7 +56,6 @@ export const LoreView = lazyView(() => import('../components/LoreView'))
 export const SocialsView = lazyView(() => import('../components/SocialsView'))
 export const CommunityView = lazyView(() => import('../components/CommunityView'))
 export const ChartsView = lazyView(() => import('../components/ChartsView'))
-export const DnaView = lazyView(() => import('../components/DnaView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
 export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
@@ -106,6 +106,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   groupbuys: () => import('../components/GroupBuysView'),
   people: () => import('../components/PeopleView'),
   collabs: () => import('../components/CollaborationsView'),
+  'community-works': () => import('../components/CommunityWorksView'),
   'catalogue-stats': () => import('../components/CatalogueStatsView'),
   'song-web': () => import('../components/SongWebView'),
   grails: () => import('../components/GrailsView'),
@@ -113,7 +114,6 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   socials: () => import('../components/SocialsView'),
   community: () => import('../components/CommunityView'),
   charts: () => import('../components/ChartsView'),
-  dna: () => import('../components/DnaView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),

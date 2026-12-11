@@ -231,7 +231,7 @@ export default function ChartsView(): JSX.Element {
           </button>
           <BarChart3 size={20} className="text-accent shrink-0" />
           <h1 className="text-text-primary text-xl font-bold">Charts</h1>
-          <button onClick={() => setActiveView('dna')} className={`ml-auto ${glassPillButton(false)}`} title="Your own listening profile">Your DNA</button>
+          <button onClick={() => setActiveView('stats')} className={`ml-auto ${glassPillButton(false)}`} title="Your own listening, with your listening DNA">Your Wrapped</button>
         </div>
         <p className="text-text-muted text-sm mb-4">The Top 100 across everyone who listens here, and how the songs do outside the app.</p>
 

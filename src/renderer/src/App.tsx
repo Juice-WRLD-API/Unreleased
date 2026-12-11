@@ -46,7 +46,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'catalogue-stats', 'statistics', 'charts', 'dna', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -77,7 +77,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
   if (pathname === '/tierlist') return 'tierlist'
-  if (pathname === '/wrapped') return 'stats'
+  if (pathname === '/wrapped' || pathname === '/dna') return 'stats'
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
   if (pathname === '/thank-you') return 'thanks'
@@ -86,13 +86,13 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/groupbuys') return 'groupbuys'
   if (pathname === '/people' || pathname.startsWith('/people/')) return 'people'
   if (pathname === '/collaborations') return 'collabs'
+  if (pathname === '/community-works') return 'community-works'
   if (pathname === '/stats/catalogue') return 'catalogue-stats'
   if (pathname === '/web') return 'song-web'
   if (pathname === '/lore') return 'lore'
   if (pathname === '/socials') return 'socials'
-  if (pathname === '/community') return 'community'
+  if (pathname === '/contribute' || pathname === '/community') return 'community'
   if (pathname === '/charts') return 'charts'
-  if (pathname === '/dna') return 'dna'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
@@ -146,7 +146,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CatalogueStatsView, SongWebView, ChartsView, DnaView, GamesHomeView, CatalogueGameView, SnippetsView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -171,6 +171,7 @@ const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPro
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
+const FootageSubmitModal = lazyOverlay(() => import('./components/FootageSubmitModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
@@ -573,6 +574,7 @@ export default function App(): JSX.Element {
               : bgView === 'groupbuys' ? <GroupBuysView />
               : bgView === 'people' ? <PeopleView />
               : bgView === 'collabs' ? <CollaborationsView />
+              : bgView === 'community-works' ? <CommunityWorksView />
               : bgView === 'catalogue-stats' ? <CatalogueStatsView />
               : bgView === 'song-web' ? <SongWebView />
               : bgView === 'grails' ? <GrailsView />
@@ -580,7 +582,6 @@ export default function App(): JSX.Element {
               : bgView === 'socials' ? <SocialsView />
               : bgView === 'community' ? <CommunityView />
               : bgView === 'charts' ? <ChartsView />
-              : bgView === 'dna' ? <DnaView />
               : bgView === 'snippets' ? <SnippetsView mode="snippets" />
               : bgView === 'footage' ? <SnippetsView mode="footage" />
               : bgView === 'terminal' ? <TerminalPage />
@@ -713,6 +714,7 @@ export default function App(): JSX.Element {
         <ErrorBoundary variant="overlay" onDismiss={() => useStore.getState().closeCoverArtSubmit()}>
           <CoverArtSubmitModal />
           <CommunityEditSubmitModal />
+          <FootageSubmitModal />
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}

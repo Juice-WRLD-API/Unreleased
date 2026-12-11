@@ -175,6 +175,28 @@ export async function listMyCommunityEdits(params: CommunityEditListParams = {})
   return authedRequest<CommunityEditPage>(listUrl(BASE, params), { method: 'GET' }, getToken())
 }
 
+export interface PublicCommunityEditParams {
+  /** Backend kinds (`remix`, `stem_edit`, `studio_edit`, `remaster`, `other`). */
+  kinds?: string[]
+  /** Internal song id. */
+  song?: number
+  q?: string
+  limit?: number
+  offset?: number
+  signal?: AbortSignal
+}
+
+/** Everyone's approved edits, most recently approved first. No sign-in needed. */
+export async function listPublicCommunityEdits(params: PublicCommunityEditParams = {}): Promise<CommunityEditPage> {
+  const url = new URL(`${BASE}/public/`)
+  if (params.kinds?.length) url.searchParams.set('kind', params.kinds.join(','))
+  if (params.song != null) url.searchParams.set('song', String(params.song))
+  if (params.q?.trim()) url.searchParams.set('q', params.q.trim())
+  if (params.limit != null) url.searchParams.set('limit', String(params.limit))
+  if (params.offset) url.searchParams.set('offset', String(params.offset))
+  return authedRequest<CommunityEditPage>(url.toString(), { method: 'GET', signal: params.signal }, getToken())
+}
+
 export async function getMyCommunityEdit(id: number): Promise<CommunityEdit> {
   return authedRequest<CommunityEdit>(`${BASE}/${id}/`, { method: 'GET' }, getToken())
 }

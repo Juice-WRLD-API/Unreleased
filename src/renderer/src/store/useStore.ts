@@ -439,6 +439,8 @@ interface AppState {
 
   // Whether the "Submit a remix or edit" dialog is open.
   communityEditModal: boolean
+  // Whether the "Submit footage" dialog is open. See components/FootageSubmitModal.
+  footageSubmitModal: boolean
   // Whether ErrorBoundary auto-submits a crash report the moment it catches
   // an error, through the same feedback pipeline (submitFeedback) the manual
   // "Report this error" button uses. On by default; Settings can turn it off
@@ -890,6 +892,9 @@ interface AppActions {
   closeCoverArtSubmit: () => void
   openCommunityEditSubmit: () => void
   closeCommunityEditSubmit: () => void
+  /** Opens / closes the "Submit footage" dialog. */
+  openFootageSubmit: () => void
+  closeFootageSubmit: () => void
 
 
   setLibraryTracks: (tracks: LibraryTrack[]) => void
@@ -1513,14 +1518,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'groupbuys': '/groupbuys',
       'people': '/people',
       'collabs': '/collaborations',
+      'community-works': '/community-works',
       'catalogue-stats': '/stats/catalogue',
       'song-web': '/web',
       'grails': '/grails',
       'lore': '/lore',
       'socials': '/socials',
-      'community': '/community',
+      'community': '/contribute',
       'charts': '/charts',
-      'dna': '/dna',
       'snippets': '/snippets',
       'footage': '/snippets/footage',
       'settings': '/settings',
@@ -2916,6 +2921,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   communityEditModal: false,
   openCommunityEditSubmit: () => set({ communityEditModal: true }),
   closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  footageSubmitModal: false,
+  openFootageSubmit: () => set({ footageSubmitModal: true }),
+  closeFootageSubmit: () => set({ footageSubmitModal: false }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
   openSongEditor: (songId, field) => {

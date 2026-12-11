@@ -1,5 +1,5 @@
-// Listening DNA: a personal profile built from your own plays (the DNA page,
-// /dna, and the terminal's `dna`). Pure: lib/statsCatalog resolves ids to
+// Listening DNA: a personal profile built from your own plays (the Your DNA
+// part of Wrapped, /wrapped, and the terminal's `dna`). Pure: lib/statsCatalog resolves ids to
 // songs, the caller passes them in. Nothing here leaves the device; DNA is
 // only shared when the person presses Share on the card.
 //
@@ -12,11 +12,12 @@ import { playcountsFromEvents, listeningPlaysCoverageStart, type ListeningPlayEv
 import type { SongPreference } from './songPrefs'
 import type { StatsSong } from './statsCatalog'
 
-export type DnaPeriod = 'month' | '30' | 'year' | 'all'
+export type DnaPeriod = '7' | '30' | 'month' | 'year' | 'all'
 
 export const DNA_PERIODS: { value: DnaPeriod; label: string }[] = [
-  { value: 'month', label: 'This month' },
+  { value: '7', label: '7 days' },
   { value: '30', label: '30 days' },
+  { value: 'month', label: 'This month' },
   { value: 'year', label: 'This year' },
   { value: 'all', label: 'All time' },
 ]
@@ -24,14 +25,14 @@ export const DNA_PERIODS: { value: DnaPeriod; label: string }[] = [
 export function dnaPeriodLabel(period: DnaPeriod, now = new Date()): string {
   if (period === 'month') return now.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
   if (period === 'year') return String(now.getFullYear())
-  return period === '30' ? 'Last 30 days' : 'All time'
+  return period === 'all' ? 'All time' : `Last ${period} days`
 }
 
 /** Epoch ms the period starts at; 0 for all time. */
 export function dnaPeriodStart(period: DnaPeriod, now = new Date()): number {
   if (period === 'month') return new Date(now.getFullYear(), now.getMonth(), 1).getTime()
   if (period === 'year') return new Date(now.getFullYear(), 0, 1).getTime()
-  if (period === '30') return now.getTime() - 30 * 86400000
+  if (period === '30' || period === '7') return now.getTime() - Number(period) * 86400000
   return 0
 }
 

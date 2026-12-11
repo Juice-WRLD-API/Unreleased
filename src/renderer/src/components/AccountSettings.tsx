@@ -19,6 +19,7 @@ import MyCoverArt from './MyCoverArt'
 import ArtistCovers from './ArtistCovers'
 import ArtistApply from './ArtistApply'
 import MyCommunityEdits from './MyCommunityEdits'
+import MyFootage from './MyFootage'
 import MyCdnNodes from './MyCdnNodes'
 import ChatDevices from './chat/ChatDevices'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
@@ -124,6 +125,7 @@ export default function AccountSettings({ page, setPage, openMainView }: {
                 : <Group title="Artist folder"><ArtistApply /></Group>}
               <Group title="Cover art"><MyCoverArt /></Group>
               <Group title="Remixes & edits"><MyCommunityEdits /></Group>
+              <Group title="Footage"><MyFootage /></Group>
               <Group title="CDN nodes"><MyCdnNodes /></Group>
             </>
           )}
@@ -277,7 +279,7 @@ function ProfilePage(): JSX.Element {
       {/* Only trusted accounts can hide; the server ignores the flag for anyone else. */}
       {isTrusted(account) && (
         <Group title="Community" footer={communityError ? <span className="text-red-400">{communityError}</span> : 'Your approved edits still count. Page history on songs still shows your changes.'}>
-          <Row icon={Users} iconColor="#7c3aed" label="Hide me from Community" sub="Leave you off the contributors board and the author line of your pending edits">
+          <Row icon={Users} iconColor="#7c3aed" label="Hide me from Contribute" sub="Leave you off the contributors board and the author line of your pending edits">
             <Toggle on={!!account.hidden_from_community} onClick={() => void toggleHiddenFromCommunity()} />
           </Row>
         </Group>

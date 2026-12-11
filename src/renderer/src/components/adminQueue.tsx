@@ -6,7 +6,7 @@
 // One card is open at a time (useQueueOpen). It opens on the first card,
 // moves to the next one when the open card is reviewed out of the list, and
 // stays shut once the reviewer closes it. j / k step through the cards.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { AlertCircle, CheckCircle, ChevronDown, Inbox, Loader2, RefreshCw, RotateCcw, Search, X as XIcon, XCircle } from 'lucide-react'
 import { GlassSegmented, SegCount } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton } from './glassControls'
@@ -241,7 +241,7 @@ export function StatusDot({ status, label = false }: { status: string; label?: b
 /** One submission. The header is the toggle; `children` render only when open.
  *  Keep buttons out of `eyebrow`, `title` and `meta` (they sit inside the
  *  header button); put them in the open body. */
-export function QueueCard({ id, open, onToggle, status, showStatus, leading, eyebrow, title, mono = false, meta, summary, muted = false, children }: {
+export function QueueCard({ id, open, onToggle, status, showStatus, leading, eyebrow, title, mono = false, meta, summary, muted = false, onContextMenu, children }: {
   id: number | string
   open: boolean
   onToggle: () => void
@@ -258,12 +258,15 @@ export function QueueCard({ id, open, onToggle, status, showStatus, leading, eye
   summary?: ReactNode
   /** Already handled: drawn a little quieter. */
   muted?: boolean
+  /** Right-click on the header, e.g. the song menu for a card about a song. */
+  onContextMenu?: (e: ReactMouseEvent) => void
   children?: ReactNode
 }): JSX.Element {
   return (
     <article data-flip-key={id} data-queue-card={id}
       className={`glass-pane rounded-2xl transition-opacity duration-300 ${muted && !open ? 'opacity-70 hover:opacity-100' : ''}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
+        onContextMenu={onContextMenu ? e => { e.preventDefault(); onContextMenu(e) } : undefined}
         className="w-full flex items-start gap-3.5 p-4 text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50">
         {leading}
         <div className="min-w-0 flex-1">

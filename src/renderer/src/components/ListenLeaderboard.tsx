@@ -3,7 +3,7 @@ import { Loader2, Trophy } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { fetchListenBoard, type ListenBoard, type ListenBoardRange } from '../lib/listeningLeaderboardApi'
 import { updatePrivacySettings } from '../lib/userApi'
-import type { ListeningPeriod } from '../lib/listeningStats'
+import type { DnaPeriod } from '../lib/listeningDna'
 import { showAppToast } from '../lib/appToast'
 import { PersonAvatar } from './PlaylistCollaborators'
 
@@ -11,7 +11,9 @@ import { PersonAvatar } from './PlaylistCollaborators'
 // the page is showing. Only accounts with a public play history are on it;
 // a hidden listener sees where they'd place and can join from here.
 
-const RANGE_FOR: Record<ListeningPeriod, ListenBoardRange> = { all: 'all', '30': 'month', '7': 'week' }
+// The server ranks 7 days, 30 days and all time; calendar month and year
+// borrow the nearest one, and the header says which it is.
+const RANGE_FOR: Record<DnaPeriod, ListenBoardRange> = { '7': 'week', '30': 'month', month: 'month', year: 'all', all: 'all' }
 const COLLAPSED = 10
 const SHOWN_MAX = 50
 
@@ -23,7 +25,7 @@ const RANK_TINT = ['text-amber-300', 'text-zinc-300', 'text-orange-400']
 
 const plural = (n: number, word: string): string => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`
 
-export default function ListenLeaderboard({ period }: { period: ListeningPeriod }): JSX.Element {
+export default function ListenLeaderboard({ period }: { period: DnaPeriod }): JSX.Element {
   const range = RANGE_FOR[period]
   const { account, openPublicProfile, setShowUserAuth } = useStorePick('account', 'openPublicProfile', 'setShowUserAuth')
   const [board, setBoard] = useState<ListenBoard | null>(() => lastBoards.get(range) ?? null)
@@ -73,10 +75,10 @@ export default function ListenLeaderboard({ period }: { period: ListeningPeriod 
   const periodPhrase = range === 'week' ? 'this week' : range === 'month' ? 'in the last 30 days' : 'all time'
 
   return (
-    <div className="glass-pane rounded-2xl px-4 py-3.5 mb-6">
+    <section className="glass-card relative rounded-2xl p-4 min-w-0">
       <div className="flex items-center gap-2 mb-3">
         <Trophy size={14} className="text-accent" />
-        <h2 className="text-text-primary text-sm font-semibold flex-1">Top listeners</h2>
+        <h2 className="text-[11px] font-semibold uppercase tracking-widest text-text-muted flex-1">Top listeners</h2>
         {board && board.total > 0 && (
           <span className="text-text-muted text-[11px] tabular-nums">{plural(board.total, 'listener')} {periodPhrase}</span>
         )}
@@ -161,6 +163,6 @@ export default function ListenLeaderboard({ period }: { period: ListeningPeriod 
           )}
         </div>
       )}
-    </div>
+    </section>
   )
 }

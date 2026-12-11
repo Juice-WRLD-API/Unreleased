@@ -286,11 +286,11 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
             </>
           )}
           <button
-            onClick={() => setActiveView('dna')}
-            title="Your listening DNA, and Wrapped from there"
+            onClick={() => setActiveView('stats')}
+            title="Your Wrapped: your listening and your listening DNA"
             className="flex items-center gap-0.5 px-2.5 py-1 rounded-lg text-text-muted text-xs font-semibold hover:text-text-primary hover:bg-[var(--surface-overlay)] transition-colors shrink-0"
           >
-            Your DNA<ChevronRight size={13} />
+            Your Wrapped<ChevronRight size={13} />
           </button>
         </div>
       )}

@@ -175,7 +175,7 @@ const SETTINGS: Setting[] = [
   privacy('public-history', 'Show your listening history on your profile', 'public_play_history'),
   privacy('public-playlists', 'Show your public playlists on your profile', 'public_playlists'),
   privacy('public-now-playing', 'Show what you are listening to on your profile', 'public_now_playing'),
-  privacy('hide-from-community', 'Trusted accounts: stay off the Community page (contributors board, pending-edit authors)', 'hidden_from_community', true),
+  privacy('hide-from-community', 'Trusted accounts: stay off the Contribute page (contributors board, pending-edit authors)', 'hidden_from_community', true),
   bool('chat-presence', 'Request and show who is online', () => useChatStore.getState().presenceEnabled, (v) => useChatStore.getState().setPresenceEnabled(v)),
   bool('chat-read-receipts', 'Send read receipts', () => useChatStore.getState().readEnabled, (v) => useChatStore.getState().setReadEnabled(v)),
   bool('cdn', 'Distributed CDN downloads (off always uses the origin server)', () => cdnService.enabled, (v) => cdnService.setEnabled(v)),

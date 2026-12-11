@@ -14,7 +14,6 @@ import { SongPreference } from './songPrefs'
 import type { StatsSong } from './statsCatalog'
 import {
   ListeningPlayEvent, filterListeningPlaysByDays, playcountsFromEvents,
-  listeningPlaysCoverageStart, coversPeriod,
 } from './listeningPlays'
 
 export type ListeningPeriod = 'all' | '7' | '30'
@@ -142,29 +141,6 @@ export function joinPlayedSongs(
     out.push({ song, playcount: p.playcount, seconds: parseDuration(song.length) * p.playcount })
   }
   return out.sort((a, b) => b.playcount - a.playcount)
-}
-
-/** Days in a period, or 0 for "all time". */
-export function periodDays(period: ListeningPeriod): number {
-  return period === 'all' ? 0 : Number(period)
-}
-
-/** Whether the timestamped log actually reaches back far enough to cover the
- *  selected period - it starts later than "all time" implies and gets evicted
- *  from the back once it hits its cap, so a window can ask for more history
- *  than exists. The caller gets `complete: false` plus the date the log
- *  actually starts, and labels the period accordingly rather than silently
- *  under-reporting. */
-export interface PeriodCoverage {
-  complete: boolean
-  start: number | null
-}
-
-export function periodCoverage(events: ListeningPlayEvent[], period: ListeningPeriod): PeriodCoverage {
-  return {
-    complete: coversPeriod(events, periodDays(period)),
-    start: listeningPlaysCoverageStart(events),
-  }
 }
 
 export function prefsFromEvents(events: ListeningPlayEvent[]): SongPreference[] {

@@ -282,13 +282,19 @@ export function searchVariants(term: string): string[] {
 }
 
 /** Recursive /files/browse/ search that ignores punctuation: queries every
- *  variant of the term and merges the results by path. */
+ *  variant of the term and merges the results by path. The variants go one
+ *  after another: the server runs only two searches at once per process and
+ *  turns the rest away with a 503, so sending them together refused our own. */
 export async function searchFiles(term: string, extra: Record<string, string> = {}): Promise<JWApiFileEntry[]> {
-  const lists = await Promise.all(searchVariants(term).map((v, i) =>
-    apiFetch<JWApiBrowseResponse>('/files/browse/', { ...extra, search: v })
-      .then(parseBrowseEntries)
-      .catch((err) => { if (i === 0) throw err; return [] as JWApiFileEntry[] })
-  ))
+  const lists: JWApiFileEntry[][] = []
+  const variants = searchVariants(term)
+  for (let i = 0; i < variants.length; i++) {
+    try {
+      lists.push(parseBrowseEntries(await apiFetch<JWApiBrowseResponse>('/files/browse/', { ...extra, search: variants[i] })))
+    } catch (err) {
+      if (i === 0) throw err
+    }
+  }
   const seen = new Set<string>()
   return lists.flat().filter((e) => !seen.has(e.path) && !!seen.add(e.path))
 }

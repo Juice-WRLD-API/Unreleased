@@ -28,6 +28,7 @@ import MyCoverArt from './MyCoverArt'
 import ArtistCovers from './ArtistCovers'
 import ArtistApply from './ArtistApply'
 import MyCommunityEdits from './MyCommunityEdits'
+import MyFootage from './MyFootage'
 import ApiKeys from './ApiKeys'
 import Passkeys from './Passkeys'
 import AccountSignIn from './AccountSignIn'
@@ -190,7 +191,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'about', label: 'Open debug log', sub: 'View a saved debug log file - requests, errors and console messages' },
   { tab: 'about', label: 'About', sub: 'Version, GitHub, Discord, API links' },
   { tab: 'account', label: "Share what you're listening to", sub: "Shows the track you're currently playing on your profile" },
-  { tab: 'account', label: 'Hide me from Community', sub: 'Trusted accounts: stay off the contributors board' },
+  { tab: 'account', label: 'Hide me from Contribute', sub: 'Trusted accounts: stay off the contributors board' },
   { tab: 'account', label: 'My cover art', sub: 'Cover art you sent in for songs' },
   { tab: 'account', label: 'My CDN nodes', sub: 'Nodes linked to your account' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code' },
@@ -1042,7 +1043,7 @@ export default function Settings(): JSX.Element {
                         <Row
                           icon={Users}
                           iconColor="#7c3aed"
-                          label="Hide me from Community"
+                          label="Hide me from Contribute"
                           sub="Leave you off the contributors board and the author line of your pending edits. Your approved edits still count."
                         >
                           <Toggle on={!!account.hidden_from_community} onClick={() => void toggleHiddenFromCommunity()} />
@@ -1083,6 +1084,9 @@ export default function Settings(): JSX.Element {
                     </SettingsCard>
                     <SettingsCard title="My remixes & edits">
                       <MyCommunityEdits />
+                    </SettingsCard>
+                    <SettingsCard title="My footage">
+                      <MyFootage />
                     </SettingsCard>
                     <SettingsCard title="My CDN nodes">
                       <MyCdnNodes />
