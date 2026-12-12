@@ -185,8 +185,8 @@ const WrldSkinBackdrop = lazyOverlay(() => import('./components/WrldSkinBackdrop
 export default function App(): JSX.Element {
   const showRecognition = useStore((s) => s.showRecognition)
   const fmChatOpen = useRadioChatStore((s) => s.popupOpen)
-  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, showNotifications, setShowNotifications, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId } = useStorePick(
-    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'showNotifications', 'setShowNotifications', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId')
+  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, showNotifications, setShowNotifications, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId, flatNav } = useStorePick(
+    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'showNotifications', 'setShowNotifications', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId', 'flatNav')
   // What renders behind WRLD - WRLD is a full-screen overlay on top of
   // wherever you were (Spotify-style "now playing" sheet), not a real nav
   // destination, so dragging it down should reveal that page like a curtain
@@ -444,7 +444,10 @@ export default function App(): JSX.Element {
   // is padded by the same amount, so the page kept mounted under WRLD keeps
   // its width and doesn't reflow when WRLD opens or closes.
   const wrldFullscreen = useStore((s) => s.wrldFullscreen)
-  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill'
+  // The flat menu (Settings → Navigation → Flat menu) floats over nothing:
+  // it docks to the window edge in flow and the page sits beside it.
+  const flatMenu = flatNav && navStyle !== 'pill'
+  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill' && !flatMenu
     && (sidebarPosition === 'left' || sidebarPosition === 'right')
     && activeView === 'wrld' && !wrldFullscreen
   const navSideRef = useRef<HTMLDivElement>(null)

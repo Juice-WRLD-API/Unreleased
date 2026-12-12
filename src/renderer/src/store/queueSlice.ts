@@ -259,6 +259,13 @@ function insertRandom<T>(base: T[], items: T[]): T[] {
   return result
 }
 
+/** Rows with no audio file (unsurfaced and other metadata-only songs, a
+ *  playlist's removed songs or another device's local files) can't play. The
+ *  Tracker never queues them, but a playlist hands over every row, and the
+ *  Player skips each one only after a failed load and gives up after a few in
+ *  a row, so a playlist queue stopped dead at the first run of them. */
+const hasAudio = (track: Track): boolean => !!track.path
+
 const RADIO_HISTORY_LIMIT = 30
 // How long one radio pick may take (request plus preferred-version lookup)
 // before _prefetchRadioTrack gives up on it and asks again.
@@ -361,6 +368,13 @@ function mightSwapVersion(preferOg: boolean): boolean {
   return preferOg || hasAnyDefaultVersion() || hasAnyExcludedVersion()
 }
 
+/** A playlist queue plays the exact versions that were added to it: never
+ *  another version of the song, nor its session. Only compact view's
+ *  per-song mode (a song pool) picks versions by preference. */
+function playsExactVersions(state: Pick<QueueSlice, 'queueSource' | 'queueSongPool' | 'radioMode'>): boolean {
+  return !state.radioMode && state.queueSource === 'playlist' && !state.queueSongPool
+}
+
 /** Track ids whose version check already ran before they became current (the
  *  up-next look-ahead, radio's pick), so reaching them doesn't hold the audio
  *  for the check a second time. */
@@ -406,7 +420,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
     // Pop-outs mirror the queue read-only. Swapping here too sent their own
     // copy back over window-sync, which could overwrite a newer queue in the
     // main window or land a different random pick than the main window's.
-    if (state.radioMode || isFloat) return
+    if (state.radioMode || isFloat || playsExactVersions(state)) return
     const i = state.queueIndex + 1
     const next = state.queue[i]
     if (!next || next.id === prev.queue[prev.queueIndex + 1]?.id) return
@@ -473,7 +487,10 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
     // request to graft the song onto whatever queue happened to be active.
     // Always keep currentTrack aligned with queue[queueIndex], including when
     // a malformed/partial context does not contain the requested track.
-    const { tracks, index: idx } = resolveQueueContext(track, context)
+    // The requested row stays even without audio: the user picked it, and the
+    // Player skips it on to the rest.
+    const playable = context?.filter((t) => t.id === track.id || hasAudio(t))
+    const { tracks, index: idx } = resolveQueueContext(track, playable)
 
     const reshuffle = get().shuffle && source !== 'tracker' && !opts.preshuffled
     let finalQueue = reshuffle ? shuffleUpcoming(tracks, idx) : tracks
@@ -500,7 +517,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       isPlaying: true,
       queueFilter: filter,
       queueSource: source,
-      queueSongPool: opts.songPool ?? null,
+      queueSongPool: opts.songPool?.filter(hasAudio) ?? null,
       radioMode: false,
       radioNext: null,
       _radioWaiting: false,
@@ -514,7 +531,8 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   },
 
   // ── shufflePlay ────────────────────────────────────────────────────────────
-  shufflePlay: async (tracks, { bySong = false, filter = null, source = null } = {}) => {
+  shufflePlay: async (all, { bySong = false, filter = null, source = null } = {}) => {
+    const tracks = all.filter(hasAudio)
     if (tracks.length === 0) return
     if (!bySong) {
       const shuffled = fisherYates(tracks)
@@ -527,7 +545,8 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   },
 
   // ── playCollection ─────────────────────────────────────────────────────────
-  playCollection: (tracks, filter = null, source = null) => {
+  playCollection: (all, filter = null, source = null) => {
+    const tracks = all.filter(hasAudio)
     if (tracks.length === 0) return
     if (get().shuffle) {
       void get().shufflePlay(tracks, { filter, source })
@@ -1017,7 +1036,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   // ── Preferred-version swap ─────────────────────────────────────────────────
   _maybeSwapToPreferredVersion: (track) => {
     const preferOg = get().preferOgVersion
-    if (!mightSwapVersion(preferOg)) return
+    if (!mightSwapVersion(preferOg) || playsExactVersions(get())) return
     // Hold the audio until the check answers, unless it already ran ahead -
     // otherwise the queued copy played for the few seconds the lookup took
     // and then cut over to the preferred version.

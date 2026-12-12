@@ -73,7 +73,7 @@ export default function PlaylistContextMenu({ state, onClose }: {
   const playAll = async (): Promise<void> => {
     const d = await userApi.getPlaylist(playlist.id)
     const tracks = playlistItemsToTracks(d.items).filter(t => t.path)
-    if (tracks.length) playCollection(tracks)
+    if (tracks.length) playCollection(tracks, null, 'playlist')
   }
 
   const queueAll = async (): Promise<void> => {

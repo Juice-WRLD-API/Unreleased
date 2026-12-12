@@ -190,7 +190,7 @@ function PlaylistQuickMenu({ state, onClose, onOpenInLibrary }: {
       zIndex={61}
       className="w-[200px]"
       items={[
-        { icon: Play, label: 'Play all', onSelect: async () => { const t = await loadTracks(); if (t.length) playCollection(t) } },
+        { icon: Play, label: 'Play all', onSelect: async () => { const t = await loadTracks(); if (t.length) playCollection(t, null, 'playlist') } },
         { icon: ListEnd, label: 'Add all to queue', onSelect: async () => { const t = await loadTracks(); t.forEach((tr) => addToQueue(tr)) } },
         { icon: LinkIcon, label: copied ? 'Link copied!' : 'Copy link', keepOpen: true, onSelect: copyLink },
         onOpenInLibrary && 'divider',
@@ -524,7 +524,7 @@ export default function PublicProfileView(): JSX.Element {
             ) : (
               <>
                 <button
-                  onClick={() => playCollection(expandedTracks)}
+                  onClick={() => playCollection(expandedTracks, null, 'playlist')}
                   className="flex items-center gap-2 mb-2 mt-1 px-4 py-1.5 rounded-full bg-accent text-black text-xs font-bold hover:scale-105 active:scale-95 transition-transform"
                 >
                   <Play size={13} fill="currentColor" /> Play all
@@ -534,7 +534,7 @@ export default function PublicProfileView(): JSX.Element {
                     <div
                       key={`${t.id}-${i}`}
                       className="group flex items-center gap-3 px-2 py-1.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
-                      {...clickable(() => playTrack(t, expandedTracks))}
+                      {...clickable(() => playTrack(t, expandedTracks, null, 'playlist'))}
                       onContextMenu={(e) => openTrackMenu(e, t)}
                     >
                       <AlbumArtThumbnail track={t} size={28} className="rounded-md" />

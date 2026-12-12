@@ -1431,7 +1431,7 @@ export default function PlaylistsView(): JSX.Element {
     // Compact view shuffles by song - each song one slot, its version picked
     // by preference (see the store's shufflePlay / pickGroupVersion).
     const playShuffle = (): void => {
-      void shufflePlay(tracks, { bySong: compactView && !isLocal && versionsEnabled })
+      void shufflePlay(tracks, { bySong: compactView && !isLocal && versionsEnabled, source: 'playlist' })
     }
 
     return (
@@ -1566,7 +1566,7 @@ export default function PlaylistsView(): JSX.Element {
                 --surface, which is exactly where these buttons sit. */}
             <div className="relative">
             <PlayShuffleRow
-              onPlay={() => playCollection(tracks)}
+              onPlay={() => playCollection(tracks, null, 'playlist')}
               onShuffle={playShuffle}
               disabled={tracks.length === 0}
             />
@@ -1681,7 +1681,7 @@ export default function PlaylistsView(): JSX.Element {
                           current={currentTrack?.id === lead.id}
                           selectMode={selectMode}
                           selected={selectedTracks.has(lead.id)}
-                          onTap={() => playTrack(lead, compactLeads, null, null, { songPool: tracks })}
+                          onTap={() => playTrack(lead, compactLeads, null, 'playlist', { songPool: tracks })}
                           onLongPress={() => toggleTrackSelect(lead)}
                           onMenu={e => setTrackMenu({ track: lead, songId: userApi.trackIdToSongId(lead.id) ?? -1, x: e.clientX, y: e.clientY })}
                           expander={hasVersions ? { expanded: open, count: unit.versions.length, onToggle: () => toggleGroupExpanded(unit.groupId!) } : undefined}
@@ -1693,7 +1693,7 @@ export default function PlaylistsView(): JSX.Element {
                           playlistTracks={playlistTrackBySong}
                           layout="mobile"
                           rowHeight={trackRowH}
-                          onPlay={track => playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, null, { songPool: tracks })}
+                          onPlay={track => playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, 'playlist', { songPool: tracks })}
                           onMenu={(track, songId, e) => setTrackMenu({ track, songId, x: e.clientX, y: e.clientY })}
                         />
                       )}
@@ -1723,7 +1723,7 @@ export default function PlaylistsView(): JSX.Element {
                       current={currentTrack?.id === track.id}
                       selectMode={selectMode}
                       selected={selectedTracks.has(track.id)}
-                      onTap={() => playTrack(track, displayTracks)}
+                      onTap={() => playTrack(track, displayTracks, null, 'playlist')}
                       onLongPress={() => toggleTrackSelect(track)}
                       onMenu={e => setTrackMenu({ track, songId: track.id ? (userApi.trackIdToSongId(track.id) ?? -1) : -1, x: e.clientX, y: e.clientY })}
                     />
@@ -1775,8 +1775,8 @@ export default function PlaylistsView(): JSX.Element {
             {/* relative for the same reason as the synced hero above. */}
             <div className="relative">
               <PlayShuffleRow
-                onPlay={() => playCollection(gp.tracks)}
-                onShuffle={() => { void shufflePlay(gp.tracks) }}
+                onPlay={() => playCollection(gp.tracks, null, 'playlist')}
+                onShuffle={() => { void shufflePlay(gp.tracks, { source: 'playlist' }) }}
                 disabled={gp.tracks.length === 0}
               />
             </div>
@@ -1796,7 +1796,7 @@ export default function PlaylistsView(): JSX.Element {
                     current={currentTrack?.id === t.id}
                     selectMode={false}
                     selected={false}
-                    onTap={() => playTrack(t, gp.tracks)}
+                    onTap={() => playTrack(t, gp.tracks, null, 'playlist')}
                     onLongPress={() => removeFromGuestPlaylist(gp.id, t.id)}
                     onMenu={e => setTrackMenu({ track: t, songId: userApi.trackIdToSongId(t.id), x: e.clientX, y: e.clientY })}
                   />
@@ -2000,10 +2000,10 @@ export default function PlaylistsView(): JSX.Element {
           label="Play"
           onClick={async () => {
             closeSheet()
-            if (target.kind === 'local') { const q = localTracksOf(target.playlist); if (q.length) playCollection(q); return }
+            if (target.kind === 'local') { const q = localTracksOf(target.playlist); if (q.length) playCollection(q, null, 'playlist'); return }
             const d = await userApi.getPlaylist(target.playlist.id).catch(() => null)
             const trks = d ? playlistItemsToTracks(d.items).filter(t => t.path) : []
-            if (trks.length) playCollection(trks)
+            if (trks.length) playCollection(trks, null, 'playlist')
           }}
         />
         <SheetItem
@@ -2014,7 +2014,7 @@ export default function PlaylistsView(): JSX.Element {
             const q = target.kind === 'local'
               ? localTracksOf(target.playlist)
               : playlistItemsToTracks((await userApi.getPlaylist(target.playlist.id).catch(() => null))?.items ?? []).filter(trackIsPlayable)
-            void shufflePlay(q)
+            void shufflePlay(q, { source: 'playlist' })
           }}
         />
         <SheetItem
@@ -2487,12 +2487,12 @@ export default function PlaylistsView(): JSX.Element {
         if (!gp) return null
         return (
           <Sheet onClose={closeSheet} title={gp.name}>
-            <SheetItem icon={Play} label="Play" disabled={!gp.tracks.length} onClick={() => { playCollection(gp.tracks); closeSheet() }} />
+            <SheetItem icon={Play} label="Play" disabled={!gp.tracks.length} onClick={() => { playCollection(gp.tracks, null, 'playlist'); closeSheet() }} />
             <SheetItem
               icon={Shuffle}
               label="Shuffle"
               disabled={gp.tracks.length < 2}
-              onClick={() => { void shufflePlay(gp.tracks); closeSheet() }}
+              onClick={() => { void shufflePlay(gp.tracks, { source: 'playlist' }); closeSheet() }}
             />
             <SheetDivider />
             <SheetItem
@@ -2546,11 +2546,11 @@ export default function PlaylistsView(): JSX.Element {
 
       {sheet?.kind === 'bulkTracks' && (
         <Sheet onClose={closeSheet} title={`${selectedTracks.size} ${selectedTracks.size === 1 ? 'track' : 'tracks'} selected`}>
-          <SheetItem icon={Play} label="Play these tracks" onClick={() => { playCollection(selectedTrackList); exitSelectMode(); closeSheet() }} />
+          <SheetItem icon={Play} label="Play these tracks" onClick={() => { playCollection(selectedTrackList, null, 'playlist'); exitSelectMode(); closeSheet() }} />
           <SheetItem
             icon={Shuffle}
             label="Shuffle these tracks"
-            onClick={() => { void shufflePlay(selectedTrackList); exitSelectMode(); closeSheet() }}
+            onClick={() => { void shufflePlay(selectedTrackList, { source: 'playlist' }); exitSelectMode(); closeSheet() }}
           />
           <SheetItem icon={ListPlus} label="Add to queue" onClick={() => { bulkAddToQueue(); closeSheet() }} />
           <SheetItem icon={Plus} label="Add to playlist" onClick={() => setSheet({ kind: 'pick', for: 'selectedTracks' })} />
@@ -2590,7 +2590,7 @@ export default function PlaylistsView(): JSX.Element {
           onClose={() => setTrackMenu(null)}
           canEdit={canEdit}
           onInfo={() => { const sid = trackMenu.songId ?? userApi.trackIdToSongId(trackMenu.track.id); if (sid && sid > 0) openSongInfo(sid) }}
-          onPlay={() => playTrack(trackMenu.track, displayTracks.length ? displayTracks : [trackMenu.track])}
+          onPlay={() => playTrack(trackMenu.track, displayTracks.length ? displayTracks : [trackMenu.track], null, 'playlist')}
           onPlayNext={() => playNext(trackMenu.track)}
           onAddToQueue={() => addToQueue(trackMenu.track)}
           onSelect={inDetail ? () => toggleTrackSelect(trackMenu.track) : undefined}

@@ -41,7 +41,10 @@ function menuIconFor(item: NavItemDef): React.ElementType {
 }
 
 export default function Sidebar(): JSX.Element {
-  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, sideNavHidden, setSideNavHidden, navControlOrder, navControlVisibility, setNavControlVisible, showUploadManager, setShowUploadManager } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showUploadManager', 'setShowUploadManager')
+  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, sideNavHidden, setSideNavHidden, navControlOrder, navControlVisibility, setNavControlVisible, showUploadManager, setShowUploadManager, flatNav } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showUploadManager', 'setShowUploadManager', 'flatNav')
+  // The pre-glass look (Settings → Navigation → Flat menu): a solid bar flush
+  // with the window edge and a hairline border, not an inset glass pane.
+  const flat = flatNav && navStyle !== 'pill'
   // The docked side menu shows every page in sections; the top/bottom bar and
   // the pill keep their short, user-ordered list plus an Explore button.
   const sideLayout = isSideNavLayout(navStyle, sidebarPosition)
@@ -569,7 +572,7 @@ export default function Sidebar(): JSX.Element {
   if (sidebarPosition === 'top' || sidebarPosition === 'bottom') {
     const iconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0'
     return (
-      <aside className={`app-sidebar glass-pane relative hidden md:flex flex-col min-w-0 mx-2 rounded-2xl shrink-0 ${sidebarPosition === 'top' ? 'mt-2' : 'mb-2'}`}>
+      <aside className={`app-sidebar relative hidden md:flex flex-col min-w-0 shrink-0 ${flat ? `bg-sidebar border-[var(--border)] ${sidebarPosition === 'top' ? 'border-b' : 'border-t'}` : `glass-pane mx-2 rounded-2xl ${sidebarPosition === 'top' ? 'mt-2' : 'mb-2'}`}`}>
         <div className="flex items-center gap-1 px-3 py-1.5 min-w-0">
           <nav ref={navRef} className="relative isolate flex items-center gap-1 flex-1 min-w-0 overflow-x-auto">
             {items.map(({ icon, label, view }, idx) => (
@@ -636,7 +639,9 @@ export default function Sidebar(): JSX.Element {
     <aside
       // A glass pane inset from the window edges (my-2 plus the outer side),
       // stretched to the row's height rather than h-full so the margins fit.
-      className={`app-sidebar glass-pane relative hidden md:flex flex-col shrink-0 rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
+      // The flat menu instead runs the full height, flush with the window
+      // edge, with a hairline border toward the page.
+      className={`app-sidebar relative hidden md:flex flex-col shrink-0 ${flat ? `bg-sidebar border-[var(--border)] ${sidebarPosition === 'right' ? 'border-l' : 'border-r'}` : `glass-pane rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'}`} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
     >
       {/* Logo - collapses to zero height when the sidebar is collapsed. The
           open cap is in rem like its contents (11.75rem), so a larger app

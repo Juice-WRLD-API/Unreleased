@@ -29,7 +29,7 @@ import { eventToCombo, resolveAction, registerHotkeyDispatch } from '../lib/hotk
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
 import { useHostSound } from '../lib/partyEq'
-import { getSongById, fullCoverUrl, smallCoverUrl, fileStem } from '../lib/juicewrldApi'
+import { getSongById, fullCoverUrl, smallCoverUrl, fileStem, apiFileIdToRef } from '../lib/juicewrldApi'
 import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
@@ -51,7 +51,7 @@ import { clickable } from '../lib/a11y'
 import { cachedDonorUrl, donorFileIdFromTrackId, ensureDonorUrl, isDonorStreamUrl } from '../lib/donorPlayback'
 import { cachedOfflineUrl, ensureOfflineUrl, getOfflineBlob, isOfflineTrack, markOfflineBroken } from '../lib/offlinePlayback'
 import { isSessionEditPlaceholder } from '../lib/sessionEditLinksMirror'
-import { SessionEditNotFoundError, peekSessionEditFile } from '../lib/sessionEditsApi'
+import { SessionEditNotFoundError, peekSessionEditFile, sessionEditSongForFile } from '../lib/sessionEditsApi'
 import { showPlaybackNotice } from '../lib/playbackNotice'
 import { showQueueEndedToast } from '../lib/queueEndedToast'
 import PartyBarButton from './PartyBarButton'
@@ -2113,13 +2113,24 @@ export default function Player(): JSX.Element {
     if (creditedTrackId.current === track.id) return
     if (position < Math.min(PLAYCOUNT_THRESHOLD_SECONDS, dur / 2)) return
     const songId = trackIdToSongId(track.id)
-    // Local files and raw file-browser entries have no song id to count against.
-    if (songId == null) return
     creditedTrackId.current = track.id
-    useStore.getState().bumpSongPlaycount(songId)
-    // Same moment, but kept separate: bumpSongPlaycount only receives the id,
-    // and Home needs the whole Track to render (and replay) a row offline.
-    rememberRecentTrack(track)
+    if (songId != null) {
+      useStore.getState().bumpSongPlaycount(songId)
+      // Same moment, but kept separate: bumpSongPlaycount only receives the id,
+      // and Home needs the whole Track to render (and replay) a row offline.
+      rememberRecentTrack(track)
+      return
+    }
+    // A file has no song id of its own, but a session edit stands for its
+    // session song, so playing it from Files, Community works or a playlist
+    // counts for that song. Local files and other archive files don't count.
+    const ref = apiFileIdToRef(track.id)
+    if (!ref) return
+    void sessionEditSongForFile(ref.path, ref.channel ?? '').then((sessionId) => {
+      if (sessionId == null) return
+      useStore.getState().bumpSongPlaycount(sessionId)
+      rememberRecentTrack(track)
+    }, () => {})
   }
 
   const handleTimeUpdate = (e: React.SyntheticEvent<HTMLAudioElement>): void => {

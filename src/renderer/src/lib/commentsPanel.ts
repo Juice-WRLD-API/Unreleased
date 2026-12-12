@@ -5,6 +5,7 @@
 import { create } from 'zustand'
 import { useEffect } from 'react'
 import { useStore } from '../store/useStore'
+import { useVizStore } from '../store/vizStore'
 import { getCommentSummary, type CommentSummary } from './songCommentsApi'
 import { getSongById, songToTrack } from './juicewrldApi'
 import { getAudioDuration, seekAudio, usePlayerLoading } from '../components/Player'
@@ -24,9 +25,23 @@ interface CommentsPanelState {
 
 export const useCommentsPanel = create<CommentsPanelState>(() => ({ open: false, focus: null }))
 
+/** WRLD hides Now Playing, so on wider screens comments open in WRLD's own
+ *  card (WrldCommentsWidget) unless that card is turned off. Phones keep
+ *  their sheet over WRLD (WrldView.mobile). */
+function commentsInWrld(): boolean {
+  return useStore.getState().activeView === 'wrld' && useVizStore.getState().wrldComments
+    && !window.matchMedia(MOBILE_MEDIA_QUERY).matches
+}
+
 /** Show the playing song's comments, optionally on a thread: in Now Playing
- *  on wider screens, in a sheet over WRLD on phones (WrldView.mobile). */
+ *  on wider screens (WRLD's card while WRLD is up), in a sheet over WRLD on
+ *  phones (WrldView.mobile). */
 export function openComments(focus: CommentFocus | null = null): void {
+  if (commentsInWrld()) {
+    useCommentsPanel.setState({ focus })
+    useVizStore.getState().setWrldCommentsOpen(true)
+    return
+  }
   useCommentsPanel.setState({ open: true, focus })
   if (window.matchMedia(MOBILE_MEDIA_QUERY).matches) useStore.getState().setActiveView('wrld')
   else useStore.getState().setShowNowPlaying(true)
@@ -38,6 +53,11 @@ export function closeComments(): void {
 
 /** The player bar's button: open Now Playing on comments, or close them. */
 export function toggleComments(): void {
+  if (commentsInWrld()) {
+    const viz = useVizStore.getState()
+    viz.setWrldCommentsOpen(!viz.wrldCommentsOpen)
+    return
+  }
   const { open } = useCommentsPanel.getState()
   const np = useStore.getState().showNowPlaying
   if (open && np) {

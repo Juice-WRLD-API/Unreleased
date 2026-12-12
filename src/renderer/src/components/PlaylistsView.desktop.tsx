@@ -1563,7 +1563,7 @@ export default function PlaylistsView(): JSX.Element {
           label: 'Play all',
           onSelect: () => {
             const q = localTracksOf(localPl).map(libTrackToTrack)
-            if (q.length) playCollection(q)
+            if (q.length) playCollection(q, null, 'playlist')
           },
         },
         {
@@ -1606,7 +1606,7 @@ export default function PlaylistsView(): JSX.Element {
             try {
               const d = await userApi.getPlaylist(apiPl.id)
               const tracks = playlistItemsToTracks(d.items).filter(t => t.path)
-              if (tracks.length) playCollection(tracks)
+              if (tracks.length) playCollection(tracks, null, 'playlist')
             } catch { showAppToast("Couldn't load the playlist") }
           },
         },
@@ -1820,7 +1820,7 @@ export default function PlaylistsView(): JSX.Element {
             const d = await userApi.getPlaylist(p.id).catch(() => null)
             if (!d) { showAppToast(`Couldn't load "${p.name}"`); return }
             const trks = playlistItemsToTracks(d.items).filter(t => t.path)
-            if (trks.length) playCollection(trks)
+            if (trks.length) playCollection(trks, null, 'playlist')
             else showAppToast(`Nothing in "${p.name}" can be played`, { tone: 'info' })
           }}
           {...dragSourceProps(plKey)}
@@ -1837,7 +1837,7 @@ export default function PlaylistsView(): JSX.Element {
           tracks={pv.tracks}
           loading={pv.loading}
           onClose={() => setExpandedKey(null)}
-          onPlayTrack={t => playTrack(t, pv.tracks)}
+          onPlayTrack={t => playTrack(t, pv.tracks, null, 'playlist')}
           onTrackContextMenu={openTrackMenu}
           onOpenFull={() => setSelectedId(p.id)}
         />
@@ -1880,7 +1880,7 @@ export default function PlaylistsView(): JSX.Element {
           onPlay={() => {
             const byId = new Map(libraryTracks.map(t => [t.id, t]))
             const qt = lp.trackIds.map(id => byId.get(id)).filter((t): t is LibraryTrack => !!t).map(libTrackToTrack)
-            if (qt.length) playCollection(qt)
+            if (qt.length) playCollection(qt, null, 'playlist')
             else showAppToast(`Nothing in "${lp.name}" can be played`, { tone: 'info' })
           }}
           {...dragSourceProps(plKey)}
@@ -1897,7 +1897,7 @@ export default function PlaylistsView(): JSX.Element {
           tracks={pv.tracks}
           loading={pv.loading}
           onClose={() => setExpandedKey(null)}
-          onPlayTrack={t => playTrack(t, pv.tracks)}
+          onPlayTrack={t => playTrack(t, pv.tracks, null, 'playlist')}
           onTrackContextMenu={openTrackMenu}
           onOpenFull={() => setLocalSelectedId(lp.id)}
         />
@@ -2192,9 +2192,9 @@ export default function PlaylistsView(): JSX.Element {
               </div>
             </div>
             <div className="relative z-10 flex items-center gap-3 mt-5">
-              {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks)} />}
+              {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
               {localQTracks.length > 1 && (
-                <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks) }} />
+                <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
               )}
             </div>
           </div>
@@ -2207,10 +2207,10 @@ export default function PlaylistsView(): JSX.Element {
               return (
                 <div key={lt.id} className="group grid items-center gap-3 px-4 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
                   style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}
-                  onDoubleClick={() => playTrack(qt, localQTracks)}
+                  onDoubleClick={() => playTrack(qt, localQTracks, null, 'playlist')}
                 >
                   <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{i + 1}</span>
-                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks)}><Play size={14} fill="currentColor" /></button>
+                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks, null, 'playlist')}><Play size={14} fill="currentColor" /></button>
                   <div className="w-10 h-10 rounded-md overflow-hidden shrink-0">
                     <AlbumArtThumb track={lt} size={40} />
                   </div>
@@ -2351,7 +2351,7 @@ export default function PlaylistsView(): JSX.Element {
             onClose={() => setTrackMenu(null)}
             canEdit={canEdit}
             onInfo={() => trackMenu.songId != null && openSongInfo(trackMenu.songId)}
-            onPlay={() => playTrack(trackMenu.track, expandedTracks)}
+            onPlay={() => playTrack(trackMenu.track, expandedTracks, null, 'playlist')}
             onPlayNext={() => playNext(trackMenu.track)}
             onAddToQueue={() => addToQueue(trackMenu.track)}
             liked={likedTrackIds.includes(trackMenu.track.id)}
@@ -2401,7 +2401,7 @@ export default function PlaylistsView(): JSX.Element {
     // lib/versionPrefs' pickGroupVersion). In normal/grid view each row is
     // still its own independent track.
     const playShuffle = (): void => {
-      void shufflePlay(tracks, { bySong: compactView && versionsEnabled })
+      void shufflePlay(tracks, { bySong: compactView && versionsEnabled, source: 'playlist' })
     }
 
     // Plays one of a compact row's versions, in place of that row's lead in
@@ -2409,7 +2409,7 @@ export default function PlaylistsView(): JSX.Element {
     // into the rest of the list. The song pool keeps any later reshuffle of
     // this queue per-song too.
     const playCompactVersion = (track: Track, lead: Track): void => {
-      playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, null, { songPool: tracks })
+      playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, 'playlist', { songPool: tracks })
     }
 
     // One track-list row - shared by the normal (windowed) list and compact
@@ -2469,11 +2469,11 @@ export default function PlaylistsView(): JSX.Element {
             </span>
           )}
           <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{displayIdx + 1}</span>
-          <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={e => { e.stopPropagation(); if (selectMode) toggleTrackSelect(track); else playTrack(track, queue, null, null, { songPool }) }}>
+          <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={e => { e.stopPropagation(); if (selectMode) toggleTrackSelect(track); else playTrack(track, queue, null, 'playlist', { songPool }) }}>
             <Play size={14} fill="currentColor" />
           </button>
           <AlbumArtThumbnail track={track} size={40} className="rounded-md" shimmer={false} eager />
-          <div className="min-w-0" onDoubleClick={() => { if (!selectMode) playTrack(track, queue, null, null, { songPool }) }}>
+          <div className="min-w-0" onDoubleClick={() => { if (!selectMode) playTrack(track, queue, null, 'playlist', { songPool }) }}>
             <p className="text-text-primary text-sm font-medium truncate" title={track.title}>{compact ? baseTitle(track.title) : track.title}</p>
             <p className="text-text-muted text-xs truncate flex items-center gap-1">
               <span className="truncate">{track.artist}{track.album ? ` · ${track.album}` : ''}</span>
@@ -2657,7 +2657,7 @@ export default function PlaylistsView(): JSX.Element {
 
               {/* Action row */}
               <div className="flex items-center gap-2 flex-wrap">
-                {tracks.length > 0 && <HeroPlayButton onClick={() => playCollection(tracks)} />}
+                {tracks.length > 0 && <HeroPlayButton onClick={() => playCollection(tracks, null, 'playlist')} />}
                 {tracks.length > 1 && <HeroShuffleButton onClick={playShuffle} />}
 
                 {/* Shared (not-owned) playlists get two ways to keep this
@@ -2989,7 +2989,7 @@ export default function PlaylistsView(): JSX.Element {
                           onLongPress={() => toggleTrackSelect(track)}
                           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setTrackMenu({ track, songId, x: e.clientX, y: e.clientY }) }}
                           onMenuButton={e => setTrackMenu({ track, songId, x: e.clientX, y: e.clientY })}
-                          onPlay={() => { if (selectMode) toggleTrackSelect(track); else playTrack(track, displayTracks) }}
+                          onPlay={() => { if (selectMode) toggleTrackSelect(track); else playTrack(track, displayTracks, null, 'playlist') }}
                         />
                       </div>
                     )
@@ -3029,7 +3029,7 @@ export default function PlaylistsView(): JSX.Element {
             onClose={() => setTrackMenu(null)}
             canEdit={canEdit}
             onInfo={() => openSongInfo(trackMenu.songId as number)}
-            onPlay={() => playTrack(trackMenu.track, displayTracks)}
+            onPlay={() => playTrack(trackMenu.track, displayTracks, null, 'playlist')}
             onAddToQueue={() => addToQueue(trackMenu.track)}
             onSelect={() => toggleTrackSelect(trackMenu.track)}
             liked={likedTrackIds.includes(trackMenu.track.id)}
@@ -3175,9 +3175,9 @@ export default function PlaylistsView(): JSX.Element {
                 {localDurLabel && <><span>·</span><span className="flex items-center gap-1"><Clock size={12} />{localDurLabel}</span></>}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks)} />}
+                {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
                 {localQTracks.length > 1 && (
-                  <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks) }} />
+                  <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
                 )}
                 {!localRenaming && (
                   <button onClick={() => { setLocalRenameVal(localPl.name); setLocalRenaming(true) }} className={`p-2.5 rounded-full text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white hover:bg-white/10' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'}`} title="Rename">
@@ -3239,10 +3239,10 @@ export default function PlaylistsView(): JSX.Element {
               return (
                 <div key={lt.id} className="group grid items-center gap-3 px-4 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
                   style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}
-                  onDoubleClick={() => playTrack(qt, localQTracks)}
+                  onDoubleClick={() => playTrack(qt, localQTracks, null, 'playlist')}
                 >
                   <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{i + 1}</span>
-                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks)}>
+                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks, null, 'playlist')}>
                     <Play size={14} fill="currentColor" />
                   </button>
                   <div className="w-10 h-10 rounded-md overflow-hidden shrink-0">
@@ -3354,7 +3354,7 @@ export default function PlaylistsView(): JSX.Element {
                       tracks={pv.tracks}
                       loading={pv.loading}
                       onClose={() => setExpandedKey(null)}
-                      onPlayTrack={t => playTrack(t, pv.tracks)}
+                      onPlayTrack={t => playTrack(t, pv.tracks, null, 'playlist')}
                       onTrackContextMenu={openTrackMenu}
                       onOpenFull={() => { setExpandedKey(null); setShowLiked(true) }}
                     />
@@ -3542,7 +3542,7 @@ export default function PlaylistsView(): JSX.Element {
           onClose={() => setTrackMenu(null)}
           canEdit={canEdit}
           onInfo={() => trackMenu.songId != null && openSongInfo(trackMenu.songId)}
-          onPlay={() => playTrack(trackMenu.track, expandedTracks)}
+          onPlay={() => playTrack(trackMenu.track, expandedTracks, null, 'playlist')}
           onPlayNext={() => playNext(trackMenu.track)}
           onAddToQueue={() => addToQueue(trackMenu.track)}
           liked={likedTrackIds.includes(trackMenu.track.id)}

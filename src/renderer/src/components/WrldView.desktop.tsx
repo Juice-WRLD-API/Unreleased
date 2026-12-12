@@ -35,6 +35,7 @@ import RadioChatPanel from './RadioChatPanel'
 import RadioFmControls from './RadioFmControls'
 import WrldFmWidget from './WrldFmWidget'
 import WrldPartyWidget from './WrldPartyWidget'
+import WrldCommentsWidget from './WrldCommentsWidget'
 import { getSkin } from '../lib/skins'
 import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
@@ -750,6 +751,7 @@ export default function WrldView(): JSX.Element {
           {wrldWidgets && <WrldWidgets />}
           {wrldWidgets && <WrldFmWidget />}
           <WrldPartyWidget />
+          <WrldCommentsWidget />
 
           {/* Mobile layout */}
           <div className="md:hidden relative z-10 flex flex-col h-full min-h-0" style={hideForViz}>
