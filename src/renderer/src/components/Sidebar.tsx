@@ -44,7 +44,10 @@ function menuIconFor(item: NavItemDef): React.ElementType {
 }
 
 export default function Sidebar(): JSX.Element {
-  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, sideNavHidden, setSideNavHidden, navControlOrder, navControlVisibility, setNavControlVisible, showDownloadManager, setShowDownloadManager, appMenuPosition, offlinePlaylists } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showDownloadManager', 'setShowDownloadManager', 'appMenuPosition', 'offlinePlaylists')
+  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, sideNavHidden, setSideNavHidden, navControlOrder, navControlVisibility, setNavControlVisible, showDownloadManager, setShowDownloadManager, appMenuPosition, offlinePlaylists, flatNav } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showDownloadManager', 'setShowDownloadManager', 'appMenuPosition', 'offlinePlaylists', 'flatNav')
+  // The pre-glass look (Settings → Navigation → Flat menu): a solid bar flush
+  // with the window edge and a hairline border, not an inset glass pane.
+  const flat = flatNav && navStyle !== 'pill'
   // The docked side menu shows every page in sections; the top/bottom bar and
   // the pill keep their short, user-ordered list plus an Explore button.
   const sideLayout = isSideNavLayout(navStyle, sidebarPosition)
@@ -598,7 +601,7 @@ export default function Sidebar(): JSX.Element {
   if (sidebarPosition === 'top' || sidebarPosition === 'bottom') {
     const iconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0'
     return (
-      <aside className="hidden md:flex flex-col shrink-0 min-w-0">
+      <aside className={`hidden md:flex flex-col shrink-0 min-w-0 ${flat ? `app-sidebar bg-sidebar border-[var(--border)] ${sidebarPosition === 'top' ? 'border-b' : 'border-t'}` : ''}`}>
         {/* Bar touches the frameless window's top edge, so it carries the
             drag strip that main's overlay provides in the other layouts.
             ELECTRON_TITLEBAR_CLEARANCE_X keeps the strip clear of the
@@ -612,7 +615,7 @@ export default function Sidebar(): JSX.Element {
         {/* On top the bar floats over the page (App.tsx, --nav-dock), so it
             frosts what runs under it, like the pill. On the bottom it stays
             a docked veil. */}
-        <div className={`app-sidebar relative rounded-2xl mx-2 ${sidebarPosition === 'top' ? `glass-backdrop glass-specular ${isElectron && appMenuPosition !== 'title-bar' ? '' : 'mt-2'}` : 'glass-pane bg-sidebar mb-2'} flex items-center gap-1 px-3 py-1.5 min-w-0`}>
+        <div className={`${flat ? '' : `app-sidebar relative rounded-2xl mx-2 ${sidebarPosition === 'top' ? `glass-backdrop glass-specular ${isElectron && appMenuPosition !== 'title-bar' ? '' : 'mt-2'}` : 'glass-pane bg-sidebar mb-2'}`} flex items-center gap-1 px-3 py-1.5 min-w-0`}>
           {isElectron && appMenuPosition === 'sidebar' && (
             <div className="shrink-0 mr-0.5"><AppMenu variant="sidebar-icon" /></div>
           )}
@@ -681,7 +684,9 @@ export default function Sidebar(): JSX.Element {
     <aside
       // A glass pane inset from the window edges (my-2 plus the outer side),
       // stretched to the row's height rather than h-full so the margins fit.
-      className={`app-sidebar glass-pane relative hidden md:flex flex-col bg-sidebar shrink-0 rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
+      // The flat menu instead runs the full height, flush with the window
+      // edge, with a hairline border toward the page.
+      className={`app-sidebar relative hidden md:flex flex-col bg-sidebar shrink-0 ${flat ? `border-[var(--border)] ${sidebarPosition === 'right' ? 'border-l' : 'border-r'}` : `glass-pane rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'}`} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
     >
       {/* On the right, the sidebar's top edge sits under the window buttons
           (132px) — keep the drag strip out of that corner

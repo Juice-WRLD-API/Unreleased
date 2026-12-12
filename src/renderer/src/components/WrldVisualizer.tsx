@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users } from 'lucide-react'
+import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users, MessageCircle } from 'lucide-react'
 import { Visualizer, VISUALIZERS, needsWebGL, type VizLayout } from '../lib/viz'
 import { getAnalysisTap, resumeEffectsContext } from '../lib/audioEffects'
 import { smallCoverUrl } from '../lib/juicewrldApi'
@@ -10,6 +10,8 @@ import { hasEscapeLayer, useEscapeToClose } from '../hooks/useEscapeToClose'
 import { useStore } from '../store/useStore'
 import { useVizStore, useWrldEdgeLook } from '../store/vizStore'
 import { usePartyStore } from '../store/partyStore'
+import { trackIdToSongId } from '../lib/userApi'
+import { useCommentSummary } from '../lib/commentsPanel'
 import VizControls from './VizControls'
 import WrldEdgeLight from './WrldEdgeLight'
 import WrldMusicVideo from './WrldMusicVideo'
@@ -428,6 +430,11 @@ export default function WrldVisualizer({
   const inParty = usePartyStore((s) => !!s.party)
   const partyUnread = usePartyStore((s) => s.unread > 0)
   const partyCardShown = useVizStore((s) => inParty ? !s.wrldPartyCollapsed : s.wrldPartyOpen)
+  // The comments card (WrldCommentsWidget), with the playing song's count on its button.
+  const commentsCardAvailable = useVizStore((s) => s.wrldComments)
+  const commentsCardShown = useVizStore((s) => s.wrldCommentsOpen)
+  const commentsSongId = useStore((s) => (s.currentTrack && !s.radioFmActive ? trackIdToSongId(s.currentTrack.id) : null))
+  const commentTotal = useCommentSummary(commentsCardAvailable ? commentsSongId : null)?.total ?? 0
   const tool = 'w-9 h-9 flex items-center justify-center rounded-[10px] transition-colors disabled:opacity-30 disabled:pointer-events-none'
   const toolIdle = 'text-white/60 hover:text-white hover:bg-white/10'
   const toolOn = 'text-[var(--accent)] bg-[rgb(var(--accent-rgb)/0.16)]'
@@ -532,6 +539,22 @@ export default function WrldVisualizer({
           >
             <Users size={16} />
             {partyUnread && !partyCardShown && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" aria-label="New party messages" />}
+          </button>
+        )}
+        {commentsCardAvailable && (
+          <button
+            className={`relative ${tool} ${commentsCardShown ? toolOn : toolIdle}`}
+            onClick={() => { const viz = useVizStore.getState(); viz.setWrldCommentsOpen(!viz.wrldCommentsOpen) }}
+            title={commentsCardShown ? 'Close the comments card' : commentTotal ? `Comments: ${commentTotal} on this song` : 'Comments on this song'}
+            aria-label="Comments card"
+            aria-pressed={commentsCardShown}
+          >
+            <MessageCircle size={16} />
+            {commentTotal > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--accent)] text-white text-[9px] font-bold leading-[15px] text-center tabular-nums pointer-events-none">
+                {commentTotal > 99 ? '99+' : commentTotal}
+              </span>
+            )}
           </button>
         )}
         <button

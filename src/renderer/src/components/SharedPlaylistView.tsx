@@ -171,7 +171,7 @@ export default function SharedPlaylistView(): JSX.Element {
       {tracks.length > 0 && (
         <div className="flex gap-3 mb-6">
           <button
-            onClick={() => playCollection(tracks)}
+            onClick={() => playCollection(tracks, null, 'playlist')}
             className="flex items-center gap-2 px-6 py-3 rounded-full bg-accent text-black text-sm font-bold hover:scale-105 active:scale-95 transition-transform shadow-lg"
           >
             <Play size={17} fill="currentColor" /> Play all
@@ -185,7 +185,7 @@ export default function SharedPlaylistView(): JSX.Element {
           <div
             key={t.id}
             className="group flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
-            {...clickable(() => playTrack(t, tracks))}
+            {...clickable(() => playTrack(t, tracks, null, 'playlist'))}
           >
             <span className="text-text-muted text-xs w-6 text-right tabular-nums shrink-0">{i + 1}</span>
             <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-surface-overlay shrink-0 flex items-center justify-center">

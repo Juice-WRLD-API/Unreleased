@@ -19,7 +19,7 @@ const SYNC_KEYS = [
   'navControlOrder', 'navControlVisibility', 'settingsTab',
   // Set from Settings (often the pop-out) but read only by the main window's
   // shell, Home, WRLD, Player, downloads and error boundary.
-  'navStyle', 'autoHideNav', 'autoHideNavZone', 'homeSectionVisibility',
+  'navStyle', 'autoHideNav', 'autoHideNavZone', 'flatNav', 'homeSectionVisibility',
   'wrldThemeBackground', 'mediaOverlayEnabled', 'rotateSuggestedCovers',
   'embedSongInfoOnDownload', 'autoReportErrors',
   'appTextScale', 'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'appFont', 'lyricsFont', 'gradientsEnabled', 'surfaceGradientsEnabled', 'glassRefraction',

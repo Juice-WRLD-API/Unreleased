@@ -100,6 +100,14 @@ interface VizState {
   wrldPartyOpen: boolean
   /** Folded down to its header. */
   wrldPartyCollapsed: boolean
+  /** The comments card in WRLD (WrldCommentsWidget): the playing song's comments, opened from WRLD's toolbar. */
+  wrldComments: boolean
+  /** Where it was left (center as a share of the tab); null for the default spot. */
+  wrldCommentsPlace: { x: number; y: number } | null
+  /** Its size as dragged from the corner; null for the default size. */
+  wrldCommentsSize: { w: number; h: number } | null
+  /** Up in WRLD. */
+  wrldCommentsOpen: boolean
   /** The Edge light (its look's id) drawn round the edges: over the visualizer, or on its own with it Off; null for none. */
   vizEdgeOverlay: string | null
   /** How many pickers are open over the page (not saved). WRLD's visualizer and Edge light keep moving under them
@@ -136,6 +144,10 @@ interface VizState {
   setWrldPartySize: (size: { w: number; h: number } | null) => void
   setWrldPartyOpen: (on: boolean) => void
   setWrldPartyCollapsed: (on: boolean) => void
+  setWrldComments: (on: boolean) => void
+  setWrldCommentsPlace: (place: { x: number; y: number } | null) => void
+  setWrldCommentsSize: (size: { w: number; h: number } | null) => void
+  setWrldCommentsOpen: (on: boolean) => void
   setVizEdgeOverlay: (look: string | null) => void
   /** A picker opened (true) or closed (false). */
   coverViz: (on: boolean) => void
@@ -169,6 +181,10 @@ export const useVizStore = create<VizState>((set) => ({
   wrldPartySize: fmSize(ls.get('wrldPartySize')),
   wrldPartyOpen: ls.get<boolean>('wrldPartyOpen') ?? false,
   wrldPartyCollapsed: ls.get<boolean>('wrldPartyCollapsed') ?? false,
+  wrldComments: ls.get<boolean>('wrldComments') ?? true,
+  wrldCommentsPlace: fmPlace(ls.get('wrldCommentsPlace')),
+  wrldCommentsSize: fmSize(ls.get('wrldCommentsSize')),
+  wrldCommentsOpen: ls.get<boolean>('wrldCommentsOpen') ?? false,
   vizCovered: 0,
   wrldVideos: pick(ls.get('wrldVideos'), VIDEO_CHOICES, 'music'),
   wrldVideoShown: false,
@@ -206,6 +222,10 @@ export const useVizStore = create<VizState>((set) => ({
   setWrldPartySize: (size) => { const wrldPartySize = fmSize(size); set({ wrldPartySize }); ls.set('wrldPartySize', wrldPartySize) },
   setWrldPartyOpen: (wrldPartyOpen) => { set({ wrldPartyOpen }); ls.set('wrldPartyOpen', wrldPartyOpen) },
   setWrldPartyCollapsed: (wrldPartyCollapsed) => { set({ wrldPartyCollapsed }); ls.set('wrldPartyCollapsed', wrldPartyCollapsed) },
+  setWrldComments: (wrldComments) => { set({ wrldComments }); ls.set('wrldComments', wrldComments) },
+  setWrldCommentsPlace: (place) => { const wrldCommentsPlace = fmPlace(place); set({ wrldCommentsPlace }); ls.set('wrldCommentsPlace', wrldCommentsPlace) },
+  setWrldCommentsSize: (size) => { const wrldCommentsSize = fmSize(size); set({ wrldCommentsSize }); ls.set('wrldCommentsSize', wrldCommentsSize) },
+  setWrldCommentsOpen: (wrldCommentsOpen) => { set({ wrldCommentsOpen }); ls.set('wrldCommentsOpen', wrldCommentsOpen) },
   // A light picked for WRLD is the screen light's look too: there's one look, the screen light's (Settings > Desktop).
   setVizEdgeOverlay: (look) => {
     const vizEdgeOverlay = edgeLook(look)
@@ -257,6 +277,10 @@ if (typeof window !== 'undefined') {
       case 'wrldPartySize': useVizStore.setState({ wrldPartySize: fmSize(value) }); break
       case 'wrldPartyOpen': useVizStore.setState({ wrldPartyOpen: value === true }); break
       case 'wrldPartyCollapsed': useVizStore.setState({ wrldPartyCollapsed: value === true }); break
+      case 'wrldComments': useVizStore.setState({ wrldComments: value !== false }); break
+      case 'wrldCommentsPlace': useVizStore.setState({ wrldCommentsPlace: fmPlace(value) }); break
+      case 'wrldCommentsSize': useVizStore.setState({ wrldCommentsSize: fmSize(value) }); break
+      case 'wrldCommentsOpen': useVizStore.setState({ wrldCommentsOpen: value === true }); break
       case 'wrldVideos': useVizStore.setState({ wrldVideos: pick(value, VIDEO_CHOICES, 'music') }); break
       case 'wrldVideoPicks': useVizStore.setState({ wrldVideoPicks: videoPicks(value) }); break
       case 'wrldFootage': useVizStore.setState({ wrldFootage: value === true }); break

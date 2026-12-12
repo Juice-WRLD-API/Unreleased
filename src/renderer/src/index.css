@@ -1270,6 +1270,21 @@ input.glass-field:focus {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.18), inset 0 0 0 0.5px var(--glass-rim);
   pointer-events: none;
 }
+/* Cards over WRLD (WrldCommentsWidget) are smoked glass whatever the skin:
+   shared components inside them read the theme's ink and fills, so they get
+   light ones here. */
+.wrld-ink {
+  color-scheme: dark;
+  --text-primary: rgb(255 255 255 / 0.92);
+  --text-secondary: rgb(255 255 255 / 0.68);
+  --text-muted: rgb(255 255 255 / 0.45);
+  --border: rgb(255 255 255 / 0.1);
+  --fill: rgb(255 255 255 / 0.1);
+  --fill-strong: rgb(255 255 255 / 0.16);
+  --glass-pane: rgb(255 255 255 / 0.08);
+  --glass-rim: rgb(255 255 255 / 0.12);
+  --control-thumb: rgb(255 255 255 / 0.2);
+}
 .glass-seg-thumb.is-ready {
   transition:
     transform 0.45s cubic-bezier(0.4, 0, 0.2, 1),

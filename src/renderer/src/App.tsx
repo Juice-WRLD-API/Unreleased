@@ -291,8 +291,8 @@ function renderView(v: ViewType): JSX.Element {
 export default function App(): JSX.Element {
   const showRecognition = useStore((s) => s.showRecognition)
   const fmChatOpen = useRadioChatStore((s) => s.popupOpen)
-  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, activeView, sidebarPosition, navStyle, appMenuPosition, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, loadLibrary, wrldFullscreen, loadOfflineLibrary, syncOfflinePlaylists, libraryAutoRefresh, libraryFolders, scanLibrary, prefetchApiData, refreshPlaylists, previousView, autoHideNav, showNotifications, setShowNotifications } = useStorePick(
-    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'activeView', 'sidebarPosition', 'navStyle', 'appMenuPosition', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'loadLibrary', 'wrldFullscreen', 'loadOfflineLibrary', 'syncOfflinePlaylists', 'libraryAutoRefresh', 'libraryFolders', 'scanLibrary', 'prefetchApiData', 'refreshPlaylists', 'previousView', 'autoHideNav', 'showNotifications', 'setShowNotifications')
+  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, activeView, sidebarPosition, navStyle, appMenuPosition, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, loadLibrary, wrldFullscreen, loadOfflineLibrary, syncOfflinePlaylists, libraryAutoRefresh, libraryFolders, scanLibrary, prefetchApiData, refreshPlaylists, previousView, autoHideNav, flatNav, showNotifications, setShowNotifications } = useStorePick(
+    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'activeView', 'sidebarPosition', 'navStyle', 'appMenuPosition', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'loadLibrary', 'wrldFullscreen', 'loadOfflineLibrary', 'syncOfflinePlaylists', 'libraryAutoRefresh', 'libraryFolders', 'scanLibrary', 'prefetchApiData', 'refreshPlaylists', 'previousView', 'autoHideNav', 'flatNav', 'showNotifications', 'setShowNotifications')
   // Opening the terminal from a view that holds unsaved local state (the song
   // editor's draft, a half-filled submission, an open playlist...) must not
   // unmount it - closing the terminal would otherwise remount it empty. Derived
@@ -535,15 +535,18 @@ export default function App(): JSX.Element {
   const scrollUnder = SCROLL_UNDER.includes(wrldUnder ?? activeView)
   // The in-flow classic bar on top (not the pill or the auto-hide bar, which
   // AutoHideNav floats). It sits over <main> so a view's backdrop can run up
-  // behind it, the way the player bar floats over the bottom.
-  const topBarOverlay = sidebarPosition === 'top' && !(!isMobile && (autoHideNav || navStyle === 'pill'))
+  // behind it, the way the player bar floats over the bottom. The flat menu
+  // (Settings → Navigation → Flat menu) floats over nothing: it docks to the
+  // window edge in flow and the page sits beside it, as before glass chrome.
+  const flatMenu = flatNav && navStyle !== 'pill'
+  const topBarOverlay = sidebarPosition === 'top' && !flatMenu && !(!isMobile && (autoHideNav || navStyle === 'pill'))
   const underTopNav = UNDER_TOP_NAV.includes(wrldUnder ?? activeView)
   // On WRLD a docked left/right sidebar floats over <main> instead of sitting
   // beside it, so WRLD's scene runs behind it the way it runs under the top
   // bar; --nav-side-l / --nav-side-r say how much it covers and WrldView
   // insets its content by that. Not while WRLD slides up: the page left under
   // it keeps its shape (see scrollUnder).
-  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill'
+  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill' && !flatMenu
     && (sidebarPosition === 'left' || sidebarPosition === 'right')
     && activeView === 'wrld' && !wrldUnder && !wrldFullscreen
   const viewBoxStyle: React.CSSProperties = {

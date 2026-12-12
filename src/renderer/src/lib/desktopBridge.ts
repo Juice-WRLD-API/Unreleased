@@ -469,7 +469,7 @@ export async function runDesktopCommand(cmd: string, arg: unknown): Promise<void
       const track = tracks[Math.min(Math.max(Number(index) || 0, 0), tracks.length - 1)]
       if (!track) break
       if (shuffle !== s.shuffle) s.toggleShuffle()
-      s.playTrack(track, tracks)
+      s.playTrack(track, tracks, null, id.startsWith('playlist:') ? 'playlist' : null)
       break
     }
     case 'play-era': {

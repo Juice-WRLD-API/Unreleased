@@ -280,6 +280,10 @@ interface AppState {
   autoHideNav: boolean
   // Width (px) of the invisible edge strip that reveals the auto-hidden nav.
   autoHideNavZone: number
+  // Desktop, classic style only: the pre-glass menu, a solid bar docked flush
+  // to the window edge that the page sits beside, instead of a glass pane
+  // inset from the edges (or floating over the page, on top). Local-only.
+  flatNav: boolean
   // User-defined order of the primary side-menu nav items, by view id. Only
   // ever a permutation of the known ids � orderedNavItems() sanitizes it on
   // read, so a stale/partial saved order can't drop or duplicate a tab.
@@ -762,6 +766,7 @@ interface AppActions {
   setNavStyle: (style: NavStyle) => void
   setAutoHideNav: (on: boolean) => void
   setAutoHideNavZone: (px: number) => void
+  setFlatNav: (on: boolean) => void
   setNavOrder: (order: ViewType[]) => void
   setNavItemVisible: (view: ViewType, visible: boolean) => void
   setSideNavHidden: (id: string, hidden: boolean) => void
@@ -1612,6 +1617,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   navStyle: ls.get<NavStyle>('navStyle') ?? 'pill',
   autoHideNav: ls.get<boolean>('autoHideNav') ?? false,
   autoHideNavZone: ls.get<number>('autoHideNavZone') ?? 24,
+  flatNav: ls.get<boolean>('flatNav') ?? false,
   navOrder: (() => {
     // Only users who actually reordered their menu have this key at all -
     // everyone else falls through to DEFAULT_NAV_ORDER and picks up new
@@ -1981,6 +1987,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     set({ autoHideNavZone }); ls.set('autoHideNavZone', autoHideNavZone)
     get()._scheduleProfilePush(['userSettings'])
   },
+  setFlatNav: (flatNav) => { set({ flatNav }); ls.set('flatNav', flatNav) },
   setNavOrder: (navOrder) => { set({ navOrder }); ls.set('navOrder', navOrder); get()._scheduleProfilePush(['userSettings']) },
   setHomeSectionVisible: (id, visible) => {
     const homeSectionVisibility = { ...get().homeSectionVisibility, [id]: visible }
