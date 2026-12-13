@@ -59,6 +59,7 @@ import { useReviseProposalForm } from '../hooks/useReviseProposalForm'
 import { useProposalsTabData } from '../hooks/useProposalsTabData'
 import { autoApproveApplies, isFormerProposer, isTrustedUser, useAdminUsersList } from '../hooks/useAdminUsersList'
 import { ChannelTrustToggles, ProposalBlockField } from './AdminUserTrust'
+import AdminPasswordReset from './AdminPasswordReset'
 import { useAdminStats } from '../hooks/useAdminStats'
 import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PROPOSAL_PAGE } from '../lib/proposalRevise'
 import RoleBadges from './RoleBadges'
@@ -1101,7 +1102,8 @@ function UsersTab({ users, setUsers, currentUserId, loading, onRefresh }: {
               title={name}
               meta={<UserRoleChips user={u} />}
             >
-              <UserDetail user={u} canAct={canAct(u)} isSelf={u.user_id === currentUserId} doUpdate={doUpdate} />
+              <UserDetail user={u} canAct={canAct(u)} isSelf={u.user_id === currentUserId} doUpdate={doUpdate}
+                onUserChange={row => setUsers(list => list.map(x => (x.user_id === row.user_id ? { ...x, ...row } : x)))} />
             </QueueCard>
           )
         })}
@@ -1151,11 +1153,12 @@ function UserSwitchRow({ label, hint, checked, onChange }: { label: string; hint
   )
 }
 
-function UserDetail({ user: u, canAct, isSelf, doUpdate }: {
+function UserDetail({ user: u, canAct, isSelf, doUpdate, onUserChange }: {
   user: AdminUser
   canAct: boolean
   isSelf: boolean
   doUpdate: (uid: number, payload: Parameters<typeof userApi.adminUpdateUser>[1]) => Promise<void>
+  onUserChange: (user: AdminUser) => void
 }): JSX.Element {
   const auto = autoApproveApplies(u)
   const stats: [string, number][] = [
@@ -1232,6 +1235,7 @@ function UserDetail({ user: u, canAct, isSelf, doUpdate }: {
           <ProposalBlockField user={u} onSave={(blocked, reason) => doUpdate(u.user_id, {
             proposals_blocked: blocked, ...(blocked ? { proposals_blocked_reason: reason } : {}),
           })} />
+          <AdminPasswordReset user={u} onReset={onUserChange} />
           <div className="flex justify-end">
             <button onClick={() => doUpdate(u.user_id, { is_active: !u.is_active })}
               className={`inline-flex items-center h-9 px-4 rounded-full text-xs font-semibold transition-colors ${
