@@ -1,7 +1,7 @@
 import { fetchProposalPropagation } from '../cdnAdminApi'
-import { adminUpdateUser } from '../userApi'
+import { adminResetUserPassword, adminUpdateUser } from '../userApi'
 import { adminSetChannelMember, fetchChannelList } from '../channelApi'
-import { asJson, fail, idArg, parseArgs, parseBool, table, type TermCommand } from './types'
+import { asJson, confirmAction, fail, idArg, parseArgs, parseBool, table, type TermCommand } from './types'
 import { resolveUser, directory } from './users'
 import { getSubmitterStats } from '../submitterStatsApi'
 
@@ -67,6 +67,32 @@ export const ADMIN_EXTRA_COMMANDS: TermCommand[] = [
       const user = await resolveUser(args.trim())
       const u = await adminUpdateUser(user.id, { proposals_blocked: false })
       ctx.print(`${u.username} can propose again`, 'ok')
+    },
+  },
+  {
+    name: 'reset-password', group: 'Admin', usage: 'reset-password <user> [--set] [-y] [--json]',
+    description: 'Give a locked-out user a new password and sign them out on every device. Generates one unless --set, which asks for it. Not for administrators or yourself; needs a signed-in session, not an API key',
+    covers: ['userApi.adminResetUserPassword'],
+    complete: completeUser,
+    run: async (args, ctx) => {
+      const { rest, bool } = parseArgs(args)
+      if (rest.length === 0) fail('usage: reset-password <user> [--set] [-y]')
+      const user = await resolveUser(rest.join(' '))
+      let chosen: string | undefined
+      if (bool.has('set')) {
+        chosen = await ctx.ask(`new password for ${user.username}: `, { secret: true })
+        if (!chosen) fail('a password is required')
+        if (chosen !== (await ctx.ask('again: ', { secret: true }))) fail('the passwords don’t match')
+      }
+      if (!confirmAction(ctx, `Reset ${user.username}'s password? They'll be signed out on every device.`, bool.has('y'))) return
+      const res = await adminResetUserPassword(user.id, chosen)
+      if (asJson(ctx, bool.has('json'), res)) return
+      const out = res.signed_out ? ` - signed out of ${res.signed_out} session${res.signed_out === 1 ? '' : 's'}` : ''
+      if (res.temporary_password) {
+        ctx.print(`new password for ${res.user.username}${out}:`, 'ok')
+        ctx.print(`  ${res.temporary_password}`)
+        ctx.print('send it to them privately; it won’t be shown again', 'dim')
+      } else ctx.print(`password set for ${res.user.username}${out}`, 'ok')
     },
   },
   {

@@ -1521,6 +1521,9 @@ export interface AdminUser {
   proposals_blocked_reason?: string
   proposals_blocked_at?: string | null
   is_trusted?: boolean
+  // False while the username is the discord_<id> placeholder. Older servers omit both.
+  username_chosen?: boolean
+  has_password?: boolean
   date_joined: string
   last_login: string | null
   proposal_count: number
@@ -1856,6 +1859,26 @@ export async function adminUpdateUser(userId: number, payload: {
   return request(`${ACCOUNT_BASE}/admin/users/${userId}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  })
+}
+
+export interface AdminPasswordReset {
+  user: AdminUser
+  /** Sessions of theirs that were ended. */
+  signed_out: number
+  /** The generated password, returned only this once; null when one was given. */
+  temporary_password: string | null
+}
+
+/** Set a new password on someone else's account and sign them out
+ *  everywhere (backend docs/11-admin.md, "Reset a password"). Leave
+ *  `newPassword` out to have the server generate one. Administrators only,
+ *  signed in with a session (API keys are refused), never on administrators
+ *  or your own account. */
+export async function adminResetUserPassword(userId: number, newPassword?: string): Promise<AdminPasswordReset> {
+  return request(`${ACCOUNT_BASE}/admin/users/${userId}/password/`, {
+    method: 'POST',
+    body: JSON.stringify(newPassword ? { new_password: newPassword } : {}),
   })
 }
 

@@ -31,6 +31,7 @@ import { initial } from '../lib/format'
 import { relativeTime } from './adminShared'
 import ContextMenu from './ContextMenu'
 import ArtistFolderField from './ArtistFolderField'
+import AdminPasswordReset from './AdminPasswordReset'
 import { showAppToast } from '../lib/appToast'
 
 // approveBlocked: comp-only gate (delete_folder) - see compApproveBlockedReason.
@@ -696,6 +697,7 @@ export default function PublicProfileView(): JSX.Element {
               ))}
               <ArtistFolderField user={adminUser} onSave={(folder) => void doAdminUpdate({ artist_folder: folder })} />
             </div>
+            <AdminPasswordReset user={adminUser} onReset={setAdminUser} />
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => void doAdminUpdate({ is_active: !adminUser.is_active })}
                 className="col-span-2 px-3 py-2 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised transition-colors">

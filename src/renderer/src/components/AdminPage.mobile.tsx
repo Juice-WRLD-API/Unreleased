@@ -50,6 +50,7 @@ import { useReviseProposalForm } from '../hooks/useReviseProposalForm'
 import { useProposalsTabData } from '../hooks/useProposalsTabData'
 import { isTrustedUser, useAdminUsersList } from '../hooks/useAdminUsersList'
 import { ChannelTrustToggles, ProposalBlockField } from './AdminUserTrust'
+import AdminPasswordReset from './AdminPasswordReset'
 import { useAdminStats } from '../hooks/useAdminStats'
 import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PROPOSAL_PAGE } from '../lib/proposalRevise'
 import RoleBadges from './RoleBadges'
@@ -1173,6 +1174,7 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
                       <ProposalBlockField user={u} onSave={(blocked, reason) => doUpdate(u.user_id, {
                         proposals_blocked: blocked, ...(blocked ? { proposals_blocked_reason: reason } : {}),
                       })} />
+                      <AdminPasswordReset user={u} onReset={row => setUsers(list => list.map(x => (x.user_id === row.user_id ? { ...x, ...row } : x)))} />
                       <div className="grid grid-cols-2 gap-2">
                         <button onClick={() => doUpdate(u.user_id, { is_active: !u.is_active })}
                           className="col-span-2 h-11 rounded-full text-subhead font-semibold text-text-primary bg-[var(--fill)] active:bg-[var(--fill-strong)] transition-colors">
