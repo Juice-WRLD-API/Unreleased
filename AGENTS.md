@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.180** · updated 2026-12-11. Bump the version and date whenever you
+**Version 1.183** · updated 2026-12-13. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -348,7 +348,10 @@ it over every album list this session until the server's list agrees.
 Duplicating (album menu Duplicate, Albums admin's Duplicate, `album dup`)
 goes through `duplicateAlbum`: the copy is filed as a version of the
 original's group and laid over every album list the same way until the
-public list has it.
+public list has it. Edit album (same menus, administrators) opens the
+Albums admin editor on that album through `requestAlbumEdit` (taken once
+on mount), and its Back returns to the album page. Saves and deletes from
+the editor are laid over the public lists too, until the cache catches up.
 
 **Files inside Tracker.** The Tracker `files` tab embeds `ApiFilesView`.
 Folder changes there must not call `history.pushState`; `useApiFilesBrowse`'s
@@ -597,8 +600,8 @@ Discography opens its page (other lists still play on double-click).
 every page in fixed sections (Archive, Listen, Social, More; the menu
 itself shows them as one list with no headings or gaps, only Settings and
 the collapsed menu's rules mark them), some folded
-into an expandable group (Community holds Contribute, Grails, Group buys
-and News; Me holds Wrapped, My proposals, Terminal, Games and Chat). A group can hang off a page (`NavGroupDef.page`): Discography's
+into an expandable group (Community holds Contribute, Grails, Group buys,
+News and Statistics; Me holds Wrapped, My proposals, Terminal, Games and Chat). A group can hang off a page (`NavGroupDef.page`): Discography's
 row opens the Discography page and its chevron folds out Juice Lore and
 Official socials. Hiding that page leaves the rest as a plain group, and its
 group id is not a hide key. A group's id shares `sideNavHidden` and the `nav`
@@ -755,7 +758,8 @@ refreshed daily from server-side API keys (`YOUTUBE_API_KEY`,
 client `lib/discoveryApi.ts`; pages `people` at `/people` and `/people/<slug>`,
 `collabs` at `/collaborations`, `catalogue-stats` at `/stats/catalogue`,
 `song-web` at `/web`, all in the side menu's Discography group with
-`statistics` (`/statistics`) and `charts`; admin tab `person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
+`charts` (`statistics`, `/statistics`, moved to the Community group on
+2026-12-12); admin tab `person-fixes`; terminal `people`, `person`, `collabs`, `catstats`,
 `songweb`). `manage.py build_people` (hourly from `run.sh` /
 `run-status.ps1`) rebuilds the people index from the songs' credit fields
 (and gallery covers' artists, on a server with the cover gallery): names
@@ -809,7 +813,8 @@ never create a `<video>`, they show `/files/thumbnail/` frames (not
 `z-[175]`, over Song info. Every fix goes through `editSnippet`: optimistic
 plus `publishSnippetChange` (which every list follows) for trusted accounts,
 a suggestion with a "sent for review" note for everyone else. The page sits in
-the side menu's Archive section; Footage is its second tab, not a menu row.
+the side menu's Discography group (moved from Archive on 2026-12-12, the
+user's call); Footage is its second tab, not a menu row.
 
 ---
 
@@ -1134,6 +1139,17 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-13: A backend security plan said four fixes were done, but none
+  were in `Chicken-Dinner/`: that checkout sits on `testing-work` with ~80
+  uncommitted files from an abandoned rebase, and the fixes were on
+  `origin/testing`. `git fetch` and read `origin/testing` before trusting a
+  plan's "done" list; backend work goes on `testing` (the worktree
+  `Chicken-Dinner-testing/`), never on `testing-work`. Check
+  `git merge-base --is-ancestor` before `git branch -f`: a `;` instead of
+  `&&` moved `testing` anyway (the old tip is kept as `testing-before-reset`).
+  Since then `/juicewrld/media/` serves `news/` only, chat attachment URLs
+  are the stream view, and Heardle clips come back silent before `clip_start`.
 
 - 2026-12-10: A Python edit script piped into `python -` from a Git Bash
   heredoc is read in the Windows code page, so a non-ASCII anchor (`·`, `’`)

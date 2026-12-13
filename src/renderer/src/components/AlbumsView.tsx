@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X, Layers, Star, Copy } from 'lucide-react'
+import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X, Layers, Star, Copy, Pencil } from 'lucide-react'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useStore, useStorePick } from '../store/useStore'
 import * as albumsApi from '../lib/albumsApi'
@@ -278,8 +278,14 @@ export default function AlbumsView(): JSX.Element {
       showAppToast(`Duplicated as "${copy.title}"`)
     }, (e) => showAppToast(errorMessage(e, "Couldn't duplicate the album")))
   }
+  // Opens the Albums admin editor on this album; its Back returns here.
+  const editAlbum = (o: Album): void => {
+    albumsApi.requestAlbumEdit(o.id)
+    setActiveView('albums-admin')
+  }
   const versionItems = (o: Album): ContextMenuEntry[] => (!isAdmin || !albums ? [] : [
     'divider',
+    { label: 'Edit album', icon: Pencil, onSelect: () => editAlbum(o) },
     {
       label: 'Version of',
       icon: Layers,
