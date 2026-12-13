@@ -230,11 +230,12 @@ function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a:
 
 // ── Album detail / edit view ───────────────────────────────────────────────────
 
-function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted, onDuplicate }: {
+function AlbumDetail({ album, artists, pathIndex, onBack, backLabel = 'Albums', onSaved, onDeleted, onDuplicate }: {
   album: Album
   artists: Artist[]
   pathIndex: Map<string, JWApiSong>
   onBack: () => void
+  backLabel?: string
   onSaved: (a: Album) => void
   onDeleted: () => void
   /** Makes a copy of the saved album and opens it. */
@@ -355,7 +356,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted, on
     <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
       <div className="flex items-center gap-2 px-5 md:px-8 pt-6 pb-3 shrink-0">
         <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors">
-          <ChevronLeft size={16} /> Albums
+          <ChevronLeft size={16} /> {backLabel}
         </button>
         <div className="flex-1" />
         <button
@@ -539,7 +540,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, onSaved, onDeleted, on
 // ── Main component ────────────────────────────────────────────────────────────
 
 export default function AlbumsAdminView(): JSX.Element {
-  const { account, setActiveView, setActiveAdminTab } = useStorePick('account', 'setActiveView', 'setActiveAdminTab')
+  const { account, setActiveView, setActiveAdminTab, setAlbumsSelectedId } = useStorePick('account', 'setActiveView', 'setActiveAdminTab', 'setAlbumsSelectedId')
   const isAdmin = !!account?.is_administrator
   const otpEnabled = !!account?.otp_enabled
   const pathIndex = usePathIndex()
@@ -548,7 +549,15 @@ export default function AlbumsAdminView(): JSX.Element {
   const [artists, setArtists] = useState<Artist[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
+  // Opened from an album's Edit on the Albums page: start on that album, and
+  // Back goes to its page rather than this grid.
+  const [fromAlbumsPage] = useState(() => albumsApi.takeAlbumEdit())
+  const [selectedId, setSelectedId] = useState<number | null>(fromAlbumsPage)
+  const backToAlbumsPage = (id: number | null): void => {
+    // Selected id first, then the view, so /albums?id= lands in history (see AGENTS.md, Albums).
+    setAlbumsSelectedId(id)
+    setActiveView('albums')
+  }
 
   const reload = useCallback(() => {
     if (!isAdmin || !otpEnabled) return
@@ -595,9 +604,10 @@ export default function AlbumsAdminView(): JSX.Element {
         album={selectedAlbum}
         artists={artists}
         pathIndex={pathIndex}
-        onBack={() => setSelectedId(null)}
+        onBack={() => (fromAlbumsPage != null ? backToAlbumsPage(selectedAlbum.id) : setSelectedId(null))}
+        backLabel={fromAlbumsPage != null ? 'Back' : undefined}
         onSaved={updated => setAlbums(prev => prev.map(a => a.id === updated.id ? updated : a))}
-        onDeleted={() => { reload(); setSelectedId(null) }}
+        onDeleted={() => { if (fromAlbumsPage != null) { backToAlbumsPage(null); return } reload(); setSelectedId(null) }}
         onDuplicate={async () => {
           const copy = await albumsApi.duplicateAlbum(selectedAlbum, albums)
           setAlbums(prev => [...prev, copy])

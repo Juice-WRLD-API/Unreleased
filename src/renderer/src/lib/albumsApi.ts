@@ -175,16 +175,68 @@ const groupEdits = new Map<number, number | null>()
 // same reason. An entry goes once the server's list has the album.
 const createdAlbums = new Map<number, Album>()
 
+// Albums this session saved from the editor, and ones it deleted, laid over
+// every album list the same way. A saved entry goes once the server's row
+// reads the same; a deleted one once the row is gone.
+const savedAlbums = new Map<number, Album>()
+const deletedAlbums = new Set<number>()
+
+/** The fields the editor writes, to tell when the cached list has caught up. */
+const editedFields = (a: Album): string => JSON.stringify([
+  a.title, a.type ?? '', a.artist?.id ?? null, a.release_date ?? '', a.description ?? '', a.cover_url ?? '', a.play_count ?? 0,
+  albumTracks(a).map((s) => s.path),
+])
+
 function withGroupEdits(list: Album[], prune = false): Album[] {
-  if (groupEdits.size === 0 && createdAlbums.size === 0) return list
+  if (groupEdits.size === 0 && createdAlbums.size === 0 && savedAlbums.size === 0 && deletedAlbums.size === 0) return list
   if (prune) {
     for (const a of list) if (groupEdits.get(a.id) === (a.edition_of ?? null)) groupEdits.delete(a.id)
     for (const a of list) createdAlbums.delete(a.id)
+    for (const a of list) if (savedAlbums.has(a.id) && editedFields(savedAlbums.get(a.id)!) === editedFields(a)) savedAlbums.delete(a.id)
+    const present = new Set(list.map((a) => a.id))
+    for (const id of deletedAlbums) if (!present.has(id)) deletedAlbums.delete(id)
   }
   const ids = new Set(list.map((a) => a.id))
-  const all = createdAlbums.size === 0 ? list : [...list, ...[...createdAlbums.values()].filter((a) => !ids.has(a.id))]
+  let all = createdAlbums.size === 0 ? list : [...list, ...[...createdAlbums.values()].filter((a) => !ids.has(a.id))]
+  if (deletedAlbums.size > 0) {
+    all = all
+      .filter((a) => !deletedAlbums.has(a.id))
+      .map((a) => (a.edition_of != null && deletedAlbums.has(a.edition_of) ? { ...a, edition_of: null } : a))
+  }
+  if (savedAlbums.size > 0) {
+    // The edited fields only: group changes stay with groupEdits.
+    all = all.map((a) => {
+      const s = savedAlbums.get(a.id)
+      return s ? { ...a, title: s.title, type: s.type, artist: s.artist, release_date: s.release_date, description: s.description, cover_url: s.cover_url, play_count: s.play_count, songs: s.songs } : a
+    })
+  }
   if (groupEdits.size === 0) return all
   return all.map((a) => (groupEdits.has(a.id) && groupEdits.get(a.id) !== (a.edition_of ?? null) ? { ...a, edition_of: groupEdits.get(a.id) } : a))
+}
+
+/** Lays the session's own edits over `lastAlbums`, so the next view to ask
+ *  for the list (or get it back unchanged) sees them. */
+function refreshLastAlbums(): void {
+  if (!lastAlbums) return
+  const updated = withGroupEdits(lastAlbums.list)
+  lastAlbums = { list: updated, json: JSON.stringify(updated) }
+}
+
+// ── Opening the editor from the Albums page ─────────────────────────────────
+
+let pendingEdit: number | null = null
+
+/** Asks the Albums admin editor to open on `id` when it next mounts. The
+ *  caller switches to the `albums-admin` view. */
+export function requestAlbumEdit(id: number): void {
+  pendingEdit = id
+}
+
+/** The album the editor was asked to open, once. */
+export function takeAlbumEdit(): number | null {
+  const id = pendingEdit
+  pendingEdit = null
+  return id
 }
 
 /** Every row a PATCH of `edition_of` changes, the way the server works it out:
@@ -217,10 +269,7 @@ export function setAlbumEditionOf(list: Album[], albumId: number, targetId: numb
   changes.forEach((v, id) => groupEdits.set(id, v))
   const next = list.map((a) => (changes.has(a.id) ? { ...a, edition_of: changes.get(a.id) } : a))
   const lastBefore = lastAlbums
-  if (lastAlbums) {
-    const updated = withGroupEdits(lastAlbums.list)
-    lastAlbums = { list: updated, json: JSON.stringify(updated) }
-  }
+  refreshLastAlbums()
   const saved = adminUpdateAlbum(albumId, { edition_of: targetId }).then(() => true, (error) => {
     groupEdits.clear()
     before.forEach((v, id) => groupEdits.set(id, v))
@@ -276,12 +325,19 @@ export async function adminUpdateAlbum(id: number, payload: Partial<AlbumWritePa
     body: JSON.stringify(payload),
   })
   if (createdAlbums.has(id)) createdAlbums.set(id, album)
+  // A version-only PATCH (the Albums page's menu) leaves the other fields as
+  // the server already had them, so only full saves are laid over the lists.
+  else if (payload.title !== undefined || payload.songs !== undefined) savedAlbums.set(id, album)
+  refreshLastAlbums()
   return album
 }
 
 export async function adminDeleteAlbum(id: number): Promise<void> {
   await request(`${ACCOUNT_BASE}/admin/albums/${id}/`, { method: 'DELETE' })
   createdAlbums.delete(id)
+  savedAlbums.delete(id)
+  deletedAlbums.add(id)
+  refreshLastAlbums()
 }
 
 /** A title no album in `list` has yet: "Title (Copy)", then "(Copy 2)"… */
@@ -314,9 +370,6 @@ export async function duplicateAlbum(album: Album, list: Album[], overrides: Par
     ...overrides,
   })
   createdAlbums.set(created.id, created)
-  if (lastAlbums) {
-    const updated = withGroupEdits(lastAlbums.list)
-    lastAlbums = { list: updated, json: JSON.stringify(updated) }
-  }
+  refreshLastAlbums()
   return created
 }

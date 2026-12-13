@@ -110,15 +110,15 @@ export const NAV_GROUPS: NavGroupDef[] = [
 
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
-  { id: 'archive', label: 'Archive', rows: ['discography', 'api-files', 'snippets'] },
+  { id: 'archive', label: 'Archive', rows: ['discography', 'api-files'] },
   { id: 'listen', label: 'Listen', rows: ['playlists'] },
   { id: 'community', label: 'Social', rows: ['community-group'] },
   { id: 'more', label: 'More', rows: ['me'] },
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['statistics', 'charts', 'community-works', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
-  'community-group': ['community', 'grails', 'groupbuys', 'news'],
+  discography: ['charts', 'community-works', 'snippets', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
+  'community-group': ['community', 'grails', 'groupbuys', 'news', 'statistics'],
   me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }
 
