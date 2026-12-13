@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.183** · updated 2026-12-13. Bump the version and date whenever you
+**Version 1.184** · updated 2026-12-13. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -1139,6 +1139,11 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-13: My proposals' leaderboard showed another person as "you". It
+  matched rows on `discord_username`, which is Discord's display name: two
+  people can share one, and it is empty on password accounts. Match people by
+  id (`account.id` is the same id as `user_id` in API rows), never by a name.
 
 - 2026-12-13: A backend security plan said four fixes were done, but none
   were in `Chicken-Dinner/`: that checkout sits on `testing-work` with ~80

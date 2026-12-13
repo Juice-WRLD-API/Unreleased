@@ -69,15 +69,15 @@ function AdminStatBox({ label, value, highlight, onClick, labelOnly }: {
   )
 }
 
-function LeaderboardRows({ entries, myUsername }: {
+function LeaderboardRows({ entries, myUserId }: {
   entries: ReturnType<typeof useLeaderboard>['leaderboard']
-  myUsername: string | undefined
+  myUserId: number | undefined
 }): JSX.Element {
   const openUserCard = useOpenUserCard()
   return (
     <div className="space-y-1">
       {entries.map((entry) => {
-        const isMe = entry.discord_username === myUsername
+        const isMe = entry.user_id === myUserId
         const rankStyle = RANK_STYLES[entry.rank]
         return (
           <div
@@ -546,7 +546,7 @@ export default function EditorProfileView(): JSX.Element {
                       <p className="text-sm">No data</p>
                     </div>
                   ) : (
-                    <LeaderboardRows entries={leaderboard} myUsername={account?.discord_username} />
+                    <LeaderboardRows entries={leaderboard} myUserId={account?.id} />
                   )}
                 </div>
               </Tile>
