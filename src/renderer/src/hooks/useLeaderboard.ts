@@ -14,7 +14,7 @@ export type LeaderboardEntry = {
 
 // The leaderboard endpoint is global, not per-channel, so only refreshKey
 // re-triggers it - switching channels doesn't need a refetch.
-export function useLeaderboard(refreshKey: number, discordUsername: string | null | undefined) {
+export function useLeaderboard(refreshKey: number, myUserId: number | undefined) {
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -26,7 +26,9 @@ export function useLeaderboard(refreshKey: number, discordUsername: string | nul
       .finally(() => { if (!isCancelled()) setLoading(false) })
   }, [refreshKey])
 
-  const myEntry = leaderboard.find((e) => e.discord_username === discordUsername)
+  // By id: discord_username is a display name, so two people can share one, and
+  // it is empty on password accounts.
+  const myEntry = leaderboard.find((e) => e.user_id === myUserId)
 
   return { leaderboard, loading, myEntry }
 }
