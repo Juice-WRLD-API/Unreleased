@@ -18,6 +18,7 @@
 //      not something to unify here.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as userApi from '../lib/userApi'
+import { getSecurityFlagCount } from '../lib/ipBlocklistApi'
 import { CONTRIBUTOR_ENABLED } from '../lib/userApi'
 import type { AdminUser, EditorApplication, ProposalStatus, SongEditProposal } from '../lib/userApi'
 import * as reportsApi from '../lib/reportsApi'
@@ -173,6 +174,18 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     return () => { stale = true }
   }, [canLoad, isFullAdmin, loreCountKey])
 
+  // Open security flags, for the IP blocklist tab's badge. The tab reports the
+  // count itself while it is open (setOpenSecurityFlags).
+  const [openSecurityFlags, setOpenSecurityFlags] = useState<number | null>(null)
+  useEffect(() => {
+    if (!canLoad || !isFullAdmin) { setOpenSecurityFlags(null); return }
+    let stale = false
+    getSecurityFlagCount()
+      .then((c) => { if (!stale) setOpenSecurityFlags(c.open) })
+      .catch(() => { if (!stale) setOpenSecurityFlags(null) })
+    return () => { stale = true }
+  }, [canLoad, isFullAdmin])
+
   const [tab, setTab] = useState<AdminTab>(initialTab)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -308,7 +321,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     { id: 'lyrics',       label: 'Lyrics',       iconKey: 'lyrics' },
     { id: 'thanks',       label: 'Thank you',    iconKey: 'thanks' },
     { id: 'wrld-footage', label: 'WRLD footage', iconKey: 'wrld-footage' },
-    { id: 'ip-blocklist', label: 'IP blocklist', iconKey: 'ip-blocklist' },
+    { id: 'ip-blocklist', label: 'IP blocklist', iconKey: 'ip-blocklist', badge: openSecurityFlags || undefined },
     { id: 'api-keys',     label: 'API keys',     iconKey: 'api-keys' },
     { id: 'logs',         label: 'Logs',         iconKey: 'logs' },
   ]
@@ -335,6 +348,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     refreshCommunityEditCount: () => setCommunityEditCountKey(k => k + 1),
     pendingFootageSubmissions,
     refreshFootageSubmissionCount: () => setFootageSubmissionCountKey(k => k + 1),
+    openSecurityFlags, setOpenSecurityFlags,
     pendingLore,
     refreshLoreCount: () => setLoreCountKey(k => k + 1),
     pendingFootage,

@@ -9,10 +9,12 @@ import { relativeTime } from './adminShared'
 import ThemedSelect from './ThemedSelect'
 import { GlassSegmented } from './GlassSegmented'
 import IpTrafficPanel from './IpTrafficPanel'
+import SecurityFlagsPanel from './SecurityFlagsPanel'
 import { ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, QueuePage, QueueSearchField } from './adminQueue'
 
 // Admin tab for the API's IP blocklist: a blocked address or network gets 403 on every request and can't open
-// websockets. The Traffic view (IpTrafficPanel) ranks addresses by traffic and blocks from the row. Terminal: `ipblock`.
+// websockets. The Flags view (SecurityFlagsPanel) lists traffic the server thinks is an attack; the Traffic view
+// (IpTrafficPanel) ranks addresses by traffic and blocks from the row. Terminal: `ipblock`.
 
 const field = ADMIN_FIELD.replace('w-full ', '')
 
@@ -25,7 +27,11 @@ function until(e: BlockedIp): string {
   return `Until ${new Date(e.expires_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`
 }
 
-export default function IpBlocklistAdminTab(): JSX.Element {
+export default function IpBlocklistAdminTab({ openFlags, onOpenFlags }: {
+  openFlags: number
+  /** The open flag count, for the menu's badge. */
+  onOpenFlags: (n: number) => void
+}): JSX.Element {
   const [entries, setEntries] = useState<BlockedIp[] | null>(null)
   const [yourIp, setYourIp] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -38,7 +44,7 @@ export default function IpBlocklistAdminTab(): JSX.Element {
   const [checkIp, setCheckIp] = useState('')
   const [checkResult, setCheckResult] = useState<string | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
-  const [view, setView] = useState<'traffic' | 'blocklist'>('traffic')
+  const [view, setView] = useState<'flags' | 'traffic' | 'blocklist'>('flags')
 
   const load = useCallback((signal?: AbortSignal) => {
     getIpBlocklist(signal).then((d) => { setEntries(d.entries); setYourIp(d.your_ip) })
@@ -127,14 +133,15 @@ export default function IpBlocklistAdminTab(): JSX.Element {
         From the server shell: <span className="font-mono">manage.py ipblock</span>.</>}
       toolbar={<>
         <GlassSegmented ariaLabel="View" value={view} onChange={setView}
-          options={[{ value: 'traffic', label: 'Traffic' }, { value: 'blocklist', label: `Blocklist${entries?.length ? ` · ${entries.length}` : ''}` }]} />
+          options={[{ value: 'flags', label: `Flags${openFlags ? ` · ${openFlags}` : ''}` }, { value: 'traffic', label: 'Traffic' }, { value: 'blocklist', label: `Blocklist${entries?.length ? ` · ${entries.length}` : ''}` }]} />
         {view === 'blocklist' && entries && entries.length > 0 && (
           <QueueSearchField value={filter} onChange={setFilter} placeholder="Filter by address, reason or who added it" matches={shown.length} total={entries.length} />
         )}
       </>}
     >
-      {error && <p className="text-xs text-red-400">{error}</p>}
-      {!error && !entries && <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-text-muted" /></div>}
+      {view === 'flags' && <SecurityFlagsPanel onOpenCount={onOpenFlags} onBlocked={() => load()} />}
+      {view !== 'flags' && error && <p className="text-xs text-red-400">{error}</p>}
+      {view !== 'flags' && !error && !entries && <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-text-muted" /></div>}
       {entries && view === 'traffic' && (
         <IpTrafficPanel yourIp={yourIp} entries={entries} onBlock={blockFromTraffic} onUnblock={unblockFromTraffic} />
       )}
@@ -183,7 +190,7 @@ export default function IpBlocklistAdminTab(): JSX.Element {
                       <p className="text-[11px] text-text-muted truncate">
                         {until(e)}
                         {e.reason ? <> · {e.reason}</> : null}
-                        {e.added_by ? <> · {e.added_by}</> : null}
+                        {e.added_by ? <> · {e.added_by}</> : e.auto ? <> · automatic</> : null}
                         {' · '}{relativeTime(e.created_at)}
                       </p>
                     </div>

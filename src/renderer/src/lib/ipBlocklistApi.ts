@@ -17,6 +17,8 @@ export interface BlockedIp {
   /** False once expires_at has passed; the entry stays listed until removed. */
   active: boolean
   added_by: string | null
+  /** Added by a security flag rule, not an administrator. Missing on older servers. */
+  auto?: boolean
   created_at: string
   updated_at: string
 }
@@ -131,6 +133,106 @@ export function getIpTraffic(
 
 export function getIpTrafficAddress(ip: string, hours = 24, signal?: AbortSignal): Promise<IpTrafficAddress> {
   return authedRequest(`${TRAFFIC_URL}address/?ip=${encodeURIComponent(ip)}&hours=${hours}`, { signal }, getToken())
+}
+
+// Security flags (/accounts/admin/ip-flags/): traffic the server thinks is an attack, checked every 30 seconds over the
+// last `window_minutes`. Backend docs/11-admin.md, "Admin: Security flags".
+const FLAGS_URL = routeUrl('/accounts/admin/ip-flags/')
+
+export type SecurityFlagStatus = 'open' | 'blocked' | 'dismissed'
+export type SecuritySeverity = 'high' | 'medium' | 'low'
+
+export interface SecurityFlag {
+  id: number
+  /** The rule that matched, e.g. `account_attack`; `label` and `about` are its wording. */
+  kind: string
+  label: string
+  about: string
+  severity: SecuritySeverity
+  /** What `subject` is: an address (a /64 for IPv6), a username or an endpoint. */
+  subject_type: 'ip' | 'account' | 'route'
+  subject: string
+  /** The most seen in one window. */
+  count: number
+  addresses: number
+  /** All its addresses may be blocked at once. False when ordinary listeners can be among them. */
+  blockable: boolean
+  status: SecurityFlagStatus
+  auto_blocked: boolean
+  first_seen: string
+  last_seen: string
+  reviewed_by: string | null
+  reviewed_at: string | null
+  /** Endpoint floods: the endpoint's normal count for a window. */
+  usual: number | null
+  paths: { path: string; count: number }[]
+  /** Busiest first. Lists carry the first five; `getSecurityFlag` has them all. */
+  places: { ip: string; count: number; blocked_by: number | null }[]
+  places_total: number
+}
+
+export interface SecurityFlagSettings {
+  /** Rules that block on their own. */
+  auto_block: string[]
+  /** How long those blocks last. */
+  block_hours: number
+  window_minutes: number
+  rules: {
+    kind: string
+    label: string
+    about: string
+    severity: SecuritySeverity
+    subject_type: SecurityFlag['subject_type']
+    blockable: boolean
+    count: number
+    addresses: number | null
+  }[]
+}
+
+export interface SecurityFlagList {
+  flags: SecurityFlag[]
+  total: number
+  open: number
+  settings: SecurityFlagSettings
+  checked_at: string | null
+}
+
+export interface SecurityFlagReview {
+  action: 'block' | 'dismiss' | 'reopen'
+  /** Null blocks until removed; left out uses the settings' block_hours. */
+  hours?: number | null
+  /** Some of the flag's own addresses. Required unless it is `blockable`. */
+  addresses?: string[]
+}
+
+export function getSecurityFlags(
+  opts: { status?: SecurityFlagStatus | 'all'; limit?: number } = {}, signal?: AbortSignal,
+): Promise<SecurityFlagList> {
+  const q = new URLSearchParams({ status: opts.status ?? 'open' })
+  if (opts.limit) q.set('limit', String(opts.limit))
+  return authedRequest(`${FLAGS_URL}?${q}`, { signal }, getToken())
+}
+
+/** How many flags are open, for the admin menu's badge. */
+export function getSecurityFlagCount(): Promise<{ open: number }> {
+  return authedRequest(`${FLAGS_URL}?counts=1`, {}, getToken())
+}
+
+export function getSecurityFlag(id: number): Promise<SecurityFlag> {
+  return authedRequest(`${FLAGS_URL}${id}/`, {}, getToken())
+}
+
+/** `skipped` says why an address was left alone (an administrator is on it, already blocked…). */
+export function reviewSecurityFlag(
+  id: number, review: SecurityFlagReview,
+): Promise<{ flag: SecurityFlag; blocked: string[]; skipped: { place: string; why: string }[] }> {
+  return authedRequest(`${FLAGS_URL}${id}/review/`, { method: 'POST', body: JSON.stringify(review) }, getToken())
+}
+
+export function updateSecurityFlagSettings(
+  change: Partial<Pick<SecurityFlagSettings, 'auto_block' | 'block_hours'>>,
+): Promise<SecurityFlagSettings> {
+  return authedRequest(`${FLAGS_URL}settings/`, { method: 'PATCH', body: JSON.stringify(change) }, getToken())
 }
 
 /** Windows the tab and the terminal offer, in hours. */
