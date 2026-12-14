@@ -543,11 +543,32 @@ export async function registerAccount(payload: {
   username: string
   password: string
   display_name?: string
+  turnstile_token?: string
 }): Promise<{ token: string; user: AccountUser }> {
   return request(`${ACCOUNT_BASE}/auth/register/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   }, false)
+}
+
+export interface SignupChallenge {
+  required: boolean
+  site_key: string
+}
+
+/** Whether sign-up asks for the Cloudflare check. An older server has no
+ *  such endpoint; that counts as not required. */
+export async function getSignupChallenge(): Promise<SignupChallenge> {
+  try {
+    return await request<SignupChallenge>(`${ACCOUNT_BASE}/auth/challenge/config/`, {}, false)
+  } catch {
+    return { required: false, site_key: '' }
+  }
+}
+
+/** The page the sign-up form frames for the check; it posts its token back. */
+export function signupChallengeUrl(): string {
+  return `${ACCOUNT_BASE}/auth/challenge/`
 }
 
 export interface UsernameCheck {
@@ -611,7 +632,10 @@ export type LoginApprovalPoll =
 
 export interface PendingLoginApproval {
   id: string
-  code: string
+  /** Null when the server wants the approving device to type the code in
+   *  (code_required) instead of comparing it on screen. */
+  code: string | null
+  code_required?: boolean
   ip: string | null
   user_agent: string
   created_at: string
@@ -636,8 +660,11 @@ export async function listLoginApprovals(): Promise<PendingLoginApproval[]> {
   return request(`${ACCOUNT_BASE}/account/login-approvals/`, { method: 'GET' })
 }
 
-export async function decideLoginApproval(id: string, decision: 'approve' | 'deny'): Promise<void> {
-  await request(`${ACCOUNT_BASE}/account/login-approvals/${id}/${decision}/`, { method: 'POST' })
+export async function decideLoginApproval(id: string, decision: 'approve' | 'deny', code?: string): Promise<void> {
+  await request(`${ACCOUNT_BASE}/account/login-approvals/${id}/${decision}/`, {
+    method: 'POST',
+    ...(code ? { body: JSON.stringify({ code }) } : {}),
+  })
 }
 
 export async function logout(): Promise<void> {
@@ -927,10 +954,13 @@ export async function createPlaylist(
   name: string,
   opts?: { description?: string | null; song_ids?: number[]; cover_image?: string | null; is_public?: boolean }
 ): Promise<PlaylistDetail> {
-  return request(`${LIBRARY_BASE}/playlists/`, {
+  const songIds = opts?.song_ids ? [...new Set(opts.song_ids)] : undefined
+  const created = await request<PlaylistDetail>(`${LIBRARY_BASE}/playlists/`, {
     method: 'POST',
-    body: JSON.stringify({ name, ...opts }),
+    body: JSON.stringify({ name, ...opts, ...(songIds ? { song_ids: songIds.slice(0, PLAYLIST_ADD_CHUNK) } : {}) }),
   })
+  if (!songIds || songIds.length <= PLAYLIST_ADD_CHUNK) return created
+  return addSongsToPlaylist(created.id, songIds.slice(PLAYLIST_ADD_CHUNK))
 }
 
 // ── Image compression (canvas → JPEG, max 400px / ~200 KB) ─────────────────
@@ -1169,12 +1199,19 @@ async function applyPlaylistItemsAddResponse(id: number, result: PlaylistItemsAd
 export async function addSongsToPlaylist(id: number, songIds: number[]): Promise<PlaylistDetail> {
   if (!songIds.length) return playlistDetailCache.get(id) ?? getPlaylist(id)
   const unique = [...new Set(songIds)]
-  const result = await request<PlaylistItemsAddResponse>(`${LIBRARY_BASE}/playlists/${id}/items/`, {
-    method: 'POST',
-    body: JSON.stringify({ song_ids: unique }),
-  })
-  return applyPlaylistItemsAddResponse(id, result)
+  let detail: PlaylistDetail | undefined
+  for (let i = 0; i < unique.length; i += PLAYLIST_ADD_CHUNK) {
+    const result = await request<PlaylistItemsAddResponse>(`${LIBRARY_BASE}/playlists/${id}/items/`, {
+      method: 'POST',
+      body: JSON.stringify({ song_ids: unique.slice(i, i + PLAYLIST_ADD_CHUNK) }),
+    })
+    detail = await applyPlaylistItemsAddResponse(id, result)
+  }
+  return detail as PlaylistDetail
 }
+
+/** The server takes at most this many song ids per add (backend library/views.py). */
+const PLAYLIST_ADD_CHUNK = 500
 
 export async function addToPlaylist(id: number, songId: number): Promise<PlaylistDetail> {
   const result = await request<PlaylistItemsAddResponse>(`${LIBRARY_BASE}/playlists/${id}/items/`, {

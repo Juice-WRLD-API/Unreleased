@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { ViewType, Track, FullTrack, LibraryTrack, LocalPlaylist, GuestPlaylist, FollowedPlaylist, DonorPlaylist, OfflineTrackMeta, OfflinePlaylistEntry, ConvertTarget, LyricsGenTarget } from '../types'
+import { isRateLimited } from '../lib/apiClient'
 import { APP_VERSION } from '../lib/appVersion'
 import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
@@ -950,7 +951,7 @@ interface AppActions {
   /** Stops a desktop browser login that is waiting for Discord. */
   cancelDiscordLogin: () => void
   completeDiscordLogin: (code: string, state: string, redirectUri?: string) => Promise<void>
-  signupWithPassword: (username: string, password: string, displayName?: string) => Promise<void>
+  signupWithPassword: (username: string, password: string, displayName?: string, turnstileToken?: string) => Promise<void>
   loginWithPassword: (username: string, password: string, otpToken?: string) => Promise<void>
   /** Signs in with a passkey (desktop: Windows only). Resolves false if the user cancelled the prompt. */
   loginWithPasskey: () => Promise<boolean>
@@ -2345,7 +2346,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
         listeningPlays: dirty.listeningPlays ? state.listeningPlays : undefined,
         folders: dirty.folders ? state.playlistFolders : undefined,
         userSettings: dirty.userSettings ? buildUserSettings(state) : undefined,
-      }).catch(() => {})
+      }).catch((err) => {
+        // Turned away for now: the same fields go up again once the wait is over.
+        if (!isRateLimited(err)) return
+        const again = (Object.keys(dirty) as Array<keyof typeof dirty>).filter((f) => dirty[f])
+        setTimeout(() => get()._scheduleProfilePush(again), Math.max(err.retryAfterMs ?? 0, PROFILE_PUSH_DEBOUNCE_MS))
+      })
     }, PROFILE_PUSH_DEBOUNCE_MS)
   },
   _writeSongPref: (songId, patch) => {
@@ -2943,11 +2949,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
     await get().loadAccount()
   },
 
-  signupWithPassword: async (username, password, displayName) => {
+  signupWithPassword: async (username, password, displayName, turnstileToken) => {
     const { token, user } = await userApi.registerAccount({
       username,
       password,
       display_name: displayName,
+      ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
     })
     userApi.setToken(token)
     set({ account: user })

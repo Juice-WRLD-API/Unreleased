@@ -92,6 +92,13 @@ function Progressive({ src: rawSrc, alt = '', className = '', onError, lazy = fa
  *  1024px cap (fullCoverUrl) like every other full-size cover, since a custom
  *  cover's original can be a 20MB+ PNG - falling back to that whenever
  *  `small=1` flaked turned a ~5KB request into the whole file. */
+const COVER_RETRY_MS = 2500
+
+function retryCoverUrl(url: string): string {
+  if (!/^https?:/i.test(url)) return url
+  return `${url}${url.includes('?') ? '&' : '?'}retry=1`
+}
+
 export function FallbackImg({ sources, alt = '', className, style, onError, lazy = false, onLoad, stallMs }: {
   sources: (string | null | undefined)[]
   alt?: string
@@ -107,14 +114,26 @@ export function FallbackImg({ sources, alt = '', className, style, onError, lazy
 }): JSX.Element | null {
   const [failed, setFailed] = useState<string[]>([])
   const [loaded, setLoaded] = useState<string | null>(null)
-  const remaining = [...new Set(sources.map(fullCoverUrl).filter((s): s is string => !!s && !failed.includes(s)))]
+  // A busy server turns a cover away (503) when too many are being resized at
+  // once, so the last source gets one more try a moment later.
+  const [retried, setRetried] = useState(false)
+  const sourceKey = sources.join('\n')
+  useEffect(() => { setRetried(false) }, [sourceKey])
+  const remaining = [...new Set(sources.map(fullCoverUrl).filter((s): s is string => !!s)
+    .map((s) => (retried ? retryCoverUrl(s) : s)).filter((s) => !failed.includes(s)))]
   const showing = remaining[0]
   const hasNext = remaining.length > 1
+  const canRetry = !retried && sources.some((s) => !!s && /^https?:/i.test(s))
   useEffect(() => {
     if (!stallMs || !showing || !hasNext || loaded === showing) return
     const t = setTimeout(() => setFailed((f) => (f.includes(showing) ? f : [...f, showing])), stallMs)
     return () => clearTimeout(t)
   }, [stallMs, showing, hasNext, loaded])
+  useEffect(() => {
+    if (showing || !canRetry) return
+    const t = setTimeout(() => { setRetried(true); setFailed([]) }, COVER_RETRY_MS)
+    return () => clearTimeout(t)
+  }, [showing, canRetry])
   if (!showing) return null
   return (
     <img
@@ -125,7 +144,7 @@ export function FallbackImg({ sources, alt = '', className, style, onError, lazy
       {...(lazy ? imageLoadAttrs(showing, true) : { decoding: imageLoadAttrs(showing, false).decoding })}
       onLoad={() => { markImageLoaded(showing); setLoaded(showing); onLoad?.() }}
       onError={(e: SyntheticEvent<HTMLImageElement>) => {
-        if (remaining.length <= 1) onError?.(e)
+        if (remaining.length <= 1 && !canRetry) onError?.(e)
         setFailed((f) => [...f, showing])
       }}
     />

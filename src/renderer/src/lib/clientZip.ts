@@ -15,6 +15,7 @@
 // call openZipTarget() first thing in the click handler, before any await
 // (listing a folder, fetching a playlist), then writeZip() once the file
 // list is known.
+import { retryAfterMs } from './apiClient'
 import { downloadZip } from 'client-zip'
 import cdnService from './cdn'
 import { embedForDownload, embedSafe } from './downloadEmbed'
@@ -401,7 +402,7 @@ function linkedAbort(signal?: AbortSignal): AbortController {
 
 /** Waits before another try: longer each time, and for as long as the
  *  device is offline. Rejects if `signal` fires. */
-async function zipRetryPause(attempt: number, signal?: AbortSignal): Promise<void> {
+async function zipRetryPause(attempt: number, signal?: AbortSignal, atLeastMs = 0): Promise<void> {
   const wait = (ms: number | null): Promise<void> => new Promise((resolve, reject) => {
     const done = (): void => { clearTimeout(timer); window.removeEventListener('online', done); signal?.removeEventListener('abort', stop); resolve() }
     const stop = (): void => { clearTimeout(timer); window.removeEventListener('online', done); reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')) }
@@ -411,7 +412,7 @@ async function zipRetryPause(attempt: number, signal?: AbortSignal): Promise<voi
     if (signal?.aborted) stop()
   })
   if (navigator.onLine === false) await wait(null)
-  await wait(Math.min(2000 * 2 ** (attempt - 1), 20_000))
+  await wait(Math.max(atLeastMs, Math.min(2000 * 2 ** (attempt - 1), 20_000)))
 }
 
 /** The item's request, retried a few times on a network error, 5xx or 429.
@@ -421,11 +422,13 @@ async function openZipItem(item: ZipItem, signal?: AbortSignal, headers?: Record
     const request = linkedAbort(signal)
     const timer = setTimeout(() => request.abort(new DOMException('No response', 'TimeoutError')), HEADERS_TIMEOUT_MS)
     let failure: string
+    let serverWait = 0
     try {
       const res = await fetch(item.url, { credentials: 'omit', signal: request.signal, headers })
       if (res.ok) return { res, request }
       void res.body?.cancel().catch(() => {})
       failure = `HTTP ${res.status}`
+      serverWait = Math.min(retryAfterMs(res) ?? 0, 60_000)
       if (res.status < 500 && res.status !== 429) { logZip(`"${item.name}": ${failure}, left out`); return null }
     } catch (e) {
       if (signal?.aborted) return null
@@ -435,7 +438,7 @@ async function openZipItem(item: ZipItem, signal?: AbortSignal, headers?: Record
     }
     if (attempt >= OPEN_ATTEMPTS) { logZip(`"${item.name}": ${failure} after ${attempt} tries, left out`); return null }
     logZip(`"${item.name}": ${failure}, trying again (${attempt}/${OPEN_ATTEMPTS})`)
-    try { await zipRetryPause(attempt, signal) } catch { return null }
+    try { await zipRetryPause(attempt, signal, serverWait) } catch { return null }
   }
 }
 

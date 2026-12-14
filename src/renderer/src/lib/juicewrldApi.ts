@@ -1,6 +1,7 @@
 import { Track } from '../types'
 import { apiRequest, untilAborted } from './apiClient'
 import { cacheGet } from './apiCache'
+import { songLookups } from './requestLimiter'
 import { peekSongPref } from './songPrefs'
 import { peekRotatedCover } from './coverRotation'
 import { peekEraCover } from './eraCovers'
@@ -18,8 +19,9 @@ export { JWAPI_BASE, baseFor, routeUrl }
  *  a song's `image_url` points at (see buildImageUrl). */
 export const JWAPI_HOST = new URL(JWAPI_BASE).hostname
 
-// Backend zip endpoints are temporarily disabled - flip this back to true to restore
-// the ZIP download UI (playlist/song/file-browser download-as-ZIP buttons and menu items).
+// The server no longer builds ZIPs (its zip routes were removed); every ZIP is
+// built on the device (lib/clientZip.ts). This only hides the song menu's
+// "Download session (ZIP)" item, which downloads archives already in Files.
 export const ZIP_OPERATIONS_ENABLED = false
 
 // ─── API Types ────────────────────────────────────────────────────────────────
@@ -449,7 +451,7 @@ export function fetchSongUncached(id: number, signal?: AbortSignal): Promise<JWA
 export async function getSongsByIds(ids: number[], signal?: AbortSignal): Promise<JWApiSong[]> {
   const unique = Array.from(new Set(ids))
   if (unique.length === 0) return []
-  const results = await Promise.all(unique.map((id) => getSongById(id, signal).catch((err) => {
+  const results = await Promise.all(unique.map((id) => songLookups.run(() => getSongById(id, signal), signal).catch((err) => {
     // A missing id is dropped; a cancel is not a missing id.
     if (signal?.aborted) throw err
     return null
@@ -533,28 +535,6 @@ export async function getCompFileTags(paths: string[], channel?: string): Promis
     for (const [path, tags] of Object.entries(res.tags ?? {})) out.set(path, tags)
   }
   return out
-}
-
-export async function downloadZipSelection(paths: string[], filename: string, onBeforeNavigate?: () => void): Promise<boolean> {
-  const res = await fetch(routeUrl('/files/zip-selection/'), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ paths }),
-  })
-  if (!res.ok) throw new Error()
-  const contentType = res.headers.get('content-type') || ''
-  if (contentType.includes('zip') || contentType.includes('octet-stream')) {
-    const blob = await res.blob()
-    const file = new File([blob], filename, { type: blob.type || 'application/zip' })
-    triggerBlobDownload(URL.createObjectURL(file), filename, onBeforeNavigate)
-    return true
-  }
-  const data = await res.json()
-  if (!data.download_url) return false
-  onBeforeNavigate?.()
-  if (IS_IOS) window.location.href = data.download_url
-  else { const a = document.createElement('a'); a.href = data.download_url; a.download = filename; a.click() }
-  return true
 }
 
 export interface JWApiChannel {

@@ -3,6 +3,7 @@ import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { trackIdToSongId, updateNowPlaying } from '../lib/userApi'
 import { useRemotePlayback } from '../lib/remotePlayback'
+import { isRateLimited } from '../lib/apiClient'
 
 // Keeps the 5-minute server-side staleness window from expiring while a
 // track is actively playing.
@@ -39,12 +40,17 @@ export default function NowPlayingSharer(): JSX.Element | null {
       return
     }
     // Best effort: offline, every push would otherwise be an unhandled rejection.
+    // Turned away (429): the next keepalive is skipped so the server gets room.
+    let holdUntil = 0
     const push = (): void => {
+      if (Date.now() < holdUntil) return
       updateNowPlaying({
         song: songId,
         path: currentTrack.path,
         position: useStore.getState().currentTime,
-      }).catch(() => {})
+      }).catch((err) => {
+        if (isRateLimited(err)) holdUntil = Date.now() + Math.max(err.retryAfterMs ?? 0, PATCH_INTERVAL_MS + 1000)
+      })
     }
     push()
     sharedRef.current = true

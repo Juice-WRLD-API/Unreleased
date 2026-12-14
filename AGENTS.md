@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.188** · updated 2026-12-14. Bump the version and date whenever you
+**Version 1.189** · updated 2026-12-14. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -146,6 +146,14 @@ docs and the server disagree, the backend code in `backend/` wins.
   "Compilation"), `redemptionz`, `legacy`. Non-primary files need
   `&channel=<slug>` on file URLs.
 - **`/health/`** returns `{"status":"ok"}`, useful as a liveness check.
+- **Busy and rate-limited answers** (backend `docs/50-limits-and-overload.md`,
+  from 2026-12-14): `429` is a rate limit, `503` with `Retry-After` is "busy
+  right now" (thumbnails, browse, admission). `apiClient` throws
+  `RateLimitedError` for both, with `retryAfterMs`; check `isRateLimited(err)`
+  and wait that long rather than retrying at once. The server no longer builds
+  ZIPs (every zip route is gone); ZIPs are built on the device
+  (`lib/clientZip.ts`). `/songs/?ids=` takes 200 ids, playlist calls 500
+  `song_ids`, and `/files/browse/?search=` pages at 500 (`has_more`).
 - **Song date fields are free text with labels**, not dates: `record_dates`,
   `preview_date`, `date_leaked`, `release_date` and `dates` hold lines like
   `"Recorded\nAugust 1-2, 2016."`, `"Juice's Vocals\nMay 5, 2018."` or
@@ -1188,6 +1196,14 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-14: `UserProfile.verify_otp` took the time from `datetime.now()`
+  while pyotp's `now()` (and the login-guard tests, which patch
+  `time.time`) use `time.time()`, so every 2FA sign-in in those tests failed.
+  Take TOTP times from `time.time()` and pass integers to `totp.at`. The
+  backend tests run on Windows with a shim over a copied `settings.py`; that
+  copy lacks the `similarity` and `expansion` apps, and tests that move files
+  between temp folders fail there for reasons unrelated to the change.
 
 - 2026-12-14: A scripted port replaced everything between two comments in
   `partySync.ts`. On `web` the tap-to-listen helpers sit between those same

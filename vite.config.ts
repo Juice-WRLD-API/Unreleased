@@ -102,6 +102,7 @@ const devCspPlugin = {
       font-src 'self';
       connect-src 'self' ws://localhost:3018 https://juicewrldapi.com https://*.juicewrldapi.com wss://juicewrldapi.com wss://*.juicewrldapi.com https://ws.audioscrobbler.com https://api.allorigins.win https://corsproxy.io https://api.github.com https://images.weserv.nl https://*.thesongapi.net wss://*.thesongapi.net https://tenor.googleapis.com https://*.tenor.com https://api.giphy.com https://*.giphy.com local-media:;
       worker-src 'self' blob:;
+      frame-src https://juicewrldapi.com https://*.juicewrldapi.com https://challenges.cloudflare.com;
       object-src 'none';
       base-uri 'self';
       form-action 'self';

@@ -6,6 +6,7 @@ import { accountDisplayName, errorMessage } from '../lib/format'
 import * as userApi from '../lib/userApi'
 import { getPasskeySupport } from '../lib/passkeyApi'
 import { DiscordGlyph, FIELD_CLASS, PasswordField, UsernameField, passwordScore, useUsernameStatus } from './credentialFields'
+import TurnstileFrame from './TurnstileFrame'
 
 interface Props {
   onClose: () => void
@@ -45,6 +46,11 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
   const [confirm, setConfirm] = useState('')
   const [displayName, setDisplayName] = useState('')
   const signupStatus = useUsernameStatus(mode === 'signup' && step === 'form' ? username : '')
+  // Sign-up may ask for a Cloudflare check; a token is good for one try.
+  const [challengeRequired, setChallengeRequired] = useState(false)
+  const [challengeToken, setChallengeToken] = useState<string | null>(null)
+  const [challengeRound, setChallengeRound] = useState(0)
+  const resetChallenge = (): void => { setChallengeToken(null); setChallengeRound((n) => n + 1) }
   const [otp, setOtp] = useState('')
   // Second factor can be a code from the authenticator app or a yes from a signed-in device.
   const [otpMethod, setOtpMethod] = useState<'code' | 'device'>('code')
@@ -67,6 +73,13 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
     void getPasskeySupport().then((s) => { if (alive) setPasskeyReady(s.ceremonies) })
     return () => { alive = false }
   }, [])
+
+  useEffect(() => {
+    if (mode !== 'signup') return
+    let alive = true
+    void userApi.getSignupChallenge().then((c) => { if (alive) setChallengeRequired(c.required) })
+    return () => { alive = false }
+  }, [mode])
 
   const stopPolling = (): void => {
     if (pollRef.current != null) { window.clearInterval(pollRef.current); pollRef.current = null }
@@ -193,17 +206,19 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
       if (signupStatus.state === 'bad') { setError(signupStatus.reason); return }
       if (passwordScore(password) === 0) { setError('Use at least 8 characters for the password.'); return }
       if (password !== confirm) { setError('The passwords don’t match.'); return }
+      if (challengeRequired && !challengeToken) { setError('Finish the security check first.'); return }
     }
     setLoading(true)
     try {
       if (mode === 'signup') {
-        await signupWithPassword(name, password, displayName.trim() || undefined)
+        await signupWithPassword(name, password, displayName.trim() || undefined, challengeToken ?? undefined)
       } else {
         await loginWithPassword(name, password, otp.trim() || undefined)
       }
       onClose()
     } catch (err) {
       const msg = errorMessage(err, 'Something went wrong. Try again.')
+      if (mode === 'signup' && challengeRequired) resetChallenge()
       if (mode === 'login' && /otp/i.test(msg)) {
         // First pass has no code, so this just means "step 2"; a rejected code is a real error.
         setError(otp.trim() ? 'That code was not accepted. Try again.' : null)
@@ -335,11 +350,12 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
                 <PasswordField value={password} onChange={setPassword} autoComplete="new-password" disabled={loading} showStrength />
                 <PasswordField value={confirm} onChange={setConfirm} placeholder="Confirm password" autoComplete="new-password" disabled={loading} />
                 {confirm && confirm !== password && <p className="text-[11px] text-red-400 px-0.5 -mt-1">The passwords don’t match.</p>}
+                {challengeRequired && <TurnstileFrame key={challengeRound} onToken={setChallengeToken} />}
               </>) : (<>
                 <UsernameField value={username} onChange={setUsername} disabled={loading} />
                 <PasswordField value={password} onChange={setPassword} autoComplete="current-password" disabled={loading} />
               </>)}
-              <button type="submit" disabled={busy || (mode === 'signup' && signupStatus.state === 'checking')} className={primaryBtn}>
+              <button type="submit" disabled={busy || (mode === 'signup' && (signupStatus.state === 'checking' || (challengeRequired && !challengeToken)))} className={primaryBtn}>
                 {loading && <Loader2 size={16} className="animate-spin" />}
                 {mode === 'signup' ? 'Create account' : 'Log in'}
               </button>
