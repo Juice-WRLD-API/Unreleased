@@ -1,6 +1,7 @@
 ﻿import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { ViewType, Track, FullTrack, LibraryTrack, LocalPlaylist, GuestPlaylist, FollowedPlaylist, DonorPlaylist, LyricsGenTarget } from '../types'
+import { isRateLimited } from '../lib/apiClient'
 import { clearDonorPlaybackCache } from '../lib/donorPlayback'
 import { clearDonorImageCache } from '../lib/donorImageCache'
 import { clearDecryptedAttachments } from '../lib/chatAttachmentCache'
@@ -860,7 +861,7 @@ interface AppActions {
   loadAccount: () => Promise<void>
   loginWithDiscord: () => Promise<void>
   completeDiscordLogin: (code: string, state: string) => Promise<void>
-  signupWithPassword: (username: string, password: string, displayName?: string) => Promise<void>
+  signupWithPassword: (username: string, password: string, displayName?: string, turnstileToken?: string) => Promise<void>
   loginWithPassword: (username: string, password: string, otpToken?: string) => Promise<void>
   /** Signs in with a passkey. Resolves false if the user cancelled the prompt. */
   loginWithPasskey: () => Promise<boolean>
@@ -2249,7 +2250,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
         listeningPlays: dirty.listeningPlays ? state.listeningPlays : undefined,
         folders: dirty.folders ? state.playlistFolders : undefined,
         userSettings: dirty.userSettings ? buildUserSettings(state) : undefined,
-      }).catch(() => {})
+      }).catch((err) => {
+        // Turned away for now: the same fields go up again once the wait is over.
+        if (!isRateLimited(err)) return
+        const again = (Object.keys(dirty) as Array<keyof typeof dirty>).filter((f) => dirty[f])
+        setTimeout(() => get()._scheduleProfilePush(again), Math.max(err.retryAfterMs ?? 0, PROFILE_PUSH_DEBOUNCE_MS))
+      })
     }, PROFILE_PUSH_DEBOUNCE_MS)
   },
 
@@ -2748,11 +2754,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
     await get().loadAccount()
   },
 
-  signupWithPassword: async (username, password, displayName) => {
+  signupWithPassword: async (username, password, displayName, turnstileToken) => {
     const { token, user } = await userApi.registerAccount({
       username,
       password,
       display_name: displayName,
+      ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
     })
     userApi.setToken(token)
     set({ account: user })

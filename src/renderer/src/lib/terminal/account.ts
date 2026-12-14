@@ -2,7 +2,7 @@ import { useStore } from '../../store/useStore'
 import { getSongById } from '../juicewrldApi'
 import {
   changePassword, changeUsername, checkUsername, compressImageFile, decideLoginApproval, getDiscordAuthUrl, getFavorites, getMe, getOtpSetup, listLoginApprovals, pollLoginApproval,
-  confirmOtpSetup, removeAvatar, requestLoginApproval, updateAvatar, updateBio, updateDisplayName,
+  confirmOtpSetup, getSignupChallenge, removeAvatar, requestLoginApproval, updateAvatar, updateBio, updateDisplayName,
   getNowPlaying, updateNowPlaying, updatePrivacySettings, updateUserSettings, discordRedirectUri, type AccountUser,
   API_KEY_SCOPES, createApiKey, isManagerAnywhere, deleteApiKey, listApiKeys, updateApiKey, type ApiKeyScope, type UserApiKey,
 } from '../userApi'
@@ -182,10 +182,11 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
   {
     name: 'register', aliases: ['signup'], group: 'Account', usage: 'register [username] [--name "Display name"]',
     description: 'Create a username + password account (asks for the password twice)',
-    covers: ['userApi.registerAccount'],
+    covers: ['userApi.registerAccount', 'userApi.getSignupChallenge'],
     run: async (args, ctx) => {
       const { rest, value } = parseArgs(args, ['name'])
       if (st().account) fail('you are signed in - logout first to create another account')
+      if ((await getSignupChallenge()).required) fail('sign-ups need a security check here - use Sign up in the account dialog')
       const username = (rest[0] ?? (await ctx.ask('username: '))).trim()
       if (!username) fail('a username is required')
       const password = await ctx.ask('password: ', { secret: true })
@@ -350,22 +351,27 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'approvals', group: 'Account', usage: 'approvals [approve <id> | deny <id>]',
+    name: 'approvals', group: 'Account', usage: 'approvals [approve <id> [code] | deny <id>]',
     description: 'Sign-in requests from other devices waiting for you to approve (staff 2FA option)',
     covers: ['userApi.listLoginApprovals', 'userApi.decideLoginApproval'],
     complete: (before, partial) => (before.length === 0 ? ['approve', 'deny'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       signedIn()
-      const [sub = '', id = ''] = args.trim().split(/\s+/)
+      const [sub = '', id = '', typedCode = ''] = args.trim().split(/\s+/)
       if (!sub) {
         const list = await listLoginApprovals()
         if (list.length === 0) { ctx.print('no sign-in requests waiting', 'dim'); return }
-        ctx.print(`${table(list.map((a) => [a.id, `code ${a.code}`, a.ip ?? '?', oneLine(a.user_agent, 40), relativeTime(a.created_at)]))}\napprovals approve <id> · approvals deny <id>`)
+        ctx.print(`${table(list.map((a) => [a.id, a.code ? `code ${a.code}` : 'type the code', a.ip ?? '?', oneLine(a.user_agent, 40), relativeTime(a.created_at)]))}\napprovals approve <id> [code] · approvals deny <id>`)
         return
       }
       const verb = sub.toLowerCase()
-      if ((verb !== 'approve' && verb !== 'deny') || !id) fail('usage: approvals [approve <id> | deny <id>]')
-      await decideLoginApproval(id, verb as 'approve' | 'deny')
+      if ((verb !== 'approve' && verb !== 'deny') || !id) fail('usage: approvals [approve <id> [code] | deny <id>]')
+      let code = verb === 'approve' ? typedCode : ''
+      if (verb === 'approve' && !code) {
+        const entry = (await listLoginApprovals()).find((a) => a.id === id)
+        if (entry?.code_required) code = (await ctx.ask('code shown on the new device: ')).trim()
+      }
+      await decideLoginApproval(id, verb as 'approve' | 'deny', code || undefined)
       ctx.print(`${verb === 'approve' ? 'approved' : 'denied'} ${id}`, 'ok')
     },
   },

@@ -78,8 +78,6 @@ function OverviewTab() {
           <Endpoint method="GET" path="/files/download/" description="Stream/download audio, supports Range requests" />
           <Endpoint method="GET" path="/files/download-compressed/" description="Transcoded MP3 stream at a chosen bitrate" />
           <Endpoint method="GET" path="/files/image-thumbnail/" description="Resized JPEG thumbnail for an image file" />
-          <Endpoint method="POST" path="/files/zip-selection/" description="Immediate ZIP stream of selected paths (not a background job)" />
-          <Endpoint method="GET" path="/zip-jobs/{filename}" description="Download the finished ZIP from a background job" />
           <Endpoint method="GET" path="/versions/" description="All song-version rows (bulk mode via ?all=true)" />
           <Endpoint method="GET" path="/versions/{song_id}/" description="Version rows for one song, if linked" />
           <Endpoint method="GET" path="/versions/{song_id}/{id}/" description="A single version row by its own ID" />
@@ -629,36 +627,11 @@ GET /files/cover-art/?path=Compilation/…/Lucid Dreams.mp3&size=400`}</Pre>
         </p>
       </Section>
 
-      <Section title="ZIP Operations">
-        <div className="space-y-3">
-          <div>
-            <MethodPath method="POST" path={`/start-zip-job/`} />
-            <p className="text-xs text-text-muted">Start a background ZIP job. Returns a <Code>job_id</Code> for polling.</p>
-            <Pre>{`{ "paths": ["Compilation/song1.mp3", "Compilation/song2.mp3"], "channel": "sessions-comp" }`}</Pre>
-            <p className="text-xs text-text-muted"><Code>channel</Code> is optional; omit it for the primary channel.</p>
-          </div>
-          <div>
-            <MethodPath method="GET" path="/zip-job-status/{job_id}/" />
-            <p className="text-xs text-text-muted">
-              Poll ZIP job progress. Once <Code>status</Code> is <Code>"done"</Code>, the response carries a{' '}
-              <Code>download_url</Code> pointing at <Code>{'GET /zip-jobs/{filename}'}</Code>, which streams the
-              finished archive (supports Range) and deletes it from disk once fully downloaded.
-            </p>
-          </div>
-          <div>
-            <MethodPath method="POST" path="/cancel-zip-job/{job_id}/" />
-            <p className="text-xs text-text-muted">Cancel an in-progress ZIP job.</p>
-          </div>
-          <div>
-            <MethodPath method="POST" path={`/files/zip-selection/`} />
-            <p className="text-xs text-text-muted">
-              Immediate ZIP stream, not background: POST a list of relative paths, get a streaming zip of those
-              files/folders from that channel&apos;s tree back directly (no <Code>job_id</Code> polling).
-            </p>
-            <Pre>{`{ "paths": ["Compilation/Folder"], "channel": "sessions-comp" }`}</Pre>
-            <p className="text-xs text-text-muted"><Code>channel</Code> is optional; omit it for the primary channel.</p>
-          </div>
-        </div>
+      <Section title="ZIP downloads">
+        <p className="text-xs text-text-muted">
+          The server no longer builds ZIP archives. Fetch each file from <Code>/files/download/</Code> and zip them on
+          the client; a busy server answers 429 or 503 with <Code>Retry-After</Code>, so wait that long before the next try.
+        </p>
       </Section>
     </div>
   )
