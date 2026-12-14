@@ -125,6 +125,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refreshCommunityEditCount,
     refreshFootageSubmissionCount,
     refreshLoreCount,
+    openSecurityFlags, setOpenSecurityFlags,
     refreshFootageCount,
     nav,
   } = useAdminQueue({
@@ -359,7 +360,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         )}
         {visited.has('ip-blocklist') && (
           <div className={tab === 'ip-blocklist' ? 'h-full' : 'hidden'}>
-            <IpBlocklistAdminTab />
+            <IpBlocklistAdminTab openFlags={openSecurityFlags ?? 0} onOpenFlags={setOpenSecurityFlags} />
           </div>
         )}
         {visited.has('song-links') && (
