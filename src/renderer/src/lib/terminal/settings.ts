@@ -121,6 +121,7 @@ const SETTINGS: Setting[] = [
   bool('comment-popups', 'Pop up timed comments as the song reaches them', () => st().commentPopups, (v) => st().setCommentPopups(v)),
   bool('mini-lyrics', 'Show the line being sung under the title in the mini player', () => st().miniLyricLine, (v) => st().setMiniLyricLine(v)),
   bool('pause-on-disconnect', 'Pause when headphones disconnect, and play again when they reconnect', () => st().pauseOnDisconnect, (v) => st().setPauseOnDisconnect(v)),
+  bool('connect-devices', 'Show and control what your other devices play, and let them control this one', () => st().connectDevices, (v) => st().setConnectDevices(v)),
   bool('remember-queue','Restore the queue, current track and position on this device (paused)', () => st().rememberQueue, (v) => st().setRememberQueue(v)),
   bool('skip-silence', 'Skip silence', () => st().skipSilence, (v) => st().setSkipSilence(v)),
   bool('eq', 'Equalizer on', () => st().eqEnabled, (v) => st().setEqEnabled(v)),

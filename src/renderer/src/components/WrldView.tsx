@@ -11,6 +11,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { setEqAnchor } from '../lib/eqAnchor'
+import { DevicesPlainButton } from './DevicesBarButton'
 import { seekAudio, getAudioDuration, usePlayerLoading } from './Player'
 import { getSongById, songToTrack, playlistCoverUrl, smallCoverUrl, fullCoverUrl, loadAllSongs } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
@@ -932,6 +933,7 @@ export default function WrldView(): JSX.Element {
                     <SlidersHorizontal size={16} />
                   </button>
                 )}
+                <DevicesPlainButton size={16} color={txtTer} />
                 <button
                   onClick={toggleMute}
                   title={volume === 0 ? 'Unmute' : 'Mute'}
@@ -1154,6 +1156,7 @@ export default function WrldView(): JSX.Element {
                       <SlidersHorizontal size={14} />
                     </button>
                   )}
+                  <DevicesPlainButton size={14} color={txtTer} />
                   {/* Right-click picks the output device. */}
                   <button
                     ref={outputBtnRef}

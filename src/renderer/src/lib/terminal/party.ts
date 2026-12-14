@@ -80,6 +80,8 @@ function printParty(ctx: TermCtx): void {
   const st = s.state
   if (st?.track) ctx.print(`${st.playing ? 'playing' : 'paused'}: ${st.track.title}${st.track.artist ? ` - ${st.track.artist}` : ''}  ${clock(currentPosition(st))}${st.track.duration ? ` / ${clock(st.track.duration)}` : ''}`, 'plain')
   else ctx.print(st ? 'the host is playing something only they have' : 'nothing playing yet', 'dim')
+  const next = s.queue?.tracks ?? []
+  if (next.length) ctx.print(`up next: ${next.slice(0, 3).map((t) => t.title).join(', ')}${next.length > 3 || s.queue?.more ? ', …' : ''}  (${next.length}${s.queue?.more ? '+' : ''})`, 'dim')
   ctx.print(`control: ${party.everyoneControls ? 'everyone' : `${host?.name ?? 'host'} only`}${party.locked ? ' · locked' : ''}${canControlParty(s) ? ' · you control playback' : ''}${s.following ? '' : ' · you are not in sync (party sync)'}`, 'dim')
   for (const m of party.members) {
     ctx.print(`  ${m.id === party.hostId ? '★' : ' '} ${m.name}${m.id === s.me?.id ? ' (you)' : ''}${m.away ? '  reconnecting' : ''}   #${m.id}`, m.away ? 'dim' : 'plain')
@@ -111,7 +113,7 @@ export const PARTY_COMMANDS: TermCommand[] = [
       const json = bool.has('json')
       if (!sub) {
         const s = usePartyStore.getState()
-        if (asJson(ctx, json, { status: s.status, party: s.party, state: s.state, following: s.following, useHostEq: s.useHostEq })) return
+        if (asJson(ctx, json, { status: s.status, party: s.party, state: s.state, queue: s.queue, following: s.following, useHostEq: s.useHostEq })) return
         printParty(ctx)
         return
       }

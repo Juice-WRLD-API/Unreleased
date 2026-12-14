@@ -31,7 +31,7 @@ const SYNC_KEYS = [
   'lastfmUser', 'lastfmEnabled',
   'popoutWindows',
   'hotkeyBindings', 'hotkeySeekSeconds', 'globalHotkeysEnabled',
-  'playbackSpeed', 'lyricsOffset', 'audioOutput', 'pauseOnDisconnect', 'sleepTimerEnd', 'coversFromAllComps',
+  'playbackSpeed', 'lyricsOffset', 'audioOutput', 'pauseOnDisconnect', 'connectDevices', 'sleepTimerEnd', 'coversFromAllComps',
   // Settings changes these; the main window's player bar reads them.
   'waveformSeek', 'seekBarComments', 'commentPopups', 'ratePrompts',
   // Settings changes it; the mini player reads it.

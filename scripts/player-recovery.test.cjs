@@ -21,6 +21,7 @@ function recovery(verdict, elapsed = 1000) {
     resolvePlaybackUrl: track => track.streamUrl, probeSource: async () => ({ verdict, reason: 'why', detail: 'detail' }),
     runLog() {}, describeMediaError: () => '', describeSource: () => '', lastProgressTime: ref(0),
     MAX_RECOVERY_ATTEMPTS: 4, SLOW_RETRY_MS: 10000, RECOVERY_WINDOW_MS: 300000,
+    automatically: (_why, change) => change(), remotePlayer: () => null, recoverPlaybackRef: ref(null),
     scheduleReload: (...args) => timers.push(args), skipUnplayableTrack: () => calls.push('skip'),
     showAppToast: text => calls.push(text), setIsPlaying: value => calls.push(value),
   }
@@ -86,7 +87,8 @@ test('the stop toast says why the songs could not be played', () => {
   const calls = []
   const env = { useStore: { getState: () => ({ currentTrack: { id: 'jw-1', title: 'Song' } }) }, consecutiveSkips: ref(3),
     MAX_CONSECUTIVE_SKIPS: 3, runLog: (...a) => calls.push(['log', ...a]), showAppToast: (t) => calls.push(t),
-    setIsPlaying: (v) => calls.push(v), nextTrack: () => true }
+    setIsPlaying: (v) => calls.push(v), nextTrack: () => true,
+    automatically: (_why, change) => change() }
   vm.createContext(env)
   vm.runInContext(compile(block('  const skipUnplayableTrack =', '  // A downloaded copy') + '\nglobalThis.skip = skipUnplayableTrack'), env)
   env.skip('their files are missing from this computer', 'MediaError 4')

@@ -195,6 +195,20 @@ export interface QueueSlice {
    *  queued. A deliberate pick, so no preferred-version swap afterwards. */
   changeVersion: (from: Track, to: Track) => void
 
+  /**
+   * Listening party: play `track` because the party does. `at` is its place in
+   * this queue, which is then kept whole. A track that isn't in it goes in
+   * after the current one, or, with `upcoming`, starts a new queue of it and
+   * those. Never shuffles or swaps the version: everyone hears the same file.
+   */
+  followTrack: (track: Track, opts: { playing: boolean; at?: number; upcoming?: Track[] }) => void
+  /** Listening party: replace what's up next with the party's. `sameSource`
+   *  when it is still this queue underneath (its next pages and radio go on). */
+  followUpcoming: (tracks: Track[], sameSource: boolean) => void
+  /** Another of the account's devices (lib/deviceSync.ts): hold its queue and
+   *  song as they are, or play what it asked for. Never shuffles or swaps. */
+  mirrorPlayback: (to: { queue: Track[]; index: number; playing: boolean; position: number; duration?: number }) => void
+
   toggleShuffle: () => void
   reshuffleQueue: () => void
   toggleRepeat: () => void
@@ -808,6 +822,83 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       currentTime: 0,
     })
     get()._loadMore()
+  },
+
+  // ── Listening party ────────────────────────────────────────────────────────
+  followTrack: (track, { playing, at, upcoming }) => {
+    const { queue, queueIndex, queueOriginal, currentTrack }: QueueSlice = get()
+    const placed = at != null && queue[at]?.id === track.id
+    const fresh = !placed && (upcoming != null || !currentTrack)
+    let next: Partial<QueueSlice>
+    if (placed) {
+      next = { queueIndex: at }
+    } else if (fresh) {
+      _queueLoadSession++
+      const tracks = [track, ...(upcoming ?? [])]
+      next = {
+        queue: tracks, queueOriginal: tracks, queueIndex: 0,
+        queueFilter: null, queueLoadingMore: false, queueSource: 'playlist', queueSongPool: null,
+        radioMode: false, radioNext: null, _radioWaiting: false,
+      }
+    } else {
+      const after = queueIndex + 1
+      const sourceAt = queueOriginal ? queueOriginal.findIndex((t) => t.id === currentTrack?.id) + 1 : 0
+      next = {
+        queue: [...queue.slice(0, after), track, ...queue.slice(after)],
+        queueIndex: after,
+        queueOriginal: queueOriginal && sourceAt > 0
+          ? [...queueOriginal.slice(0, sourceAt), track, ...queueOriginal.slice(sourceAt)]
+          : queueOriginal,
+      }
+    }
+    set({
+      ...next,
+      currentTrack: track,
+      currentTrackFull: fullFor(track),
+      versionSwapPending: null,
+      radioFmActive: false,
+      isPlaying: playing,
+      progress: 0,
+      currentTime: 0,
+    })
+    if (!fresh) get()._loadMore()
+  },
+
+  followUpcoming: (tracks, sameSource) => {
+    const { queue, queueIndex, radioMode }: QueueSlice = get()
+    const next = [...queue.slice(0, queueIndex + 1), ...tracks]
+    const radio = radioMode && sameSource
+    if (!sameSource) _queueLoadSession++
+    set({
+      queue: next,
+      queueOriginal: radio ? null : next,
+      // Radio's next pick is in the list now, so it needs another one.
+      radioNext: null,
+      ...(sameSource ? {} : {
+        queueFilter: null, queueLoadingMore: false, queueSource: 'playlist', queueSongPool: null,
+        radioMode: false, _radioWaiting: false,
+      }),
+    })
+    if (radio) get()._prefetchRadioTrack()
+  },
+
+  mirrorPlayback: ({ queue, index, playing, position, duration }) => {
+    _queueLoadSession++
+    const track = queue[index] ?? null
+    const length = duration || track?.duration || 0
+    set({
+      queue,
+      queueOriginal: queue,
+      queueIndex: track ? index : -1,
+      currentTrack: track,
+      currentTrackFull: track ? fullFor(track) : null,
+      versionSwapPending: null,
+      queueFilter: null, queueLoadingMore: false, queueSource: 'playlist', queueSongPool: null,
+      radioMode: false, radioNext: null, _radioWaiting: false, radioFmActive: false,
+      isPlaying: playing && !!track,
+      currentTime: position,
+      progress: length > 0 ? Math.min(1, position / length) : 0,
+    })
   },
 
   // ── toggleShuffle ──────────────────────────────────────────────────────────

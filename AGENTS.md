@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.184** · updated 2026-12-13. Bump the version and date whenever you
+**Version 1.188** · updated 2026-12-14. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -490,12 +490,53 @@ writing them (party dialog toggle, `party eq`). Balance, mono and reverb stay
 each listener's. Only songs and comp files can be shared
 (`partyTrackOf`); local and donor files go out as `track: null`. Parties
 live in Daphne's memory, so they need realtime to stay one process; the host
-recreates the party under its code after a restart. `web` differs because it
+recreates the party under its code after a restart.
+One member at a time is the **driver**: whoever sent the last state, or the
+host. Only the driver moves the party on when a song ends; everyone else waits
+for it, and another controller takes over if it goes silent. So Player wraps
+every change it makes by itself (song ended, song failed) in `automatically`
+(`lib/playerIntent.ts`), and a seek calls `notePlayerSeek`; a new path that
+changes the song without the listener asking must do the same, or it is sent
+to everyone as their choice. The queue is shared: `queue` frames (up to 200
+songs) go into every member's own queue through `followTrack` /
+`followUpcoming` (`queueSlice`), never `playTrack`, which replaces it. Frames
+are ordered by the server's `at` (`lib/partyLane.ts`). A server without
+`queue` frames ignores them. `scripts/party-sync.test.cjs` runs the real sync
+code for several members against a fake server; run it after any change here.
+`web` differs because it
 is a browser: a follower on a page nobody has tapped waits for the first tap
 (`soundBlocked`, or the player's recovery would skip songs), an invite code
 opened signed out is kept in `sessionStorage` across Discord sign-in (the
 callback reopens the dialog with it), and a new tab doesn't take the party
 from the tab that is in it. Phones get in from Home → Tools only.
+
+**Your devices** (`app` and `web`). Spotify Connect: one account's open
+players find each other, one of them makes the sound and the rest show and
+control it (backend `juicewrld/playback_devices.py`,
+`docs/49-playback-devices.md`; client `lib/devicesSocket.ts`,
+`lib/deviceSync.ts`, `lib/devicesApi.ts`, `store/devicesStore.ts`, panel
+`DevicesPanel`, opened with `toggleDevicesPanel`; terminal `devices`,
+`set connect-devices`). On a device that shows another one
+(`useRemotePlayback.on`, "remote"), the store holds the other device's song,
+queue and position, so views need nothing special, and Player loads no audio:
+`deviceSync` reads store changes as what the listener asked for and sends
+them as commands. So in Player, anything that touches the audio elements, or
+changes the store because of them, must first check `remotePlayer()`, and a
+store change that isn't the listener's goes through `quietly` in
+`deviceSync`. Seeks and skips go through `seekAudio` and
+`runPlayerCommand`, never an element. A device in a listening party or on 999 FM
+never goes remote. Local files go out under a made-up name
+(`elsewhere-<ref>` on the other side), never their path; they can be
+controlled but not moved, and `queuePersistence` doesn't save a queue that
+holds one. Only the stretch of the queue around the song is sent (300), so
+edits splice into the active device's own queue (`upcomingAsked`,
+`placeOfList`) instead of replacing it. Sessions live in Daphne's memory, so
+realtime must stay one process. `scripts/device-sync.test.cjs` runs the real
+code for several devices against a fake server; run it after any change
+here (`DEVICE_SRC` for the `web` checkout). `web` differs in three places: no
+pop-outs, `runPlayerCommand` comes from `Player`, and phones get the panel as
+a sheet (mini player, WRLD's row of buttons, Home → Tools). The native mobile
+builds don't have it.
 
 **Collaborative playlists.** Spotify-style: the owner turns on an invite
 link (`/playlists/join/<token>` on `shareOrigin()`), whoever opens it while
@@ -634,6 +675,14 @@ Counted per address and hour in `ClientIPMiddleware.process_response`, not read 
 the log is quiet about file downloads (`should_quiet_request`), which are most of the bytes. Each process
 batches in memory and writes Redis every 5 s. `blocked_by` is added after the 15 s answer cache, so a
 block shows on the next load; keep blocklist state out of anything cached there.
+
+**Security flags** (`app` and `web`; same tab, Flags view: `SecurityFlagsPanel.tsx`, badge `openSecurityFlags` in
+`useAdminQueue`; terminal `ipblock flags|flag|auto`; backend `accounts/ip_flags.py`, docs/11-admin.md "Admin: Security
+flags"). Per-minute counts from `ClientIPMiddleware`, compared with `RULES` every 30 s over 10 minutes. Two things are
+deliberate: a rule is `blockable` only if every address it lists took part (an endpoint's or a shared account's
+addresses include ordinary listeners, so those are picked by hand), and no rule blocks by itself until an administrator
+turns it on. A new sign-in path must call `mark_login` (`login_guard.py`) and be in `LOGIN_ROUTES`, or guessing there
+raises no flag.
 
 **WRLD skin** (`app` and `web`, the default since 2026-12-09). Skin `wrld` (`backdrop: 'wrld'` in `lib/skins.ts`) puts WRLD's background behind every page: `html.skin-wrld` restyles `AmbientBackdrop` to WRLD's blurred, dimmed cover, and `WrldSkinBackdrop` runs WRLD's visualizer over it with WRLD's settings. One engine serves both that backdrop and the WRLD tab (`lib/wrldSkinEngine.ts`), because building a second engine on the switch stuttered; don't give WRLD its own engine while the skin is on. In the tab WRLD only takes over the layout: its background is left out (`data-wrld-clear`) and the canvases stay in the backdrop, so the scene runs on unbroken. Fullscreen WRLD keeps its own background and moves the canvases into its portal. Every way into WRLD now has an entrance: the player bar's slide, or from anything else a cross-fade set up in `setActiveView` (`fadeIntoWrld` in `lib/wrldExpand.ts`), which keeps the page being left mounted under WRLD and, under the skin, fades it out. The cross-fade also leaves a fading copy of the player bar (`ghostPlayerBar`), and the visualizer eases its focus, intensity and protected areas toward each new layout (`easeLayout` in `lib/viz`), so the handover from the backdrop to WRLD doesn't snap. Feed layouts through `setLayoutProvider`; don't bypass the easing. WRLD's engine draws in a worker (`new Visualizer(…, { offThread: true })`; `lib/viz/core.ts` is the drawing, `worker.ts` hosts it, `index.ts` stays on the page with the audio taps, layout reads and artwork sampling, and posts them over), because a view mounting on the main thread (~70 ms for Home in a dev build) froze the always-moving scene into a hitch on every page switch. Profiled 2026-12-10 at 144 Hz over 8 switches: the page missed 21-26 frames, the worker 0-3. A 30 fps cap or a pause on switches helped nothing and 30 fps judders at 144 Hz; don't bring them back. The canvases are placeholders once transferred: never touch their size or context on the page, and move them in the DOM freely (fullscreen does). A worker that fails to load or throws drops back to drawing on the page with new canvases and the last state replayed (`dropWorker`). The Desktop curtain still draws on its page. Every device was moved to this skin once (`initialTheme` in `useStore`, localStorage `wrldSkinApplied`); the first account sync after that keeps it over the server's older theme unless `user_settings.wrld_skin_applied` says another device already did the switch. `web` differs: the page left for WRLD stays mounted under it (App's `bgView`), so WRLD keeps its own background there (`seeThrough` is false in `WrldView.desktop`) and `WrldVisualizer` moves the borrowed engine's canvases into WRLD, as fullscreen does on `app`; phones get the skin's backdrop colors but no backdrop visualizer, and `fadeIntoWrld` does nothing without the desktop player bar. Desktop Discography has no Lyrics tab any more (lyrics are searched from its search box), but the web phones keep theirs (`PHONE_TRACKER_TABS`, `isTrackerTab(v, true)`).
 
@@ -1140,6 +1189,20 @@ Node 22.
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
 
+- 2026-12-14: A scripted port replaced everything between two comments in
+  `partySync.ts`. On `web` the tap-to-listen helpers sit between those same
+  comments, so they went too, uncommitted edits included. Before cutting a
+  block out of a forked file by its start and end markers, diff that block
+  against the other branch, and run `tsc` right after.
+
+- 2026-12-14: With "everyone can control" on, a listening party fell back to
+  the last song, paused, and the host's queue was gone. Each guest's queue held
+  one song, so when it ended their player stopped, and that stop was broadcast
+  as if they had pressed pause. Never broadcast a player change without knowing
+  who made it (see Listening parties, `playerIntent`). The server also dropped
+  states under 0.2 s apart without a word, which lost quick skips: limit a
+  socket with a burst budget, not a fixed gap.
+
 - 2026-12-13: My proposals' leaderboard showed another person as "you". It
   matched rows on `discord_username`, which is Discord's display name: two
   people can share one, and it is empty on password accounts. Match people by
@@ -1184,9 +1247,9 @@ entries that stop being true.
   header is the drag strip, and Sidebar drops its strips under a fullscreen
   terminal.
 
-- 2026-12-04: On `web`, `IS_MOBILE` is `IS_IOS || IS_ANDROID` (the native
-  builds), not phone browsers, so the first Discovery port showed phone
-  browsers the desktop layout. Phone layouts on `web` branch on
+- 2026-12-04: On `web`, `IS_MOBILE` goes by the device (user agent, so phone
+  and tablet browsers too), not by the window's width, and the first
+  Discovery port got the wrong layout from it. Phone layouts on `web` branch on
   `useIsMobile()`. A page that draws its own phone frame (compact bar,
   `LargeTitle inset="bar"`, a `pb-dock` scroller) must be on
   `MOBILE_SCROLL_UNDER` and `MOBILE_BLEED_TOP` in `App.tsx`, or `main` reserves

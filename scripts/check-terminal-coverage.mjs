@@ -51,7 +51,12 @@ const NOT_APPLICABLE = {
   'radioChatSocket.*': 'live 999 FM chat websocket; `fmchat say` posts through it',
   'versusSocket.*': 'live 1v1 match websocket for Wordle and HiLo; the queue is covered by `games versus` and the match plays on the Games page',
   'partySocket.startPartySocket': 'app startup: rejoins the party this device was in',
+  'partySync.startPartySync': 'app startup: follows the party and sends what this player does; `party` covers the rest',
   'partySocket.sendPartyState': 'sent by partySync whenever a controller plays, pauses or seeks; `party` drives the player, not the socket',
+  'partySocket.sendPartyQueue': 'sent by partySync whenever a controller’s up next changes; the queue commands drive the player, not the socket',
+  'devicesSocket.startDevicesSocket': 'opened by deviceSync while signed in; `devices` shows what it connects',
+  'devicesSocket.sendDeviceFrame': 'sent by deviceSync whenever the player changes; the player commands drive the player, not the socket',
+  'deviceSync.startDeviceSync': 'app startup: connects this player with the account’s other devices',
   // Loaders and wrappers over endpoints that have their own command.
   'juicewrldApi.listFilesRecursive': 'wrapper over /files/browse (ls, tree, find)',
   'juicewrldApi.listSubtree': 'wrapper over /files/browse (ls, tree, find)',

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { PartyIdentity, PartyMember, PartyMessage, PartyState } from '../lib/partyApi'
+import type { PartyIdentity, PartyMember, PartyMessage, PartyQueue, PartyState } from '../lib/partyApi'
 
 // The listening party this window is in, as the party socket last described
 // it. Written only by lib/partySocket.ts (and partySync.ts for `following`).
@@ -26,6 +26,8 @@ interface PartyStore {
   party: PartyInfo | null
   /** The last playback state the party agreed on. */
   state: PartyState | null
+  /** What plays next for the party; null until a controller shared it. */
+  queue: PartyQueue | null
   messages: PartyMessage[]
   pending: PartyPending[]
   /** A create or join is on its way. */
@@ -56,6 +58,7 @@ export const usePartyStore = create<PartyStore>(() => ({
   me: null,
   party: null,
   state: null,
+  queue: null,
   messages: [],
   pending: [],
   busy: null,

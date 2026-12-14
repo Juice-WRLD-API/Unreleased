@@ -312,6 +312,9 @@ interface AppState {
   // Pause when the output device disconnects mid-song and play again when it
   // is back (Player.tsx, lib/outputDisconnect). Device-local, like audioOutput.
   pauseOnDisconnect: boolean
+  // Show what the account's other devices play here, and let them control
+  // this one (lib/deviceSync). Device-local.
+  connectDevices: boolean
   // The player bar's seek bar as a waveform (WaveformSeek, lib/waveformApi),
   // with the playing song's timed comments above it and popping up as the
   // song reaches them. Per device.
@@ -778,6 +781,7 @@ interface AppActions {
   setCrossfade: (enabled: boolean, duration: number) => void
   setPauseFade: (enabled: boolean) => void
   setPauseOnDisconnect: (enabled: boolean) => void
+  setConnectDevices: (enabled: boolean) => void
   setSleepTimer: (endTimestamp: number | null) => void
   setAudioOutput: (deviceId: string) => void
   setAccentColor: (color: string) => void
@@ -2027,6 +2031,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   crossfadeDuration: ls.get<number>('crossfadeDuration') ?? 5,
   pauseFadeEnabled: ls.get<boolean>('pauseFadeEnabled') ?? false,
   pauseOnDisconnect: ls.get<boolean>('pauseOnDisconnect') ?? true,
+  connectDevices: ls.get<boolean>('connectDevices') ?? true,
   waveformSeek: ls.get<boolean>('waveformSeek') ?? true,
   seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
   commentPopups: ls.get<boolean>('commentPopups') ?? true,
@@ -2080,6 +2085,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
   setPauseFade: (enabled) => { set({ pauseFadeEnabled: enabled }); ls.set('pauseFadeEnabled', enabled); get()._scheduleProfilePush(['userSettings']) },
   setPauseOnDisconnect: (enabled) => { set({ pauseOnDisconnect: enabled }); ls.set('pauseOnDisconnect', enabled) },
+  setConnectDevices: (enabled) => { set({ connectDevices: enabled }); ls.set('connectDevices', enabled) },
   setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
   setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },
   setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },

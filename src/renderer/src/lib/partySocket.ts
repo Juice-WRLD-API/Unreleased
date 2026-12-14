@@ -1,10 +1,12 @@
 import {
   fetchPartyTicket,
+  isRunOutEcho,
   normalizePartyCode,
   partySocketUrl,
   PARTY_MAX_TEXT,
 } from './partyApi'
-import type { PartyIdentity, PartyMember, PartyMessage, PartySnapshot, PartyState } from './partyApi'
+import type { PartyIdentity, PartyMember, PartyMessage, PartyQueue, PartySnapshot, PartyState } from './partyApi'
+import { PartyLane } from './partyLane'
 import { showAppToast } from './appToast'
 import { getToken } from './userApi'
 import { mergePartyLines, usePartyStore } from '../store/partyStore'
@@ -90,6 +92,52 @@ function emitState(state: PartyState | null, fromSnapshot: boolean): void {
   for (const fn of stateListeners) {
     try { fn(state, fromSnapshot) } catch {}
   }
+}
+
+type QueueListener = (queue: PartyQueue | null) => void
+const queueListeners = new Set<QueueListener>()
+
+export function onPartyQueue(fn: QueueListener): () => void {
+  queueListeners.add(fn)
+  return () => { queueListeners.delete(fn) }
+}
+
+function emitQueue(queue: PartyQueue | null): void {
+  for (const fn of queueListeners) {
+    try { fn(queue) } catch {}
+  }
+}
+
+// ── the order frames count in ───────────────────────────────────────────────
+
+const stateLane = new PartyLane<PartyState>(takeState, () => { resendState(true) })
+const queueLane = new PartyLane<PartyQueue>((queue) => {
+  patch({ queue })
+  emitQueue(queue)
+})
+
+function takeState(state: PartyState): void {
+  const s = usePartyStore.getState()
+  if (isRunOutEcho(s.state, state)) {
+    // The server took it as the party's state; put ours back for everyone.
+    resendState()
+    return
+  }
+  patch({ state })
+  rememberCurrent()
+  emitState(state, false)
+}
+
+let resentUnanswered = false
+
+/** Send our last state again, where its song is by now. One that got no
+ *  answer is only repeated once, or a refused frame would go round forever. */
+function resendState(unanswered = false): void {
+  const s = usePartyStore.getState()
+  if (!s.state || !s.me || s.state.by !== s.me.id || (unanswered && resentUnanswered)) return
+  resentUnanswered = unanswered
+  const { track, playing, eq } = s.state
+  if (send({ type: 'state', track, playing, position: currentPosition(s.state), eq })) stateLane.noteSent()
 }
 
 // ── remembering the party on this device ────────────────────────────────────
@@ -213,6 +261,7 @@ function applySnapshot(p: PartySnapshot): void {
       createdAt: p.created_at,
     },
     state: p.state,
+    queue: p.queue ?? null,
     messages: mergePartyLines(sameParty ? prev.messages : [], p.messages ?? []),
     pending: sameParty ? prev.pending : [],
     busy: null,
@@ -221,8 +270,12 @@ function applySnapshot(p: PartySnapshot): void {
   })
   wanted = { code: p.code, host: false }
   memberRetries = 0
+  stateLane.restart(p.state?.at)
+  queueLane.restart(p.queue?.at)
+  resentUnanswered = false
   rememberCurrent()
   emitState(p.state, true)
+  emitQueue(p.queue ?? null)
 }
 
 function onFrame(frame: Frame): void {
@@ -260,11 +313,21 @@ function onFrame(frame: Frame): void {
       rememberCurrent()
       break
     case 'state':
-      patch({ state: (frame.state as PartyState) ?? null })
-      rememberCurrent()
-      emitState((frame.state as PartyState) ?? null, false)
+      if (frame.state) stateLane.take(frame.state as PartyState)
       break
-    case 'state.ok':
+    case 'state.ok': {
+      const at = Number(frame.at) || 0
+      // Our own state by the server's clock, as everyone else has it.
+      if (at && s.state && s.state.by === s.me?.id) patch({ state: { ...s.state, at } })
+      resentUnanswered = false
+      stateLane.noteAnswer(at)
+      break
+    }
+    case 'queue':
+      if (frame.queue) queueLane.take(frame.queue as PartyQueue)
+      break
+    case 'queue.ok':
+      queueLane.noteAnswer(Number(frame.at) || 0)
       break
     case 'chat': {
       const message = frame.message as PartyMessage
@@ -324,6 +387,12 @@ function onError(frame: Frame): void {
     return
   }
   if (code === 'auth_required') return
+  if (code === 'not_controller' || code === 'bad_state') {
+    // Ours didn't count: take what the party is really playing.
+    stateLane.noteAnswer(0)
+    queueLane.noteAnswer(0)
+    requestPartySync()
+  }
   showAppToast(detail)
 }
 
@@ -368,6 +437,8 @@ function open(): void {
     authed = false
     clearTimers()
     failOutbox()
+    stateLane.restart()
+    queueLane.restart()
     patch({ status: 'closed' })
     if (event.code === 4401) { stop('Sign in again to rejoin the party.'); return }
     scheduleReconnect()
@@ -394,7 +465,9 @@ function stop(error = ''): void {
   ws = null
   authed = false
   try { socket?.close() } catch {}
-  patch({ status: 'idle', party: null, state: null, messages: [], pending: [], busy: null, following: true, unread: 0, ...(error ? { error } : {}) })
+  stateLane.restart()
+  queueLane.restart()
+  patch({ status: 'idle', party: null, state: null, queue: null, messages: [], pending: [], busy: null, following: true, unread: 0, ...(error ? { error } : {}) })
   emitState(null, true)
 }
 
@@ -474,7 +547,20 @@ export function sendPartyState(state: { track: PartyState['track']; playing: boo
   if (ok) {
     // Our own copy, as the others will see it.
     patch({ state: { ...state, at: partyServerNow(), by: s.me.id } })
+    stateLane.noteSent()
     rememberCurrent()
+  }
+  return ok
+}
+
+/** Share what plays next. False when it couldn't go out. Older servers ignore it. */
+export function sendPartyQueue(queue: Pick<PartyQueue, 'tracks' | 'more'>): boolean {
+  const s = usePartyStore.getState()
+  if (!s.party || !s.me) return false
+  const ok = send({ type: 'queue', ...queue })
+  if (ok) {
+    patch({ queue: { ...queue, at: partyServerNow(), by: s.me.id } })
+    queueLane.noteSent()
   }
   return ok
 }
