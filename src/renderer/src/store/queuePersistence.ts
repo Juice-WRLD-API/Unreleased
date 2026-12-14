@@ -11,6 +11,10 @@ const SESSION_FIELDS = [
 ] as const
 type QueueSession = Pick<QueueSlice, typeof SESSION_FIELDS[number] | 'currentTime' | 'progress'>
 
+// Files only another of the account's devices has (lib/devicesApi.ts), shown
+// here while it plays. They can't be played back from a saved queue.
+const elsewhere = (track: Track): boolean => track.id.startsWith('elsewhere-')
+
 const record = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value)
 const text = (value: unknown): string => typeof value === 'string' ? value : ''
@@ -54,7 +58,7 @@ function saveSession(state: QueueSlice): boolean {
     version: 1,
     queue: state.queue.map(add), queueIndex: state.queueIndex,
     queueSongPool: state.queueSongPool?.map(add) ?? null,
-    playHistory: state.playHistory.map(add),
+    playHistory: state.playHistory.filter((track) => !elsewhere(track)).map(add),
     radioNext: state.radioNext ? add(state.radioNext) : null,
     currentTrack: state.currentTrack ? add(state.currentTrack) : null,
     queueFilter: state.queueFilter, queueSource: state.queueSource,
@@ -110,9 +114,10 @@ export function clearQueueSession(): void {
 // queue is an incomplete display mirror and must never overwrite the session.
 export function watchQueueSession(store: StoreApi<QueueSlice>): () => void {
   let lastPosition = 0
+  let unplayable = false
   const savePosition = (): void => {
     const state = store.getState()
-    if (!state.rememberQueue) return
+    if (!state.rememberQueue || unplayable) return
     ls.set(POSITION_KEY, { trackId: state.currentTrack?.id ?? null, queueIndex: state.queueIndex, time: state.currentTime })
     lastPosition = state.currentTime
   }
@@ -124,7 +129,10 @@ export function watchQueueSession(store: StoreApi<QueueSlice>): () => void {
       return
     }
     const changed = !prev.rememberQueue || SESSION_FIELDS.some((key) => state[key] !== prev[key])
-    if (changed && !saveSession(state)) clearQueueSession()
+    if (changed) {
+      unplayable = state.queue.some(elsewhere)
+      if (!unplayable && !saveSession(state)) clearQueueSession()
+    }
     // Position gets its own tiny record so playback doesn't serialize a large
     // queue four times a second. Pausing and closing flush the latest time.
     if (changed || state.isPlaying !== prev.isPlaying || Math.abs(state.currentTime - lastPosition) >= 5

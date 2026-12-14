@@ -120,6 +120,7 @@ import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
+import DevicesPanel from './components/DevicesPanel'
 import ServiceDownBanner from './components/ServiceDownBanner'
 import RatePrompt from './components/RatePrompt'
 import RunnerGame from './components/RunnerGame'
@@ -155,6 +156,7 @@ import { startLyricsJobWatch } from './lib/lyricsJobWatch'
 import { startOutageMonitor } from './lib/serviceStatus'
 import { startPartySocket } from './lib/partySocket'
 import { startPartySync } from './lib/partySync'
+import { startDeviceSync } from './lib/deviceSync'
 import { partyCodeFrom, takePartyInvite } from './lib/partyApi'
 import { closePartyDialog, openPartyDialog, usePartyStore } from './store/partyStore'
 import { takePlaylistInvite } from './lib/playlistInvitePending'
@@ -343,6 +345,9 @@ export default function App(): JSX.Element {
 
   // Listening parties: rejoin the one this browser was in, and keep the player in step.
   useEffect(() => { startPartySocket(); return startPartySync() }, [])
+
+  // Show and control what the account's other devices play, and the other way round.
+  useEffect(() => startDeviceSync(), [])
 
   // Complete Discord OAuth redirect, then load the public account
   useEffect(() => {
@@ -658,6 +663,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><DevicesPanel /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RunnerGame /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DebugRecordingPill /></ErrorBoundary>

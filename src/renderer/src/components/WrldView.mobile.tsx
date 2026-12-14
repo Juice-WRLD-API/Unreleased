@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom'
 import {
   Music, Radio, Search, SkipForward, ThumbsUp, ThumbsDown, X, ChevronDown, Play, Pause,
   SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume, Volume2, VolumeX,
-  MoreHorizontal, Heart, ListMusic, Trash2, History, SlidersHorizontal,
+  MoreHorizontal, Heart, ListMusic, MonitorSpeaker, Trash2, History, SlidersHorizontal,
   Layers, Loader2, RefreshCw, Settings2, AlignLeft, AlignCenter, MicVocal, MessageCircle, MessageSquareText,
 } from 'lucide-react'
+import { toggleDevicesPanel } from '../store/devicesStore'
+import { useDevicesAvailable, useElsewhereName } from './DevicesBarButton'
 import { lazyOverlay } from '../lib/lazyView'
 import { useStore, useStorePick } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -77,6 +79,8 @@ const LYRICS_SLIDE_OUT_MS = 300
    ══════════════════════════════════════════════════════════════════════════════ */
 
 export default function WrldView(): JSX.Element {
+  const devicesAvailable = useDevicesAvailable()
+  const elsewhere = useElsewhereName()
   const {
     currentTrack, currentTrackFull, account, theme, previousView, setActiveView,
     radioFmActive, setRadioFmActive, radioFmIsLive, radioFmNowPlaying,
@@ -536,6 +540,9 @@ export default function WrldView(): JSX.Element {
               light={textIsDark}
             />
             <ActionChip icon={SlidersHorizontal} label="EQ" onClick={toggleEqPanel} active={eqFxActive} light={textIsDark} />
+            {devicesAvailable && !radioFmActive && (
+              <ActionChip icon={MonitorSpeaker} label={elsewhere ? `Playing on ${elsewhere}` : 'Your devices'} onClick={() => toggleDevicesPanel()} active={!!elsewhere} light={textIsDark} />
+            )}
             {radioFmActive && (
               <ActionChip icon={MessageCircle} label="999 FM chat" onClick={() => openFmSheet('chat')} light={textIsDark} />
             )}

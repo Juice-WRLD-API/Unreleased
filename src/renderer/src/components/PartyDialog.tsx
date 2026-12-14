@@ -181,7 +181,7 @@ function NowPlayingCard({ state, hostName }: { state: PartyState | null; hostNam
       )}
       <p className="text-text-muted text-xs mt-3">
         {control
-          ? 'What you play is what everyone in the party hears.'
+          ? 'What you play is what everyone in the party hears, and your queue is the party’s.'
           : `${hostName} picks what plays. Pausing or playing something yourself takes you out of sync.`}
       </p>
     </section>

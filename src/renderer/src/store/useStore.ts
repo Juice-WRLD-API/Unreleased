@@ -260,6 +260,9 @@ interface AppState {
   // Ramp volume down briefly on pause (and back up on resume) instead of
   // cutting the audio off instantly.
   pauseFadeEnabled: boolean
+  // Show what the account's other devices play here, and let them control
+  // this one (lib/deviceSync). Device-local.
+  connectDevices: boolean
   // The player bar's seek bar as a waveform (WaveformSeek, lib/waveformApi),
   // with the playing song's timed comments above it and popping up as the
   // song reaches them. Phones show the markers on WRLD's scrubber only.
@@ -688,6 +691,7 @@ interface AppActions {
 
   setCrossfade: (enabled: boolean, duration: number) => void
   setPauseFade: (enabled: boolean) => void
+  setConnectDevices: (enabled: boolean) => void
   setSleepTimer: (endTimestamp: number | null) => void
   setAudioOutput: (deviceId: string) => void
   setAccentColor: (color: string) => void
@@ -1762,6 +1766,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   crossfadeEnabled: ls.get<boolean>('crossfadeEnabled') ?? false,
   crossfadeDuration: ls.get<number>('crossfadeDuration') ?? 5,
   pauseFadeEnabled: ls.get<boolean>('pauseFadeEnabled') ?? false,
+  connectDevices: ls.get<boolean>('connectDevices') ?? true,
   waveformSeek: ls.get<boolean>('waveformSeek') ?? true,
   seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
   commentPopups: ls.get<boolean>('commentPopups') ?? true,
@@ -1811,6 +1816,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     ls.set('crossfadeDuration', duration)
     get()._scheduleProfilePush(['userSettings'])
   },
+  setConnectDevices: (enabled) => { set({ connectDevices: enabled }); ls.set('connectDevices', enabled) },
   setPauseFade: (enabled) => { set({ pauseFadeEnabled: enabled }); ls.set('pauseFadeEnabled', enabled); get()._scheduleProfilePush(['userSettings']) },
   setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
   setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },

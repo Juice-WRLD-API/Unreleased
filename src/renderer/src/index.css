@@ -465,6 +465,14 @@ input[type='range']:active::-moz-range-thumb {
 .bar-tools > .bar-rule:first-child, .bar-rule + .bar-rule { display: none; }
 /* The right-hand buttons sit a little tighter than the transport. */
 .bar-tools .bar-tool { width: 1.75rem; height: 1.75rem; }
+/* Names the device that plays when there is room (DevicesBarButton). */
+@media (min-width: 1280px) {
+  .bar-tools .bar-device {
+    display: flex; align-items: center; gap: 0.375rem;
+    width: auto; max-width: 9.5rem; padding: 0 0.625rem; flex-shrink: 1; min-width: 1.75rem;
+  }
+  .bar-device > svg { flex: none; }
+}
 /* The heart and the ⋯ beside the title wait for a hover over the song (a
    liked song keeps its heart, an open menu keeps its button). */
 .bar-song-action { opacity: 0; transition: opacity 0.25s, color 0.2s; }

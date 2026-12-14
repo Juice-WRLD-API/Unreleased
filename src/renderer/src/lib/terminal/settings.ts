@@ -120,6 +120,7 @@ const SETTINGS: Setting[] = [
   bool('waveform-seek', 'Show the seek bar as a waveform', () => st().waveformSeek, (v) => st().setWaveformSeek(v)),
   bool('seek-comments', 'Show timed comments above the seek bar', () => st().seekBarComments, (v) => st().setSeekBarComments(v)),
   bool('comment-popups', 'Pop up timed comments as the song reaches them (wider screens)', () => st().commentPopups, (v) => st().setCommentPopups(v)),
+  bool('connect-devices', 'Show and control what your other devices play, and let them control this one', () => st().connectDevices, (v) => st().setConnectDevices(v)),
   bool('remember-queue', 'Restore the queue, current track and position on this device (paused)', () => st().rememberQueue, (v) => st().setRememberQueue(v)),
   bool('skip-silence', 'Skip silence', () => st().skipSilence, (v) => st().setSkipSilence(v)),
   bool('eq', 'Equalizer on', () => st().eqEnabled, (v) => st().setEqEnabled(v)),

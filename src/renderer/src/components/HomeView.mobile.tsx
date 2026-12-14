@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
+import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, MonitorSpeaker, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
 import { openPeopleList } from '../lib/peopleNav'
 import { useStore } from '../store/useStore'
 import * as userApi from '../lib/userApi'
@@ -10,6 +10,8 @@ import { useHomeData, HOME_ALBUMS_SHOWN } from '../hooks/useHomeData'
 import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
 import { hasChatAccess } from '../lib/chatAccess'
 import { openPartyDialog, usePartyStore } from '../store/partyStore'
+import { toggleDevicesPanel } from '../store/devicesStore'
+import { useDevicesAvailable, useElsewhereName } from './DevicesBarButton'
 import { formatPartyCode } from '../lib/partyApi'
 import OnThisDayTile from './OnThisDayTile'
 import { lazyOverlay } from '../lib/lazyView'
@@ -44,6 +46,21 @@ function PartyToolRow(): JSX.Element {
       label="Listening Party"
       sub={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
       onClick={() => openPartyDialog()}
+    />
+  )
+}
+
+function DevicesToolRow(): JSX.Element | null {
+  const available = useDevicesAvailable()
+  const name = useElsewhereName()
+  if (!available) return null
+  return (
+    <GroupedRow
+      icon={MonitorSpeaker}
+      iconColor={BLUE}
+      label="Your Devices"
+      sub={name ? `Playing on ${name}` : 'Play on your computer from here, and the other way round'}
+      onClick={() => toggleDevicesPanel()}
     />
   )
 }
@@ -432,6 +449,7 @@ export default function HomeViewMobile(): JSX.Element {
               {showTools && (
                 <>
                 <PartyToolRow />
+                <DevicesToolRow />
                 <GroupedRow
                   icon={MicVocal}
                   iconColor={PURPLE}
