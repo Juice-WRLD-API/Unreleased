@@ -7,9 +7,15 @@
 // twice; they only read counts for the songs they show. Components ask for a
 // song's count with useListeningCount, which keeps that id on the watch list
 // while mounted, so a Tracker only asks about the rows on screen.
+//
+// In the main window, heartbeats and count reads go over the devices socket
+// (devicesSocket.ts, backend playback_devices.py) whenever it is up, so an
+// open app costs no HTTP request every 30 s. HTTP is the fallback: before the
+// socket is up, on a server without socket presence, and in pop-outs.
 import { useEffect, useSyncExternalStore } from 'react'
 import { authedRequest } from './apiClient'
 import { routeUrl } from './apiServers'
+import { onPresenceSocket, presenceSocketReady, sendPresenceFrame } from './devicesSocket'
 import { getToken } from './userApi'
 import type { JWApiSong } from './juicewrldApi'
 
@@ -99,6 +105,8 @@ function askForMissingSoon(): void {
     missingTimer = null
     const unknown = watchList().filter((id) => !counts.has(id))
     if (!unknown.length || document.visibilityState !== 'visible') return
+    // The reply comes back as a socket event (startPresence takes it).
+    if (sendPresenceFrame({ type: 'presence.read', songs: unknown })) return
     getPresence(unknown).then(absorbCounts, () => {})
   }, 600)
 }
@@ -154,7 +162,13 @@ export function startPresence(current: () => PresenceBeat): { stop: () => void; 
     if (stopped || document.visibilityState !== 'visible') return
     if (timer) { clearTimeout(timer); timer = null }
     lastSent = Date.now()
-    sendPresenceBeat(current(), watchList()).then(absorbCounts, () => {}).finally(() => {
+    const beat = current()
+    // Over the socket the reply arrives as a `counts` event below.
+    if (sendPresenceFrame({ type: 'presence', client_id: presenceClientId(), song_id: beat.songId, watch: watchList() })) {
+      timer = setTimeout(beatNow, BEAT_MS)
+      return
+    }
+    sendPresenceBeat(beat, watchList()).then(absorbCounts, () => {}).finally(() => {
       if (!stopped && !timer) timer = setTimeout(beatNow, BEAT_MS)
     })
   }
@@ -164,21 +178,34 @@ export function startPresence(current: () => PresenceBeat): { stop: () => void; 
     else if (timer) { clearTimeout(timer); timer = null }
   }
 
+  // A song change: report it soon, but never more than every 5 s.
+  const nudge = (): void => {
+    if (stopped) return
+    const wait = Math.max(0, 5000 - (Date.now() - lastSent))
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(beatNow, wait)
+  }
+
+  const offSocket = onPresenceSocket((event) => {
+    if (stopped) return
+    if (event.type === 'counts') absorbCounts(event)
+    // The socket is (back) up: move the next beat onto it.
+    else nudge()
+  })
+
   document.addEventListener('visibilitychange', onVisibility)
-  beatNow()
+  // The socket usually comes up within a second or two of launch; give it a
+  // moment so the first beat doesn't go over HTTP.
+  if (presenceSocketReady()) beatNow()
+  else timer = setTimeout(beatNow, 3000)
   return {
     stop: () => {
       stopped = true
       isMain = false
       if (timer) clearTimeout(timer)
+      offSocket()
       document.removeEventListener('visibilitychange', onVisibility)
     },
-    // A song change: report it soon, but never more than every 5 s.
-    nudge: () => {
-      if (stopped) return
-      const wait = Math.max(0, 5000 - (Date.now() - lastSent))
-      if (timer) clearTimeout(timer)
-      timer = setTimeout(beatNow, wait)
-    },
+    nudge,
   }
 }

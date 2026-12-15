@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.189** · updated 2026-12-14. Bump the version and date whenever you
+**Version 1.190** · updated 2026-12-14. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -792,7 +792,14 @@ now**: presence lives in Redis (`juicewrld/presence.py`, 75 s TTL, memory
 fallback), fed by one heartbeat from the main window only (`startPresence`
 in `App`: every 30 s while visible, plus on song change); pop-outs and
 other surfaces read through `useListeningCount`, which shares one store
-and batches the ids it watches. The app shows no online-now count (taken
+and batches the ids it watches. The heartbeats and count reads go over the
+playback devices socket (`presence` / `presence.read` frames, backend
+docs/49 "Presence") whenever it is up, with `POST /presence/` only as the
+fallback, so the main window keeps that socket open signed out too:
+`devicesSocket.ts` signs it in as a device only when `wanted()`, and
+`presenceSocketReady` holds beats back until it has (or won't), so nobody
+counts twice. Deploy the backend before the app: a server without it
+closes the signed-out socket after 10 s. The app shows no online-now count (taken
 off Home on 2026-12-10, the user's call); only the terminal's `listening`
 prints it. Never beat from a second
 window or a component, or a person counts twice. **Also played** comes from

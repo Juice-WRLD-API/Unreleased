@@ -56,7 +56,8 @@ const NOT_APPLICABLE = {
   'partySync.startPartySync': 'app startup: follows the party and sends what this player does; `party` covers the rest',
   'partySocket.sendPartyState': 'sent by partySync whenever a controller plays, pauses or seeks; `party` drives the player, not the socket',
   'partySocket.sendPartyQueue': 'sent by partySync whenever a controller’s up next changes; the queue commands drive the player, not the socket',
-  'devicesSocket.startDevicesSocket': 'opened by deviceSync while signed in; `devices` shows what it connects',
+  'devicesSocket.startDevicesSocket': 'opened by deviceSync in the main window (signed in as the device only when connect-devices is on); `devices` shows what it connects',
+  'devicesSocket.sendPresenceFrame': 'the main window\'s listening-now heartbeats over the devices socket; `listening` reads the same counts over HTTP',
   'devicesSocket.sendDeviceFrame': 'sent by deviceSync whenever the player changes; the player commands drive the player, not the socket',
   'deviceSync.startDeviceSync': 'app startup: connects this player with the account’s other devices',
   // Loaders and wrappers over endpoints that have their own command.

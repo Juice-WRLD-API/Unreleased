@@ -4,9 +4,13 @@ import { getToken } from './userApi'
 import { useDevicesStore } from '../store/devicesStore'
 import { IS_FLOAT_WINDOW, useStore } from '../store/useStore'
 
-// The socket that connects the account's devices (/ws/connect/). Open in the
-// main window while signed in, unless the setting is off. What the frames
-// mean for the player is in deviceSync.ts.
+// The socket that connects the account's devices (/ws/connect/). What the
+// frames mean for the player is in deviceSync.ts.
+//
+// It also carries the "listening now" heartbeats (presenceApi.ts), so it is
+// open in the main window whenever the app runs, signed in or not. It signs
+// in as this device only while signed in with the setting on; otherwise it
+// carries presence alone, and devicesStore stays 'off'.
 
 const RECONNECT_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000]
 // A server that never let us in may not have this socket yet.
@@ -14,6 +18,12 @@ const UNKNOWN_DELAYS_MS = [3000, 15000, 60000, 300000]
 const PING_MS = 25_000
 
 type Frame = { type?: string; [key: string]: unknown }
+
+/** Presence over this socket: `ready` once heartbeats can go out here, then
+ *  every count reply. */
+export type PresenceSocketEvent =
+  | { type: 'ready' }
+  | { type: 'counts'; online: number; songs: Record<string, number>; ttl: number }
 
 export type DeviceEvent =
   | { type: 'welcome' | 'playback' | 'take' | 'report' }
@@ -27,6 +37,9 @@ export type DeviceEvent =
 let ws: WebSocket | null = null
 let authed = false
 let everWorked = false
+// The server said hello with `presence`: it takes heartbeats on this socket.
+let presenceOn = false
+let presenceEverWorked = false
 let attempt = 0
 let retryTimer: ReturnType<typeof setTimeout> | null = null
 let pingTimer: ReturnType<typeof setInterval> | null = null
@@ -43,6 +56,37 @@ export function onDeviceEvent(fn: (event: DeviceEvent) => void): () => void {
 function tell(event: DeviceEvent): void {
   for (const fn of listeners) {
     try { fn(event) } catch (e) { console.error(e) }
+  }
+}
+
+const presenceListeners = new Set<(event: PresenceSocketEvent) => void>()
+
+export function onPresenceSocket(fn: (event: PresenceSocketEvent) => void): () => void {
+  presenceListeners.add(fn)
+  return () => { presenceListeners.delete(fn) }
+}
+
+function tellPresence(event: PresenceSocketEvent): void {
+  for (const fn of presenceListeners) {
+    try { fn(event) } catch (e) { console.error(e) }
+  }
+}
+
+/** Heartbeats can go over the socket: the server takes them, and the socket
+ *  has signed in already or isn't going to (so a beat never counts as the
+ *  device and then again as the account). */
+export function presenceSocketReady(): boolean {
+  return presenceOn && ws?.readyState === WebSocket.OPEN && (authed || !wanted())
+}
+
+/** A `presence` or `presence.read` frame. False when it couldn't go out. */
+export function sendPresenceFrame(frame: Record<string, unknown>): boolean {
+  if (!presenceSocketReady()) return false
+  try {
+    ws!.send(JSON.stringify(frame))
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -99,6 +143,22 @@ function onFrame(frame: Frame): void {
   switch (frame.type) {
     case 'hello':
       if (typeof frame.server === 'number') offsetMs = frame.server - Date.now()
+      presenceOn = frame.presence === true
+      if (presenceOn) presenceEverWorked = true
+      if (presenceOn && !wanted()) {
+        // Keeps a socket that won't sign in open past the server's sign-in
+        // deadline, even while the window is hidden and sends no heartbeats.
+        try { ws?.send(JSON.stringify({ type: 'presence.read', songs: [] })) } catch {}
+        tellPresence({ type: 'ready' })
+      }
+      break
+    case 'presence':
+      tellPresence({
+        type: 'counts',
+        online: Number(frame.online) || 0,
+        songs: (frame.songs as Record<string, number>) ?? {},
+        ttl: Number(frame.ttl) || 0,
+      })
       break
     case 'pong':
       if (typeof frame.t === 'number' && typeof frame.server === 'number') sampleClock(frame.t, frame.server)
@@ -117,6 +177,7 @@ function onFrame(frame: Frame): void {
       setTimeout(pingClock, 400)
       setTimeout(pingClock, 1200)
       tell({ type: 'welcome' })
+      if (presenceOn) tellPresence({ type: 'ready' })
       break
     case 'playback':
     case 'take':
@@ -152,9 +213,15 @@ function onFrame(frame: Frame): void {
 
 // ── connection ──────────────────────────────────────────────────────────────
 
+/** Signed in as this device: signed in, with the setting on. */
 function wanted(): boolean {
   const s = useStore.getState()
   return !IS_FLOAT_WINDOW && s.connectDevices && !!s.account && !!getToken()
+}
+
+/** The socket itself: the main window, for presence if nothing else. */
+function socketWanted(): boolean {
+  return started && !IS_FLOAT_WINDOW
 }
 
 function clearTimers(): void {
@@ -176,9 +243,9 @@ async function introduce(socket: WebSocket): Promise<void> {
 }
 
 function connect(): void {
-  if (ws || !wanted()) return
+  if (ws || !socketWanted()) return
   clearTimers()
-  patch({ status: 'connecting' })
+  if (wanted()) patch({ status: 'connecting' })
   let socket: WebSocket
   try {
     socket = new WebSocket(devicesSocketUrl())
@@ -188,10 +255,11 @@ function connect(): void {
   }
   ws = socket
   authed = false
+  presenceOn = false
   socket.onopen = () => {
     if (ws !== socket) return
     pingTimer = setInterval(pingClock, PING_MS)
-    void introduce(socket)
+    if (wanted()) void introduce(socket)
   }
   socket.onmessage = (event) => {
     if (ws !== socket || typeof event.data !== 'string') return
@@ -203,17 +271,20 @@ function connect(): void {
     if (ws !== socket) return
     ws = null
     authed = false
+    presenceOn = false
     clearTimers()
-    patch({ status: 'closed' })
-    tell({ type: 'closed' })
+    if (useDevicesStore.getState().status !== 'off') {
+      patch({ status: 'closed' })
+      tell({ type: 'closed' })
+    }
     retryLater()
   }
   socket.onerror = () => {}
 }
 
 function retryLater(): void {
-  if (retryTimer || !wanted()) return
-  const delays = everWorked ? RECONNECT_DELAYS_MS : UNKNOWN_DELAYS_MS
+  if (retryTimer || !socketWanted()) return
+  const delays = everWorked || presenceEverWorked ? RECONNECT_DELAYS_MS : UNKNOWN_DELAYS_MS
   const delay = delays[Math.min(attempt, delays.length - 1)]
   attempt += 1
   retryTimer = setTimeout(() => { retryTimer = null; connect() }, delay)
@@ -226,6 +297,7 @@ function disconnect(): void {
   const socket = ws
   ws = null
   authed = false
+  presenceOn = false
   try { socket?.close() } catch {}
   tell({ type: 'off' })
   patch({ status: 'off', devices: [], active: null, state: null, queue: null })
@@ -240,7 +312,8 @@ export function renameThisDevice(name: string): void {
 
 let started = false
 
-/** Keep the socket open whenever this device should be connected. */
+/** Keep the socket open in the main window, signed in as this device whenever
+ *  it should be. */
 export function startDevicesSocket(): () => void {
   if (started || IS_FLOAT_WINDOW) return () => {}
   started = true
@@ -248,12 +321,20 @@ export function startDevicesSocket(): () => void {
   const unsubscribe = useStore.subscribe((s, prev) => {
     if (s.account?.id === prev.account?.id && s.connectDevices === prev.connectDevices) return
     // Signed out, switched off, or another account: not with these devices.
+    // Leaving closes the socket; a new one opens for presence.
     if (useDevicesStore.getState().status !== 'off') disconnect()
-    connect()
+    const socket = ws
+    if (socket && !authed && wanted()) {
+      // Signed in (or switched on) while carrying presence alone: sign this
+      // socket in rather than opening another. A socket still opening signs
+      // in from onopen.
+      patch({ status: 'connecting' })
+      if (socket.readyState === WebSocket.OPEN) void introduce(socket)
+    } else connect()
   })
   // A phone drops its sockets in the background; don't wait out the backoff.
   const wake = (): void => {
-    if (document.visibilityState === 'hidden' || ws || !everWorked) return
+    if (document.visibilityState === 'hidden' || ws || !(everWorked || presenceEverWorked)) return
     attempt = 0
     connect()
   }
