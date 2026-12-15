@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ModalOverlay } from './Modal'
-import { X, Loader2, AlertCircle, Fingerprint, Check, Globe } from 'lucide-react'
+import { X, Loader2, AlertCircle, Fingerprint, Check } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { accountDisplayName, errorMessage } from '../lib/format'
 import * as userApi from '../lib/userApi'
@@ -330,38 +330,27 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
           )}
 
           {step === 'form' && (<>
-            {canWebsiteLogin && (<>
-              <button
-                onClick={() => void startWebsiteLogin()}
-                disabled={busy}
-                className={primaryBtn}
-              >
-                {browserBusy ? <Loader2 size={16} className="animate-spin" /> : <Globe size={17} />}
-                Sign in with browser
-              </button>
-              {browserWaiting && (
-                <div className="space-y-2.5 px-3 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted,rgba(255,255,255,0.05))] text-xs">
-                  <div className="flex items-start gap-2 text-text-secondary">
-                    <Loader2 size={13} className="animate-spin shrink-0 mt-0.5" />
-                    Finish signing in on the website in your browser. This window picks it up when you&apos;re done.
-                  </div>
-                  <div className="flex items-center justify-end gap-3">
-                    <button type="button" onClick={() => cancelWebsiteLogin()} className="text-text-muted hover:text-text-primary transition-colors">
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              )}
-            </>)}
-            {!canWebsiteLogin && (<>
             <button
-              onClick={() => void startDiscord()}
+              onClick={() => void (canWebsiteLogin ? startWebsiteLogin() : startDiscord())}
               disabled={busy}
               className="w-full py-2.5 rounded-xl bg-[#5865F2] hover:bg-[#4752c4] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              {discordBusy ? <Loader2 size={16} className="animate-spin" /> : <DiscordGlyph />}
+              {(discordBusy || browserBusy) ? <Loader2 size={16} className="animate-spin" /> : <DiscordGlyph />}
               Continue with Discord
             </button>
+            {browserWaiting && (
+              <div className="space-y-2.5 px-3 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted,rgba(255,255,255,0.05))] text-xs">
+                <div className="flex items-start gap-2 text-text-secondary">
+                  <Loader2 size={13} className="animate-spin shrink-0 mt-0.5" />
+                  Finish signing in on the website in your browser. This window picks it up when you&apos;re done.
+                </div>
+                <div className="flex items-center justify-end gap-3">
+                  <button type="button" onClick={() => cancelWebsiteLogin()} className="text-text-muted hover:text-text-primary transition-colors">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             {discordWaiting && (
               <div className="space-y-2.5 px-3 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted,rgba(255,255,255,0.05))] text-xs">
                 <div className="flex items-start gap-2 text-text-secondary">
@@ -382,7 +371,6 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
                 </div>
               </div>
             )}
-            </>)}
             {mode === 'login' && passkeyReady && (
               <button onClick={() => void startPasskey()} disabled={busy} className={secondaryBtn}>
                 {passkeyBusy ? <Loader2 size={16} className="animate-spin" /> : <Fingerprint size={17} />}
