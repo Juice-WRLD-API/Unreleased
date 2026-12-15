@@ -1,14 +1,16 @@
-import { useEffect, useRef, useState, Suspense, lazy } from 'react'
+import { useEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
 import { setToken, getToken } from './lib/userApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, isStandalonePWA } from './lib/platform'
 import { applySeo } from './lib/seo'
 import { orderedNavItems, isNavItemVisible } from './lib/navItems'
+import { hasChatAccess } from './lib/chatAccess'
 import { useIsMobile, isMobileViewport } from './hooks/useIsMobile'
 import ViewSkeleton from './components/ViewSkeleton'
 import { ViewType } from './types'
 import { ADMIN_PATH_TABS } from './hooks/useAdminQueue'
+import ViewFade from './components/ViewFade'
 
 // Minimum gap between window-focus-triggered refetches (playlists, news) -
 // alt-tabbing back and forth shouldn't refire a request on every focus event.
@@ -20,14 +22,15 @@ const FOCUS_REFRESH_MIN_INTERVAL_MS = 60 * 1000
 // Wordle play audio, so those are left to remount.
 const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin', 'playlists', 'settings', 'chat']
 
-// Footprint of the floating nav pill (40px icons + 6px padding each side + the
-// 12px inset AutoHideNav wraps it in), reserved on the edge the pill sits on.
-const PILL_RESERVE_STYLE: Record<string, React.CSSProperties> = {
-  top: { paddingTop: 'calc(var(--top-inset) + 4.75rem)' },
-  bottom: { paddingBottom: '4.75rem' },
-  left: { paddingLeft: '4.75rem' },
-  right: { paddingRight: '4.75rem' },
-}
+// Mobile views that run their scrollers under the floating glass dock (tab bar
+// + mini player) and pad their own ends for it (.pb-dock). Every other view
+// gets that room reserved on `main` instead, so its layout ends above the dock
+// exactly as it did when the dock took up space in the column.
+const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs']
+// Of those, the ones whose large title draws under the status bar: their own
+// nav bar pads itself by --top-inset (mobile/NavBar). Tracker and Files keep
+// the reserved strip - their search and tabs stay pinned at the top.
+const MOBILE_BLEED_TOP: ViewType[] = ['home', 'playlists', 'settings', 'stats', 'docs']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -61,7 +64,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
   if (pathname === '/thank-you') return 'thanks'
-  if (pathname === '/settings') return 'settings'
+  // Desktop shows Settings as a modal over Home (the store opens it from the URL).
+  if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
   if (pathname === '/terminal') return 'terminal'
   if (pathname.startsWith('/shared/')) return 'shared-playlist'
@@ -80,16 +84,18 @@ import LastfmScrobbler from './components/LastfmScrobbler'
 import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
 import BroadcastNotifier from './components/BroadcastNotifier'
+import AppToastHost from './components/AppToastHost'
+import DebugRecordingPill from './components/DebugRecorder'
+import { useDebugLogViewer } from './lib/debugLog'
 import ChatNotificationBanner from './components/ChatNotificationBanner'
 import ReportModal from './components/ReportModal'
 import InstallPrompt from './components/InstallPrompt'
 import CookieNotice from './components/CookieNotice'
 import DonationNotice from './components/DonationNotice'
 import Player from './components/Player'
-import NowPlaying from './components/NowPlaying'
-import QueuePanel from './components/QueuePanel'
+import SidePanels from './components/SidePanels'
 import ErrorBoundary from './components/ErrorBoundary'
-import { lazyOverlay } from './lib/lazyView'
+import { lazyOverlay, lazyView } from './lib/lazyView'
 import SandboxNotch from './components/SandboxNotch'
 import MoreNavSheet from './components/MoreNavSheet'
 
@@ -112,14 +118,21 @@ import { useChatBootstrap } from './hooks/useChatBootstrap'
 // shipped to every visitor in the startup bundle.
 import { UserCardHost } from './components/chat/UserCard'
 const UserAuthModal = lazyOverlay(() => import('./components/UserAuthModal'))
-const LoginApprovalPrompt = lazy(() => import('./components/LoginApprovalPrompt'))
+const DebugLogViewer = lazyView(() => import('./components/DebugLogViewer'))
+const RecognitionModal = lazyView(() => import('./components/RecognitionModal'))
+const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
+// Donors and administrators only - fetched the first time it opens.
+const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
+const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
+const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
 const GlobalSongInfoHost = lazyOverlay(async () => ({ default: (await import('./components/SongInfoModal')).GlobalSongInfoHost }))
 
 export default function App(): JSX.Element {
-  const { showNowPlaying, showQueue, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId } = useStorePick(
-    'showNowPlaying', 'showQueue', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId')
+  const showRecognition = useStore((s) => s.showRecognition)
+  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, showNotifications, setShowNotifications, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId } = useStorePick(
+    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'showNotifications', 'setShowNotifications', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId')
   // What renders behind WRLD - WRLD is a full-screen overlay on top of
   // wherever you were (Spotify-style "now playing" sheet), not a real nav
   // destination, so dragging it down should reveal that page like a curtain
@@ -139,11 +152,9 @@ export default function App(): JSX.Element {
   }
   const heldView = heldViewRef.current
   const isMobile = useIsMobile()
-  // Keep the panel mounted after its first open instead of unmounting on
-  // close - unmounting destroyed every cover <img>, so reopening the queue
-  // made them all reload/re-decode from scratch instead of just reappearing.
-  const [queueEverOpened, setQueueEverOpened] = useState(showQueue)
-  useEffect(() => { if (showQueue) setQueueEverOpened(true) }, [showQueue])
+  const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
+  const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
+  const coverArtOpen = useStore((s) => s.coverArtModal !== null)
   useThemeEffects()
   useChatBootstrap()
   // Seed auth token from env in local dev only - import.meta.env.DEV is false in production
@@ -249,13 +260,20 @@ export default function App(): JSX.Element {
   // Driven by the user's own menu (order + show/hide), not a fixed list: a
   // tab they've hidden isn't somewhere they navigate, so downloading it would
   // be pure waste. Capped, and skipped entirely on Data Saver / 2G - see
-  // preloadView. The active view is already loaded by definition.
+  // preloadView. The active view is already loaded by definition. Staff-only
+  // tabs (Chat) count once the account resolves as staff, same as the Sidebar.
+  const chatAllowed = useStore((s) => hasChatAccess(s.account))
   useEffect(() => runWhenIdle(() => {
-    orderedNavItems(navOrder)
+    orderedNavItems(navOrder, chatAllowed)
       .filter((i) => isNavItemVisible(i, navVisibility, false) && i.view !== activeView)
       .slice(0, 4)
       .forEach((i) => preloadView(i.view))
-  }, 4000), [navOrder, navVisibility, activeView])
+  }, 4000), [navOrder, navVisibility, activeView, chatAllowed])
+
+  // Settings is a nav control, not a nav item, so the pass above never warms
+  // it - and on mobile the only other warm-up is pointerdown, which buys a few
+  // tens of ms. It's reachable from every view, so warm it unconditionally.
+  useEffect(() => runWhenIdle(() => preloadView('settings'), 4000), [])
 
   // The terminal is hidden from the nav by default, so the pass above never
   // warms it - but admins reach it by hotkey, where a chunk download would
@@ -270,7 +288,50 @@ export default function App(): JSX.Element {
   // loadAccount returns early. No-op until the reporting endpoints exist.
   useEffect(() => { useStore.getState()._flushReports() }, [])
 
-  const pillReserve = !isMobile && navStyle === 'pill' && !autoHideNav
+  const account = useStore((s) => s.account)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const port = params.get('app_port')
+    const nonce = params.get('app_nonce')
+    if (port && nonce && /^\d{2,5}$/.test(port)) {
+      try {
+        sessionStorage.setItem('app_login_port', port)
+        sessionStorage.setItem('app_login_nonce', nonce)
+      } catch {}
+    }
+  }, [])
+
+  useEffect(() => {
+    let port: string | null = null
+    let nonce: string | null = null
+    try {
+      port = sessionStorage.getItem('app_login_port')
+      nonce = sessionStorage.getItem('app_login_nonce')
+    } catch {}
+    if (!port || !nonce) return
+    if (account) {
+      const token = getToken()
+      if (!token) return
+      try {
+        sessionStorage.removeItem('app_login_port')
+        sessionStorage.removeItem('app_login_nonce')
+        sessionStorage.removeItem('app_login_started')
+      } catch {}
+      const back = new URL(`http://127.0.0.1:${port}/auth/token`)
+      back.searchParams.set('token', token)
+      back.searchParams.set('nonce', nonce)
+      window.location.href = back.toString()
+      return
+    }
+    if (!getToken() && !sessionStorage.getItem('app_login_started')) {
+      try { sessionStorage.setItem('app_login_started', '1') } catch {}
+      void useStore.getState().loginWithDiscord().catch(() => {
+        try { sessionStorage.removeItem('app_login_started') } catch {}
+        setShowUserAuth(true)
+      })
+    }
+  }, [account, setShowUserAuth])
 
   return (
     <UserCardHost>
@@ -284,7 +345,7 @@ export default function App(): JSX.Element {
           : 'flex-row'
       }`}>
         {!isMobile && (autoHideNav || navStyle === 'pill')
-          ? <AutoHideNav position={sidebarPosition} autoHide={autoHideNav} pill={navStyle === 'pill'}><Sidebar /></AutoHideNav>
+          ? <AutoHideNav position={sidebarPosition} autoHide={autoHideNav && navStyle !== 'pill'} pill={navStyle === 'pill'}><Sidebar /></AutoHideNav>
           : <Sidebar />}
         <main
           className="flex-1 overflow-hidden flex flex-col relative"
@@ -306,17 +367,18 @@ export default function App(): JSX.Element {
           // needed there.
           // Mobile's nav bar is bottom-only (no per-platform top option any
           // more - see BottomNav), so on mobile this only ever depends on
-          // heroBleedTop. sidebarPosition still gates it on desktop, where
-          // Sidebar itself can sit at the top and already reserves the space.
+          // heroBleedTop and the large-title views (MOBILE_BLEED_TOP).
+          // sidebarPosition still gates it on desktop, where Sidebar itself
+          // can sit at the top and already reserves the space.
           //
-          // A pill that stays visible floats over the page instead of taking
-          // layout space like the docked bar, so reserve its footprint (icons +
-          // padding + the wrapper's inset) on the edge it sits on or it covers
-          // whatever is at that edge - e.g. the Games tab's game switcher.
+          // The bottom: the mobile dock floats over `main` rather than
+          // sitting under it, so views that don't scroll beneath it get its
+          // height reserved here instead.
           style={{
-            ...((isMobile || sidebarPosition !== 'top' || autoHideNav || navStyle === 'pill') && !heroBleedTop
-              ? { paddingTop: 'var(--top-inset)' } : {}),
-            ...(pillReserve ? PILL_RESERVE_STYLE[sidebarPosition] : {}),
+            paddingTop: (isMobile || sidebarPosition !== 'top' || autoHideNav || navStyle === 'pill') && !heroBleedTop
+              && !(isMobile && MOBILE_BLEED_TOP.includes(bgView))
+              ? 'var(--top-inset)' : undefined,
+            paddingBottom: isMobile && !MOBILE_SCROLL_UNDER.includes(bgView) ? 'var(--dock-h)' : undefined,
           }}
         >
           <div className="flex-1 overflow-hidden flex">
@@ -325,18 +387,20 @@ export default function App(): JSX.Element {
             {/* Holdable views live in their own keyed slots so toggling between
                 "shown" and "hidden under the terminal" never remounts them.
                 `contents` keeps the wrapper out of the flex layout. */}
+            {/* ViewFade: each view fades/lifts in as it comes on screen. */}
             {HOLD_UNDER_TERMINAL.map((v) => (bgView === v || heldView === v) && (
-              <div key={v} className={bgView === v ? 'contents' : 'hidden'}>
+              <ViewFade key={v} active={bgView === v}>
                 {v === 'editor' ? <EditorPage />
                   : v === 'contributor' ? <ContributorPage />
                   : v === 'albums-admin' ? <AlbumsAdminView />
                   : v === 'playlists' ? <PlaylistsView />
                   : v === 'settings' ? <Settings />
                   : <ChatView />}
-              </div>
+              </ViewFade>
             ))}
-            {HOLD_UNDER_TERMINAL.includes(bgView) ? null
-              : bgView === 'home' ? <HomeView />
+            {!HOLD_UNDER_TERMINAL.includes(bgView) && (
+            <ViewFade key={bgView} active>
+              {bgView === 'home' ? <HomeView />
               : bgView === 'api-tracker' ? <ApiTrackerView />
               : bgView === 'api-files' ? <ApiFilesView />
               : bgView === 'contributor-profile' ? <ContributorProfileView />
@@ -358,6 +422,8 @@ export default function App(): JSX.Element {
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}
+            </ViewFade>
+            )}
             </Suspense>
           </ErrorBoundary>
             {/* WRLD is a full-screen overlay on top of bgView above, not a
@@ -367,38 +433,36 @@ export default function App(): JSX.Element {
             {activeView === 'wrld' && (
               <ErrorBoundary>
                 <Suspense fallback={null}>
-                  <div className="absolute inset-0 z-30">
-                    {/* No compensation needed for main's padding here: an
-                        absolutely positioned element's offsets resolve
-                        against its containing block's padding edge, which
-                        sits BEFORE (outside) that padding - so `inset-0`
-                        already reaches the true top of `main` regardless of
-                        whatever padding-top `main` itself has. (An earlier
-                        version of this added a negative top offset to
-                        "compensate," which was wrong and clipped the top of
-                        WRLD - including its header row - behind `main`'s
-                        own overflow-hidden.) */}
+                  <div
+                    // Mobile: pinned over the whole shell, not just `main`,
+                    // so it covers the mini player and BottomNav too - both
+                    // stay mounted underneath instead of being hidden while
+                    // WRLD is open. Hiding them made `main` grow to full
+                    // height for WRLD, so the curtain-drag revealed the page
+                    // with no nav bar, and the bar (and the page reflowing to
+                    // make room for it) only came back once collapse() ran
+                    // after the slide-out. Sized off --app-height, same as
+                    // .app-shell itself.
+                    //
+                    // Desktop: no compensation needed for main's padding
+                    // here: an absolutely positioned element's offsets
+                    // resolve against its containing block's padding edge,
+                    // which sits BEFORE (outside) that padding - so `inset-0`
+                    // already reaches the true top of `main` regardless of
+                    // whatever padding-top `main` itself has. (An earlier
+                    // version of this added a negative top offset to
+                    // "compensate," which was wrong and clipped the top of
+                    // WRLD - including its header row - behind `main`'s own
+                    // overflow-hidden.)
+                    className={isMobile ? 'fixed inset-x-0 top-0 z-30' : 'absolute inset-0 z-30'}
+                    style={isMobile ? { height: 'var(--app-height)' } : undefined}
+                  >
                     <WrldView />
                   </div>
                 </Suspense>
               </ErrorBoundary>
             )}
-            {/* Desktop only - on mobile the WRLD tab is the only "now playing"
-                screen (the mini player expands straight into it), so this
-                would only ever be a redundant second one. Nothing on mobile
-                can actually open it (its trigger button lives in the
-                desktop-only bottom bar), but excluding it here is the real
-                guarantee rather than relying on that. */}
-            {!isMobile && showNowPlaying && activeView !== 'wrld' && <ErrorBoundary><NowPlaying /></ErrorBoundary>}
-            {queueEverOpened && (
-              <ErrorBoundary>
-                {/* flex so QueuePanel stretches to the full height; a plain
-                    block wrapper let it collapse to its content height. */}
-                <div className="flex shrink-0" style={showQueue && activeView !== 'wrld' ? undefined : { display: 'none' }}>
-                  <QueuePanel />
-                </div>
-              </ErrorBoundary>
-            )}
+            <SidePanels nowPlaying={!isMobile && showNowPlaying && activeView !== 'wrld'} queue={showQueue && activeView !== 'wrld'} />
           </div>
         </main>
       </div>
@@ -417,17 +481,34 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><DebugRecordingPill /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ChatNotificationBanner /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BottomNav /></ErrorBoundary>
       <ErrorBoundary fallback={null}><MoreNavSheet /></ErrorBoundary>
+      {showSettings && !isMobile && (
+        <ErrorBoundary variant="overlay" onDismiss={() => setShowSettings(false)}>
+          <Suspense fallback={null}><Settings /></Suspense>
+        </ErrorBoundary>
+      )}
       {showDiagnostics && (
         <ErrorBoundary variant="overlay" onDismiss={() => setShowDiagnostics(false)}>
           <Suspense fallback={null}><DiagnosticsModal /></Suspense>
         </ErrorBoundary>
       )}
+      {debugLogOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useDebugLogViewer.getState().close()}>
+          <Suspense fallback={null}><DebugLogViewer /></Suspense>
+        </ErrorBoundary>
+      )}
       {showUploadManager && (
         <ErrorBoundary variant="overlay" onDismiss={() => setShowUploadManager(false)}>
           <UploadManager />
+        </ErrorBoundary>
+      )}
+      {showNotifications && (
+        <ErrorBoundary variant="overlay" onDismiss={() => setShowNotifications(false)}>
+          <NotificationCenter />
         </ErrorBoundary>
       )}
       {showUserAuth && (
@@ -438,6 +519,17 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><Suspense fallback={null}><LoginApprovalPrompt /></Suspense></ErrorBoundary>
       <ErrorBoundary variant="overlay"><ReportModal /></ErrorBoundary>
       {bulkEdit && <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>}
+      {lyricsGenOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useStore.getState().closeLyricsGen()}>
+          <LyricsGenModal />
+        </ErrorBoundary>
+      )}
+      {coverArtOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useStore.getState().closeCoverArtSubmit()}>
+          <CoverArtSubmitModal />
+        </ErrorBoundary>
+      )}
+      {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}
       <ErrorBoundary fallback={null}><InstallPrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><CookieNotice /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DonationNotice /></ErrorBoundary>
