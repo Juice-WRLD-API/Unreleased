@@ -28,6 +28,7 @@ import { DESKTOP_COMMANDS } from './desktop'
 import { FUN_COMMANDS } from './fun'
 import { HTTP_COMMANDS } from './http'
 import { MORE_COMMANDS } from './more'
+import { CAR_COMMANDS } from './car'
 import { LIBRARY_COMMANDS } from './library'
 import { PLAYER_COMMANDS } from './player'
 import { RECOGNITION_COMMANDS } from './recognition'
@@ -100,6 +101,7 @@ export const TERM_COMMANDS: TermCommand[] = [
   ...DESKTOP_COMMANDS,
   ...HTTP_COMMANDS,
   ...MORE_COMMANDS,
+  ...CAR_COMMANDS,
   ...ACCOUNT_COMMANDS,
   ...EDITING_COMMANDS,
   ...COVER_ART_COMMANDS,

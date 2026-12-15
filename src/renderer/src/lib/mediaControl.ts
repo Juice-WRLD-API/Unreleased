@@ -14,6 +14,13 @@
 // where those events turn into setIsPlaying/nextTrack/prevTrack calls.
 
 import { isAndroidApp } from './androidUpdate'
+import type { Track } from '../types'
+
+/** What the car's fallback player was playing when the app opened (see
+ *  PlaybackService/NativePlayer): the WebView carries on from here. */
+export type NativeHandOff =
+  | { radio: true; playing: boolean }
+  | { radio?: false; playing: boolean; tracks: Track[]; index: number; position: number; repeat: 'none' | 'all' | 'one' }
 
 interface MediaControlPlugin {
   start(): Promise<void>
@@ -26,9 +33,20 @@ interface MediaControlPlugin {
     artworkBase64: string | null
     duration: number
   }): Promise<void>
-  updatePlaybackState(opts: { playing: boolean; position: number; speed: number }): Promise<void>
+  updatePlaybackState(opts: PlaybackStateReport): Promise<void>
   setResumeOnBluetooth(opts: { enabled: boolean }): Promise<void>
+  setCarLibrary(opts: { json: string }): Promise<void>
+  clearCarLibrary(): Promise<void>
+  takeNativePlayback(): Promise<{ value: NativeHandOff | null }>
   addListener(eventName: string, cb: (data: unknown) => void): Promise<{ remove: () => void }>
+}
+
+interface PlaybackStateReport {
+  playing: boolean
+  position: number
+  speed: number
+  shuffle?: boolean
+  repeat?: 'none' | 'all' | 'one'
 }
 
 function plugin(): MediaControlPlugin | null {
@@ -60,7 +78,7 @@ export function updateMediaMetadata(opts: {
   plugin()?.updateMetadata(opts).catch(() => {})
 }
 
-export function updateMediaPlaybackState(opts: { playing: boolean; position: number; speed: number }): void {
+export function updateMediaPlaybackState(opts: PlaybackStateReport): void {
   if (!isAndroidApp()) return
   plugin()?.updatePlaybackState(opts).catch(() => {})
 }
@@ -72,8 +90,36 @@ export function setNativeResumeOnBluetooth(enabled: boolean): void {
   plugin()?.setResumeOnBluetooth({ enabled }).catch(() => {})
 }
 
+// ── Android Auto ────────────────────────────────────────────────────────────
+
+/** Saves the browse snapshot lib/carLibrary.ts built for Android Auto. */
+export async function setNativeCarLibrary(json: string): Promise<void> {
+  const p = isAndroidApp() ? plugin() : null
+  if (!p?.setCarLibrary) throw new Error('Android Auto needs the Android app')
+  await p.setCarLibrary({ json })
+}
+
+/** Takes the old account's library out of the car (signing out). */
+export async function clearNativeCarLibrary(): Promise<void> {
+  const p = isAndroidApp() ? plugin() : null
+  if (!p?.clearCarLibrary) return
+  await p.clearCarLibrary()
+}
+
+/** Stops the car's fallback player and returns what it was playing, or null. */
+export async function takeNativePlayback(): Promise<NativeHandOff | null> {
+  const p = isAndroidApp() ? plugin() : null
+  if (!p?.takeNativePlayback) return null
+  try {
+    return (await p.takeNativePlayback()).value ?? null
+  } catch {
+    return null
+  }
+}
+
 /** Subscribes to a native event ('play' | 'pause' | 'next' | 'previous' |
- *  'seek' | 'focus'). Returns an unsubscribe function; a no-op off-Android. */
+ *  'seek' | 'shuffle' | 'repeat' | 'carPlay' | 'carRadio'). Returns an
+ *  unsubscribe function; a no-op off-Android. */
 export function onMediaControlEvent<T = unknown>(eventName: string, cb: (data: T) => void): () => void {
   const p = plugin()
   if (!p) return () => {}

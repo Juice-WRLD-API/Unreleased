@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.util.Base64;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -17,21 +18,10 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.concurrent.atomic.AtomicInteger;
-
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Inet4Address;
-import java.net.Socket;
-import java.net.URL;
-
-import javax.net.ssl.SSLSocket;
-import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Bridges JS playback state to a real Android media session — see
@@ -55,6 +45,13 @@ public class MediaSessionPlugin extends Plugin implements PlaybackService.Listen
     @Override
     public void load() {
         PlaybackService.setListener(this);
+    }
+
+    // The WebView is going (its activity was destroyed): car commands go to
+    // NativePlayer from here on.
+    @Override
+    protected void handleOnDestroy() {
+        PlaybackService.clearListener(this);
     }
 
     private void ensureStarted() {
@@ -149,37 +146,9 @@ public class MediaSessionPlugin extends Plugin implements PlaybackService.Listen
 
     private void fetchArtwork(String url, int seq) {
         new Thread(() -> {
-            Bitmap bitmap = null;
-            HttpURLConnection conn = null;
-            try {
-                conn = (HttpURLConnection) new URL(url).openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(8000);
-                try (InputStream in = conn.getInputStream()) {
-                    bitmap = BitmapFactory.decodeStream(in);
-                }
-            } catch (Exception e) {
-                // Android's built-in HttpURLConnection (com.android.okhttp, an
-                // old bundled fork — not real OkHttp3) picks whichever address
-                // DNS returns first and gives up on that one attempt; it has
-                // none of Chromium's Happy-Eyeballs dual-stack racing/fallback
-                // (that's specifically why the WebView's own fetch() for the
-                // JSON API works fine while this failed here). Seen on the
-                // Android emulator's virtual network, which has no real IPv6
-                // route at all — a AAAA-only first attempt just hard-fails
-                // instead of falling through to the A record that works. Some
-                // real carrier/router setups have the same partial-IPv6 gap,
-                // so this isn't purely an emulator artifact. Retry once,
-                // forcing an IPv4 route explicitly.
-                try {
-                    bitmap = fetchViaIPv4(url);
-                } catch (Exception e2) {
-                    // Offline, no IPv4 route either, 404, bad image data —
-                    // notification just keeps its text-only look.
-                }
-            } finally {
-                if (conn != null) conn.disconnect();
-            }
+            // Offline, no IPv4 route either, 404, bad image data: the
+            // notification just keeps its text-only look.
+            Bitmap bitmap = ArtworkLoader.fetchBitmap(url);
             if (bitmap == null) return;
             synchronized (artworkLock) {
                 // A skip that landed while this cover was downloading owns the
@@ -193,63 +162,6 @@ public class MediaSessionPlugin extends Plugin implements PlaybackService.Listen
         }).start();
     }
 
-    /** Connects to an explicit IPv4 address for the host but keeps TLS SNI
-     *  and hostname verification against the real hostname — the standard
-     *  "connect by IP, verify by name" pattern via SSLSocketFactory's
-     *  createSocket(Socket, host, port, autoClose) overload, which wraps an
-     *  already-TCP-connected socket instead of resolving/connecting itself.
-     *  Only http(s) art URLs ever reach here (see updateMetadata), and in
-     *  practice always https, but this only implements the https path since
-     *  that's the only case that exists. */
-    private Bitmap fetchViaIPv4(String urlStr) throws Exception {
-        URL url = new URL(urlStr);
-        String host = url.getHost();
-        int port = url.getPort() == -1 ? url.getDefaultPort() : url.getPort();
-        String path = url.getFile().isEmpty() ? "/" : url.getFile();
-
-        InetAddress ipv4 = null;
-        for (InetAddress addr : InetAddress.getAllByName(host)) {
-            if (addr instanceof Inet4Address) { ipv4 = addr; break; }
-        }
-        if (ipv4 == null) throw new IOException("no IPv4 address for " + host);
-
-        Socket raw = new Socket();
-        raw.connect(new InetSocketAddress(ipv4, port), 8000);
-        SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-        try (SSLSocket ssl = (SSLSocket) factory.createSocket(raw, host, port, true)) {
-            ssl.setSoTimeout(8000);
-            ssl.startHandshake();
-
-            OutputStream out = ssl.getOutputStream();
-            String request = "GET " + path + " HTTP/1.1\r\n"
-                + "Host: " + host + "\r\n"
-                + "Connection: close\r\n"
-                + "User-Agent: Unreleased-Android\r\n\r\n";
-            out.write(request.getBytes("UTF-8"));
-            out.flush();
-
-            InputStream in = ssl.getInputStream();
-            ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
-            int b, p1 = -1, p2 = -1, p3 = -1;
-            while ((b = in.read()) != -1) {
-                headerBuf.write(b);
-                if (p3 == '\r' && p2 == '\n' && p1 == '\r' && b == '\n') break;
-                p3 = p2; p2 = p1; p1 = b;
-            }
-            String statusLine = headerBuf.toString("UTF-8").split("\r\n", 2)[0];
-            if (!statusLine.contains(" 200 ")) throw new IOException("HTTP " + statusLine);
-
-            // "Connection: close" means the server closing the socket is the
-            // end-of-body signal, regardless of Content-Length/chunked
-            // encoding — no need to parse either.
-            ByteArrayOutputStream body = new ByteArrayOutputStream();
-            byte[] buf = new byte[4096];
-            int n;
-            while ((n = in.read(buf)) != -1) body.write(buf, 0, n);
-            return BitmapFactory.decodeByteArray(body.toByteArray(), 0, body.size());
-        }
-    }
-
     @PluginMethod
     public void updatePlaybackState(PluginCall call) {
         Boolean playingVal = call.getBoolean("playing");
@@ -258,15 +170,73 @@ public class MediaSessionPlugin extends Plugin implements PlaybackService.Listen
         long positionMs = positionSec != null ? Math.round(positionSec * 1000) : 0L;
         Double speedVal = call.getDouble("speed");
         float speed = speedVal != null ? speedVal.floatValue() : 1f;
+        boolean shuffle = Boolean.TRUE.equals(call.getBoolean("shuffle", false));
+        String repeat = call.getString("repeat", "none");
 
         PlaybackService.pendingPlaying = playing;
         PlaybackService.pendingPositionMs = positionMs;
         PlaybackService.pendingSpeed = speed;
+        PlaybackService.pendingShuffle = shuffle;
+        PlaybackService.pendingRepeat = repeat;
 
         ensureStarted();
         PlaybackService instance = PlaybackService.getInstance();
-        if (instance != null) instance.updatePlaybackState(playing, positionMs, speed);
+        if (instance != null) instance.updatePlaybackState(playing, positionMs, speed, shuffle, repeat);
         call.resolve();
+    }
+
+    // ── Android Auto ────────────────────────────────────────────────────────
+
+    /** Saves the browse snapshot lib/carLibrary.ts built (see CarLibrary for
+     *  its shape). Parsed and written off the plugin thread's way. */
+    @PluginMethod
+    public void setCarLibrary(PluginCall call) {
+        String json = call.getString("json");
+        if (json == null) { call.reject("json is required"); return; }
+        Context ctx = getContext();
+        new Thread(() -> {
+            try {
+                CarLibrary.save(ctx, json);
+            } catch (Exception e) {
+                call.reject("Bad car library: " + e.getMessage());
+                return;
+            }
+            PlaybackService instance = PlaybackService.getInstance();
+            if (instance != null) instance.onCarLibraryChanged();
+            call.resolve();
+        }).start();
+    }
+
+    /** Signed out: the old account's playlists leave the car. */
+    @PluginMethod
+    public void clearCarLibrary(PluginCall call) {
+        CarLibrary.clear(getContext());
+        PlaybackService instance = PlaybackService.getInstance();
+        if (instance != null) {
+            instance.stopNativePlayback();
+            instance.onCarLibraryChanged();
+        }
+        call.resolve();
+    }
+
+    /** What the car's fallback player was playing, for the WebView to carry
+     *  on with; it stops. `{ value: null }` when it wasn't playing. */
+    @PluginMethod
+    public void takeNativePlayback(PluginCall call) {
+        PlaybackService instance = PlaybackService.getInstance();
+        if (instance == null) {
+            JSObject ret = new JSObject();
+            ret.put("value", JSONObject.NULL);
+            call.resolve(ret);
+            return;
+        }
+        // NativePlayer lives on the main thread.
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            JSONObject handOff = instance.takeNativePlayback();
+            JSObject ret = new JSObject();
+            ret.put("value", handOff != null ? handOff : JSONObject.NULL);
+            call.resolve(ret);
+        });
     }
 
     /** Settings → Playback → "Resume when Bluetooth connects". */
@@ -288,5 +258,36 @@ public class MediaSessionPlugin extends Plugin implements PlaybackService.Listen
         JSObject data = new JSObject();
         data.put("position", positionMs / 1000.0);
         notifyListeners("seek", data);
+    }
+
+    // Kept until a listener takes them: the car can ask before
+    // NativeMediaSession has mounted and subscribed.
+    @Override
+    public void onCarPlay(JSONArray tracks, int index, boolean shuffle) {
+        JSObject data = new JSObject();
+        try {
+            data.put("tracks", new JSArray(tracks.toString()));
+        } catch (Exception e) {
+            return;
+        }
+        data.put("index", index);
+        data.put("shuffle", shuffle);
+        notifyListeners("carPlay", data, true);
+    }
+
+    @Override public void onCarRadio() { notifyListeners("carRadio", new JSObject(), true); }
+
+    @Override
+    public void onSetShuffle(boolean on) {
+        JSObject data = new JSObject();
+        data.put("on", on);
+        notifyListeners("shuffle", data);
+    }
+
+    @Override
+    public void onSetRepeat(String mode) {
+        JSObject data = new JSObject();
+        data.put("mode", mode);
+        notifyListeners("repeat", data);
     }
 }

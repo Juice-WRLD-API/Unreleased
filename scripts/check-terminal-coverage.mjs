@@ -28,6 +28,7 @@ const NOT_APPLICABLE = {
   'androidUpdate.*': 'GitHub APK releases and native installer, not the site API',
   'fileSave.*': 'native download destination and blob transport; terminal get covers file requests',
   'mediaControl.readLocalArtworkBase64': 'local artwork bytes for Android media notifications',
+  'carLibrary.startCarLibrarySync': 'background scheduler that keeps the Android Auto copy current; `androidauto sync` runs the same sync on demand',
   'apiFilesShared.triggerDownload': 'native save wrapper; terminal get covers the download request',
   'lazyViews.LibraryTab': 'lazy import of the on-device library, not an API operation',
   'wrldExpand.expandToWrld': 'animates navigation to WRLD from the player bar and makes no API request (open wrld)',

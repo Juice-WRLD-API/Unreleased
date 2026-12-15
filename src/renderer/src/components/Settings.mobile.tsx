@@ -6,8 +6,9 @@ import {
   Waves, RotateCcw, ExternalLink,
   ListOrdered, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload,
   ScrollText, ShieldCheck, User, LogOut, LogIn, AlertCircle, GripVertical, Images, Search, X, Wrench, Bug, Disc, Lock, House, Heart, History, Bell, BellOff, Radio, Server, SlidersHorizontal,
-  Activity, Bluetooth,
+  Activity, Bluetooth, Car,
 } from 'lucide-react'
+import { syncCarLibrary } from '../lib/carLibrary'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { BADGE_ROW_INSET, GroupedRow, GroupedSection, IconBadge } from './mobile/Grouped'
 import { BackButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
@@ -169,6 +170,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   // listed unconditionally here.
   ...(IS_IOS ? [] : [{ tab: 'playback' as const, label: 'Smooth fade when pausing' }]),
   ...(isAndroidApp() ? [{ tab: 'playback' as const, label: 'Resume when Bluetooth connects', sub: 'Pick up where you left off when your car or headphones reconnect' }] : []),
+  ...(isAndroidApp() ? [{ tab: 'playback' as const, label: 'Android Auto', sub: 'Playlists, favorites, eras and 999 FM in your car' }] : []),
   { tab: 'playback', label: 'Prefer OG version' },
   { tab: 'playback', label: 'Rotate suggested covers' },
   { tab: 'playback', label: 'Era covers', sub: 'Custom cover art per era, used when a song has no cover of its own' },
@@ -221,6 +223,33 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
 // them (.grouped-row).
 
 const BADGE_INSET = { ['--row-inset' as string]: BADGE_ROW_INSET }
+
+/** Android Auto reads a copy of the library saved on the phone; this
+ *  refreshes it on demand (it also updates by itself as the library changes). */
+function AndroidAutoRow(): JSX.Element {
+  const [status, setStatus] = useState<'idle' | 'busy' | 'done' | 'failed'>('idle')
+  const update = (): void => {
+    setStatus('busy')
+    syncCarLibrary().then(() => setStatus('done'), () => setStatus('failed'))
+  }
+  return (
+    <Row
+      icon={Car}
+      iconColor="#0891b2"
+      label="Android Auto"
+      sub="Playlists, favorites, eras and 999 FM in your car. Because this app isn't from the Play Store, turn on Unknown sources in Android Auto's developer settings once (tap its version number 10 times to show them)."
+    >
+      <button
+        type="button"
+        onClick={update}
+        disabled={status === 'busy'}
+        className="shrink-0 px-3 h-8 rounded-full text-subhead font-semibold bg-[var(--fill)] text-accent active:opacity-70 disabled:opacity-50 transition-opacity"
+      >
+        {status === 'busy' ? 'Updating…' : status === 'done' ? 'Updated' : status === 'failed' ? 'Try again' : 'Update'}
+      </button>
+    </Row>
+  )
+}
 
 function Row({ icon, iconColor, label, sub, labelExtra, children }: {
   icon: ElementType
@@ -1600,6 +1629,7 @@ export default function Settings(): JSX.Element {
                       <Toggle on={resumeOnBluetooth} onClick={() => setResumeOnBluetooth(!resumeOnBluetooth)} />
                     </Row>
                   )}
+                  {isAndroidApp() && <AndroidAutoRow />}
                   <Row icon={FileText} iconColor="#059669" label="Prefer OG version">
                     <Toggle on={preferOgVersion} onClick={() => setPreferOgVersion(!preferOgVersion)} />
                   </Row>

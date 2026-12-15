@@ -32,15 +32,39 @@
              PlaybackService and MediaSessionPlugin. The MEDIA_BUTTON
              intent-filter lets androidx's MediaButtonReceiver (below) find
              this service to forward hardware/Bluetooth media-button events
-             to when the app isn't already running it. -->
+             to when the app isn't already running it. The MediaBrowserService
+             one is how Android Auto (and Assistant, and Android 11+ media
+             resumption) find and browse it, so it has to be exported;
+             PlaybackService.onGetRoot only shows the library to known callers. -->
         <service
             android:name=".PlaybackService"
-            android:exported="false"
+            android:exported="true"
             android:foregroundServiceType="mediaPlayback">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
         </service>
+
+        <!-- Android Auto: lists the app as a media app (res/xml/automotive_app_desc.xml).
+             Sideloaded builds only show up in the car once "Unknown sources"
+             is on in Android Auto's developer settings. -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="com.google.android.gms.car.notification.SmallIcon"
+            android:resource="@drawable/ic_car_notification" />
+
+        <!-- Cover art for Android Auto's browse lists, which only load
+             content:// artwork. Serves only covers the browse tree asked
+             for; see CarArtProvider. -->
+        <provider
+            android:name=".CarArtProvider"
+            android:authorities="${applicationId}.carart"
+            android:exported="true" />
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
