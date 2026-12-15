@@ -531,17 +531,27 @@ export default function App(): JSX.Element {
       nonce = sessionStorage.getItem('app_login_nonce')
     } catch {}
     if (!port || !nonce) return
-    if (!account) { setShowUserAuth(true); return }
-    const token = getToken()
-    if (!token) return
-    try {
-      sessionStorage.removeItem('app_login_port')
-      sessionStorage.removeItem('app_login_nonce')
-    } catch {}
-    const back = new URL(`http://127.0.0.1:${port}/auth/token`)
-    back.searchParams.set('token', token)
-    back.searchParams.set('nonce', nonce)
-    window.location.href = back.toString()
+    if (account) {
+      const token = getToken()
+      if (!token) return
+      try {
+        sessionStorage.removeItem('app_login_port')
+        sessionStorage.removeItem('app_login_nonce')
+        sessionStorage.removeItem('app_login_started')
+      } catch {}
+      const back = new URL(`http://127.0.0.1:${port}/auth/token`)
+      back.searchParams.set('token', token)
+      back.searchParams.set('nonce', nonce)
+      window.location.href = back.toString()
+      return
+    }
+    if (!getToken() && !sessionStorage.getItem('app_login_started')) {
+      try { sessionStorage.setItem('app_login_started', '1') } catch {}
+      void useStore.getState().loginWithDiscord().catch(() => {
+        try { sessionStorage.removeItem('app_login_started') } catch {}
+        setShowUserAuth(true)
+      })
+    }
   }, [account, setShowUserAuth])
 
   // Warm the local library into the store during idle after boot, so the first
