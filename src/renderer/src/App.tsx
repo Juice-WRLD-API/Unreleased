@@ -442,6 +442,52 @@ export default function App(): JSX.Element {
   // loadAccount returns early. No-op until the reporting endpoints exist.
   useEffect(() => { useStore.getState()._flushReports() }, [])
 
+  // Desktop app sign-in through the browser: the app opens this site with
+  // ?app_port=&app_nonce=. Keep them across the Discord redirect, and once
+  // signed in, hand the token back to the app's loopback server.
+  const account = useStore((s) => s.account)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const port = params.get('app_port')
+    const nonce = params.get('app_nonce')
+    if (port && nonce && /^\d{2,5}$/.test(port)) {
+      try {
+        sessionStorage.setItem('app_login_port', port)
+        sessionStorage.setItem('app_login_nonce', nonce)
+      } catch {}
+    }
+  }, [])
+  useEffect(() => {
+    let port: string | null = null
+    let nonce: string | null = null
+    try {
+      port = sessionStorage.getItem('app_login_port')
+      nonce = sessionStorage.getItem('app_login_nonce')
+    } catch {}
+    if (!port || !nonce) return
+    if (account) {
+      const token = getToken()
+      if (!token) return
+      try {
+        sessionStorage.removeItem('app_login_port')
+        sessionStorage.removeItem('app_login_nonce')
+        sessionStorage.removeItem('app_login_started')
+      } catch {}
+      const back = new URL(`http://127.0.0.1:${port}/auth/token`)
+      back.searchParams.set('token', token)
+      back.searchParams.set('nonce', nonce)
+      window.location.href = back.toString()
+      return
+    }
+    if (!getToken() && !sessionStorage.getItem('app_login_started')) {
+      try { sessionStorage.setItem('app_login_started', '1') } catch {}
+      void useStore.getState().loginWithDiscord().catch(() => {
+        try { sessionStorage.removeItem('app_login_started') } catch {}
+        setShowUserAuth(true)
+      })
+    }
+  }, [account, setShowUserAuth])
+
   const scrollUnder = !isMobile && SCROLL_UNDER.includes(bgView)
   // On WRLD a docked left/right sidebar floats over <main> instead of sitting
   // beside it, so WRLD's scene runs behind it; --nav-side-l / --nav-side-r say
