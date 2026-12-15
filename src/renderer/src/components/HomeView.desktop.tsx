@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, ImagePlus, FileAudio } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, ImagePlus, FileAudio, Clapperboard, Users, Library, BookOpenText, AtSign } from 'lucide-react'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
-import { ProgressiveCover } from './ProgressiveCover'
+import { FallbackImg, ProgressiveCover } from './ProgressiveCover'
 import { Tile } from './Tile'
 import HomeHero from './HomeHero'
 import OnThisDayTile from './OnThisDayTile'
@@ -9,6 +9,7 @@ import { useHomeData, HOME_ALBUMS_SHOWN, type GameCard, type HomePlaylistCard, t
 import { useElementSize } from '../hooks/useElementSize'
 import { useStore, useStorePick } from '../store/useStore'
 import { useCanEdit } from '../hooks/useChannelRoles'
+import { sizedCoverUrl, smallCoverUrl } from '../lib/juicewrldApi'
 import * as userApi from '../lib/userApi'
 import type { SongContextMenuState } from './SongContextMenu'
 import type { PlaylistContextMenuState } from './PlaylistContextMenu'
@@ -16,8 +17,12 @@ import type { NewsMenuState } from './NewsContextMenu'
 import type { NewsItem } from '../lib/newsApi'
 import type { Track } from '../types'
 import { hasChatAccess } from '../lib/chatAccess'
+import { openPartyDialog, usePartyStore } from '../store/partyStore'
+import { formatPartyCode } from '../lib/partyApi'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
+import GrailsHomeCard from './GrailsHomeCard'
+import SnippetsHomeCard from './SnippetsHomeCard'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -60,9 +65,14 @@ function stripGeometry(width: number, height: number, minRows: number): { cover:
   const item = base + COVER_TEXT_H
   const minHeight = minRows * item + (minRows - 1) * GAP
   if (height <= minHeight) return { cover: base, rows: minRows, minHeight }
-  const rows = Math.max(minRows, Math.floor((height + GAP) / (item + GAP)))
-  const cover = (height - (rows - 1) * GAP) / rows - COVER_TEXT_H
-  return { cover, rows, minHeight }
+  // Round to the nearest row count rather than flooring: flooring left up to
+  // a whole row's worth of height for the covers to soak up, so a tall
+  // neighbour blew them up to nearly twice their width-based size. Rounding
+  // keeps them within a fraction of `base`, a little smaller or larger.
+  const fit = (r: number): number => (height - (r - 1) * GAP) / r - COVER_TEXT_H
+  let rows = Math.max(minRows, Math.round((height + GAP) / (item + GAP)))
+  while (rows > minRows && fit(rows) < MIN_TILE * 0.8) rows--
+  return { cover: fit(rows), rows, minHeight }
 }
 
 function CoverStrip({ minRows, controlsRef, children }: {
@@ -293,7 +303,9 @@ function AlbumsTile({ albums, onAll, span }: {
             <div className="relative aspect-square rounded-lg overflow-hidden bg-surface-raised mb-1.5">
               <button onClick={a.open} aria-label={a.title} className="absolute inset-0 flex items-center justify-center">
                 {a.cover ? (
-                  <img src={a.cover} alt={a.title} className="w-full h-full object-cover" />
+                  // A tile-sized copy, then the API's small one: an edition's
+                  // cover can be a full-size PNG (690 KB, decoded on every visit).
+                  <FallbackImg sources={[sizedCoverUrl(a.cover, 512), smallCoverUrl(a.cover)]} alt={a.title} lazy className="w-full h-full object-cover" />
                 ) : (
                   <Music size={20} className="text-text-muted" />
                 )}
@@ -335,7 +347,7 @@ function NewsTile({ items, onOpen, onContextMenu, onAll, span }: {
             key={item.id}
             onClick={() => onOpen(item)}
             onContextMenu={(e) => { e.preventDefault(); onContextMenu(item, e) }}
-            className="group w-full flex items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-[var(--surface-raised)] transition-colors"
+            className="group w-full flex items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-[var(--fill)] transition-colors"
           >
             <span className="w-12 h-12 shrink-0 rounded-md overflow-hidden bg-surface-raised flex items-center justify-center">
               {item.image_url
@@ -443,6 +455,20 @@ function ToolsTile({ children, span }: { children: React.ReactNode; span: string
   )
 }
 
+// Its own component so the party's member count re-renders this card, not Home.
+function PartyToolCard(): JSX.Element {
+  const party = usePartyStore((s) => s.party)
+  const listening = party ? party.members.filter((m) => !m.away).length : 0
+  return (
+    <ShortcutCard
+      icon={<Users size={18} className="text-accent" />}
+      title="Listening party"
+      subtitle={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
+      onClick={() => openPartyDialog()}
+    />
+  )
+}
+
 export default function HomeView(): JSX.Element {
   const {
     account, likedTrackIds, radioFmIsLive, radioFmNowPlaying, setActiveView,
@@ -464,12 +490,14 @@ export default function HomeView(): JSX.Element {
   const showAlbums = HOME_ALBUMS_SHOWN && showSection('albums') && (albumRow.length > 0 || albumsPending)
   const showRadio = showSection('radio')
   const showLiked = showSection('liked') && likedTrackIds.length > 0
+  const showGrails = showSection('grails')
+  const showSnippets = showSection('snippets')
   const showGames = showSection('games')
   const showChat = showSection('chat') && hasChatAccess(account)
   const showTools = showSection('tools')
 
   const mainShown = showRecent || showOnThisDay || showPlaylists || showAlbums || showTools
-  const sideShown = showChat || showNews || showRadio || showLiked || showGames
+  const sideShown = showChat || showNews || showRadio || showLiked || showGrails || showSnippets || showGames
   const mainSections = ([
     showRecent && 'recent',
     showOnThisDay && 'onthisday',
@@ -533,6 +561,7 @@ export default function HomeView(): JSX.Element {
                 )}
                 {showTools && (
                   <ToolsTile span={spans.tools ?? 'col-span-12'}>
+                    <PartyToolCard />
                     <ShortcutCard
                       icon={<MicVocal size={18} className="text-accent" />}
                       title="Synced lyrics"
@@ -557,6 +586,12 @@ export default function HomeView(): JSX.Element {
                       subtitle="Share your remix or stem edit in Files"
                       onClick={() => useStore.getState().openCommunityEditSubmit()}
                     />
+                    <ShortcutCard
+                      icon={<Clapperboard size={18} className="text-accent" />}
+                      title="Submit footage"
+                      subtitle="Send in a video of Juice we don't have"
+                      onClick={() => useStore.getState().openFootageSubmit()}
+                    />
                   </ToolsTile>
                 )}
               </div>
@@ -564,7 +599,12 @@ export default function HomeView(): JSX.Element {
             )}
 
             {sideShown && (
-              <div className="w-[300px] shrink-0 min-h-0 flex flex-col gap-3">
+              // News takes the height the compact cards leave, but never less
+              // than about three stories: with chat, 999 FM, Liked, Grails and
+              // Games all on, "what's left" was nothing and News shrank to its
+              // header. The rail scrolls instead, with the same shadow room as
+              // the main column (so 300px wide plus 2 x 24px padding).
+              <div className="w-[348px] shrink-0 min-h-0 overflow-y-auto no-scrollbar -mx-6 px-6 -mt-4 pt-4 -mb-5 pb-5 md:-mb-16 md:pb-16 flex flex-col gap-3">
                 {showChat && <HomeChatCard variant="desktop" />}
                 {showNews && (
                   <NewsTile
@@ -572,7 +612,7 @@ export default function HomeView(): JSX.Element {
                     onOpen={openNewsItem}
                     onContextMenu={(item, e) => setNewsMenu({ item, x: e.clientX, y: e.clientY })}
                     onAll={() => setActiveView('news')}
-                    span="flex-1 min-h-0"
+                    span="flex-1 min-h-[230px]"
                   />
                 )}
                 {showRadio && (
@@ -601,6 +641,8 @@ export default function HomeView(): JSX.Element {
                     onClick={() => setActiveView('liked')}
                   />
                 )}
+                {showGrails && <GrailsHomeCard />}
+                {showSnippets && <SnippetsHomeCard />}
                 {showGames && (
                   <GamesCard games={games} onOpen={(view) => setActiveView(view)} />
                 )}

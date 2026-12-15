@@ -5,8 +5,12 @@ import {
   ListMusic, Play, Loader2, Plus, Trash2, Pencil, ChevronLeft, X, Check, Heart, Shuffle,
   Music2, ListPlus, Archive, FolderInput, MoreHorizontal, Search, ChevronUp, ChevronDown, ChevronRight,
   ImageOff, Globe, Lock, Link, ListEnd, HardDrive, Layers, LayoutGrid, Rows3, Download,
-  Image as ImageIcon, ArrowUpDown, AlignLeft, GripVertical, Rss,
+  Image as ImageIcon, ArrowUpDown, AlignLeft, GripVertical, Rss, ArrowDownCircle, RotateCw, UserPlus, Users, LogOut,
 } from 'lucide-react'
+import { PlaylistCollaboratorsModal, PlaylistJoinModal } from './PlaylistCollaborators'
+import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvitePending'
+import { useOfflineStore, type OfflinePlaylistState } from '../store/useOfflineStore'
+import { downloadPlaylist, offlineNeedsInstall, offlineSupported, removeOfflinePlaylist } from '../lib/offlineDownloads'
 import { useStore, useStorePick } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import { addTracksInBackground, addEntriesInBackground, setPlaylistPublic } from '../lib/optimisticPlaylist'
@@ -42,7 +46,8 @@ import { useDragReorder } from './mobile/useDragReorder'
 import { registerBackHandler } from '../lib/backHandlers'
 import { allFolderedKeys, folderOfPlaylist, parsePlaylistKey } from '../lib/playlistFolders'
 import type { PlaylistFolder } from '../lib/playlistFolders'
-import { Folder, FolderPlus, FolderOpen, FolderMinus } from 'lucide-react'
+import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
+import { useGrailsStore } from '../store/grailsStore'
 import { usePlaylistDetailData, usePlaylistCoverEditing } from '../hooks/usePlaylistDetailData'
 import { usePlaylistSharing } from '../hooks/usePlaylistSharing'
 import { usePlaylistZipDownload } from '../hooks/usePlaylistZipDownload'
@@ -180,10 +185,14 @@ interface TrackRowProps {
   onMenu: (e: React.MouseEvent) => void
   /** Compact view only - an arrow that opens the song's versions below it. */
   expander?: { expanded: boolean; count: number; onToggle: () => void }
+  /** Saved on this device for offline play. */
+  saved?: boolean
+  /** Offline and not saved: it can't play right now. */
+  unavailable?: boolean
 }
 
 const TrackRow = memo(function TrackRow({
-  track, libTrack, current, selectMode, selected, onTap, onLongPress, onMenu, expander,
+  track, libTrack, current, selectMode, selected, onTap, onLongPress, onMenu, expander, saved, unavailable,
 }: TrackRowProps): JSX.Element {
   const press = useLongPress({
     onTap: () => (selectMode ? onLongPress() : onTap()),
@@ -192,6 +201,7 @@ const TrackRow = memo(function TrackRow({
   return (
     <ListRow
       {...press}
+      className={unavailable && !selectMode ? 'opacity-40' : ''}
       art={libTrack
         ? <AlbumArtThumb track={libTrack} size={48} />
         : <AlbumArtThumbnail track={track} size={48} shimmer={false} eager />}
@@ -201,6 +211,7 @@ const TrackRow = memo(function TrackRow({
       current={current}
       selected={selected}
       trailing={<>
+        {saved && <ArrowDownCircle size={14} className="shrink-0 text-accent" aria-label="Downloaded" />}
         <RowDuration>{formatDuration(track.duration, '--:--')}</RowDuration>
         {expander && !selectMode && (
           <button
@@ -341,7 +352,37 @@ function copyableEntries(detail: PlaylistDetail): PlaylistEntryInput[] {
 
 const trackIsPlayable = (t: Track): boolean => !!t.path
 
+/** One line on where a playlist's offline download stands. */
+function offlineStatusText(st: OfflinePlaylistState): string {
+  const cant = st.skipped ? ` · ${st.skipped} can't be downloaded` : ''
+  switch (st.status) {
+    case 'queued': return st.done > 0 ? `Download paused · ${st.done} of ${st.total}` : 'Waiting to download'
+    case 'downloading': return `Downloading ${st.done} of ${st.total}`
+    case 'done': return `Downloaded${cant}`
+    case 'partial': return `${st.done} of ${st.total} downloaded${st.failed ? ` · ${st.failed} failed` : ''}`
+    case 'error': return st.error ?? 'Download failed'
+  }
+}
+
+const offlineActive = (st: OfflinePlaylistState | undefined): boolean =>
+  st?.status === 'queued' || st?.status === 'downloading'
+
 export default function PlaylistsView(): JSX.Element {
+  // Your grails (docs/29-grails.md) get an entry beside Liked Songs once you have any.
+  const grailCount = useGrailsStore((s) => s.mine.length)
+  useEffect(() => { void useGrailsStore.getState().loadMine() }, [])
+  // Offline downloads (installed iOS app). Read once up here so the cards,
+  // rows and sheets below can all show it.
+  const offlineOn = offlineSupported()
+  const offlinePlaylists = useOfflineStore(s => s.playlists)
+  const offlineTrackIds = useOfflineStore(s => s.trackIds)
+  const isOnline = useOfflineStore(s => s.online)
+  // Dim what can't play: only worth it when there are downloads to play instead.
+  const dimUnsaved = offlineOn && !isOnline && offlineTrackIds.size > 0
+  const rowOffline = (t: Track): { saved: boolean; unavailable: boolean } => {
+    const saved = offlineOn && offlineTrackIds.has(t.id)
+    return { saved, unavailable: dimUnsaved && !saved && !t.id.startsWith('local-') }
+  }
   const { account, playlists, refreshPlaylists, playTrack, playCollection, addToQueue, setShowUserAuth, likedTrackIds, toggleLike, setActiveView, setPendingEditorSongId,
     localPlaylists, libraryTracks, libraryArt, loadLibrary, deleteLocalPlaylist, renameLocalPlaylist, updateLocalPlaylist, addToLocalPlaylist, removeFromLocalPlaylist, reorderLocalPlaylist, createLocalPlaylist,
     guestPlaylists, createGuestPlaylist, deleteGuestPlaylist, renameGuestPlaylist, removeFromGuestPlaylist,
@@ -374,6 +415,10 @@ export default function PlaylistsView(): JSX.Element {
   const [sheet, setSheet] = useState<SheetState | null>(null)
   const [prompt, setPrompt] = useState<PromptConfig | null>(null)
   const closeSheet = useCallback(() => setSheet(null), [])
+  // Collaborators dialog for a playlist, and the "join from an invite link"
+  // dialog ('' = ask for the link).
+  const [collabFor, setCollabFor] = useState<number | null>(null)
+  const [joinToken, setJoinToken] = useState<string | null>(null)
 
   // Grid or list for the library. Covers are the point of a playlist, but a
   // long library is far quicker to scan as rows - so both, remembered.
@@ -526,6 +571,10 @@ export default function PlaylistsView(): JSX.Element {
   // Reordering only makes sense against the stored order - not a sorted or
   // filtered view of it.
   const canReorder = !isSharedView && sort.field === 'default' && !search.trim()
+  // Collaborators add, remove and reorder; the name, description, cover,
+  // visibility and deleting stay with the owner. Local playlists are always yours.
+  const isOwner = isLocal || userApi.ownsPlaylist(detail ?? summary)
+  const canEditDetails = !isSharedView && isOwner
 
   const displayTracks = useMemo(() => {
     let result = tracks
@@ -717,6 +766,21 @@ export default function PlaylistsView(): JSX.Element {
     if (selectedId == null) return
     try { await userApi.deletePlaylist(selectedId); setSelectedId(null); setLocalSelectedId(null); await refreshPlaylists() } catch {}
   }
+
+  const leaveSelected = async (): Promise<void> => {
+    if (selectedId == null || !account) return
+    try { await userApi.leavePlaylist(selectedId, account.id); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't leave the playlist") }
+  }
+
+  // Opened from an invite link (/playlists/join/<token>): ask to join.
+  useEffect(() => {
+    const token = userApi.playlistInviteTokenFrom(window.location.pathname.startsWith('/playlists/join/') ? window.location.pathname : '')
+    if (!token) return
+    setJoinToken(token)
+    // Signing in with Discord leaves the page; App brings the link back after.
+    if (!useStore.getState().account) rememberPlaylistInvite(token)
+    window.history.replaceState(window.history.state, '', '/playlists')
+  }, [])
 
   const renameSelected = async (name: string): Promise<void> => {
     if (!name) return
@@ -1050,13 +1114,21 @@ export default function PlaylistsView(): JSX.Element {
 
   const renderApiCard = (p: PlaylistSummary): JSX.Element => {
     const key = `api:${p.id}`
+    const offline = offlinePlaylists[p.id]
     return (
       <PlaylistCard
         key={key}
         layout={layout}
         name={p.name}
-        subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}`}
+        subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}${
+          userApi.ownsPlaylist(p) || !p.owner ? '' : ` · by ${p.owner.display_name}`}${
+          offline ? ` · ${offlineActive(offline) ? `Downloading ${offline.done}/${offline.total}` : 'Downloaded'}` : ''}`}
         cover={apiCoverNode(p)}
+        badge={offline ? (
+          <span className="flex items-center gap-1 bg-black/60 text-white text-caption2 px-1.5 py-0.5 rounded-md">
+            <ArrowDownCircle size={9} /> {offlineActive(offline) ? `${offline.done}/${offline.total}` : 'Downloaded'}
+          </span>
+        ) : undefined}
         selected={selectedPlaylistKeys.has(key)}
         selectMode={plSelectMode}
         onOpen={() => openApiPlaylist(p.id)}
@@ -1250,6 +1322,23 @@ export default function PlaylistsView(): JSX.Element {
                 trailing={<ChevronRight size={18} strokeWidth={2.5} className="shrink-0 mr-2 text-text-muted opacity-60" />}
               />
             </div>
+            {grailCount > 0 && (
+              <div className="h-[68px]">
+                <ListRow
+                  onClick={() => { useGrailsStore.getState().setTab('mine'); setActiveView('grails') }}
+                  role="button"
+                  tabIndex={0}
+                  art={
+                    <div className="w-full h-full bg-gradient-to-br from-amber-400/70 to-amber-400/20 flex items-center justify-center">
+                      <Trophy size={22} className="text-white" fill="currentColor" />
+                    </div>
+                  }
+                  title="Your Grails"
+                  subtitle={`${grailCount} ${grailCount === 1 ? 'song' : 'songs'}`}
+                  trailing={<ChevronRight size={18} strokeWidth={2.5} className="shrink-0 mr-2 text-text-muted opacity-60" />}
+                />
+              </div>
+            )}
 
             {renderFolders(!account)}
 
@@ -1344,7 +1433,7 @@ export default function PlaylistsView(): JSX.Element {
     // Compact view shuffles by song - each song one slot, its version picked
     // by preference (see the store's shufflePlay / pickGroupVersion).
     const playShuffle = (): void => {
-      void shufflePlay(tracks, { bySong: compactView && !isLocal && versionsEnabled })
+      void shufflePlay(tracks, { bySong: compactView && !isLocal && versionsEnabled, source: 'playlist' })
     }
 
     return (
@@ -1439,18 +1528,30 @@ export default function PlaylistsView(): JSX.Element {
                 {!loading && <> · {tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}{durLabel ? ` · ${durLabel}` : ''}</>}
                 {loading && ' · loading…'}
               </p>
+              {!isLocal && !isSharedView && selectedId != null && offlinePlaylists[selectedId] && (() => {
+                const st = offlinePlaylists[selectedId]
+                const active = offlineActive(st)
+                return (
+                  <p className={`flex items-center gap-1.5 text-footnote mt-1 ${
+                    st.status === 'error' ? 'text-red-400' : heroLight ? 'text-white/80' : 'text-accent'}`}
+                  >
+                    {active ? <Loader2 size={13} className="animate-spin" /> : <ArrowDownCircle size={13} />}
+                    {offlineStatusText(st)}
+                  </p>
+                )
+              })()}
 
               {/* Description - synced playlists only; local ones have no such
                   field to store it in. Tapping it opens the editor sheet. */}
               {!isLocal && (detail?.description ? (
                 <button
-                  onClick={() => !isSharedView && setPrompt({
+                  onClick={() => canEditDetails && setPrompt({
                     title: 'Description', initial: detail.description ?? '', multiline: true, allowEmpty: true,
                     placeholder: 'Add a description…', submitLabel: 'Save', onSubmit: saveDescription,
                   })}
                   className={`text-footnote mt-2 line-clamp-3 px-2 ${heroLight ? 'text-white/70' : 'text-text-secondary'}`}
                 >{detail.description}</button>
-              ) : !isSharedView && detail ? (
+              ) : canEditDetails && detail ? (
                 <button
                   onClick={() => setPrompt({
                     title: 'Description', initial: '', multiline: true, allowEmpty: true,
@@ -1467,7 +1568,7 @@ export default function PlaylistsView(): JSX.Element {
                 --surface, which is exactly where these buttons sit. */}
             <div className="relative">
             <PlayShuffleRow
-              onPlay={() => playCollection(tracks)}
+              onPlay={() => playCollection(tracks, null, 'playlist')}
               onShuffle={playShuffle}
               disabled={tracks.length === 0}
             />
@@ -1542,7 +1643,7 @@ export default function PlaylistsView(): JSX.Element {
               <Music2 className="text-text-muted opacity-25" size={38} />
               <p className="text-text-muted text-sm">This playlist is empty.</p>
               <p className="text-text-muted text-xs">
-                {isLocal ? 'Add tracks from the Library tab.' : 'Add tracks from the Tracker or Liked Songs.'}
+                {isLocal ? 'Add tracks from the Library tab.' : 'Add tracks from the Discography or Liked Songs.'}
               </p>
             </div>
           ) : reorderMode ? (
@@ -1578,10 +1679,11 @@ export default function PlaylistsView(): JSX.Element {
                       <div style={{ height: trackRowH }}>
                         <TrackRow
                           track={lead}
+                          {...rowOffline(lead)}
                           current={currentTrack?.id === lead.id}
                           selectMode={selectMode}
                           selected={selectedTracks.has(lead.id)}
-                          onTap={() => playTrack(lead, compactLeads, null, null, { songPool: tracks })}
+                          onTap={() => playTrack(lead, compactLeads, null, 'playlist', { songPool: tracks })}
                           onLongPress={() => toggleTrackSelect(lead)}
                           onMenu={e => setTrackMenu({ track: lead, songId: userApi.trackIdToSongId(lead.id) ?? -1, x: e.clientX, y: e.clientY })}
                           expander={hasVersions ? { expanded: open, count: unit.versions.length, onToggle: () => toggleGroupExpanded(unit.groupId!) } : undefined}
@@ -1593,7 +1695,7 @@ export default function PlaylistsView(): JSX.Element {
                           playlistTracks={playlistTrackBySong}
                           layout="mobile"
                           rowHeight={trackRowH}
-                          onPlay={track => playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, null, { songPool: tracks })}
+                          onPlay={track => playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, 'playlist', { songPool: tracks })}
                           onMenu={(track, songId, e) => setTrackMenu({ track, songId, x: e.clientX, y: e.clientY })}
                         />
                       )}
@@ -1618,11 +1720,12 @@ export default function PlaylistsView(): JSX.Element {
                   >
                     <TrackRow
                       track={track}
+                      {...rowOffline(track)}
                       libTrack={isLocal ? localTrackById.get(track.id) : undefined}
                       current={currentTrack?.id === track.id}
                       selectMode={selectMode}
                       selected={selectedTracks.has(track.id)}
-                      onTap={() => playTrack(track, displayTracks)}
+                      onTap={() => playTrack(track, displayTracks, null, 'playlist')}
                       onLongPress={() => toggleTrackSelect(track)}
                       onMenu={e => setTrackMenu({ track, songId: track.id ? (userApi.trackIdToSongId(track.id) ?? -1) : -1, x: e.clientX, y: e.clientY })}
                     />
@@ -1674,8 +1777,8 @@ export default function PlaylistsView(): JSX.Element {
             {/* relative for the same reason as the synced hero above. */}
             <div className="relative">
               <PlayShuffleRow
-                onPlay={() => playCollection(gp.tracks)}
-                onShuffle={() => { void shufflePlay(gp.tracks) }}
+                onPlay={() => playCollection(gp.tracks, null, 'playlist')}
+                onShuffle={() => { void shufflePlay(gp.tracks, { source: 'playlist' }) }}
                 disabled={gp.tracks.length === 0}
               />
             </div>
@@ -1691,10 +1794,11 @@ export default function PlaylistsView(): JSX.Element {
                 <div key={t.id} style={{ height: trackRowH }}>
                   <TrackRow
                     track={t}
+                    {...rowOffline(t)}
                     current={currentTrack?.id === t.id}
                     selectMode={false}
                     selected={false}
-                    onTap={() => playTrack(t, gp.tracks)}
+                    onTap={() => playTrack(t, gp.tracks, null, 'playlist')}
                     onLongPress={() => removeFromGuestPlaylist(gp.id, t.id)}
                     onMenu={e => setTrackMenu({ track: t, songId: userApi.trackIdToSongId(t.id), x: e.clientX, y: e.clientY })}
                   />
@@ -1840,10 +1944,52 @@ export default function PlaylistsView(): JSX.Element {
     )
   }
 
+  /** Download / cancel / retry / remove for a synced playlist's offline copy.
+   *  In a Safari tab on iOS, a pointer to installing the app instead. */
+  const renderOfflineSheetItems = (id: number, plName: string, empty: boolean): JSX.Element | null => {
+    if (!offlineOn) {
+      return offlineNeedsInstall()
+        ? <SheetItem icon={ArrowDownCircle} label="Download" sub="Add this app to your Home Screen to download playlists" disabled />
+        : null
+    }
+    const st = offlinePlaylists[id]
+    if (!st) {
+      return (
+        <SheetItem
+          icon={ArrowDownCircle}
+          label="Download"
+          sub="Keep it on this device to play offline"
+          disabled={empty}
+          onClick={() => { closeSheet(); void downloadPlaylist(id, plName) }}
+        />
+      )
+    }
+    const remove = (label: string, toast: string): JSX.Element => (
+      <SheetItem
+        icon={label === 'Cancel download' ? X : Trash2}
+        label={label}
+        sub={offlineStatusText(st)}
+        danger={label !== 'Cancel download'}
+        onClick={() => { closeSheet(); void removeOfflinePlaylist(id).then(() => showAppToast(toast)) }}
+      />
+    )
+    if (offlineActive(st)) return remove('Cancel download', 'Download cancelled')
+    return (
+      <>
+        {(st.status === 'partial' || st.status === 'error') && (
+          <SheetItem icon={RotateCw} label="Retry download" onClick={() => { closeSheet(); void downloadPlaylist(id, plName) }} />
+        )}
+        {remove('Remove download', 'Download removed')}
+      </>
+    )
+  }
+
   const renderCardSheet = (target: CardTarget): JSX.Element => {
     const isApi = target.kind === 'api'
     const pl = target.playlist
     const key = isApi ? `api:${pl.id}` : `local:${pl.id}`
+    // Someone else's collaborative playlist: no rename, visibility or delete (leave instead).
+    const owned = !isApi || userApi.ownsPlaylist(target.playlist as PlaylistSummary)
     const localTracksOf = (lp: LocalPlaylist): Track[] => {
       const byId = new Map(libraryTracks.map(t => [t.id, t]))
       return lp.trackIds.map(id => byId.get(id)).filter((t): t is LibraryTrack => !!t).map(libTrackToTrack)
@@ -1856,10 +2002,10 @@ export default function PlaylistsView(): JSX.Element {
           label="Play"
           onClick={async () => {
             closeSheet()
-            if (target.kind === 'local') { const q = localTracksOf(target.playlist); if (q.length) playCollection(q); return }
+            if (target.kind === 'local') { const q = localTracksOf(target.playlist); if (q.length) playCollection(q, null, 'playlist'); return }
             const d = await userApi.getPlaylist(target.playlist.id).catch(() => null)
             const trks = d ? playlistItemsToTracks(d.items).filter(t => t.path) : []
-            if (trks.length) playCollection(trks)
+            if (trks.length) playCollection(trks, null, 'playlist')
           }}
         />
         <SheetItem
@@ -1870,7 +2016,7 @@ export default function PlaylistsView(): JSX.Element {
             const q = target.kind === 'local'
               ? localTracksOf(target.playlist)
               : playlistItemsToTracks((await userApi.getPlaylist(target.playlist.id).catch(() => null))?.items ?? []).filter(trackIsPlayable)
-            void shufflePlay(q)
+            void shufflePlay(q, { source: 'playlist' })
           }}
         />
         <SheetItem
@@ -1890,7 +2036,7 @@ export default function PlaylistsView(): JSX.Element {
           onClick={() => setSheet({ kind: 'pick', for: 'allTracks', source: target })}
         />
         <SheetDivider />
-        <SheetItem
+        {owned && <SheetItem
           icon={Pencil}
           label="Rename"
           onClick={() => {
@@ -1906,12 +2052,12 @@ export default function PlaylistsView(): JSX.Element {
               },
             })
           }}
-        />
+        />}
         <SheetItem icon={Folder} label="Move to folder" onClick={() => setSheet({ kind: 'moveToFolder', keys: [key] })} />
         {isApi && <PlaylistOfflineAction id={Number(pl.id)} name={pl.name} />}
         {isApi && (
           <>
-            <SheetItem
+            {(owned || (target.playlist as PlaylistSummary).is_public) && <SheetItem
               icon={Link}
               label="Copy share link"
               onClick={async () => {
@@ -1922,8 +2068,8 @@ export default function PlaylistsView(): JSX.Element {
                   await navigator.clipboard.writeText(`${shareOrigin()}/playlists?id=${p.id}&view=shared`)
                 } catch {}
               }}
-            />
-            <SheetItem
+            />}
+            {owned && <SheetItem
               icon={(target.playlist as PlaylistSummary).is_public ? Globe : Lock}
               label={(target.playlist as PlaylistSummary).is_public ? 'Make private' : 'Make public'}
               onClick={() => {
@@ -1931,10 +2077,16 @@ export default function PlaylistsView(): JSX.Element {
                 const p = target.playlist as PlaylistSummary
                 void setPlaylistPublic(p.id, !p.is_public)
               }}
+            />}
+            <SheetItem
+              icon={owned ? UserPlus : Users}
+              label={owned ? 'Invite collaborators' : 'Collaborators'}
+              onClick={() => { closeSheet(); setCollabFor(pl.id as number) }}
             />
+            {renderOfflineSheetItems((target.playlist as PlaylistSummary).id, pl.name, (target.playlist as PlaylistSummary).track_count === 0)}
             <SheetItem
               icon={Archive}
-              label="Download all"
+              label="Save as ZIP"
               onClick={() => {
                 closeSheet()
                 const id = (target.playlist as PlaylistSummary).id
@@ -1944,7 +2096,21 @@ export default function PlaylistsView(): JSX.Element {
           </>
         )}
         <SheetDivider />
-        <SheetItem
+        {!owned ? (
+          <SheetItem
+            icon={LogOut}
+            label="Leave playlist"
+            danger
+            onClick={async () => {
+              closeSheet()
+              const id = target.playlist.id as number
+              if (!account) return
+              try { await userApi.leavePlaylist(id, account.id) } catch { showAppToast("Couldn't leave the playlist"); return }
+              if (selectedId === id) setSelectedId(null)
+              await refreshPlaylists()
+            }}
+          />
+        ) : <SheetItem
           icon={Trash2}
           label="Delete playlist"
           danger
@@ -1960,7 +2126,7 @@ export default function PlaylistsView(): JSX.Element {
             if (selectedId === id) setSelectedId(null)
             await refreshPlaylists()
           }}
-        />
+        />}
       </Sheet>
     )
   }
@@ -2000,7 +2166,7 @@ export default function PlaylistsView(): JSX.Element {
           disabled={tracks.length === 0}
           onClick={() => setSheet({ kind: 'pick', for: 'allTracks' })}
         />
-        {!isSharedView && (
+        {canEditDetails && (
           <>
             <SheetDivider />
             <SheetItem
@@ -2047,9 +2213,10 @@ export default function PlaylistsView(): JSX.Element {
         {!isLocal && (
           <>
             <SheetDivider />
+            {!isSharedView && selectedId != null && renderOfflineSheetItems(selectedId, name, tracks.length === 0)}
             <SheetItem
               icon={zipState === 'loading' ? Loader2 : Archive}
-              label={zipState === 'error' ? 'Download failed' : zipState === 'done' ? 'Download started' : 'Download all'}
+              label={zipState === 'error' ? 'Saving failed' : zipState === 'done' ? 'Saving started' : 'Save as ZIP'}
               disabled={zipState === 'loading' || tracks.length === 0}
               onClick={() => { handleZipDownload(tracks, name || 'playlist'); closeSheet() }}
             />
@@ -2062,18 +2229,29 @@ export default function PlaylistsView(): JSX.Element {
             />
             {!isSharedView && (
               <>
-                <SheetItem
-                  icon={shareCopied ? Check : Link}
-                  label={shareCopied ? 'Link copied' : 'Copy share link'}
-                  disabled={tracks.length === 0}
-                  onClick={() => { handleShare(); closeSheet() }}
-                />
-                <SheetItem
-                  icon={detail?.is_public ? Globe : Lock}
-                  label={detail?.is_public ? 'Make private' : 'Make public'}
-                  disabled={togglingPublic}
-                  onClick={() => { handleTogglePublic(); closeSheet() }}
-                />
+                {(isOwner || detail?.is_public) && (
+                  <SheetItem
+                    icon={shareCopied ? Check : Link}
+                    label={shareCopied ? 'Link copied' : 'Copy share link'}
+                    disabled={tracks.length === 0}
+                    onClick={() => { handleShare(); closeSheet() }}
+                  />
+                )}
+                {isOwner && (
+                  <SheetItem
+                    icon={detail?.is_public ? Globe : Lock}
+                    label={detail?.is_public ? 'Make private' : 'Make public'}
+                    disabled={togglingPublic}
+                    onClick={() => { handleTogglePublic(); closeSheet() }}
+                  />
+                )}
+                {detail && selectedId != null && (
+                  <SheetItem
+                    icon={isOwner ? UserPlus : Users}
+                    label={isOwner ? 'Invite collaborators' : 'Collaborators'}
+                    onClick={() => { closeSheet(); setCollabFor(selectedId) }}
+                  />
+                )}
               </>
             )}
           </>
@@ -2081,7 +2259,9 @@ export default function PlaylistsView(): JSX.Element {
         {!isSharedView && (
           <>
             <SheetDivider />
-            <SheetItem icon={Trash2} label="Delete playlist" danger onClick={() => { closeSheet(); deleteSelected() }} />
+            {isOwner
+              ? <SheetItem icon={Trash2} label="Delete playlist" danger onClick={() => { closeSheet(); deleteSelected() }} />
+              : <SheetItem icon={LogOut} label="Leave playlist" danger onClick={() => { closeSheet(); void leaveSelected() }} />}
           </>
         )}
       </Sheet>
@@ -2258,6 +2438,14 @@ export default function PlaylistsView(): JSX.Element {
               })
             }}
           />
+          {account && (
+            <SheetItem
+              icon={UserPlus}
+              label="Join with a link"
+              sub="Someone's collaborative playlist, from their invite link"
+              onClick={() => { closeSheet(); setJoinToken('') }}
+            />
+          )}
         </Sheet>
       )}
 
@@ -2307,12 +2495,12 @@ export default function PlaylistsView(): JSX.Element {
         if (!gp) return null
         return (
           <Sheet onClose={closeSheet} title={gp.name}>
-            <SheetItem icon={Play} label="Play" disabled={!gp.tracks.length} onClick={() => { playCollection(gp.tracks); closeSheet() }} />
+            <SheetItem icon={Play} label="Play" disabled={!gp.tracks.length} onClick={() => { playCollection(gp.tracks, null, 'playlist'); closeSheet() }} />
             <SheetItem
               icon={Shuffle}
               label="Shuffle"
               disabled={gp.tracks.length < 2}
-              onClick={() => { void shufflePlay(gp.tracks); closeSheet() }}
+              onClick={() => { void shufflePlay(gp.tracks, { source: 'playlist' }); closeSheet() }}
             />
             <SheetDivider />
             <SheetItem
@@ -2366,11 +2554,11 @@ export default function PlaylistsView(): JSX.Element {
 
       {sheet?.kind === 'bulkTracks' && (
         <Sheet onClose={closeSheet} title={`${selectedTracks.size} ${selectedTracks.size === 1 ? 'track' : 'tracks'} selected`}>
-          <SheetItem icon={Play} label="Play these tracks" onClick={() => { playCollection(selectedTrackList); exitSelectMode(); closeSheet() }} />
+          <SheetItem icon={Play} label="Play these tracks" onClick={() => { playCollection(selectedTrackList, null, 'playlist'); exitSelectMode(); closeSheet() }} />
           <SheetItem
             icon={Shuffle}
             label="Shuffle these tracks"
-            onClick={() => { void shufflePlay(selectedTrackList); exitSelectMode(); closeSheet() }}
+            onClick={() => { void shufflePlay(selectedTrackList, { source: 'playlist' }); exitSelectMode(); closeSheet() }}
           />
           <SheetItem icon={ListPlus} label="Add to queue" onClick={() => { bulkAddToQueue(); closeSheet() }} />
           <SheetItem icon={Plus} label="Add to playlist" onClick={() => setSheet({ kind: 'pick', for: 'selectedTracks' })} />
@@ -2387,13 +2575,30 @@ export default function PlaylistsView(): JSX.Element {
 
       {prompt && <PromptSheet config={prompt} onClose={() => setPrompt(null)} />}
 
+      {collabFor != null && (
+        <PlaylistCollaboratorsModal
+          playlistId={collabFor}
+          playlistName={(collabFor === selectedId ? detail?.name : undefined) ?? playlists.find(p => p.id === collabFor)?.name ?? 'Playlist'}
+          onClose={() => setCollabFor(null)}
+          onChanged={() => { void refreshPlaylists() }}
+          onLeft={() => { if (selectedId === collabFor) setSelectedId(null); void refreshPlaylists() }}
+        />
+      )}
+      {joinToken !== null && (
+        <PlaylistJoinModal
+          initialToken={joinToken}
+          onClose={() => { takePlaylistInvite(); setJoinToken(null) }}
+          onJoined={(id) => { setLocalSelectedId(null); setSelectedId(id) }}
+        />
+      )}
+
       {trackMenu && (
         <SongContextMenu
           state={trackMenu}
           onClose={() => setTrackMenu(null)}
           canEdit={canEdit}
           onInfo={() => { const sid = trackMenu.songId ?? userApi.trackIdToSongId(trackMenu.track.id); if (sid && sid > 0) openSongInfo(sid) }}
-          onPlay={() => playTrack(trackMenu.track, displayTracks.length ? displayTracks : [trackMenu.track])}
+          onPlay={() => playTrack(trackMenu.track, displayTracks.length ? displayTracks : [trackMenu.track], null, 'playlist')}
           onPlayNext={() => playNext(trackMenu.track)}
           onAddToQueue={() => addToQueue(trackMenu.track)}
           onSelect={inDetail ? () => toggleTrackSelect(trackMenu.track) : undefined}

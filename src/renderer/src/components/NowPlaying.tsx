@@ -1,18 +1,16 @@
 import { useIsMobile } from '../hooks/useIsMobile'
 import { useState } from 'react'
 import { useResizablePanel } from '../hooks/useResizablePanel'
-import { X, Music, ChevronUp, ChevronDown, Pencil, Info, MicVocal } from 'lucide-react'
-import { useStore, useStorePick } from '../store/useStore'
+import { X, Music, ChevronUp, ChevronDown, MessageCircle } from 'lucide-react'
+import { useStorePick } from '../store/useStore'
 import LyricsDisplay from './LyricsDisplay'
-import { lazyOverlay } from '../lib/lazyView'
 import { smallCoverUrl } from '../lib/juicewrldApi'
-import { trackIdToSongId } from '../lib/userApi'
 import { ProgressiveCover } from './ProgressiveCover'
-import { useCanEdit } from '../hooks/useChannelRoles'
 import { useLyricsVisible, lyricsLoading } from '../lib/lyrics'
-
-// Pulls in html-to-image for the export - only worth downloading once opened.
-const ShareLyricsModal = lazyOverlay(() => import('./ShareLyricsModal'))
+import { trackIdToSongId } from '../lib/userApi'
+import { openSongPage } from '../lib/songPage'
+import SongComments from './SongComments'
+import { clearCommentFocus, useCommentsPanel } from '../lib/commentsPanel'
 
 export default function NowPlaying(): JSX.Element {
   const {
@@ -23,22 +21,18 @@ export default function NowPlaying(): JSX.Element {
   } = useStorePick('currentTrack', 'currentTrackFull', 'setShowNowPlaying', 'lyricsOverride')
 
   const [artCollapsed, setArtCollapsed] = useState(false)
-  const [showShareLyrics, setShowShareLyrics] = useState(false)
   const [panelWidth, dragHandle] = useResizablePanel(360, 280, 520)
   const isMobile = useIsMobile()
 
-  // Global infoSongId (not local state) so the info panel survives switching
-  // to another tab (this component itself unmounts when the Wrld tab is
-  // active - see App.tsx). The id is already right there in currentTrack.id
-  // (format 'jw-<id>'), so no fetch is needed just to open it.
-  const songId = currentTrack ? trackIdToSongId(currentTrack.id) : null
-  const handleInfo = (): void => {
-    if (songId != null) useStore.getState().setInfoSongId(songId)
-  }
-
-  const canEdit = useCanEdit()
   const hasLyricsNatural = !!(currentTrackFull?.lyrics || currentTrackFull?.syncedLyrics)
   const hasLyrics = useLyricsVisible(hasLyricsNatural, lyricsOverride, lyricsLoading(currentTrack, currentTrackFull))
+  // Comments are on catalogue songs only; files and local tracks have none.
+  const songId = currentTrack ? trackIdToSongId(currentTrack.id) : null
+  // Shared with the player bar's comment button and reply notices.
+  const showComments = useCommentsPanel((s) => s.open)
+  const focus = useCommentsPanel((s) => s.focus)
+  const setShowComments = (open: boolean): void => useCommentsPanel.setState({ open, focus: null })
+  const commentsOpen = showComments && songId != null
 
   return (
     <div
@@ -64,6 +58,16 @@ export default function NowPlaying(): JSX.Element {
         <div className="flex items-center justify-between px-5 pb-3 pt-5 shrink-0">
           <h2 className="text-text-primary font-semibold text-sm uppercase tracking-widest truncate min-w-0">Now Playing</h2>
           <div className="flex items-center gap-2 shrink-0">
+            {songId != null && (
+              <button
+                onClick={() => setShowComments(!showComments)}
+                className={`transition-colors ${showComments ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`}
+                title={showComments ? (hasLyrics ? 'Show lyrics' : 'Hide comments') : 'Comments'}
+                aria-pressed={showComments}
+              >
+                <MessageCircle size={16} />
+              </button>
+            )}
             {currentTrack && (
               <button
                 onClick={() => setArtCollapsed(!artCollapsed)}
@@ -71,33 +75,6 @@ export default function NowPlaying(): JSX.Element {
                 title={artCollapsed ? 'Show artwork' : 'Hide artwork'}
               >
                 {artCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
-              </button>
-            )}
-            {hasLyrics && (
-              <button
-                onClick={() => setShowShareLyrics(true)}
-                className="text-text-muted hover:text-text-primary transition-colors"
-                title="Share lyrics"
-              >
-                <MicVocal size={16} />
-              </button>
-            )}
-            {songId != null && (
-              <button
-                onClick={handleInfo}
-                className="text-text-muted hover:text-text-primary transition-colors"
-                title="Song info"
-              >
-                <Info size={16} />
-              </button>
-            )}
-            {songId != null && canEdit && (
-              <button
-                onClick={() => useStore.getState().openSongEditor(songId)}
-                className="text-text-muted hover:text-text-primary transition-colors"
-                title="Edit this song"
-              >
-                <Pencil size={15} />
               </button>
             )}
             <button
@@ -117,7 +94,7 @@ export default function NowPlaying(): JSX.Element {
             <p className="text-text-muted text-sm text-center">Play a track to see it here</p>
           </div>
         ) : (
-          <div className={hasLyrics ? 'contents' : 'flex-1 min-h-0 flex flex-col justify-center'}>
+          <div className={hasLyrics || commentsOpen ? 'contents' : 'flex-1 min-h-0 flex flex-col justify-center'}>
             {(() => {
               const artSrc = currentTrackFull?.albumArt ?? currentTrack.imageUrl
               return !artCollapsed && (
@@ -142,14 +119,14 @@ export default function NowPlaying(): JSX.Element {
                     <div className="flex gap-3 items-center mb-3">
                       {artSrc && <img src={smallCoverUrl(artSrc)} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />}
                       <div className="min-w-0">
-                        <p className="text-text-primary font-bold text-base truncate" title={currentTrack.title}>{currentTrack.title}</p>
+                        <p className="text-text-primary font-bold text-base truncate" title={currentTrack.title}>{songId != null ? <button onClick={() => openSongPage(songId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button> : currentTrack.title}</p>
                         <p className="text-text-muted text-xs truncate">{currentTrack.artist}</p>
                       </div>
                     </div>
                   )}
                   {!artCollapsed && (
                     <>
-                      <p className="text-text-primary font-bold text-lg truncate" title={currentTrack.title}>{currentTrack.title}</p>
+                      <p className="text-text-primary font-bold text-lg truncate" title={currentTrack.title}>{songId != null ? <button onClick={() => openSongPage(songId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button> : currentTrack.title}</p>
                       <p className="text-text-muted text-sm truncate mt-0.5">{currentTrack.artist}</p>
                       <p className="text-text-muted text-xs truncate mt-0.5">{currentTrack.album}</p>
                     </>
@@ -157,7 +134,17 @@ export default function NowPlaying(): JSX.Element {
                 </div>
               )
             })()}
-            {hasLyrics && (
+            {commentsOpen ? (
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
+                <SongComments
+                  key={songId}
+                  songId={songId}
+                  allowTime
+                  focusCommentId={focus && focus.songId === songId ? focus.commentId : null}
+                  onFocused={clearCommentFocus}
+                />
+              </div>
+            ) : hasLyrics && (
               <div className="flex-1 min-h-0 overflow-hidden">
                 <LyricsDisplay />
               </div>
@@ -165,15 +152,6 @@ export default function NowPlaying(): JSX.Element {
           </div>
         )}
       </div>
-      {showShareLyrics && currentTrack && currentTrackFull && (
-        <ShareLyricsModal
-          title={currentTrack.title}
-          artist={currentTrack.artist}
-          imageUrl={currentTrackFull.albumArt ?? currentTrack.imageUrl}
-          rawLyrics={currentTrackFull.syncedLyrics || currentTrackFull.lyrics}
-          onClose={() => setShowShareLyrics(false)}
-        />
-      )}
     </div>
   )
 }

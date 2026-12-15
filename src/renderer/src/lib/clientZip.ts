@@ -12,17 +12,22 @@ import { saveFile } from './fileSave'
 // worker (public/sw.js) as a normal browser download, which is just as flat.
 // Only if neither is available is it assembled in memory, cut into parts of at
 // most MEMORY_ZIP_LIMIT ("Name (part 2).zip"), each saved as soon as it fills.
+// On iPhone/iPad (Chrome there has neither) the files go to the share sheet
+// instead, a batch at a time, so "Save to Files" takes them all in one go
+// rather than one download bar per ZIP part.
 //
 // Two-step API because showSaveFilePicker needs transient user activation:
 // call openZipTarget() first thing in the click handler, before any await
 // (listing a folder, fetching a playlist), then writeZip() once the file
 // list is known.
+import { retryAfterMs } from './apiClient'
 import { downloadZip } from 'client-zip'
 import cdnService from './cdn'
 import { embedForDownload, embedSafe } from './downloadEmbed'
 import { triggerDownload } from './apiFilesShared'
 import { errorMessage } from './format'
-import { showAppToast } from './appToast'
+import { dismissAppToast, showAppToast } from './appToast'
+import { IS_IOS } from './platform'
 import { runLog } from './runLog'
 import { useStore } from '../store/useStore'
 import { isMobileViewport } from '../hooks/useIsMobile'
@@ -51,6 +56,9 @@ export type ZipTarget =
 // Largest in-memory ZIP part - well under what a desktop tab can hold, and
 // mobile Safari tends to kill tabs not far past it.
 const MEMORY_ZIP_LIMIT = (IS_NATIVE_APP ? 64 : 1024) * 1024 * 1024
+// Largest share-sheet batch. Sharing hands over the fetched files as they are,
+// with no ZIP copy next to them, so twice a ZIP part peaks at the same memory.
+const SHARE_BATCH_LIMIT = 2 * MEMORY_ZIP_LIMIT
 // Files fetched ahead of the one being written. Keeps the pipe full without
 // hammering the API with a whole folder's worth of requests at once.
 const PREFETCH = 3
@@ -156,7 +164,11 @@ export async function writeZip(target: ZipTarget, items: ZipItem[], opts: WriteZ
   const total = items.length
   onProgress?.({ done: 0, total })
   const entries = zipEntries(dedupeNames(items), result, (done) => onProgress?.({ done, total }), signal)
-  if (target.kind === 'memory') return writeMemoryParts(target.filename, entries, result, opts)
+  if (target.kind === 'memory') {
+    return canShareFiles()
+      ? writeShareBatches(target.filename, entries, result, opts)
+      : writeMemoryParts(target.filename, entries, result, opts)
+  }
   const zip = downloadZip(entries).body
   if (!zip) throw new Error('ZIP stream unavailable')
 
@@ -223,6 +235,143 @@ async function writeMemoryParts(
   }
   await flush(true)
   return parts > 1 ? { ...result, parts } : result
+}
+
+/** iOS only: every browser there is WebKit, whose share sheet offers
+ *  "Save to Files" for any number of files. Elsewhere a ZIP is still the
+ *  better result, and Chrome's share only takes some file types. */
+function canShareFiles(): boolean {
+  // The native apps save through fileSave (Documents / Downloads) instead.
+  if (IS_NATIVE_APP || !IS_IOS || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') return false
+  try {
+    return navigator.canShare({ files: [new File([''], 'test.mp4', { type: 'video/mp4' })] })
+  } catch {
+    return false
+  }
+}
+
+const SHARE_TYPES: Record<string, string> = {
+  mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg',
+  mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+  txt: 'text/plain', lrc: 'text/plain', pdf: 'application/pdf', zip: 'application/zip',
+}
+
+/** The memory target on iOS: files are fetched into a batch of at most
+ *  SHARE_BATCH_LIMIT, and each full batch waits for a tap on a toast that
+ *  opens the share sheet (the click that started the download lost its user
+ *  activation long ago). Fetching stops while it waits, so memory never holds
+ *  more than one batch. A file too big for any batch gets its own tap that
+ *  downloads it straight from the server. */
+async function writeShareBatches(
+  filename: string,
+  entries: AsyncGenerator<{ name: string; input: Response | Blob; url: string }>,
+  result: ZipResult,
+  opts: WriteZipOpts
+): Promise<ZipResult> {
+  const { onBytes, signal } = opts
+  const stem = filename.replace(/\.zip$/i, '')
+  let batch: File[] = []
+  let batchBytes = 0
+  let batches = 0
+  let bytes = 0
+  const names = new Set<string>()
+
+  const flush = async (last: boolean): Promise<void> => {
+    if (batch.length === 0) return
+    batches++
+    const files = batch
+    batch = []
+    batchBytes = 0
+    names.clear()
+    const count = `${files.length} file${files.length === 1 ? '' : 's'}`
+    const text = last && batches === 1 ? `${count} ready to save` : `${count} ready to save (set ${batches})`
+    await waitForTap(text, 'Save', signal, async () => {
+      try {
+        await navigator.share({ files })
+        return true
+      } catch (err) {
+        // Closed the share sheet: keep the toast up so it can be tried again.
+        if (err instanceof DOMException && err.name === 'AbortError') return false
+        // The share sheet refused them (type, size): save a ZIP instead.
+        logZip(`share failed (${errorMessage(err, 'unknown error')}), saving a ZIP`)
+        await saveBlob(await downloadZip(files).blob(), batches === 1 && last ? filename : `${stem} (part ${batches}).zip`)
+        return true
+      }
+    })
+  }
+
+  for await (const { name, input, url } of entries) {
+    const baseName = name.split('/').pop() || name
+    const length = input instanceof Blob ? input.size : Number(input.headers.get('content-length')) || 0
+    if (length > SHARE_BATCH_LIMIT) {
+      if (!(input instanceof Blob)) void input.body?.cancel()
+      await flush(false)
+      await waitForTap(`${baseName} is too big to save with the others`, 'Download', signal, async () => {
+        if (input instanceof Blob) await saveBlob(input, baseName)
+        else triggerDownload(url, baseName)
+        return true
+      })
+      bytes += length
+      onBytes?.(bytes)
+      continue
+    }
+    const blob = input instanceof Blob ? input : await input.blob()
+    bytes += blob.size
+    onBytes?.(bytes)
+    if (batchBytes + blob.size > SHARE_BATCH_LIMIT) await flush(false)
+    // Folder paths are flattened, so two "Untitled.mp3"s need telling apart.
+    let shareName = baseName
+    const dot = baseName.lastIndexOf('.')
+    const base = dot > 0 ? baseName.slice(0, dot) : baseName
+    const ext = dot > 0 ? baseName.slice(dot) : ''
+    for (let n = 2; names.has(shareName.toLowerCase()); n++) shareName = `${base} (${n})${ext}`
+    names.add(shareName.toLowerCase())
+    const type = blob.type && blob.type !== 'application/octet-stream'
+      ? blob.type
+      : SHARE_TYPES[ext.slice(1).toLowerCase()] ?? 'application/octet-stream'
+    batch.push(new File([blob], shareName, { type }))
+    batchBytes += blob.size
+  }
+  await flush(true)
+  return result
+}
+
+/** Shows a toast that stays until tapped and runs `action` inside the tap,
+ *  where share sheets and downloads are allowed again. `action` resolving
+ *  false brings the toast back. Resolves false if the toast is dismissed,
+ *  and rejects with the abort reason if `signal` fires first. */
+function waitForTap(text: string, label: string, signal: AbortSignal | undefined, action: () => Promise<boolean>): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    let id = 0
+    let settled = false
+    const settle = (fn: () => void): void => {
+      if (settled) return
+      settled = true
+      signal?.removeEventListener('abort', onAbort)
+      fn()
+    }
+    const onAbort = (): void => settle(() => { dismissAppToast(id); reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')) })
+    const show = (): void => {
+      id = showAppToast(text, {
+        tone: 'info',
+        sticky: true,
+        action: {
+          label,
+          onClick: () => {
+            action().then(
+              (done) => { if (settled) return; if (done) settle(() => resolve(true)); else show() },
+              (err) => settle(() => reject(err)),
+            )
+          },
+        },
+        onDismiss: () => settle(() => resolve(false)),
+      })
+    }
+    if (signal?.aborted) { onAbort(); return }
+    signal?.addEventListener('abort', onAbort, { once: true })
+    show()
+  })
 }
 
 async function saveBlob(blob: Blob, filename: string): Promise<void> {
@@ -413,7 +562,7 @@ function linkedAbort(signal?: AbortSignal): AbortController {
 
 /** Waits before another try: longer each time, and for as long as the
  *  device is offline. Rejects if `signal` fires. */
-async function zipRetryPause(attempt: number, signal?: AbortSignal): Promise<void> {
+async function zipRetryPause(attempt: number, signal?: AbortSignal, atLeastMs = 0): Promise<void> {
   const wait = (ms: number | null): Promise<void> => new Promise((resolve, reject) => {
     const done = (): void => { clearTimeout(timer); window.removeEventListener('online', done); signal?.removeEventListener('abort', stop); resolve() }
     const stop = (): void => { clearTimeout(timer); window.removeEventListener('online', done); reject(signal?.reason ?? new DOMException('Aborted', 'AbortError')) }
@@ -423,7 +572,7 @@ async function zipRetryPause(attempt: number, signal?: AbortSignal): Promise<voi
     if (signal?.aborted) stop()
   })
   if (navigator.onLine === false) await wait(null)
-  await wait(Math.min(2000 * 2 ** (attempt - 1), 20_000))
+  await wait(Math.max(atLeastMs, Math.min(2000 * 2 ** (attempt - 1), 20_000)))
 }
 
 /** The item's request, retried a few times on a network error, 5xx or 429.
@@ -433,11 +582,13 @@ async function openZipItem(item: ZipItem, signal?: AbortSignal, headers?: Record
     const request = linkedAbort(signal)
     const timer = setTimeout(() => request.abort(new DOMException('No response', 'TimeoutError')), HEADERS_TIMEOUT_MS)
     let failure: string
+    let serverWait = 0
     try {
       const res = await fetch(item.url, { credentials: 'omit', signal: request.signal, headers })
       if (res.ok) return { res, request }
       void res.body?.cancel().catch(() => {})
       failure = `HTTP ${res.status}`
+      serverWait = Math.min(retryAfterMs(res) ?? 0, 60_000)
       if (res.status < 500 && res.status !== 429) { logZip(`"${item.name}": ${failure}, left out`); return null }
     } catch (e) {
       if (signal?.aborted) return null
@@ -447,7 +598,7 @@ async function openZipItem(item: ZipItem, signal?: AbortSignal, headers?: Record
     }
     if (attempt >= OPEN_ATTEMPTS) { logZip(`"${item.name}": ${failure} after ${attempt} tries, left out`); return null }
     logZip(`"${item.name}": ${failure}, trying again (${attempt}/${OPEN_ATTEMPTS})`)
-    try { await zipRetryPause(attempt, signal) } catch { return null }
+    try { await zipRetryPause(attempt, signal, serverWait) } catch { return null }
   }
 }
 

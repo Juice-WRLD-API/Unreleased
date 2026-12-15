@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio } from 'lucide-react'
+import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, MonitorSpeaker, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
+import { openPeopleList } from '../lib/peopleNav'
 import { useStore } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
@@ -8,11 +9,16 @@ import { useMobileNavSplit } from '../hooks/useMobileNavTabs'
 import { useHomeData, HOME_ALBUMS_SHOWN } from '../hooks/useHomeData'
 import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
 import { hasChatAccess } from '../lib/chatAccess'
+import { openPartyDialog, usePartyStore } from '../store/partyStore'
+import { toggleDevicesPanel } from '../store/devicesStore'
+import { useDevicesAvailable, useElsewhereName } from './DevicesBarButton'
+import { formatPartyCode } from '../lib/partyApi'
 import OnThisDayTile from './OnThisDayTile'
 import { lazyOverlay } from '../lib/lazyView'
 import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
+import { useGrailsStore } from '../store/grailsStore'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -28,6 +34,36 @@ const RED = '#ff3b30'
 const PINK = '#ff2d55'
 const PURPLE = '#af52de'
 const BLUE = '#007aff'
+
+// Its own component so the party's member count re-renders this row, not Home.
+function PartyToolRow(): JSX.Element {
+  const party = usePartyStore((s) => s.party)
+  const listening = party ? party.members.filter((m) => !m.away).length : 0
+  return (
+    <GroupedRow
+      icon={Users}
+      iconColor={PURPLE}
+      label="Listening Party"
+      sub={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
+      onClick={() => openPartyDialog()}
+    />
+  )
+}
+
+function DevicesToolRow(): JSX.Element | null {
+  const available = useDevicesAvailable()
+  const name = useElsewhereName()
+  if (!available) return null
+  return (
+    <GroupedRow
+      icon={MonitorSpeaker}
+      iconColor={BLUE}
+      label="Your Devices"
+      sub={name ? `Playing on ${name}` : 'Play on your computer from here, and the other way round'}
+      onClick={() => toggleDevicesPanel()}
+    />
+  )
+}
 
 /** A rail's tile width: about two and a half tiles to a phone screen, so the
  *  rail reads as scrollable. */
@@ -120,8 +156,11 @@ export default function HomeViewMobile(): JSX.Element {
 
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const collapsed = useScrolledPast(scrollEl, LARGE_TITLE_COLLAPSE)
+  const staffLink = account && userApi.showStaffProfile(account)
 
   const showLiked = showSection('liked') && likedTrackIds.length > 0
+  const showGrails = showSection('grails')
+  const showSnippets = showSection('snippets')
   const showTools = showSection('tools')
 
   return (
@@ -133,10 +172,14 @@ export default function HomeViewMobile(): JSX.Element {
           // The staff page, for accounts that have one. A link under the
           // title rather than one more button beside it: the title's line is
           // already full on a phone.
-          subtitle={account && userApi.showStaffProfile(account) ? (
-            <button onClick={openProfile} className="text-accent active:opacity-60 transition-opacity">
-              {userApi.staffProfileLabel(account)} ›
-            </button>
+          subtitle={staffLink ? (
+            <span className="inline-flex items-center gap-2">
+              {staffLink && (
+                <button onClick={openProfile} className="text-accent active:opacity-60 transition-opacity">
+                  {userApi.staffProfileLabel(account)} ›
+                </button>
+              )}
+            </span>
           ) : undefined}
           trailing={<>
             <BarButton label="Search the catalog" onClick={openTrackerSearch}>
@@ -332,7 +375,7 @@ export default function HomeViewMobile(): JSX.Element {
             </Section>
           )}
 
-          {(showLiked || showTools) && (
+          {(showLiked || showGrails || showSnippets || showTools) && (
             <GroupedSection className="px-4 mb-7">
               {showLiked && (
                 <GroupedRow
@@ -343,8 +386,70 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => setActiveView('liked')}
                 />
               )}
+              {showGrails && (
+                <GroupedRow
+                  icon={Trophy}
+                  iconColor="#f59e0b"
+                  label="Grails"
+                  sub="The unsurfaced songs fans want most"
+                  onClick={() => { useGrailsStore.getState().setTab('top'); setActiveView('grails') }}
+                />
+              )}
+              {showSnippets && (
+                <GroupedRow
+                  icon={Clapperboard}
+                  iconColor={PURPLE}
+                  label="Snippets"
+                  sub="Song previews and footage, newest first"
+                  onClick={() => setActiveView('snippets')}
+                />
+              )}
+              <GroupedRow
+                icon={TrendingUp}
+                iconColor={BLUE}
+                label="Charts"
+                sub="The Top 100 this week, month and all time"
+                onClick={() => setActiveView('charts')}
+              />
+              <GroupedRow
+                icon={BookOpenText}
+                iconColor={BLUE}
+                label="Juice Lore"
+                sub="His life and music, with a source for every fact"
+                onClick={() => setActiveView('lore')}
+              />
+              <GroupedRow
+                icon={AtSign}
+                iconColor={BLUE}
+                label="Official socials"
+                sub="His estate's accounts and Live Free 999"
+                onClick={() => setActiveView('socials')}
+              />
+              <GroupedRow
+                icon={Contact}
+                iconColor={BLUE}
+                label="People"
+                sub="Producers, engineers and everyone else credited"
+                onClick={openPeopleList}
+              />
+              <GroupedRow
+                icon={Handshake}
+                iconColor={BLUE}
+                label="Collaborations"
+                sub="Every artist billed with him"
+                onClick={() => setActiveView('collabs')}
+              />
+              <GroupedRow
+                icon={ChartPie}
+                iconColor={BLUE}
+                label="Catalogue stats"
+                sub="The catalogue in numbers"
+                onClick={() => setActiveView('catalogue-stats')}
+              />
               {showTools && (
                 <>
+                <PartyToolRow />
+                <DevicesToolRow />
                 <GroupedRow
                   icon={MicVocal}
                   iconColor={PURPLE}
@@ -372,6 +477,20 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Submit a remix or edit"
                   sub="Share your remix or stem edit in Files"
                   onClick={() => useStore.getState().openCommunityEditSubmit()}
+                />
+                <GroupedRow
+                  icon={Clapperboard}
+                  iconColor={PURPLE}
+                  label="Submit footage"
+                  sub="Send in a video of Juice we don't have"
+                  onClick={() => useStore.getState().openFootageSubmit()}
+                />
+                <GroupedRow
+                  icon={Users}
+                  iconColor={PURPLE}
+                  label="Contribute"
+                  sub="Vote on edits, see recent changes"
+                  onClick={() => setActiveView('community')}
                 />
                 </>
               )}

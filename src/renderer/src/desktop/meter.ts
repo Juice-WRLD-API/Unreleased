@@ -1,12 +1,10 @@
 // The light's ears: the meter worklet on the app's own playback graph, at the point WRLD's visualizers tap
 // (audioEffects' analysis tap), so it hears exactly what Unreleased plays and nothing else on the PC. It runs only
 // while something listens.
-import { getAnalysisTap } from '../lib/audioEffects'
+import { getAnalysisTap, loadGraphWorklet, meterWorkletUrl } from '../lib/audioEffects'
 import type { Meter } from './light/engine'
 
 const SILENT: Meter = { decibels: -120, punch: 0 }
-// A file of its own (public/desktop/): the CSP's script-src 'self' turns away a worklet inlined as a data: URL.
-const workletUrl = (): string => new URL('desktop/meter-worklet.js', document.baseURI).href
 
 type Listener = (meter: Meter) => void
 
@@ -14,24 +12,16 @@ type Listener = (meter: Meter) => void
 interface Hearing { stop(): void }
 
 const listeners = new Set<Listener>()
-const loaded = new WeakMap<BaseAudioContext, Promise<void>>()
 let hearing: Hearing | null = null
 let starting = false
 let latest: Meter = SILENT
 let retry = 0
 
-function loadWorklet(ctx: BaseAudioContext): Promise<void> {
-  let ready = loaded.get(ctx)
-  if (!ready) {
-    ready = ctx.audioWorklet.addModule(workletUrl())
-    loaded.set(ctx, ready)
-  }
-  return ready
-}
-
 /** A meter node with no outputs: the graph pulls it by itself, and nothing it hears can reach the speakers twice. */
 async function meterNode(ctx: BaseAudioContext, onValue: Listener): Promise<AudioWorkletNode> {
-  await loadWorklet(ctx)
+  // Usually already loaded: audioEffects adds it as the graph is built, since the first worklet module on a
+  // context restarts its output (see loadGraphWorklet).
+  await loadGraphWorklet(ctx, meterWorkletUrl())
   const meter = new AudioWorkletNode(ctx, 'desktop-meter', { numberOfInputs: 1, numberOfOutputs: 0 })
   meter.port.onmessage = (event: MessageEvent<Meter>) => onValue(event.data)
   return meter

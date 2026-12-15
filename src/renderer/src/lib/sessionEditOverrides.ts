@@ -16,6 +16,17 @@ export function peekSessionEditOverride(songId: number, channel: string): Sessio
   return _overridesByChannel[channel]?.[songId]
 }
 
+/** The song a user linked this file to, in any comp - the reverse of
+ *  peekSessionEditOverride, for crediting a play of the file itself. */
+export function sessionEditOverrideSongForPath(path: string): number | null {
+  for (const forChannel of Object.values(_overridesByChannel)) {
+    for (const [songId, override] of Object.entries(forChannel ?? {})) {
+      if (override?.path === path) return Number(songId)
+    }
+  }
+  return null
+}
+
 export function setSessionEditOverride(songId: number, channel: string, override: SessionEditOverride | null): void {
   const forChannel = { ..._overridesByChannel[channel] }
   if (override) forChannel[songId] = override

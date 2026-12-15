@@ -1,7 +1,7 @@
 import { Loader2, CheckCircle, RotateCcw, Hash, Calendar, MessageSquare, Music2, ChevronLeft } from 'lucide-react'
 import * as reportsApi from '../lib/reportsApi'
 import type { SongReportRow, SongReportStatus } from '../lib/reportsApi'
-import { buildImageUrl } from '../lib/juicewrldApi'
+import { buildImageUrl, CATEGORY_LABELS } from '../lib/juicewrldApi'
 import { StatusChip, Empty, shortDate, relativeTime, AppSection, STATUS_STYLE } from './adminShared'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useReportsTabState, REPORT_FILTERS } from '../hooks/useReportsTabState'
@@ -18,7 +18,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged }: {
   setStatus: (s: SongReportStatus | '') => void
   onChanged: () => void
 }): JSX.Element {
-  const { actionId, notes, setNotes, setSelected, songLabel, doReview, r, rSong } = useReportsTabState(reports, onChanged, false)
+  const { actionId, notes, setNotes, setSelected, songLabel, songOf, doReview, r, rSong } = useReportsTabState(reports, onChanged, false)
 
   useBackToClose(() => setSelected(null), r != null)
 
@@ -43,6 +43,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged }: {
           <div className="flex-1 min-w-0 flex flex-col gap-1 text-xs text-text-muted">
             {reportsApi.reportSongId(r) != null && <span className="flex items-center gap-1"><Hash size={10} />{reportsApi.reportSongId(r)}</span>}
             {rSong?.era?.name && <span>{rSong.era.name}</span>}
+            {rSong?.category && <span>{CATEGORY_LABELS[rSong.category] ?? rSong.category}</span>}
             <span className="flex items-center gap-1"><Calendar size={10} />{shortDate(r.created_at ?? null)}</span>
             {r.contact && <span className="flex items-center gap-1"><MessageSquare size={10} />{r.contact}</span>}
             {r.reviewer_username && <span>Reviewed by {r.reviewer_username}</span>}
@@ -109,6 +110,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged }: {
             <p className="text-text-primary text-body font-semibold truncate">{songLabel(item)}</p>
             <p className="text-text-muted text-footnote truncate mt-0.5">{item.message}</p>
             <p className="text-text-muted text-[11px] mt-1">
+              {(c => c && `${CATEGORY_LABELS[c] ?? c} · `)(songOf(item)?.category)}
               {item.status === 'pending'
                 ? relativeTime(item.created_at ?? null)
                 : `resolved · ${shortDate(item.reviewed_at ?? null)}`}

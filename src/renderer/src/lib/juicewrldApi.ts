@@ -1,6 +1,7 @@
 import { Track } from '../types'
 import { apiRequest, untilAborted } from './apiClient'
 import { cacheGet } from './apiCache'
+import { songLookups } from './requestLimiter'
 import { peekSongPref } from './songPrefs'
 import { peekRotatedCover } from './coverRotation'
 import { peekEraCover } from './eraCovers'
@@ -17,8 +18,9 @@ export { JWAPI_BASE, baseFor, routeUrl }
  *  a song's `image_url` points at (see buildImageUrl). */
 export const JWAPI_HOST = new URL(JWAPI_BASE).hostname
 
-// Backend zip endpoints are temporarily disabled - flip this back to true to restore
-// the ZIP download UI (playlist/song/file-browser download-as-ZIP buttons and menu items).
+// The server no longer builds ZIPs (its zip routes were removed); every ZIP is
+// built on the device (lib/clientZip.ts). This only hides the song menu's
+// "Download session (ZIP)" item, which downloads archives already in Files.
 export const ZIP_OPERATIONS_ENABLED = false
 
 // ─── API Types ────────────────────────────────────────────────────────────────
@@ -34,6 +36,11 @@ export interface JWApiSong {
   id: number
   public_id?: number | null
   name: string
+  /** Song detail only: facts the page still lacks (docs/33-song-page-extras.md). */
+  missing?: string[]
+  /** Videos under Snippets/ linked to the song (song list and detail reads
+   *  only; absent elsewhere and from older servers). docs/47-snippets.md. */
+  snippet_count?: number
   original_key?: string | null
   track_titles: string[]
   path: string
@@ -44,8 +51,14 @@ export interface JWApiSong {
   recording_locations?: string | null
   record_dates?: string | null
   bitrate?: string | null
-  bpm?: number | null
+  /** Text on the server ("150", "142.5"); older payloads and forms used numbers. */
+  bpm?: string | number | null
   key?: string | null
+  /** Where bpm/key came from; see lib/bpmKey.ts (docs/40-bpm-and-key.md). */
+  bpm_source?: BpmKeySource | null
+  key_source?: BpmKeySource | null
+  bpm_confidence?: number | null
+  key_confidence?: number | null
   additional_information?: string | null
   file_names?: string | null
   instrumentals?: string | null
@@ -62,9 +75,16 @@ export interface JWApiSong {
   category: 'released' | 'unreleased' | 'unsurfaced' | 'recording_session'
   lyrics: string | null
   synced_lyrics: string | null
+  /** On list rows, which leave the lyrics out (older servers omit them). */
+  has_lyrics?: boolean
+  has_synced_lyrics?: boolean
   leak_type: string | null
   date_leaked: string | null
   album?: string | null
+  /** Star ratings (docs/31-ratings-and-reviews.md); null average when nobody rated it.
+   *  Older servers leave both out. Read live values through lib/songRatings. */
+  rating_avg?: number | null
+  rating_count?: number
 }
 
 export interface JWApiPaginatedResponse {
@@ -264,13 +284,19 @@ export function searchVariants(term: string): string[] {
 }
 
 /** Recursive /files/browse/ search that ignores punctuation: queries every
- *  variant of the term and merges the results by path. */
+ *  variant of the term and merges the results by path. The variants go one
+ *  after another: the server runs only two searches at once per process and
+ *  turns the rest away with a 503, so sending them together refused our own. */
 export async function searchFiles(term: string, extra: Record<string, string> = {}): Promise<JWApiFileEntry[]> {
-  const lists = await Promise.all(searchVariants(term).map((v, i) =>
-    apiFetch<JWApiBrowseResponse>('/files/browse/', { ...extra, search: v })
-      .then(parseBrowseEntries)
-      .catch((err) => { if (i === 0) throw err; return [] as JWApiFileEntry[] })
-  ))
+  const lists: JWApiFileEntry[][] = []
+  const variants = searchVariants(term)
+  for (let i = 0; i < variants.length; i++) {
+    try {
+      lists.push(parseBrowseEntries(await apiFetch<JWApiBrowseResponse>('/files/browse/', { ...extra, search: variants[i] })))
+    } catch (err) {
+      if (i === 0) throw err
+    }
+  }
   const seen = new Set<string>()
   return lists.flat().filter((e) => !seen.has(e.path) && !!seen.add(e.path))
 }
@@ -349,13 +375,12 @@ export function fetchTrackerCatalog(search: string, omit: string, signal: AbortS
 const ALL_WITH_LYRICS = { all: 'true', omit: 'synced_lyrics' }
 const loadAllSongsWithLyrics = createTtlCache(5 * 60_000, () => apiFetch<JWApiSong[]>('/songs/', ALL_WITH_LYRICS))
 
-// The whole catalogue *with* plain lyrics, cancellable. A warm or in-flight
-// shared copy is just waited on (it belongs to whoever started it, so the wait
-// stops but the fetch runs on); with none, this makes its own request and the
-// signal really aborts it.
+// The whole catalogue *with* plain lyrics, cancellable. Always goes through the
+// shared copy: the Discography search box searches lyrics on every settled
+// query, so a ~10 MB refetch per query is not an option. The signal stops the
+// wait; the fetch itself runs on and stays cached for the next caller.
 export function loadAllSongsWithLyricsAbortable(signal?: AbortSignal): Promise<JWApiSong[]> {
-  const shared = loadAllSongsWithLyrics.peek()
-  return shared ? untilAborted(shared, signal) : apiFetch<JWApiSong[]>('/songs/', ALL_WITH_LYRICS, signal)
+  return untilAborted(loadAllSongsWithLyrics(), signal)
 }
 
 // Shared TTL + in-flight cache for single-song lookups by id. Player's lyrics
@@ -404,7 +429,7 @@ export function getSongById(id: number, signal?: AbortSignal): Promise<JWApiSong
 export async function getSongsByIds(ids: number[], signal?: AbortSignal): Promise<JWApiSong[]> {
   const unique = Array.from(new Set(ids))
   if (unique.length === 0) return []
-  const results = await Promise.all(unique.map((id) => getSongById(id, signal).catch((err) => {
+  const results = await Promise.all(unique.map((id) => songLookups.run(() => getSongById(id, signal), signal).catch((err) => {
     // A missing id is dropped; a cancel is not a missing id.
     if (signal?.aborted) throw err
     return null
@@ -1058,3 +1083,5 @@ export const CATEGORY_COLORS: Record<string, string> = {
   unsurfaced:        'text-amber-400  bg-amber-400/10  border-amber-400/25',
   recording_session: 'text-purple-400 bg-purple-400/10 border-purple-400/25',
 }
+
+export type BpmKeySource = 'editor' | 'analysis' | 'filename' | ''

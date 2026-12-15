@@ -23,6 +23,7 @@ import GifPicker from './GifPicker'
 import ReactionPicker from './ReactionPicker'
 import { emojiGlyph, EMOJI_IMG } from './emoji'
 import { EVERYONE_HANDLE, mentionIdsIn } from './people'
+import { autoApproveApplies } from '../../hooks/useAdminUsersList'
 
 const EMOJI_NAMES = Object.keys(EMOJI_IMG).sort()
 import { ChatAvatar, errorText, formatBytes, useChatToast } from './ui'
@@ -698,9 +699,10 @@ const Composer = forwardRef<ComposerHandle, {
     const { user, label } = await loadSiteUser(first)
     const kind = APPROVE_LABEL[flag]
     // Same visibility rule as the Manage panel: edit auto-approve belongs to
-    // editors, comp auto-approve to contributors.
-    if (on && flag === 'auto_approve_proposals' && user.role !== 'editor') throw new Error(`${label} isn't an editor, so edit auto-approve doesn't apply`)
-    if (on && flag === 'auto_approve_comp_proposals' && !user.contributor_enabled) throw new Error(`${label} isn't a contributor, so comp auto-approve doesn't apply`)
+    // editors, comp auto-approve to contributors, both to administrators.
+    const applies = autoApproveApplies(user)
+    if (on && flag === 'auto_approve_proposals' && !applies.edits) throw new Error(`${label} isn't an editor, so edit auto-approve doesn't apply`)
+    if (on && flag === 'auto_approve_comp_proposals' && !applies.comp) throw new Error(`${label} isn't a contributor, so comp auto-approve doesn't apply`)
     if (!!user[flag] === on) { report('Auto-approve', `Auto-approve for ${kind} proposals is already ${on ? 'on' : 'off'} for ${label}`, share); return }
     await adminUpdateUser(user.user_id, { [flag]: on })
     report('Auto-approve', `Auto-approve for ${kind} proposals ${on ? 'enabled' : 'disabled'} for ${label}`, share)
@@ -1200,14 +1202,14 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       {commandBusy && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-surface-raised/70 px-2.5 py-1.5 text-xs text-text-muted">
+        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-[var(--fill)] px-2.5 py-1.5 text-xs text-text-muted">
           <Loader2 size={13} className="shrink-0 animate-spin" />
           <span>Running /{commandBusy}...</span>
         </div>
       )}
 
       {replyTo && (
-        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-surface-raised/70 px-2.5 py-1.5 text-xs">
+        <div className="mb-1.5 flex items-center gap-2 rounded-lg bg-[var(--fill)] px-2.5 py-1.5 text-xs">
           <CornerUpLeft size={13} className="shrink-0 text-text-muted" />
           <span className="shrink-0 font-semibold text-text-secondary">Replying to {displayName(replyTo.author)}</span>
           <span className="min-w-0 flex-1 truncate text-text-muted">{replyPreview || (replyTo.attachments.length ? 'Attachment' : '')}</span>
@@ -1218,7 +1220,7 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       <div
-        className={`rounded-[22px] md:rounded-2xl border bg-surface-raised/70 transition-colors ${
+        className={`rounded-[22px] md:rounded-2xl glass-pane border transition-colors ${
           disabledReason ? 'border-[var(--border)] opacity-70' : 'border-[var(--border)] focus-within:border-accent/50'
         }`}
       >
@@ -1319,7 +1321,7 @@ const Composer = forwardRef<ComposerHandle, {
               }}
               disabled={!!disabledReason}
               title="Emoji"
-              className="flex w-9 h-9 shrink-0 rounded-xl items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-40"
+              className="hidden md:flex w-9 h-9 shrink-0 rounded-xl items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-40"
             >
               <SmilePlus size={18} />
             </button>
@@ -1353,7 +1355,7 @@ const Composer = forwardRef<ComposerHandle, {
       </div>
 
       {emojiAt && (
-        <ReactionPicker x={emojiAt.x} y={emojiAt.y} onPick={(name) => insertAtCaret(emojiGlyph(name))} onClose={() => setEmojiAt(null)} />
+        <ReactionPicker x={emojiAt.x} y={emojiAt.y} forMessage onPick={(name) => insertAtCaret(emojiGlyph(name))} onClose={() => setEmojiAt(null)} />
       )}
       {gifAt && (
         <GifPicker x={gifAt.x} y={gifAt.y} onPick={sendGif} onClose={() => setGifAt(null)} />

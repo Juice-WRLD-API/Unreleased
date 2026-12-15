@@ -5,7 +5,7 @@ import { Badge } from './shared'
 
 export function Code({ children }: { children: string }) {
   return (
-    <code className="bg-[var(--surface-raised)] text-accent border border-[var(--border)] text-[11px] font-mono px-1.5 py-0.5 rounded">
+    <code className="bg-[var(--fill)] text-accent text-[11px] font-mono px-1.5 py-0.5 rounded">
       {children}
     </code>
   )
@@ -31,15 +31,15 @@ export function Section({ title, children, defaultOpen = true }: { title: string
   const expanded = query ? true : open
 
   return (
-    <div className="border border-[var(--border)] rounded-2xl overflow-hidden" hidden={!hit}>
+    <div className="glass-pane rounded-2xl overflow-hidden" hidden={!hit}>
       <button
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-5 py-4 bg-[var(--surface-raised)] hover:bg-[var(--surface-overlay)] transition-colors text-left"
+        className="w-full flex items-center justify-between px-5 py-4 hover:bg-[var(--fill)] transition-colors text-left"
       >
         <span className="text-text-primary font-semibold text-sm">{highlightText(title, query)}</span>
         {expanded ? <ChevronDown size={16} className="text-text-muted" /> : <ChevronRight size={16} className="text-text-muted" />}
       </button>
-      <div ref={bodyRef} hidden={!expanded} className="p-5 space-y-4 bg-[var(--surface)]">
+      <div ref={bodyRef} hidden={!expanded} className="p-5 space-y-4 border-t border-[var(--glass-rim)]">
         {highlightChildren(children, query)}
       </div>
     </div>

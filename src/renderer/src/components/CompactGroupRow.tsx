@@ -64,7 +64,7 @@ export const CompactGroupRow = memo(function CompactGroupRow({
     <div
       {...clickable(onToggle)}
       onContextMenu={onContextMenu}
-      className="group w-full flex items-center gap-3 px-3 py-2.5 md:py-2 active:bg-surface-overlay md:hover:bg-surface-overlay rounded-lg transition-colors text-left cursor-pointer"
+      className="group w-full flex items-center gap-3 px-3 py-2.5 md:py-2 active:bg-[var(--fill)] md:hover:bg-[var(--fill)] rounded-lg transition-colors text-left cursor-pointer"
     >
       {/* # stays put - it used to swap for the play button on hover, but
           since this row is flex (not the fixed-column grid the list view

@@ -44,6 +44,21 @@ export const NotFoundView = lazyView(() => import('../components/NotFoundView'))
 export const NewsView = lazyView(() => import('../components/NewsView'))
 export const DownloadAppView = lazyView(() => import('../components/DownloadAppView'))
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
+export const StatusView = lazyView(() => import('../components/StatusView'))
+export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
+export const PeopleView = lazyView(() => import('../components/PeopleView'))
+export const CollaborationsView = lazyView(() => import('../components/CollaborationsView'))
+export const CommunityWorksView = lazyView(() => import('../components/CommunityWorksView'))
+export const CatalogueStatsView = lazyView(() => import('../components/CatalogueStatsView'))
+export const SongWebView = lazyView(() => import('../components/SongWebView'))
+export const GrailsView = lazyView(() => import('../components/GrailsView'))
+export const LoreView = lazyView(() => import('../components/LoreView'))
+export const SocialsView = lazyView(() => import('../components/SocialsView'))
+export const CommunityView = lazyView(() => import('../components/CommunityView'))
+export const ChartsView = lazyView(() => import('../components/ChartsView'))
+export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
+export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
+export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
 export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
@@ -80,10 +95,29 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: HeardleView.preload,
   wordle: WordleView.preload,
   tierlist: TierlistView.preload,
+  games: () => import('../components/GamesHomeView'),
+  hilo: () => import('../components/CatalogueGameView'),
+  leakedfirst: () => import('../components/CatalogueGameView'),
+  beatcredit: () => import('../components/CatalogueGameView'),
+  buyin: () => import('../components/CatalogueGameView'),
   stats: StatsView.preload,
   statistics: StatisticsView.preload,
   download: () => import('../components/DownloadAppView'),
   thanks: () => import('../components/ThankYouView'),
+  status: () => import('../components/StatusView'),
+  groupbuys: () => import('../components/GroupBuysView'),
+  people: () => import('../components/PeopleView'),
+  collabs: () => import('../components/CollaborationsView'),
+  'community-works': () => import('../components/CommunityWorksView'),
+  'catalogue-stats': () => import('../components/CatalogueStatsView'),
+  'song-web': () => import('../components/SongWebView'),
+  grails: () => import('../components/GrailsView'),
+  lore: () => import('../components/LoreView'),
+  socials: () => import('../components/SocialsView'),
+  community: () => import('../components/CommunityView'),
+  charts: () => import('../components/ChartsView'),
+  snippets: () => import('../components/SnippetsView'),
+  footage: () => import('../components/SnippetsView'),
   'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),

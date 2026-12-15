@@ -5,9 +5,8 @@ import { useStatisticsData } from '../hooks/useStatisticsData'
 import { CATEGORY_ORDER, EraTimeline, CategoryCard, Bar, TopSongRow, RecentPlayRow } from '../lib/statisticsShared'
 import SongContextMenu from './SongContextMenu'
 
-// The mobile Statistics tab of the Tracker (same slot as Overview/Credits).
+// The phone body of the Statistics page (StatisticsView draws the title).
 // Data comes from hooks/useStatisticsData, rows/bars from lib/statisticsShared.
-// Header and tab pills belong to ApiTrackerView.mobile - this is just the body.
 
 function SectionLabel({ children }: { children: React.ReactNode }): JSX.Element {
   return <h2 className="text-title3 text-text-primary px-4 mb-2">{children}</h2>

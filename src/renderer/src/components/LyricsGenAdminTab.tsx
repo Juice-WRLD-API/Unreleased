@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { useContentMotion } from '../hooks/useContentMotion'
 import LyricsGenJobView from './LyricsGenJobView'
 import { AdminJobs } from './LyricsGenJobLists'
+import { QueuePage } from './adminQueue'
 
 // Admin tab for lyrics generation: the Whisper model and everyone's jobs, the
 // same as the Synced lyrics dialog's All jobs tab. A row opens the job in
@@ -16,8 +17,8 @@ export default function LyricsGenAdminTab(): JSX.Element {
   useContentMotion(bodyRef, openJob ?? '')
 
   return (
-    <div ref={bodyRef} className="h-full overflow-y-auto p-6">
-      <div className="max-w-3xl">
+    <QueuePage scrollRef={bodyRef} title="Lyrics generation" description="The Whisper model and everyone's sync jobs. Open a job to read or cancel it.">
+      <div>
         {openJob && (
           <LyricsGenJobView
             key={openJob}
@@ -35,6 +36,6 @@ export default function LyricsGenAdminTab(): JSX.Element {
           <AdminJobs onOpen={setOpenJob} />
         </div>
       </div>
-    </div>
+    </QueuePage>
   )
 }

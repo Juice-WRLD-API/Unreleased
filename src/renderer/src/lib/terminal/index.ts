@@ -15,22 +15,43 @@ import { CHAT_MANAGE_COMMANDS } from './chatManage'
 import { DONOR_COMMANDS } from './donor'
 import { LYRICS_GEN_COMMANDS } from './lyricsGen'
 import { THANKS_COMMANDS } from './thanks'
+import { STATUS_COMMANDS } from './status'
+import { LORE_COMMANDS } from './lore'
+import { PARTY_COMMANDS } from './party'
+import { DEVICE_COMMANDS } from './devices'
 import { GAME_COMMANDS } from './games'
 import { INTEGRATION_COMMANDS } from './integrations'
 import { COMMUNITY_COMMANDS } from './community'
 import { EDITING_COMMANDS } from './editing'
 import { COVER_ART_COMMANDS } from './coverArt'
 import { COMMUNITY_EDIT_COMMANDS } from './communityEdits'
+import { FOOTAGE_SUBMISSION_COMMANDS } from './footageSubmissions'
+import { COMMUNITY_EDITING_COMMANDS } from './communityEditing'
 import { NEWS_COMMANDS } from './news'
 import { VERSION_COMMANDS } from './versions'
+import { MUSIC_VIDEO_COMMANDS } from './musicVideos'
+import { WRLD_FOOTAGE_COMMANDS } from './wrldFootage'
+import { IP_BLOCKLIST_COMMANDS } from './ipBlocklist'
+import { API_KEY_ADMIN_COMMANDS } from './apiKeysAdmin'
+import { SONG_COMMENT_COMMANDS } from './songComments'
+import { GRAIL_COMMANDS } from './grails'
+import { RATING_COMMANDS } from './ratings'
+import { BPM_KEY_COMMANDS } from './bpmKey'
+import { TRACKER_SEARCH_COMMANDS } from './trackerSearch'
+import { SONG_EXTRAS_COMMANDS } from './songExtras'
+import { DISCOVERY_COMMANDS } from './discovery'
+import { SNIPPET_COMMANDS } from './snippets'
 import { APP_COMMANDS } from './app'
 import { DESKTOP_COMMANDS } from './desktop'
 import { FUN_COMMANDS } from './fun'
 import { HTTP_COMMANDS } from './http'
 import { MORE_COMMANDS } from './more'
 import { LIBRARY_COMMANDS } from './library'
+import { OFFLINE_COMMANDS } from './offline'
 import { PLAYER_COMMANDS } from './player'
 import { RECOGNITION_COMMANDS } from './recognition'
+import { RADIO_CHAT_COMMANDS } from './radioChat'
+import { GROUP_BUY_COMMANDS } from './groupBuys'
 import { SETTINGS_COMMANDS, searchSettings } from './settings'
 import { profileLink, type TermCommand, type TermGroup } from './types'
 import { directory, matchUsers, USER_COMMANDS } from './users'
@@ -63,7 +84,7 @@ const LOOKUP: TermCommand = {
     ]
     const playlists = useStore.getState().playlists.filter((p) => norm(p.name).includes(ql)).map((p) => `${p.name}  (${p.track_count})   → playlist play ${p.name}`)
     const settings = searchSettings(q).map((s) => `${s.key} = ${s.value}   → set ${s.key} <value>`)
-    const all = [...FUN_COMMANDS, ...PLAYER_COMMANDS, ...RECOGNITION_COMMANDS, ...LIBRARY_COMMANDS, ...SETTINGS_COMMANDS, ...BIND_COMMANDS, ...ADMIN_COMMANDS, ...CDN_COMMANDS, ...BETA_COMMANDS, ...LOG_COMMANDS, ...APP_COMMANDS, ...DESKTOP_COMMANDS, ...HTTP_COMMANDS, ...ACCOUNT_COMMANDS, ...EDITING_COMMANDS, ...COVER_ART_COMMANDS, ...COMMUNITY_EDIT_COMMANDS, ...VERSION_COMMANDS, ...NEWS_COMMANDS, ...CATALOG_COMMANDS, ...COMMUNITY_COMMANDS, ...GAME_COMMANDS, ...DONOR_COMMANDS, ...LYRICS_GEN_COMMANDS, ...THANKS_COMMANDS, ...INTEGRATION_COMMANDS, ...ADMIN_EXTRA_COMMANDS, ...CHAT_MANAGE_COMMANDS, ...CHAT_KEY_COMMANDS, ...USER_COMMANDS, LOOKUP].filter((c) => canRun(c))
+    const all = [...FUN_COMMANDS, ...PLAYER_COMMANDS, ...RECOGNITION_COMMANDS, ...LIBRARY_COMMANDS, ...OFFLINE_COMMANDS, ...SETTINGS_COMMANDS, ...BIND_COMMANDS, ...ADMIN_COMMANDS, ...CDN_COMMANDS, ...BETA_COMMANDS, ...LOG_COMMANDS, ...APP_COMMANDS, ...DESKTOP_COMMANDS, ...HTTP_COMMANDS, ...ACCOUNT_COMMANDS, ...EDITING_COMMANDS, ...COVER_ART_COMMANDS, ...COMMUNITY_EDIT_COMMANDS, ...FOOTAGE_SUBMISSION_COMMANDS, ...COMMUNITY_EDITING_COMMANDS, ...VERSION_COMMANDS, ...MUSIC_VIDEO_COMMANDS, ...WRLD_FOOTAGE_COMMANDS, ...IP_BLOCKLIST_COMMANDS, ...API_KEY_ADMIN_COMMANDS, ...SONG_COMMENT_COMMANDS, ...SONG_EXTRAS_COMMANDS, ...DISCOVERY_COMMANDS, ...GRAIL_COMMANDS, ...RATING_COMMANDS, ...BPM_KEY_COMMANDS, ...TRACKER_SEARCH_COMMANDS, ...NEWS_COMMANDS, ...CATALOG_COMMANDS, ...COMMUNITY_COMMANDS, ...RADIO_CHAT_COMMANDS, ...GAME_COMMANDS, ...DONOR_COMMANDS, ...LYRICS_GEN_COMMANDS, ...THANKS_COMMANDS, ...STATUS_COMMANDS, ...GROUP_BUY_COMMANDS, ...LORE_COMMANDS, ...PARTY_COMMANDS, ...DEVICE_COMMANDS, ...INTEGRATION_COMMANDS, ...ADMIN_EXTRA_COMMANDS, ...CHAT_MANAGE_COMMANDS, ...CHAT_KEY_COMMANDS, ...SNIPPET_COMMANDS, ...USER_COMMANDS].filter((c) => canRun(c))
     const commands = [
       ...chatCommandsFor().filter((c) => c.name.includes(ql) || norm(c.description).includes(ql)).map((c) => `${c.usage}  - ${c.description}`),
       ...all.filter((c) => c.name.includes(ql) || c.aliases?.some((a) => a.includes(ql)) || norm(c.description).includes(ql)).map((c) => `${c.usage}  - ${c.description}`),
@@ -90,6 +111,7 @@ export const TERM_COMMANDS: TermCommand[] = [
   ...PLAYER_COMMANDS,
   ...RECOGNITION_COMMANDS,
   ...LIBRARY_COMMANDS,
+  ...OFFLINE_COMMANDS,
   ...SETTINGS_COMMANDS,
   ...BIND_COMMANDS,
   ...ADMIN_COMMANDS,
@@ -103,16 +125,35 @@ export const TERM_COMMANDS: TermCommand[] = [
   ...ACCOUNT_COMMANDS,
   ...EDITING_COMMANDS,
   ...COVER_ART_COMMANDS,
+  ...FOOTAGE_SUBMISSION_COMMANDS,
   ...COMMUNITY_EDIT_COMMANDS,
   ...COMMUNITY_EDIT_COMMANDS,
+  ...COMMUNITY_EDITING_COMMANDS,
   ...VERSION_COMMANDS,
+  ...MUSIC_VIDEO_COMMANDS,
+  ...WRLD_FOOTAGE_COMMANDS,
+  ...IP_BLOCKLIST_COMMANDS,
+  ...API_KEY_ADMIN_COMMANDS,
+  ...SONG_COMMENT_COMMANDS,
+  ...GRAIL_COMMANDS,
+  ...RATING_COMMANDS,
+  ...BPM_KEY_COMMANDS,
+  ...TRACKER_SEARCH_COMMANDS,
+  ...SONG_EXTRAS_COMMANDS,
+  ...DISCOVERY_COMMANDS,
+  ...SNIPPET_COMMANDS,
   ...NEWS_COMMANDS,
   ...CATALOG_COMMANDS,
   ...COMMUNITY_COMMANDS,
+  ...RADIO_CHAT_COMMANDS,
   ...GAME_COMMANDS,
   ...DONOR_COMMANDS,
   ...LYRICS_GEN_COMMANDS,
   ...THANKS_COMMANDS,
+  ...STATUS_COMMANDS,
+  ...GROUP_BUY_COMMANDS,
+  ...LORE_COMMANDS,
+  ...PARTY_COMMANDS, ...DEVICE_COMMANDS,
   ...INTEGRATION_COMMANDS,
   ...ADMIN_EXTRA_COMMANDS,
   ...CHAT_MANAGE_COMMANDS,

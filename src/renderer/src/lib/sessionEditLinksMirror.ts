@@ -9,6 +9,14 @@ export function peekSessionEditLink(songId: number, channel: string): SessionEdi
   return _links.get(channel)?.get(songId)
 }
 
+/** The song whose looked-up session edit is this file, if this session has seen it. */
+export function sessionEditLinkSongForPath(path: string, channel: string): number | null {
+  const forChannel = _links.get(channel)
+  if (!forChannel) return null
+  for (const [songId, entry] of forChannel) if (entry.path === path) return songId
+  return null
+}
+
 export function setSessionEditLinksCache(channel: string, map: Map<number, SessionEditLinkEntry>): void {
   _links.set(channel, map)
 }

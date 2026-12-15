@@ -25,7 +25,7 @@ export const EXISTING_COVERS: Record<string, string[]> = {
   // (fetchTrackerCatalog: the Tracker's list is the same server-side search)
   find: ['juicewrldApi.searchSongs', 'juicewrldApi.resolveTitleToSong', 'juicewrldApi.fetchTrackerCatalog'],
   juicesay: ['juicewrldApi.loadAllSongsWithLyricsAbortable'],
-  // same catalogue + searchLyrics as the Lyrics tab's hook
+  // same catalogue + searchLyrics as the Discography search's lyric hook
   lyricfind: ['juicewrldApi.loadAllSongsWithLyricsAbortable', 'useLyricSearch.useLyricSearch'],
   // the raw escape hatch reaches any endpoint by hand
   http: ['juicewrldApi.apiFetch'],

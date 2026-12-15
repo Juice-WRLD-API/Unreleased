@@ -81,6 +81,8 @@ export interface LyricsGenTarget {
   /** The API song behind `track`, whose lyrics can seed a sync job. */
   songId?: number | null
   tab?: 'sync' | 'create' | 'jobs' | 'admin'
+  /** Opens one of the user's generation jobs (a finished-job notification). */
+  jobId?: string
   /** Opens Sync on these lyrics (an LRC, or plain lines to time) in place of
    *  the draft. `saved` is the song's synced lyrics as saved, for the tool's
    *  "moved" marks and Reset. */
@@ -158,9 +160,24 @@ export interface OfflinePlaylistEntry {
   updatedAt: number
 }
 
+export interface SyncedLyricWord {
+  text: string
+  start: number // seconds
+  end: number
+}
+
 export interface SyncedLyricLine {
   time: number // seconds
   text: string
+  /** Word times from enhanced LRC (`<0:06.88>No,`), when the line has them.
+   *  Joined with single spaces, the words' text is `text`. A background line
+   *  always has words, spread over it when the LRC only times the line. */
+  words?: SyncedLyricWord[]
+  /** Sung over the line before it (lib/lyricBackground.ts): never the current
+   *  line, shown under the one it belongs to. */
+  background?: true
+  /** This line's background lines: indexes into the same list. */
+  backing?: number[]
 }
 
-export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'stats' | 'statistics' | 'download' | 'thanks' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'
+export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'groupbuys' | 'grails' | 'community' | 'lore' | 'socials' | 'people' | 'collabs' | 'community-works' | 'catalogue-stats' | 'song-web' | 'charts' | 'snippets' | 'footage' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'

@@ -1,7 +1,7 @@
 import type { JWApiSong } from './juicewrldApi'
 
-// One lyric matcher for the Lyrics tab (desktop + mobile) and the terminal's
-// `lyricfind`, so they can't drift apart. Searches the catalogue the app already
+// One lyric matcher for the Discography search (and the web phones' Lyrics tab)
+// and the terminal's `lyricfind`, so they can't drift apart. Searches the catalogue the app already
 // loads (cached) rather than asking the API.
 //
 // Fuzzy mode ignores case, accents and punctuation, matches the phrase across line

@@ -70,7 +70,7 @@ function SiteWideToggle({ checked, onChange, hint }: { checked: boolean; onChang
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors mb-4 ${checked ? 'border-red-500/50 bg-red-500/5' : 'border-[var(--border)] hover:bg-surface-raised/50'}`}
+      className={`w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors mb-4 ${checked ? 'border-red-500/50 bg-red-500/5' : 'border-[var(--border)] hover:bg-[var(--fill)]'}`}
     >
       <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${checked ? 'bg-red-500/15 text-red-400' : 'bg-surface-raised text-text-secondary'}`}>
         <Globe2 size={16} />
@@ -329,7 +329,7 @@ export function ServerBansModal({ serverId, onClose }: { serverId: number; onClo
         </div>
       )}
       {bans?.map((ban) => (
-        <div key={ban.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 mb-1 hover:bg-surface-raised/60">
+        <div key={ban.id} className="flex items-center gap-2.5 rounded-xl px-2 py-2 mb-1 hover:bg-[var(--fill)]">
           <ChatAvatar user={ban.user} size={34} />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-text-primary truncate">{displayName(ban.user)}</p>
@@ -495,7 +495,7 @@ export function SiteModerationModal({ onClose }: { onClose: () => void }): JSX.E
       {!error && !records && <div className="flex justify-center py-6"><Loader2 size={18} className="animate-spin text-text-muted" /></div>}
       {!error && records?.length === 0 && <p className="text-xs text-text-muted py-6 text-center">Nothing here.</p>}
       {records?.map((r) => (
-        <div key={r.id} className={`flex items-center gap-2.5 rounded-xl px-2 py-2 mb-1 hover:bg-surface-raised/60 ${r.is_active ? '' : 'opacity-50'}`}>
+        <div key={r.id} className={`flex items-center gap-2.5 rounded-xl px-2 py-2 mb-1 hover:bg-[var(--fill)] ${r.is_active ? '' : 'opacity-50'}`}>
           <ChatAvatar user={r.user} size={32} />
           <div className="flex-1 min-w-0">
             <p className="text-sm text-text-primary truncate flex items-center gap-1.5">

@@ -6,7 +6,7 @@ import {
   Download, ArrowUpDown, ArrowUp, ArrowDown, Link, Check, Info, ListEnd, ListPlus, Heart,
   X, Pencil, PackageOpen, CheckSquare2, Square, Search,
   Filter, MoreHorizontal, Clipboard, Plus, ListMusic, Replace, Trash2, Tags,
-  FileText, FolderInput, CornerLeftUp, RefreshCw, FolderPlus, FilePlus, Upload, Sparkles, FolderSearch,
+  FileText, FolderInput, CornerLeftUp, RefreshCw, FolderPlus, FilePlus, Upload, Sparkles, FolderSearch, Cloud, Globe, TextCursorInput,
 } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import * as userApi from '../lib/userApi'
@@ -50,6 +50,10 @@ import { Track } from '../types'
 import { ProgressiveCover } from './ProgressiveCover'
 import MediaLightbox from './MediaLightbox'
 import TextFileViewer, { TextFileSource } from './TextFileViewer'
+
+import { lazyOverlay } from '../lib/lazyView'
+// Cuts WRLD footage out of a video (administrators), or suggests clips for review (anyone who can propose).
+const WrldFootageEditor = lazyOverlay(() => import('./WrldFootageEditor'))
 
 // lucide's `fill` is a prop, not a class, so the filled heart needs to be a
 // component of its own to fit a menu item's `icon` slot.
@@ -145,7 +149,11 @@ function ApiImageThumb({ path, size = 36 }: { path: string; size?: number }): JS
   )
 }
 
-export default function ApiFilesView({ embedded = false }: { embedded?: boolean }): JSX.Element {
+export default function ApiFilesView({ embedded = false, onMine }: {
+  embedded?: boolean
+  /** Donors: adds "My files" to the source switch; the parent swaps the page. */
+  onMine?: () => void
+}): JSX.Element {
   const { playTrack, playNext, addToQueue, apiFilesPath, setApiFilesPath, apiFilesLastPath, setApiFilesLastPath, account, setActiveView, setPendingCompProposal, likedTrackIds, toggleLike, playlists, refreshPlaylists, setShowUserAuth, channels, activeChannel, setActiveChannel, loadChannels, openBulkFileEditor } = useStorePick('playTrack', 'playNext', 'addToQueue', 'apiFilesPath', 'setApiFilesPath', 'apiFilesLastPath', 'setApiFilesLastPath', 'account', 'setActiveView', 'setPendingCompProposal', 'likedTrackIds', 'toggleLike', 'playlists', 'refreshPlaylists', 'setShowUserAuth', 'channels', 'activeChannel', 'setActiveChannel', 'loadChannels', 'openBulkFileEditor')
   const isPrimary = isPrimaryChannelSlug(channels, activeChannel)
   const { trackChannel, channelsReady, resolveTrackChannel } = useTrackChannel()
@@ -164,6 +172,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
   const likedSet = useMemo(() => new Set(likedTrackIds), [likedTrackIds])
 
   const [textFile, setTextFile] = useState<TextFileSource | null>(null)
+  const [footagePath, setFootagePath] = useState<string | null>(null)
   const [copiedPath, setCopiedPath] = useState<string | null>(null)
   const [copiedKind, setCopiedKind] = useState<'link' | 'path'>('link')
   const [boostToast, setBoostToast] = useState(false)
@@ -401,6 +410,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
   // Path of the row currently under the cursor, or '..' for the parent row.
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [bundlePrompt, setBundlePrompt] = useState<{ target: DragItem; items: DragItem[]; name: string } | null>(null)
+  const [renamePrompt, setRenamePrompt] = useState<{ target: DragItem; name: string } | null>(null)
 
   /** Proposes `changes` and says how it went. Uploads report through the
    *  Transfers panel instead, so they need no toast of their own here. */
@@ -584,6 +594,23 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
     setNewFolderPrompt(null)
   }
 
+  // A file rename is a move to the same folder; a folder has its own
+  // rename_folder change, which the server holds to the same parent.
+  const confirmRename = (): void => {
+    if (!renamePrompt) return
+    const name = renamePrompt.name.trim().replace(/[/\\]/g, '')
+    const { target } = renamePrompt
+    if (!name || name === basename(target.path)) { setRenamePrompt(null); return }
+    const parent = parentFolder(target.path)
+    void submitChanges([{
+      changeType: target.isDir ? 'rename_folder' : 'move',
+      path: target.path,
+      destination: parent ? `${parent}/${name}` : name,
+      channel: activeChannel,
+    }])
+    setRenamePrompt(null)
+  }
+
   const crumbs = breadcrumbs(currentPath)
   const channelDescription = channels.find((c) => c.slug === activeChannel)?.description?.trim() || ''
 
@@ -608,6 +635,17 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
               )}
             </div>
             <div className="flex items-center gap-3 ml-auto">
+              {onMine && (
+                <GlassSegmented
+                  ariaLabel="Source"
+                  value="api"
+                  onChange={(v) => { if (v === 'mine') onMine() }}
+                  options={[
+                    { value: 'api', label: 'API', icon: <Globe size={12} />, title: 'Browse API files' },
+                    { value: 'mine', label: 'My files', icon: <Cloud size={12} />, title: 'Your own cloud storage' },
+                  ]}
+                />
+              )}
               {channels.length > 0 && (
                 <GlassSegmented
                   ariaLabel="File channel"
@@ -719,7 +757,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
                   <Home size={15} className="text-text-muted" />
                 </button>
                 {jumpOpen ? (
-                  <FolderJumpBox channel={activeChannel} onJump={(p) => navigate(p)} onClose={() => setJumpOpen(false)} />
+                  <FolderJumpBox channel={activeChannel} current={currentPath} onJump={(p) => navigate(p)} onClose={() => setJumpOpen(false)} />
                 ) : (
                 <div
                   className="flex items-center gap-0.5 overflow-hidden ml-1 flex-1 min-w-0 self-stretch cursor-text"
@@ -1203,7 +1241,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
           the drag itself can't say. */}
       {bundlePrompt && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setBundlePrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">New folder</h3>
             <p className="text-text-muted text-xs mb-3">
               Queues a new folder holding {bundlePrompt.items.filter(d => d.path !== bundlePrompt.target.path).length + 1} items, in {parentFolder(bundlePrompt.target.path) || 'the root folder'}.
@@ -1231,6 +1269,40 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
         </div>
       )}
 
+      {renamePrompt && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setRenamePrompt(null)}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h3 className="text-text-primary text-sm font-semibold mb-1">Rename {renamePrompt.target.isDir ? 'folder' : 'file'}</h3>
+            <p className="text-text-muted text-xs mb-3">
+              Proposes a new name for {basename(renamePrompt.target.path)}. It stays in {parentFolder(renamePrompt.target.path) || 'the root folder'}.
+            </p>
+            <input
+              autoFocus
+              value={renamePrompt.name}
+              onChange={e => setRenamePrompt(prev => prev && { ...prev, name: e.target.value })}
+              onKeyDown={e => {
+                if (e.key === 'Enter') confirmRename()
+                if (e.key === 'Escape') setRenamePrompt(null)
+              }}
+              onFocus={e => {
+                // Select the name without its extension, as Explorer does.
+                const dot = renamePrompt.target.isDir ? -1 : e.target.value.lastIndexOf('.')
+                e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length)
+              }}
+              className="w-full bg-surface-overlay border border-[var(--border)] rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none focus:border-accent/50"
+            />
+            <div className="flex justify-end gap-2 mt-3">
+              <button onClick={() => setRenamePrompt(null)} className="px-3 py-1.5 rounded-lg text-xs text-text-muted hover:text-text-primary transition-colors">Cancel</button>
+              <button
+                onClick={confirmRename}
+                disabled={!renamePrompt.name.trim() || renamePrompt.name.trim() === basename(renamePrompt.target.path)}
+                className="px-3 py-1.5 rounded-lg bg-accent text-white text-xs font-medium disabled:opacity-50 hover:opacity-90 transition-opacity"
+              >Propose rename</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Hidden pickers behind the context menu's upload items. */}
       <input ref={fileInputRef} type="file" multiple className="hidden"
         onChange={e => void uploadLocalFiles(uploadTargetRef.current, filesFromInput(e.target.files))} />
@@ -1241,6 +1313,13 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
       />
 
       {textFile && <TextFileViewer source={textFile} onClose={() => setTextFile(null)} />}
+      {footagePath && (
+        <WrldFootageEditor
+          path={footagePath}
+          mode={account?.is_administrator ? 'admin' : 'propose'}
+          onClose={() => setFootagePath(null)}
+        />
+      )}
 
       {lightboxIndex >= 0 && lightboxItems.length > 0 && (
         <MediaLightbox
@@ -1303,7 +1382,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
                 disabled: !channelsReady,
                 onSelect: () => toggleApiFileLike(entry.path),
               },
-              isAudio && matched && { icon: Info, label: 'Find in Tracker', onSelect: () => openSongInfo(entry) },
+              isAudio && matched && { icon: Info, label: 'Find in Discography', onSelect: () => openSongInfo(entry) },
               isAudio && canEdit && {
                 icon: Pencil,
                 label: 'Edit',
@@ -1326,6 +1405,13 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
               },
               isAudio && 'divider',
               getMediaType(entry.name) === 'text' && { icon: FileText, label: 'View', onSelect: () => openApiText(entry) },
+              // Footage WRLD shows while a song has no video: administrators edit it here or in the admin tab;
+              // anyone else who can propose suggests clips for a trusted account to review.
+              isPrimary && (account?.is_administrator || userApi.canPropose(account)) && getMediaType(entry.name) === 'video' && {
+                icon: Video,
+                label: account?.is_administrator ? 'WRLD footage…' : 'Suggest WRLD footage…',
+                onSelect: () => setFootagePath(entry.path),
+              },
               { icon: CheckSquare2, label: 'Select', onSelect: () => enterSelectMode(entry) },
               { icon: Link, label: 'Copy link', onSelect: () => copyLink(entry) },
               { icon: Clipboard, label: 'Copy path', onSelect: () => copyPath(entry) },
@@ -1340,6 +1426,11 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
                   const files = selectedPaths.has(entry.path) ? selectedAudioFiles() : [{ path: entry.path, name: entry.name }]
                   openBulkFileEditor(files, activeChannel)
                 },
+              },
+              canPropose && !isDir && {
+                icon: TextCursorInput,
+                label: 'Propose rename',
+                onSelect: () => setRenamePrompt({ target: { path: entry.path, isDir: false }, name: entry.name }),
               },
               canPropose && !isDir && {
                 icon: Replace,
@@ -1360,6 +1451,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
               canPropose && isDir && 'divider',
               canPropose && isDir && { icon: Upload, label: 'Upload files here', onSelect: () => openUploadPicker(entry.path, 'files') },
               canPropose && isDir && { icon: FolderInput, label: 'Upload folder here', onSelect: () => openUploadPicker(entry.path, 'folder') },
+              canPropose && isDir && { icon: TextCursorInput, label: 'Propose rename', onSelect: () => setRenamePrompt({ target: { path: entry.path, isDir: true }, name: entry.name }) },
               'divider',
               isDir
                 ? { icon: PackageOpen, label: 'Download folder', disabled: zipStatus === 'starting' || zipStatus === 'zipping', onSelect: () => downloadFolder(entry) }
@@ -1404,7 +1496,7 @@ export default function ApiFilesView({ embedded = false }: { embedded?: boolean 
 
       {newFolderPrompt !== null && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={() => setNewFolderPrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
+          <div className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface p-4 shadow-2xl" onClick={e => e.stopPropagation()}>
             <h3 className="text-text-primary text-sm font-semibold mb-1">New folder</h3>
             <p className="text-text-muted text-xs mb-3">
               Queues a new folder in {currentPath || 'the root folder'}.

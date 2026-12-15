@@ -8,6 +8,8 @@ import { paletteFromPixels, rgbToHsb, type AlbumColors, type HSB } from './light
 
 const SIDE = 32
 const cache = new Map<string, Promise<AlbumColors | null>>()
+/** The answers already in, readable without waiting a render for the promise. */
+const resolved = new Map<string, AlbumColors | null>()
 
 export function eraAssetPath(url: string): string | null {
   try {
@@ -61,20 +63,36 @@ export function albumColorsFor(url: string | null | undefined): Promise<AlbumCol
     const era = eraAssetPath(url)
     // Sampled at 32px, so the degraded cover is all it needs.
     found = era ? Promise.resolve(fromBaked(era)) : sample(smallCoverUrl(url) ?? url)
+    const key = url
+    void found.then((value) => { if (cache.has(key)) resolved.set(key, value) })
     cache.set(url, found)
-    if (cache.size > 200) cache.delete(cache.keys().next().value as string)
+    if (cache.size > 200) {
+      const oldest = cache.keys().next().value as string
+      cache.delete(oldest)
+      resolved.delete(oldest)
+    }
   }
   return found
 }
 
-/** The cover's colors, once read; null for grey artwork. The last cover's stay while a new one is read, so what
- *  follows them changes once, not twice. */
-export function useAlbumColors(url: string | null | undefined): AlbumColors | null {
-  const [colors, setColors] = useState<AlbumColors | null>(null)
+/** The cover's colors and whether they are this cover's yet (`ready`). A cover read before answers in the same render,
+ *  so a skip to it doesn't draw once with the last cover's colors and again with its own. The last cover's stay while
+ *  a new one is read, so what follows them changes once, not twice. */
+export function useAlbumColorsState(url: string | null | undefined): { colors: AlbumColors | null; ready: boolean } {
+  // With its cover, so an answer equal to the last one (null after null) still renders and flips `ready`.
+  const [got, setGot] = useState<{ url: string | null | undefined; colors: AlbumColors | null }>({ url: null, colors: null })
   useEffect(() => {
     let live = true
-    void albumColorsFor(url).then((value) => { if (live) setColors(value) })
+    void albumColorsFor(url).then((colors) => { if (live) setGot({ url, colors }) })
     return () => { live = false }
   }, [url])
-  return colors
+  if (!url) return { colors: null, ready: true }
+  const known = resolved.get(url)
+  if (known !== undefined) return { colors: known, ready: true }
+  return { colors: got.colors, ready: got.url === url }
+}
+
+/** The cover's colors, once read; null for grey artwork. */
+export function useAlbumColors(url: string | null | undefined): AlbumColors | null {
+  return useAlbumColorsState(url).colors
 }

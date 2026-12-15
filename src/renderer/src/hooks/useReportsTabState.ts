@@ -27,6 +27,8 @@ export function useReportsTabState(reports: SongReportRow[], onChanged: () => vo
   doReview: (r: SongReportRow, newStatus: SongReportStatus) => Promise<void>
   r: SongReportRow | null
   rSong: JWApiSong | undefined
+  /** The catalogue song a report is about, once the catalogue has loaded. */
+  songOf: (r: SongReportRow) => JWApiSong | undefined
 } {
   const [actionId, setActionId] = useState<number | null>(null)
   const [notes,    setNotes]    = useState<Record<number, string>>({})
@@ -63,8 +65,13 @@ export function useReportsTabState(reports: SongReportRow[], onChanged: () => vo
     } catch { showAppToast("Couldn't update the report") } finally { setActionId(null) }
   }
 
+  const songOf = (x: SongReportRow): JWApiSong | undefined => {
+    const id = reportsApi.reportSongId(x)
+    return id != null ? songsById.get(id) : undefined
+  }
+
   const r = selected
   const rSong = r ? (reportsApi.reportSongId(r) != null ? songsById.get(reportsApi.reportSongId(r)!) : undefined) : undefined
 
-  return { actionId, notes, setNotes, selected, setSelected, songLabel, doReview, r, rSong }
+  return { actionId, notes, setNotes, selected, setSelected, songLabel, doReview, r, rSong, songOf }
 }

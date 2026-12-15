@@ -4,7 +4,8 @@ import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
 import { lyricFontFor } from '../desktop/lyrics/looks'
 import { timedFromLines, pacedFromText } from '../desktop/lyrics/timing'
-import { useAlbumColors } from '../desktop/artColors'
+import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
+import { buildImageUrl } from '../lib/juicewrldApi'
 import { usePlayClock } from '../desktop/playClock'
 import { seekAudio } from './Player'
 import type { SyncedLyricLine } from '../types'
@@ -15,6 +16,8 @@ import type { SyncedLyricLine } from '../types'
 /** The styles were laid out for a box about this big; a bigger one sets everything larger. */
 const DESIGN_WIDTH = 440
 const DESIGN_HEIGHT = 380
+/** How long a new song's words wait for its cover's colors before going up with the last ones. */
+const COLORS_WAIT_MS = 300
 
 interface Props {
   look: string
@@ -38,8 +41,22 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
   // A line clicked plays the song from it - not on 999 FM, which can't be moved.
   const radioFmActive = useStore((s) => s.radioFmActive)
   const seek = useMemo(() => (radioFmActive ? undefined : (seconds: number) => seekAudio(Math.max(seconds, 0))), [radioFmActive])
-  const colors = useAlbumColors(artUrl)
+  const { colors, ready: colorsReady } = useAlbumColorsState(artUrl)
   const clock = usePlayClock()
+  // The covers a skip either way lands on, read ahead: a style rebuilds its whole stage when the colors change, so a
+  // new song shown with the last cover's colors was set out twice, once more as its own came in - a hitch per skip.
+  const neighbourArt = useStore(useShallow((s) => [s.queue[s.queueIndex + 1]?.imageUrl, s.queueIndex > 0 ? s.queue[s.queueIndex - 1]?.imageUrl : undefined]))
+  useEffect(() => { neighbourArt.forEach((u) => { const url = buildImageUrl(u); if (url) void albumColorsFor(url) }) }, [neighbourArt])
+  // A new song whose colors aren't read yet waits for them, briefly, rather than being set out twice.
+  const shownSong = useRef<string | null>(null)
+  const [waitedFor, setWaitedFor] = useState<string | null>(null)
+  // Its own effect, so the clock moving as the new song loads doesn't restart the wait.
+  useEffect(() => {
+    if (colorsReady) return
+    const id = trackId
+    const t = window.setTimeout(() => setWaitedFor(id), COLORS_WAIT_MS)
+    return () => window.clearTimeout(t)
+  }, [trackId, colorsReady])
   const [scale, setScale] = useState(1)
   // In sight: the page shown, and the stage laid out. WRLD keeps its own layout mounted but hidden under the Widgets
   // layout, and its phone layout hidden on a wide window; a stage there waits instead of drawing words no one sees.
@@ -83,9 +100,16 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
     if (!stage) return
     stage.use(look)
     // Out of sight it's emptied rather than kept up: even setting a new song's words out costs a frame or two.
-    if (!seen || !song.lyrics.lines.length || !clock) { stage.stop(); return }
+    if (!seen || !song.lyrics.lines.length || !clock) { stage.stop(); shownSong.current = null; return }
+    if (!colorsReady && shownSong.current !== song.id && waitedFor !== song.id) {
+      // The last song's words don't stay up meanwhile: its lines would follow the new song's clock.
+      stage.stop()
+      shownSong.current = null
+      return
+    }
     stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek })
-  }, [look, song, clock, seen, colors, fonts, scale, tune, seek])
+    shownSong.current = song.id
+  }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek])
 
   return (
     <div className="relative flex-1 min-h-0" onWheel={(e) => stageRef.current?.scrollBy(e.deltaY)}>

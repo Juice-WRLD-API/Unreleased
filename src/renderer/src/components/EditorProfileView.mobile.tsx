@@ -10,6 +10,8 @@ import AdminPage from './AdminPage.mobile'
 import type { AdminTab } from '../hooks/useAdminQueue'
 import CompProposalList, { CompFilterBar } from './CompProposalList'
 import RoleBadges from './RoleBadges'
+import * as userApi from '../lib/userApi'
+import { TrustedInvite } from './TrustedInvite'
 import { Tile } from './Tile'
 import ProposalListItem from './ProposalListItem'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
@@ -49,15 +51,15 @@ function AdminStatBox({ label, value, highlight, onClick }: {
   )
 }
 
-function LeaderboardRows({ entries, myUsername }: {
+function LeaderboardRows({ entries, myUserId }: {
   entries: ReturnType<typeof useLeaderboard>['leaderboard']
-  myUsername: string | undefined
+  myUserId: number | undefined
 }): JSX.Element {
   const openUserCard = useOpenUserCard()
   return (
     <div className="space-y-1">
       {entries.map((entry) => {
-        const isMe = entry.discord_username === myUsername
+        const isMe = entry.user_id === myUserId
         const rankStyle = RANK_STYLES[entry.rank]
         return (
           <div
@@ -231,7 +233,7 @@ export default function EditorProfileView(): JSX.Element {
 
         {/* Roles + channel switcher row */}
         <div className="flex items-center gap-1.5 pl-2.5 pt-1.5 pb-2 flex-wrap">
-          <RoleBadges isAdmin={isAdmin} isManager={isManager} isEditor={!!account?.is_editor} isContributor={isContributor} />
+          <RoleBadges isAdmin={isAdmin} isTrusted={userApi.isTrusted(account)} />
           {channels.length > 1 && (
             <div className="flex items-center bg-[var(--fill)] rounded-full p-0.5 gap-0.5 shrink-0 ml-auto">
               {channels.map((ch) => (
@@ -251,10 +253,13 @@ export default function EditorProfileView(): JSX.Element {
       <div className="flex-1 overflow-y-auto px-3 pb-3">
         <div className="grid grid-cols-2 gap-3">
 
+          {/* Where "Apply" used to be: nobody applies, the team picks reviewers. */}
+          {!userApi.isTrusted(account) && <TrustedInvite className="col-span-2" />}
+
           {/* Identity/quick actions */}
           <Tile title="Quick actions" span="col-span-2">
             <div className="flex items-center gap-2 flex-wrap">
-              {(account?.is_editor || account?.is_administrator) && (
+              {userApi.canPropose(account) && (
                 <button
                   onClick={() => setShowAddSong(true)}
                   className="flex items-center gap-1 h-9 px-3.5 rounded-full bg-[var(--fill)] active:bg-[var(--fill-strong)] text-accent text-subhead font-semibold transition-colors"
@@ -353,7 +358,7 @@ export default function EditorProfileView(): JSX.Element {
                     >
                       <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
                     </button>
-                    {(account?.is_editor || account?.is_administrator) && (
+                    {userApi.canPropose(account) && (
                       <button
                         onClick={() => setShowAddSong(true)}
                         className="shrink-0 flex items-center gap-1 h-9 px-3.5 rounded-full bg-[var(--fill)] active:bg-[var(--fill-strong)] text-accent text-subhead font-semibold transition-colors"
@@ -470,7 +475,7 @@ export default function EditorProfileView(): JSX.Element {
                   <p className="text-sm">No data</p>
                 </div>
               ) : (
-                <LeaderboardRows entries={leaderboard} myUsername={account?.discord_username} />
+                <LeaderboardRows entries={leaderboard} myUserId={account?.id} />
               )}
             </div>
           </Tile>
@@ -516,6 +521,7 @@ export default function EditorProfileView(): JSX.Element {
                         <AdminStatBox label="Song edits" value={adminPreview?.pendingProposals} highlight={!!adminPreview?.pendingProposals} onClick={() => openAdminTab('proposals')} />
                         {canReviewCoverArt && <AdminStatBox label="Cover art" value={adminPreview?.pendingCoverArt} highlight={!!adminPreview?.pendingCoverArt} onClick={() => openAdminTab('cover-art')} />}
                         {canReviewCoverArt && <AdminStatBox label="Remixes & edits" value={adminPreview?.pendingCommunityEdits} highlight={!!adminPreview?.pendingCommunityEdits} onClick={() => openAdminTab('community-edits')} />}
+                        {isAdmin && <AdminStatBox label="Lore suggestions" value={adminPreview?.pendingLore} highlight={!!adminPreview?.pendingLore} onClick={() => openAdminTab('lore-suggestions')} />}
                         <AdminStatBox label="Comp files" value={adminPreview?.pendingComp} highlight={!!adminPreview?.pendingComp} onClick={() => openAdminTab('comp-proposals')} />
                       </>
                     )}
@@ -558,9 +564,9 @@ export default function EditorProfileView(): JSX.Element {
                       <AdminStatBox label="Total proposals" value={adminPreview?.totalProposals} />
                       <AdminStatBox label="Approved" value={adminPreview?.approvedProposals} highlight={!!adminPreview?.approvedProposals} />
                       <AdminStatBox label="Approval rate" value={adminPreview?.approvalPct != null ? `${adminPreview.approvalPct}%` : undefined} />
-                      <AdminStatBox label="Editors" value={adminPreview?.editors} />
-                      <AdminStatBox label="Managers" value={adminPreview?.managers} />
-                      <AdminStatBox label="Applicants" value={adminPreview?.applicants} />
+                      <AdminStatBox label="Trusted" value={adminPreview?.managers} />
+                      <AdminStatBox label="Former editors" value={adminPreview?.editors} />
+                      <AdminStatBox label="Blocked" value={adminPreview?.blocked} />
                     </div>
                   </div>
                 )}

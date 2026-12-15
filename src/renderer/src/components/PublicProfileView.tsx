@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import ThemedCheckbox from './ThemedCheckbox'
 import {
   Loader2, User, ChevronLeft, ShieldCheck, Wrench, Play, Music2, History, ListMusic, Lock,
-  BarChart3, MoreHorizontal, ListEnd, Link as LinkIcon, Folder, MessageCircle, BellOff, Bell, Heart, Rows3, Check, X,
+  BarChart3, MoreHorizontal, ListEnd, Link as LinkIcon, Folder, MessageCircle, BellOff, Bell, Heart, Rows3, Check, X, Palette,
 } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useChatStore } from '../store/chatStore'
@@ -30,6 +30,8 @@ import { clickable } from '../lib/a11y'
 import { initial } from '../lib/format'
 import { relativeTime } from './adminShared'
 import ContextMenu from './ContextMenu'
+import ArtistFolderField from './ArtistFolderField'
+import AdminPasswordReset from './AdminPasswordReset'
 import { showAppToast } from '../lib/appToast'
 
 // approveBlocked: comp-only gate (delete_folder) - see compApproveBlockedReason.
@@ -189,7 +191,7 @@ function PlaylistQuickMenu({ state, onClose, onOpenInLibrary }: {
       zIndex={61}
       className="w-[200px]"
       items={[
-        { icon: Play, label: 'Play all', onSelect: async () => { const t = await loadTracks(); if (t.length) playCollection(t) } },
+        { icon: Play, label: 'Play all', onSelect: async () => { const t = await loadTracks(); if (t.length) playCollection(t, null, 'playlist') } },
         { icon: ListEnd, label: 'Add all to queue', onSelect: async () => { const t = await loadTracks(); t.forEach((tr) => addToQueue(tr)) } },
         { icon: LinkIcon, label: copied ? 'Link copied!' : 'Copy link', keepOpen: true, onSelect: copyLink },
         onOpenInLibrary && 'divider',
@@ -492,7 +494,7 @@ export default function PublicProfileView(): JSX.Element {
     return (
       <div key={p.id}>
         <div
-          className="group flex items-center gap-3 px-3 py-2.5 hover:bg-surface-overlay max-md:active:bg-[var(--fill)] rounded-xl md:rounded-lg cursor-pointer transition-colors"
+          className="group flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--fill)] max-md:active:bg-[var(--fill)] rounded-xl md:rounded-lg cursor-pointer transition-colors"
           {...clickable(() => toggleExpandPlaylist(p))}
           onContextMenu={(e) => { e.preventDefault(); setPlaylistMenu({ playlist: p, x: e.clientX, y: e.clientY }) }}
         >
@@ -523,7 +525,7 @@ export default function PublicProfileView(): JSX.Element {
             ) : (
               <>
                 <button
-                  onClick={() => playCollection(expandedTracks)}
+                  onClick={() => playCollection(expandedTracks, null, 'playlist')}
                   className="flex items-center gap-2 mb-2 mt-1 px-4 py-1.5 rounded-full bg-accent text-black text-xs font-bold hover:scale-105 active:scale-95 transition-transform"
                 >
                   <Play size={13} fill="currentColor" /> Play all
@@ -532,8 +534,8 @@ export default function PublicProfileView(): JSX.Element {
                   {expandedTracks.map((t, i) => (
                     <div
                       key={`${t.id}-${i}`}
-                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
-                      {...clickable(() => playTrack(t, expandedTracks))}
+                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
+                      {...clickable(() => playTrack(t, expandedTracks, null, 'playlist'))}
                       onContextMenu={(e) => openTrackMenu(e, t)}
                     >
                       <AlbumArtThumbnail track={t} size={28} className="rounded-md" />
@@ -575,8 +577,13 @@ export default function PublicProfileView(): JSX.Element {
         <div className="flex-1 min-w-0">
           <h1 className="text-title1 md:text-2xl md:font-bold md:tracking-normal text-text-primary truncate">{profile.display_name}</h1>
           <p className="text-subhead md:text-sm md:tracking-normal text-text-secondary md:text-text-muted truncate">@{profile.username}</p>
-          {(profile.is_editor || profile.is_contributor || profile.is_donor) && (
+          {(profile.is_trusted || profile.is_editor || profile.is_contributor || profile.is_artist || profile.is_donor) && (
             <div className="flex items-center gap-2 mt-1">
+              {profile.is_trusted && (
+                <span className="flex items-center gap-1 text-xs font-semibold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded-full">
+                  <ShieldCheck size={12} /> Trusted
+                </span>
+              )}
               {profile.is_editor && (
                 <span className="flex items-center gap-1 text-xs font-semibold text-accent bg-accent/10 px-2 py-0.5 rounded-full">
                   <ShieldCheck size={12} /> Editor
@@ -585,6 +592,11 @@ export default function PublicProfileView(): JSX.Element {
               {profile.is_contributor && (
                 <span className="flex items-center gap-1 text-xs font-semibold text-text-secondary bg-surface-overlay px-2 py-0.5 rounded-full">
                   <Wrench size={12} /> Contributor
+                </span>
+              )}
+              {profile.is_artist && (
+                <span className="flex items-center gap-1 text-xs font-semibold text-text-secondary bg-surface-overlay px-2 py-0.5 rounded-full">
+                  <Palette size={12} /> Artist
                 </span>
               )}
               {profile.is_donor && (
@@ -637,7 +649,7 @@ export default function PublicProfileView(): JSX.Element {
       </div>
 
       {isAdmin && !isOwnProfile && adminOpen && (
-        <div className="mb-4 p-4 rounded-[20px] md:rounded-xl md:border md:border-[var(--border)] bg-[var(--grouped)] md:bg-surface-overlay/50 space-y-3">
+        <div className="mb-4 p-4 glass-pane rounded-[20px] md:rounded-2xl space-y-3">
           <p className="text-footnote font-semibold text-text-secondary md:text-[10px] md:font-bold md:uppercase md:tracking-widest md:text-text-muted">Admin actions</p>
           {adminLoading ? (
             <div className="flex items-center gap-2 text-text-muted text-sm"><Loader2 size={14} className="animate-spin" /> Loading…</div>
@@ -675,6 +687,7 @@ export default function PublicProfileView(): JSX.Element {
                 ['Contributor', !!adminUser.contributor_enabled, (on: boolean) => ({ contributor_enabled: on })],
                 ['Manager', !!adminUser.manager_enabled, (on: boolean) => ({ manager_enabled: on })],
                 ['News', !!adminUser.news_enabled, (on: boolean) => ({ news_enabled: on })],
+                ['Artist', !!adminUser.artist_enabled, (on: boolean) => ({ artist_enabled: on })],
               ] as const).map(([label, checked, payload]) => (
                 <label key={label} className="flex items-center justify-between gap-2 text-sm text-text-secondary cursor-pointer">
                   {label}
@@ -682,7 +695,9 @@ export default function PublicProfileView(): JSX.Element {
                     onChange={(on) => void doAdminUpdate(payload(on))} />
                 </label>
               ))}
+              <ArtistFolderField user={adminUser} onSave={(folder) => void doAdminUpdate({ artist_folder: folder })} />
             </div>
+            <AdminPasswordReset user={adminUser} onReset={setAdminUser} />
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => void doAdminUpdate({ is_active: !adminUser.is_active })}
                 className="col-span-2 px-3 py-2 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised transition-colors">
@@ -744,7 +759,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Recently played */}
       {showPlayHistory && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide mb-3 shrink-0">
             <History size={15} /> Recently played
           </h2>
@@ -758,7 +773,7 @@ export default function PublicProfileView(): JSX.Element {
               {recentTracks.map((t, i) => (
                 <div
                   key={`${t.id}-${i}`}
-                  className="group flex items-center gap-3 px-3 py-2 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+                  className="group flex items-center gap-3 px-3 py-2 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
                   {...clickable(() => playTrack(t, recentTracks))}
                   onContextMenu={(e) => openTrackMenu(e, t)}
                 >
@@ -786,7 +801,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Wrapped */}
       {showPlayHistory && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <div className="flex items-center justify-between mb-3">
             <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide">
               <BarChart3 size={15} /> Wrapped
@@ -807,11 +822,11 @@ export default function PublicProfileView(): JSX.Element {
           ) : (
             <>
               <div className="flex gap-3 mb-3">
-                <div className="flex-1 rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-3.5 py-2.5">
+                <div className="flex-1 rounded-xl bg-[var(--fill)] px-3.5 py-2.5">
                   <p className="text-text-muted text-[10px] font-semibold uppercase tracking-widest mb-1">Total plays</p>
                   <p className="text-text-primary text-lg font-bold tabular-nums">{wrappedStats.totalPlays.toLocaleString()}</p>
                 </div>
-                <div className="flex-1 rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-3.5 py-2.5">
+                <div className="flex-1 rounded-xl bg-[var(--fill)] px-3.5 py-2.5">
                   <p className="text-text-muted text-[10px] font-semibold uppercase tracking-widest mb-1">Listening time</p>
                   <p className="text-text-primary text-lg font-bold tabular-nums">{formatListeningTime(wrappedStats.totalSeconds)}</p>
                 </div>
@@ -822,7 +837,7 @@ export default function PublicProfileView(): JSX.Element {
                   return (
                     <div
                       key={`${played.song.id}-${i}`}
-                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-surface-overlay rounded-lg cursor-pointer transition-colors"
+                      className="group flex items-center gap-3 px-2 py-1.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
                       {...clickable(() => playTrack(t, wrappedTopTracks))}
                       onContextMenu={(e) => openTrackMenu(e, t)}
                     >
@@ -850,7 +865,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Public playlists */}
       {showPlaylists && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide mb-3 shrink-0">
             <ListMusic size={15} /> Playlists
           </h2>
@@ -880,7 +895,7 @@ export default function PublicProfileView(): JSX.Element {
       {/* Public tier lists - each list is opted in on its own (is_public),
           so there's no profile-wide flag gating this card. */}
       {publicTierlists.length > 0 && (
-        <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/20 p-4 flex flex-col min-h-0">
+        <div className="glass-pane rounded-2xl p-4 flex flex-col min-h-0">
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-bold uppercase tracking-wide mb-3 shrink-0">
             <Rows3 size={15} /> Tier lists
           </h2>
@@ -889,7 +904,7 @@ export default function PublicProfileView(): JSX.Element {
               <button
                 key={t.id}
                 onClick={() => openTierlist(t.id)}
-                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-surface-overlay text-left transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-[var(--fill)] text-left transition-colors"
               >
                 <Rows3 size={16} className="text-text-muted shrink-0" />
                 <span className="flex-1 min-w-0">

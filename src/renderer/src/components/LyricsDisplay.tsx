@@ -3,10 +3,11 @@ import { Download, Sparkles } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { parseLrc, getCurrentLineIndex, isLrcFormat, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
-import { trackIdToSongId } from '../lib/userApi'
+import { canPropose, trackIdToSongId } from '../lib/userApi'
 import { isDonorStreamUrl } from '../lib/donorPlayback'
 import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
+import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
 
 interface LyricsDisplayProps {
   /** Playback-clock source for synced-line highlighting. Defaults to the live
@@ -90,7 +91,8 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   }, [currentLineIdx])
 
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
-  const isEditor = account?.is_editor || account?.is_administrator
+  // Lyric fixes go in as proposals, which anyone signed in can send.
+  const isEditor = canPropose(account)
   // Donors can have Whisper write them. Not in a pop-out (no dialog there) or
   // over 999 FM's lyrics, which aren't the playing track's.
   const canGenerate = !!account?.is_donor && !IS_FLOAT_WINDOW && !override && !!currentTrackFull && !currentTrackFull.lyricsPending
@@ -156,6 +158,8 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
           if (!line.text) {
             return <div key={i} className="h-4" />
           }
+          // Shown under the line it's sung over.
+          if (line.background) return null
 
           // Every line except the one playing - played and upcoming alike.
           const isBlurred = !isActive && lyricsBlur
@@ -187,7 +191,9 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
               className="lyric-line leading-snug cursor-pointer font-bold"
               style={lineStyle}
             >
-              {splitAdLibs(line.text).map((seg, si) => (
+              {line.words ? (
+                <WordLyricLine words={line.words} active={isActive} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} />
+              ) : splitAdLibs(line.text).map((seg, si) => (
                 <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
                   {splitColorWords(seg.text).map((cseg, ci) => (
                     cseg.color
@@ -196,6 +202,14 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
                   ))}
                 </span>
               ))}
+              <BackingLyricLines
+                lines={syncedLines}
+                backing={line.backing}
+                active={isActive}
+                getTime={getTime ?? getAudioCurrentTime}
+                offset={lyricsOffset}
+                onSeek={onSeek ?? seekAudio}
+              />
             </div>
           )
         })}

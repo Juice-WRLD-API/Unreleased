@@ -154,7 +154,7 @@ export function EraTimeline({ rows, start, end, onSelect }: {
               // make room instead.
               className="h-full flex items-center justify-center overflow-hidden shrink-0 transition-[filter] hover:brightness-110"
               style={{ flexGrow: r.count, flexBasis: 0, minWidth: '6px', backgroundColor: eraColor(i, r.key) }}
-              title={`${r.label} — ${monthYearLabel(r.start)} to ${monthYearLabel(r.end)} — ${r.count.toLocaleString()} songs — view in Tracker`}
+              title={`${r.label} — ${monthYearLabel(r.start)} to ${monthYearLabel(r.end)} — ${r.count.toLocaleString()} songs — view in Discography`}
             >
               {shareOfSpan > 3 && (
                 <span className="text-[10px] font-semibold text-white truncate px-1" style={{ textShadow: '0 1px 2px rgba(0,0,0,0.5)' }}>
@@ -253,7 +253,7 @@ export function TopSongRow({ song, cover, rank, max, onPlay, onContextMenu, isMo
     <div
       onClick={() => onPlay(song.id)}
       onContextMenu={(e) => onContextMenu(song.id, cover, e)}
-      className="group w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-surface-raised active:bg-surface-raised transition-colors text-left cursor-pointer"
+      className="group w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-[var(--fill)] active:bg-[var(--fill)] transition-colors text-left cursor-pointer"
     >
       <span className="w-5 text-text-muted text-xs tabular-nums text-right shrink-0">{rank}</span>
       <RowThumb
@@ -307,7 +307,7 @@ export function RecentPlayRow({ play, cover, onPlay, onContextMenu, isMobile }: 
     <div
       onClick={id != null ? () => onPlay(id) : undefined}
       onContextMenu={id != null ? (e) => onContextMenu(id, cover, e) : undefined}
-      className={`group w-full flex items-center gap-3 px-2 py-2 rounded-lg transition-colors text-left ${id != null ? 'hover:bg-surface-raised active:bg-surface-raised cursor-pointer' : ''}`}
+      className={`group w-full flex items-center gap-3 px-2 py-2 rounded-lg transition-colors text-left ${id != null ? 'hover:bg-[var(--fill)] active:bg-[var(--fill)] cursor-pointer' : ''}`}
     >
       <RowThumb
         cover={cover}

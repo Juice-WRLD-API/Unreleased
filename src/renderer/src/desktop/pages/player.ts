@@ -14,6 +14,7 @@ import { clockTime } from '../lyrics/scene'
 import { DEFAULT_LIGHT, hsbToRgb, type HSB } from '../light/engine'
 import { Live, page, seeThrough, dragToMove, menuOnRightClick, frosted, justDragged, escapeText, clockText, type DesktopTrack } from './page'
 import { icons } from './icons'
+import { onHoverEdge, onHoverMove } from '../hoverMove'
 
 const live = new Live()
 
@@ -210,11 +211,16 @@ class Bar {
       this.volumeTouched = true
       this.paintVolume(Number(this.slider.value))
       window.clearTimeout(this.pendingVolume)
-      this.pendingVolume = window.setTimeout(() => page.command('volume', Number(this.slider.value)), 80)
+      // Held only while it's being moved: once the change is sent and has come back, the slider follows the
+      // app's volume again, so a change from the player bar or a hotkey shows here too.
+      this.pendingVolume = window.setTimeout(() => {
+        page.command('volume', Number(this.slider.value))
+        this.pendingVolume = window.setTimeout(() => { this.volumeTouched = false }, 400)
+      }, 80)
     })
     const strip = $('.strip', host)
-    strip.addEventListener('pointerenter', () => { this.hovered = true; this.paintTime(); this.timeLeft.classList.add('shown'); this.progress.classList.add('thick') })
-    strip.addEventListener('pointerleave', () => { this.hovered = false; if (this.scrub == null) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') } })
+    onHoverEdge(strip, 'enter', () => { this.hovered = true; this.paintTime(); this.timeLeft.classList.add('shown'); this.progress.classList.add('thick') })
+    onHoverEdge(strip, 'leave', () => { this.hovered = false; if (this.scrub == null) { this.timeLeft.classList.remove('shown'); this.progress.classList.remove('thick') } })
     this.progress.addEventListener('pointerdown', (event) => {
       if (!((live.state.track?.duration ?? 0) > 0)) return
       event.stopPropagation()
@@ -286,7 +292,7 @@ class Bar {
     this.wasLiked = !!state.liked
     // The song's menu: there while something plays.
     $('[data-action="more"]', this.host).classList.toggle('gone', !t)
-    if (this.volumeOpen && !this.volumeTouched && typeof state.volume === 'number') { this.slider.value = String(state.volume); this.paintVolume(state.volume) }
+    if (!this.volumeTouched && typeof state.volume === 'number') { this.slider.value = String(state.volume); this.paintVolume(state.volume) }
     this.restartLine()
   }
 
@@ -831,13 +837,13 @@ function render(): void {
 // ---- pointer ----
 
 const carousel = $('#carousel')
-carousel.addEventListener('pointermove', (event) => {
+onHoverMove(carousel, (event) => {
   if (live.settings?.player.lyricsOpen) { if (hoveredKey) { hoveredKey = null; render() } return }
   const hit = cards.hit(event.clientX, event.clientY)
   if ((hit?.key ?? null) !== hoveredKey) { hoveredKey = hit?.key ?? null; render() }
   cards.lean(hit?.key ?? null, hit?.spot ?? null)
 })
-carousel.addEventListener('pointerleave', () => { if (hoveredKey) { hoveredKey = null; render() } cards.lean(null, null) })
+onHoverEdge(carousel, 'leave', () => { if (hoveredKey) { hoveredKey = null; render() } cards.lean(null, null) })
 carousel.addEventListener('click', (event) => {
   // A click on the lyrics themselves is theirs (their menu is a right-click), not the cards'.
   if (justDragged() || onLyrics(event.clientX, event.clientY)) return

@@ -12,7 +12,7 @@ import type { JWApiPlaysStats } from '../lib/juicewrldApi'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import ThemedSelect from './ThemedSelect'
 
-// "Most played songs" on the Statistics tab: a chart for a time range (or by
+// "Most played songs" on the Statistics page: a chart for a time range (or by
 // likes), filterable by era, with rank movement against the previous window
 // and plays / minutes / listeners per song. Data: hooks/useSongChart.
 
@@ -30,7 +30,7 @@ type Metric = { key: 'plays' | 'minutes' | 'listeners' | 'likes'; label: string 
 
 const fmt = (n: number): string => n.toLocaleString()
 
-function Movement({ value }: { value: number | 'new' | null }): JSX.Element | null {
+export function Movement({ value }: { value: number | 'new' | null }): JSX.Element | null {
   if (value === null) return null
   if (value === 'new') return <span className="text-[9px] font-bold tracking-wide text-accent">NEW</span>
   if (value === 0) return <span className="text-[11px] text-text-muted leading-none">–</span>
@@ -66,7 +66,7 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
     <div
       onClick={playable ? () => onPlay(song) : undefined}
       onContextMenu={(e) => onContextMenu(song.id, full, e)}
-      className={`group grid grid-cols-[2.75rem_minmax(0,1fr)_auto] lg:grid-cols-[2.75rem_minmax(0,1fr)_9rem_auto] items-center gap-3 px-3 py-2 rounded-lg transition-colors ${playable ? 'cursor-pointer hover:bg-surface-raised' : 'opacity-55'}`}
+      className={`group grid grid-cols-[2.75rem_minmax(0,1fr)_auto] lg:grid-cols-[2.75rem_minmax(0,1fr)_9rem_auto] items-center gap-3 px-3 py-2 rounded-lg transition-colors ${playable ? 'cursor-pointer hover:bg-[var(--fill)]' : 'opacity-55'}`}
       title={playable ? undefined : 'No audio for this song'}
     >
       <div className="flex flex-col items-center gap-1">
@@ -90,7 +90,7 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
           <div className="flex items-center gap-1.5 mt-1 min-w-0 overflow-hidden">
             <CategoryBadge category={song.category} />
             {song.era_name && (
-              <Chip title={`${eraLabel(song.era_name, true)} - open in Tracker`} onClick={() => onOpenEra(song.era_name)}>
+              <Chip title={`${eraLabel(song.era_name, true)} - open in Discography`} onClick={() => onOpenEra(song.era_name)}>
                 <span className="w-2 h-2 rounded-full ring-1 ring-white/25" style={{ backgroundColor: eraSwatch(song.era_name) }} />
                 {song.era_name}
               </Chip>

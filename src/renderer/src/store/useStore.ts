@@ -1,6 +1,7 @@
 ﻿import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { ViewType, Track, FullTrack, LibraryTrack, LocalPlaylist, GuestPlaylist, FollowedPlaylist, DonorPlaylist, LyricsGenTarget, OfflineTrackMeta, OfflinePlaylistEntry } from '../types'
+import { isRateLimited } from '../lib/apiClient'
 import { clearDonorPlaybackCache } from '../lib/donorPlayback'
 import { clearDonorImageCache } from '../lib/donorImageCache'
 import { clearDecryptedAttachments } from '../lib/chatAttachmentCache'
@@ -13,6 +14,8 @@ import * as userApi from '../lib/userApi'
 import { signInWithPasskey } from '../lib/passkeyApi'
 import { migrateDonorPlaylists } from '../lib/donorPlaylistEntries'
 import { playlistSongIds } from '../lib/playlistItems'
+import { setLikedSongIds } from '../lib/searchLookups'
+import { claimGrails } from '../lib/grailsApi'
 import type { AccountUser, PlaylistSummary, UserSettings } from '../lib/userApi'
 import type { GifResult } from '../lib/gifApi'
 import * as preferencesApi from '../lib/preferencesApi'
@@ -25,7 +28,7 @@ import {
 } from '../lib/songPrefs'
 import type { SongPreference, SongPrefMap, SongPrefPatch, WireSongPreference } from '../lib/songPrefs'
 import { getVersionGroup } from '../lib/versionsApi'
-import { advanceRotatedCover, resetCoverRotation } from '../lib/coverSuggestions'
+import { advanceRotatedCover, resetCoverRotation, resetCoverCandidates } from '../lib/coverSuggestions'
 import { setEraCoverRaw, replaceEraCovers, sanitizeEraCovers } from '../lib/eraCovers'
 import { setActiveChannelCache } from '../lib/activeChannelState'
 import {
@@ -50,6 +53,7 @@ import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolder
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
 import { createDesktopSlice, type DesktopSlice } from './desktopSlice'
 import { DEFAULT_SKIN_ID, getSkin, setCustomSkinsCache, type Skin, type SkinId } from '../lib/skins'
+import { fadeIntoWrld } from '../lib/wrldExpand'
 import { getFont, syncedFontId } from '../lib/fonts'
 import {
   sanitizeFieldKeys, DEFAULT_DETAIL_FIELDS, DEFAULT_MOBILE_DETAIL_FIELDS, DEFAULT_LIST_COLUMNS,
@@ -72,6 +76,7 @@ import { isMobileViewport } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
 import { clearNotifications } from '../lib/notificationHistory'
 import { setNotificationsSignedIn } from '../lib/notificationSocket'
+import { requestEditorField } from '../lib/editorFocus'
 
 // Lightweight localStorage persistence helper - see lib/persist.ts (it lives
 // there so queueSlice can share it without importing this module back).
@@ -147,7 +152,8 @@ export type NavStyle = 'classic' | 'pill'
 // The Settings dialog's tabs - the union Settings.tsx keys its content off, and
 // the target for a deep-link open (see settingsTab). Keep in sync with the
 // `tab` state there.
-export type SettingsTab = 'account' | 'appearance' | 'preferences' | 'playback' | 'library' | 'desktop' | 'shortcuts' | 'app' | 'developer' | 'feedback' | 'about'
+// 'preferences' and 'feedback' are older names Settings still accepts (now General and About).
+export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'library' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
 
 // ─── Non-queue state ──────────────────────────────────────────────────────────
 
@@ -253,6 +259,8 @@ interface AppState {
   radioFmVoteDismissed: boolean
   radioFmUpNext: import('../lib/radioLive').RadioTrack | null
   radioFmQueuePreview: string[]
+  /** Everyone tuned in (site and Discord), as the station last said; null until it has. */
+  radioFmListeners: number | null
   radioFmMatchedSong: { songId: number | null; imageUrl: string | null; path: string | null; lyrics: string | null; syncedLyrics: string | null; era: string | null } | null
   theme: SkinId
   // User-created skins (built in the in-app editor or imported). Local-first
@@ -267,6 +275,10 @@ interface AppState {
   autoHideNav: boolean
   // Width (px) of the invisible edge strip that reveals the auto-hidden nav.
   autoHideNavZone: number
+  // Desktop, classic style only: the pre-glass menu, a solid bar docked flush
+  // to the window edge that the page sits beside, instead of a glass pane
+  // inset from the edges (or floating over the page, on top). Local-only.
+  flatNav: boolean
   // User-defined order of the primary side-menu nav items, by view id. Only
   // ever a permutation of the known ids - orderedNavItems() sanitizes it on
   // read, so a stale/partial saved order can't drop or duplicate a tab.
@@ -276,6 +288,9 @@ interface AppState {
   // own default for anything absent, so lets the user hide built-ins and add
   // the off-by-default extras.
   navVisibility: Record<string, boolean>
+  // Rows hidden from the docked side menu's sections (view ids and group ids,
+  // see sideNavSections). Only hides are stored: everything else shows.
+  sideNavHidden: Record<string, boolean>
   // Order + visibility for the foot-of-menu controls (Profile, Log out,
   // Diagnostics, Download, Settings) - same model as navOrder/navVisibility.
   navControlOrder: string[]
@@ -291,6 +306,18 @@ interface AppState {
   // Ramp volume down briefly on pause (and back up on resume) instead of
   // cutting the audio off instantly.
   pauseFadeEnabled: boolean
+  // Show what the account's other devices play here, and let them control
+  // this one (lib/deviceSync). Device-local.
+  connectDevices: boolean
+  // The player bar's seek bar as a waveform (WaveformSeek, lib/waveformApi),
+  // with the playing song's timed comments above it and popping up as the
+  // song reaches them. Phones show the markers on WRLD's scrubber only.
+  waveformSeek: boolean
+  seekBarComments: boolean
+  commentPopups: boolean
+  setWaveformSeek: (enabled: boolean) => void
+  setSeekBarComments: (enabled: boolean) => void
+  setCommentPopups: (enabled: boolean) => void
   sleepTimerEnd: number | null
   audioOutput: string
   accentColor: string
@@ -316,6 +343,12 @@ interface AppState {
   // Show eras by their full name ("WRLD On Drugs") instead of the API's
   // abbreviation ("WOD") wherever the Tracker displays one.
   fullEraNames: boolean
+  /** The star average on Tracker rows and song cards (docs/31-ratings-and-reviews.md). */
+  showRowRatings: boolean
+  setShowRowRatings: (enabled: boolean) => void
+  /** The "rate this song" card after most of an unrated song (components/RatePrompt.tsx). */
+  ratePrompts: boolean
+  setRatePrompts: (enabled: boolean) => void
   // User-chosen Tracker field layouts (see lib/trackerFields.ts): the
   // Detailed view's metadata grid on desktop and phone, and the List view's
   // columns. Device-local - kept out of the profile push.
@@ -343,6 +376,10 @@ interface AppState {
   // since those boxes are everywhere, and someone who likes the shell/sidebar/
   // player gradients may not want every small pill tinted too.
   surfaceGradientsEnabled: boolean
+  // Liquid glass refraction on the player bar and pill nav (lib/liquidLens).
+  // Per device: it costs GPU time, and only Chromium draws it.
+  glassRefraction: boolean
+  setGlassRefraction: (enabled: boolean) => void
   // WRLD tab only. Off (the default) it paints itself from the playing song's
   // cover - blurred art behind, text color picked from the art's brightness.
   // On, it drops both and uses the app's own skin instead: theme surface
@@ -369,6 +406,9 @@ interface AppState {
   // lib/coverRotation). Songs with a custom cover, and songs the storage has
   // no images for, are unaffected.
   rotateSuggestedCovers: boolean
+  // When enabled, cover suggestions, rotation and the cover pickers also look
+  // in the other comps (Files channels), not just the primary one.
+  coversFromAllComps: boolean
   // Per-era cover overrides (see lib/eraCovers): a cover the user picks for
   // an era replaces the API's shared placeholder on every unreleased song in
   // that era. Released songs, and songs with their own personal cover or a
@@ -457,6 +497,8 @@ interface AppState {
 
   // Whether the "Submit a remix or edit" dialog is open.
   communityEditModal: boolean
+  // Whether the "Submit footage" dialog is open. See components/FootageSubmitModal.
+  footageSubmitModal: boolean
   // Whether ErrorBoundary auto-submits a crash report the moment it catches
   // an error, through the same feedback pipeline (submitFeedback) the manual
   // "Report this error" button uses. On by default; Settings can turn it off
@@ -510,6 +552,8 @@ interface AppState {
   // The album open on the Albums page, kept here for the same reason as
   // playlistsSelectedId: switching tabs remounts the view.
   albumsSelectedId: number | null
+  /** The person open on the People page (/people/<slug>); null shows the list. */
+  peopleSlug: string | null
 
   // The open playlist's track sort - same "lives in the store, not local
   // state" reasoning as playlistsSelectedId above: without this, tabbing
@@ -651,6 +695,7 @@ interface AppActions {
   setRadioFmVoteDismissed: (dismissed: boolean) => void
   setRadioFmUpNext: (track: import('../lib/radioLive').RadioTrack | null) => void
   setRadioFmQueuePreview: (preview: string[]) => void
+  setRadioFmListeners: (count: number | null) => void
   setRadioFmMatchedSong: (song: { songId: number | null; imageUrl: string | null; path: string | null; lyrics: string | null; syncedLyrics: string | null; era: string | null } | null) => void
   setShowSettings: (show: boolean) => void
   setSettingsTab: (tab: SettingsTab | null) => void
@@ -670,6 +715,12 @@ interface AppActions {
   /** Navigates to any user's public profile (/u/<id>) - used by avatar/name
    *  clicks in chat messages and member lists. */
   openPublicProfile: (userId: number) => void
+  /** Opens a catalogue song's page (/track/<id>). Use `openSongPage` in
+   *  lib/songPage.ts from UI. */
+  openSongPage: (songId: number) => void
+  // Song the `track` view shows: the path moves to /wrld while the page
+  // stays mounted under WRLD, so the page reads the id from here.
+  songPageId: number | null
   setShowDiagnostics: (show: boolean) => void
   setShowRecognition: (show: boolean) => void
   setShowQueue: (show: boolean) => void
@@ -690,14 +741,18 @@ interface AppActions {
   setNavStyle: (style: NavStyle) => void
   setAutoHideNav: (on: boolean) => void
   setAutoHideNavZone: (px: number) => void
+  setFlatNav: (on: boolean) => void
   setNavOrder: (order: ViewType[]) => void
   setNavItemVisible: (view: ViewType, visible: boolean) => void
+  setSideNavHidden: (id: string, hidden: boolean) => void
+  resetSideNav: () => void
   setNavControlOrder: (order: string[]) => void
   setNavControlVisible: (id: string, visible: boolean) => void
   setHomeSectionVisible: (id: string, visible: boolean) => void
 
   setCrossfade: (enabled: boolean, duration: number) => void
   setPauseFade: (enabled: boolean) => void
+  setConnectDevices: (enabled: boolean) => void
   setSleepTimer: (endTimestamp: number | null) => void
   setAudioOutput: (deviceId: string) => void
   setAccentColor: (color: string) => void
@@ -723,6 +778,7 @@ interface AppActions {
   setPlaylistHeroEnabled: (enabled: boolean) => void
   setPreferOgVersion: (enabled: boolean) => void
   setRotateSuggestedCovers: (enabled: boolean) => void
+  setCoversFromAllComps: (enabled: boolean) => void
   /** Sets (or, with raw = null, clears) the cover override for one era and
    *  redraws any visible tracks it affects. */
   setEraCoverOverride: (era: string, raw: string | null) => void
@@ -866,7 +922,7 @@ interface AppActions {
   loadAccount: () => Promise<void>
   loginWithDiscord: () => Promise<void>
   completeDiscordLogin: (code: string, state: string) => Promise<void>
-  signupWithPassword: (username: string, password: string, displayName?: string) => Promise<void>
+  signupWithPassword: (username: string, password: string, displayName?: string, turnstileToken?: string) => Promise<void>
   loginWithPassword: (username: string, password: string, otpToken?: string) => Promise<void>
   /** Signs in with a passkey. Resolves false if the user cancelled the prompt. */
   loginWithPasskey: () => Promise<boolean>
@@ -883,12 +939,14 @@ interface AppActions {
   setPlaylistsSelectedId: (id: number | null) => void
   setPlaylistsSelectedLocalId: (id: string | null) => void
   setAlbumsSelectedId: (id: number | null) => void
+  setPeopleSlug: (slug: string | null) => void
   setPlaylistsSort: (sort: { field: string; dir: 'asc' | 'desc' }) => void
   setPlaylistsOpenFolderId: (id: string | null) => void
 
   setPendingCompProposal: (v: { paths: string[]; changeType: 'delete' | 'replace' | 'upload' } | null) => void
   setPendingEditorSongId: (id: number | null) => void
-  openSongEditor: (songId: number) => void
+  /** `field` jumps to that field's box once the song loads (song page missing facts). */
+  openSongEditor: (songId: number, field?: string) => void
   setPendingEditProposal: (p: { id: number; songId: number | null; proposedData: Record<string, unknown>; editorNotes: string } | null) => void
   // "Edit" on a multi-song selection - opens the bulk editor dialog, which
   // submits one update proposal per song.
@@ -905,6 +963,9 @@ interface AppActions {
   closeCoverArtSubmit: () => void
   openCommunityEditSubmit: () => void
   closeCommunityEditSubmit: () => void
+  /** Opens / closes the "Submit footage" dialog. */
+  openFootageSubmit: () => void
+  closeFootageSubmit: () => void
 
 
   setLibraryTracks: (tracks: LibraryTrack[]) => void
@@ -1137,10 +1198,28 @@ function stableJson(value: unknown): string | undefined {
 // Assembles the *entire* `user_settings` object from current state - every
 // push has to carry every known field (see UserSettings' doc comment: it's a
 // whole-object PATCH, so an omitted field reads as cleared on other devices).
+
+// One-time move to the WRLD skin, whatever skin was picked before: the first
+// launch of a build with it switches once and never again on this device.
+// `wrldSkinSyncPending` holds until the next account sync, so the server's
+// old theme doesn't undo the switch (syncUserSettings) unless another device
+// already made it for this account (`wrld_skin_applied`).
+function initialTheme(): SkinId {
+  if (!ls.get<boolean>('wrldSkinApplied')) {
+    ls.set('wrldSkinApplied', true)
+    ls.set('wrldSkinSyncPending', true)
+    ls.set('theme', 'wrld')
+    return 'wrld'
+  }
+  // getSkin() maps unknown persisted ids (renamed/removed skins) back to the default.
+  return getSkin(ls.get<string>('theme') ?? DEFAULT_SKIN_ID).id
+}
+
 function buildUserSettings(s: AppStore): UserSettings {
   return {
     muted_user_ids: s.mutedUserIds,
     theme: s.theme,
+    wrld_skin_applied: true,
     custom_skins: s.customSkins,
     donor_playlists: s.donorPlaylists,
     accent_color: s.accentColor,
@@ -1166,6 +1245,7 @@ function buildUserSettings(s: AppStore): UserSettings {
     auto_hide_nav_zone: s.autoHideNavZone,
     nav_order: s.navOrder,
     nav_visibility: s.navVisibility,
+    side_nav_hidden: s.sideNavHidden,
     nav_control_order: s.navControlOrder,
     nav_control_visibility: s.navControlVisibility,
     home_section_visibility: s.homeSectionVisibility,
@@ -1175,6 +1255,7 @@ function buildUserSettings(s: AppStore): UserSettings {
     pause_fade_enabled: s.pauseFadeEnabled,
     prefer_og_version: s.preferOgVersion,
     rotate_suggested_covers: s.rotateSuggestedCovers,
+    rate_prompts: s.ratePrompts,
     era_covers: s.eraCovers,
     media_overlay_enabled: s.mediaOverlayEnabled,
     lastfm_enabled: s.lastfmEnabled,
@@ -1445,15 +1526,17 @@ export const useStore = create<AppStore>((set, get, store) => ({
   radioFmVoteDismissed: false,
   radioFmUpNext: null,
   radioFmQueuePreview: [],
+  radioFmListeners: null,
   radioFmMatchedSong: null,
   // Seeds lib/skins' cache as a side effect - MUST stay above `theme` so a
   // persisted custom skin id resolves (getSkin) instead of falling back to the default skin.
   customSkins: hydrateCustomSkins(),
-  theme: getSkin(ls.get<string>('theme') ?? DEFAULT_SKIN_ID).id,
-  sidebarPosition: ls.get<SidebarPosition>('sidebarPosition') ?? 'left',
-  navStyle: ls.get<NavStyle>('navStyle') ?? 'classic',
+  theme: initialTheme(),
+  sidebarPosition: ls.get<SidebarPosition>('sidebarPosition') ?? 'bottom',
+  navStyle: ls.get<NavStyle>('navStyle') ?? 'pill',
   autoHideNav: ls.get<boolean>('autoHideNav') ?? false,
   autoHideNavZone: ls.get<number>('autoHideNavZone') ?? 24,
+  flatNav: ls.get<boolean>('flatNav') ?? false,
   navOrder: (() => {
     // Only users who actually reordered their menu have this key at all -
     // everyone else falls through to DEFAULT_NAV_ORDER and picks up new
@@ -1466,6 +1549,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     return saved.includes('home') ? saved : ['home' as ViewType, ...saved]
   })(),
   navVisibility: { ...DEFAULT_NAV_VISIBILITY, ...(ls.get<Record<string, boolean>>('navVisibility') ?? {}) },
+  sideNavHidden: ls.get<Record<string, boolean>>('sideNavHidden') ?? {},
   navControlOrder: (() => {
     const saved = ls.get<string[]>('navControlOrder') ?? DEFAULT_NAV_CONTROL_ORDER
     return saved.filter((id) => id !== 'return-api')
@@ -1479,14 +1563,20 @@ export const useStore = create<AppStore>((set, get, store) => ({
   homeSectionVisibility: { ...DEFAULT_HOME_SECTION_VISIBILITY, ...(ls.get<Record<string, boolean>>('homeSectionVisibility') ?? {}) },
 
   setActiveView: (view) => {
+    // The contributor profile merged into My proposals (anyone proposes now);
+    // old links and saved views land there.
+    if (view === 'contributor-profile') view = 'editor-profile'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
     recordNav(get().activeView)
+    // Keeps the page being left under WRLD while WRLD fades in over it
+    // (lib/wrldExpand); the player bar's slide sets its own up first.
+    if (view === 'wrld') fadeIntoWrld(get().activeView)
     const paths: Partial<Record<ViewType, string>> = {
       library: '/library',
       'home': '/home',
-      'api-tracker': '/tracker',
+      'api-tracker': '/discography',
       'api-files': '/files',
       'editor': '/editor',
       'contributor': '/contributor',
@@ -1507,6 +1597,20 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'statistics': '/statistics',
       'download': '/download',
       'thanks': '/thank-you',
+      'status': '/status',
+      'groupbuys': '/groupbuys',
+      'people': '/people',
+      'collabs': '/collaborations',
+      'community-works': '/community-works',
+      'catalogue-stats': '/stats/catalogue',
+      'song-web': '/web',
+      'grails': '/grails',
+      'lore': '/lore',
+      'socials': '/socials',
+      'community': '/contribute',
+      'charts': '/charts',
+      'snippets': '/snippets',
+      'footage': '/snippets/footage',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -1519,19 +1623,22 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const selectedPlaylistId = get().playlistsSelectedId
     const activeAdminTab = get().activeAdminTab
     const selectedAlbumId = get().albumsSelectedId
+    const peopleSlug = get().peopleSlug
     // Views whose identity lives in the URL path itself (/track/<id>,
     // /shared/<id>, /u/<id>) have no fixed entry above - remember the URL
     // they were left at so coming back (closing Settings, collapsing WRLD)
-    // restores it instead of falling back to /tracker.
+    // restores it instead of falling back to /discography.
     const current = get().activeView
     if (PATH_PARAM_VIEWS.includes(current)) lastPathParamUrl[current] = window.location.pathname
     const path = view === 'playlists' && selectedPlaylistId != null
       ? `/playlists?id=${selectedPlaylistId}`
       : view === 'albums' && selectedAlbumId != null
         ? `/albums?id=${selectedAlbumId}`
+      : view === 'people' && peopleSlug
+        ? `/people/${encodeURIComponent(peopleSlug)}`
       : view === 'admin' && activeAdminTab
         ? ADMIN_TAB_PATHS[activeAdminTab] ?? '/admin'
-        : paths[view] ?? lastPathParamUrl[view] ?? '/tracker'
+        : paths[view] ?? lastPathParamUrl[view] ?? '/discography'
     window.history.pushState({ view }, '', path)
     set((s) => ({ activeView: view, previousView: view === s.activeView ? s.previousView : s.activeView }))
   },
@@ -1562,6 +1669,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setRadioFmVoteDismissed: (radioFmVoteDismissed) => set({ radioFmVoteDismissed }),
   setRadioFmUpNext: (radioFmUpNext) => set({ radioFmUpNext }),
   setRadioFmQueuePreview: (radioFmQueuePreview) => set({ radioFmQueuePreview }),
+  setRadioFmListeners: (radioFmListeners) => set({ radioFmListeners }),
   setRadioFmMatchedSong: (radioFmMatchedSong) => set({ radioFmMatchedSong }),
   setShowSettings: (show) => {
     const s = get()
@@ -1635,6 +1743,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (path !== window.location.pathname) window.history.pushState({ view: 'public-profile' }, '', path)
     set((s) => ({ activeView: 'public-profile', previousView: s.activeView === 'public-profile' ? s.previousView : s.activeView }))
   },
+  openSongPage: (songId) => {
+    // Same shape as openPublicProfile: the id lives in the path, so push it
+    // directly and always set state, even from another song's page.
+    const path = `/track/${songId}`
+    if (get().activeView !== 'track') recordNav(get().activeView)
+    if (path !== window.location.pathname) window.history.pushState({ view: 'track' }, '', path)
+    set((s) => ({ songPageId: songId, activeView: 'track', previousView: s.activeView === 'track' ? s.previousView : s.activeView }))
+  },
   setShowDiagnostics: (showDiagnostics) => set({ showDiagnostics }),
   setShowRecognition: (showRecognition) => set({ showRecognition }),
   setShowQueue: (showQueue) => set({ showQueue }),
@@ -1684,11 +1800,25 @@ export const useStore = create<AppStore>((set, get, store) => ({
     set({ autoHideNavZone }); ls.set('autoHideNavZone', autoHideNavZone)
     get()._scheduleProfilePush(['userSettings'])
   },
+  setFlatNav: (flatNav) => { set({ flatNav }); ls.set('flatNav', flatNav) },
   setNavOrder: (navOrder) => { set({ navOrder }); ls.set('navOrder', navOrder); get()._scheduleProfilePush(['userSettings']) },
   setNavItemVisible: (view, visible) => {
     const navVisibility = { ...get().navVisibility, [view]: visible }
     set({ navVisibility })
     ls.set('navVisibility', navVisibility)
+    get()._scheduleProfilePush(['userSettings'])
+  },
+  setSideNavHidden: (id, hidden) => {
+    const sideNavHidden = { ...get().sideNavHidden }
+    if (hidden) sideNavHidden[id] = true
+    else delete sideNavHidden[id]
+    set({ sideNavHidden })
+    ls.set('sideNavHidden', sideNavHidden)
+    get()._scheduleProfilePush(['userSettings'])
+  },
+  resetSideNav: () => {
+    set({ sideNavHidden: {} })
+    ls.set('sideNavHidden', {})
     get()._scheduleProfilePush(['userSettings'])
   },
   setNavControlOrder: (navControlOrder) => { set({ navControlOrder }); ls.set('navControlOrder', navControlOrder); get()._scheduleProfilePush(['userSettings']) },
@@ -1709,6 +1839,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
   crossfadeEnabled: ls.get<boolean>('crossfadeEnabled') ?? false,
   crossfadeDuration: ls.get<number>('crossfadeDuration') ?? 5,
   pauseFadeEnabled: ls.get<boolean>('pauseFadeEnabled') ?? false,
+  connectDevices: ls.get<boolean>('connectDevices') ?? true,
+  waveformSeek: ls.get<boolean>('waveformSeek') ?? true,
+  seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
+  commentPopups: ls.get<boolean>('commentPopups') ?? true,
   sleepTimerEnd: null,
   audioOutput: ls.get<string>('audioOutput') ?? '',
   accentColor: ls.get<string>('accentColor') ?? '#1db954',
@@ -1721,6 +1855,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
   lyricsBlur: ls.get<boolean>('lyricsBlur') ?? true,
   lyricsOverride: ls.get<boolean>('lyricsOverride') ?? false,
   fullEraNames: ls.get<boolean>('fullEraNames') ?? false,
+  showRowRatings: ls.get<boolean>('showRowRatings') ?? true,
+  setShowRowRatings: (enabled) => { set({ showRowRatings: enabled }); ls.set('showRowRatings', enabled) },
+  ratePrompts: ls.get<boolean>('ratePrompts') ?? true,
+  setRatePrompts: (enabled) => { set({ ratePrompts: enabled }); ls.set('ratePrompts', enabled); get()._scheduleProfilePush(['userSettings']) },
   trackerDetailFields: sanitizeFieldKeys(ls.get('trackerDetailFields'), DEFAULT_DETAIL_FIELDS, MAX_DETAIL_FIELDS),
   trackerMobileDetailFields: sanitizeFieldKeys(ls.get('trackerMobileDetailFields'), DEFAULT_MOBILE_DETAIL_FIELDS, MAX_MOBILE_DETAIL_FIELDS),
   trackerListColumns: sanitizeFieldKeys(ls.get('trackerListColumns'), DEFAULT_LIST_COLUMNS, MAX_LIST_COLUMNS),
@@ -1729,11 +1867,13 @@ export const useStore = create<AppStore>((set, get, store) => ({
   lyricsColorInactive: ls.get<string>('lyricsColorInactive'),
   gradientsEnabled: ls.get<boolean>('gradientsEnabled') ?? true,
   surfaceGradientsEnabled: ls.get<boolean>('surfaceGradientsEnabled') ?? false,
+  glassRefraction: ls.get<boolean>('glassRefraction') ?? true,
   wrldThemeBackground: ls.get<boolean>('wrldThemeBackground') ?? false,
   playlistHeroEnabledDark: ls.get<boolean>('playlistHeroEnabledDark') ?? true,
   playlistHeroEnabledLight: ls.get<boolean>('playlistHeroEnabledLight') ?? false,
   preferOgVersion: ls.get<boolean>('preferOgVersion') ?? false,
   rotateSuggestedCovers: ls.get<boolean>('rotateSuggestedCovers') ?? false,
+  coversFromAllComps: ls.get<boolean>('coversFromAllComps') ?? false,
   eraCovers: ls.get<Record<string, string>>('eraCovers') ?? {},
   downloadFolder: ls.get<{ uri: string; name: string }>('downloadFolder') ?? null,
   setDownloadFolder: (folder) => { set({ downloadFolder: folder }); ls.set('downloadFolder', folder) },
@@ -1751,11 +1891,20 @@ export const useStore = create<AppStore>((set, get, store) => ({
     ls.set('crossfadeDuration', duration)
     get()._scheduleProfilePush(['userSettings'])
   },
+  setConnectDevices: (enabled) => { set({ connectDevices: enabled }); ls.set('connectDevices', enabled) },
   setPauseFade: (enabled) => { set({ pauseFadeEnabled: enabled }); ls.set('pauseFadeEnabled', enabled); get()._scheduleProfilePush(['userSettings']) },
+  setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
+  setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },
+  setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },
   setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd }),
   setAudioOutput: (deviceId) => { set({ audioOutput: deviceId }); ls.set('audioOutput', deviceId) },
   setPreferOgVersion: (enabled) => { set({ preferOgVersion: enabled }); ls.set('preferOgVersion', enabled); get()._scheduleProfilePush(['userSettings']) },
 
+  setCoversFromAllComps: (enabled) => {
+    set({ coversFromAllComps: enabled })
+    ls.set('coversFromAllComps', enabled)
+    resetCoverCandidates()
+  },
   setRotateSuggestedCovers: (enabled) => {
     set({ rotateSuggestedCovers: enabled })
     ls.set('rotateSuggestedCovers', enabled)
@@ -1823,7 +1972,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // A cover the user picked always wins - rotation fills gaps, it doesn't
     // override choices.
     if (get().songPrefs[songId]?.cover_url) return
-    advanceRotatedCover(songId)
+    advanceRotatedCover(songId, get().coversFromAllComps)
       // The rotated URL lives outside the store (lib/coverRotation), so the
       // re-derive is what actually moves it onto the visible tracks.
       .then((url) => { if (url) get()._reapplySongPref(songId) })
@@ -1858,6 +2007,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setLyricsColorInactive: (lyricsColorInactive) => { set({ lyricsColorInactive }); ls.set('lyricsColorInactive', lyricsColorInactive); get()._scheduleProfilePush(['userSettings']) },
   setGradientsEnabled: (gradientsEnabled) => { set({ gradientsEnabled }); ls.set('gradientsEnabled', gradientsEnabled); get()._scheduleProfilePush(['userSettings']) },
   setSurfaceGradientsEnabled: (surfaceGradientsEnabled) => { set({ surfaceGradientsEnabled }); ls.set('surfaceGradientsEnabled', surfaceGradientsEnabled); get()._scheduleProfilePush(['userSettings']) },
+  setGlassRefraction: (enabled) => { set({ glassRefraction: enabled }); ls.set('glassRefraction', enabled) },
   setWrldThemeBackground: (wrldThemeBackground) => { set({ wrldThemeBackground }); ls.set('wrldThemeBackground', wrldThemeBackground); get()._scheduleProfilePush(['userSettings']) },
   setPlaylistHeroEnabled: (enabled) => {
     if (getSkin(get().theme).dark) {
@@ -1940,6 +2090,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
 
   // ── Muted users ───────────────────────────────────────────────────────────
+  songPageId: null,
   mutedUserIds: ls.get<number[]>('mutedUserIds') ?? [],
   // Mirrors chatStore's own local mutedServers/mutedConversations (that
   // store owns them; see chatStore's loadMuted/saveMuted) so they can ride
@@ -2015,7 +2166,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const mergedFavGifs = [...s.favoriteGifs, ...serverFavGifs.filter((g) => !s.favoriteGifs.some((f) => f.id === g.id))]
     if (mergedFavGifs.length !== s.favoriteGifs.length) { set({ favoriteGifs: mergedFavGifs }); ls.set('favoriteGifs', mergedFavGifs) }
 
-    if (serverSettings.theme && serverSettings.theme !== s.theme) s.setTheme(getSkin(serverSettings.theme).id)
+    // First sync after the one-time WRLD switch: keep it over the server's
+    // older theme, unless this account was already switched on another device.
+    const wrldPending = ls.get<boolean>('wrldSkinSyncPending') === true
+    if (wrldPending) ls.remove('wrldSkinSyncPending')
+    const keepLocalTheme = wrldPending && !serverSettings.wrld_skin_applied
+    if (!keepLocalTheme && serverSettings.theme && serverSettings.theme !== s.theme) s.setTheme(getSkin(serverSettings.theme).id)
     if (serverSettings.custom_skins && JSON.stringify(serverSettings.custom_skins) !== JSON.stringify(s.customSkins)) {
       set({ customSkins: serverSettings.custom_skins })
       ls.set('customSkins', serverSettings.custom_skins)
@@ -2055,6 +2211,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (serverSettings.auto_hide_nav_zone !== undefined && serverSettings.auto_hide_nav_zone !== s.autoHideNavZone) s.setAutoHideNavZone(serverSettings.auto_hide_nav_zone)
     if (serverSettings.nav_order && JSON.stringify(serverSettings.nav_order) !== JSON.stringify(s.navOrder)) s.setNavOrder(serverSettings.nav_order)
     if (serverSettings.nav_visibility) { set({ navVisibility: { ...s.navVisibility, ...serverSettings.nav_visibility } }); ls.set('navVisibility', get().navVisibility) }
+    if (serverSettings.side_nav_hidden && JSON.stringify(serverSettings.side_nav_hidden) !== JSON.stringify(s.sideNavHidden)) { set({ sideNavHidden: { ...serverSettings.side_nav_hidden } }); ls.set('sideNavHidden', get().sideNavHidden) }
     if (serverSettings.nav_control_order && JSON.stringify(serverSettings.nav_control_order) !== JSON.stringify(s.navControlOrder)) s.setNavControlOrder(serverSettings.nav_control_order)
     if (serverSettings.nav_control_visibility) { set({ navControlVisibility: { ...s.navControlVisibility, ...serverSettings.nav_control_visibility } }); ls.set('navControlVisibility', get().navControlVisibility) }
     if (serverSettings.home_section_visibility) { set({ homeSectionVisibility: { ...s.homeSectionVisibility, ...serverSettings.home_section_visibility } }); ls.set('homeSectionVisibility', get().homeSectionVisibility) }
@@ -2065,6 +2222,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (serverSettings.pause_fade_enabled !== undefined && serverSettings.pause_fade_enabled !== s.pauseFadeEnabled) s.setPauseFade(serverSettings.pause_fade_enabled)
     if (serverSettings.prefer_og_version !== undefined && serverSettings.prefer_og_version !== s.preferOgVersion) s.setPreferOgVersion(serverSettings.prefer_og_version)
     if (serverSettings.rotate_suggested_covers !== undefined && serverSettings.rotate_suggested_covers !== s.rotateSuggestedCovers) s.setRotateSuggestedCovers(serverSettings.rotate_suggested_covers)
+    if (serverSettings.rate_prompts !== undefined && serverSettings.rate_prompts !== s.ratePrompts) s.setRatePrompts(serverSettings.rate_prompts)
     // Era covers follow the account. An account that has never saved any
     // (no key) keeps this device's picks, and the in-sync check below pushes
     // them up.
@@ -2166,7 +2324,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
         listeningPlays: dirty.listeningPlays ? state.listeningPlays : undefined,
         folders: dirty.folders ? state.playlistFolders : undefined,
         userSettings: dirty.userSettings ? buildUserSettings(state) : undefined,
-      }).catch(() => {})
+      }).catch((err) => {
+        // Turned away for now: the same fields go up again once the wait is over.
+        if (!isRateLimited(err)) return
+        const again = (Object.keys(dirty) as Array<keyof typeof dirty>).filter((f) => dirty[f])
+        setTimeout(() => get()._scheduleProfilePush(again), Math.max(err.retryAfterMs ?? 0, PROFILE_PUSH_DEBOUNCE_MS))
+      })
     }, PROFILE_PUSH_DEBOUNCE_MS)
   },
 
@@ -2219,9 +2382,18 @@ export const useStore = create<AppStore>((set, get, store) => ({
     get()._scheduleProfilePush(['songPrefs'])
     // The server has an append route, so the new row goes up on its own rather
     // than riding the whole-array PATCH. If the POST fails (offline, 5xx) the
-    // log is marked dirty and the debounced PATCH re-sends everything.
+    // log is marked dirty and the debounced PATCH re-sends everything. A play
+    // the server turned down (429, or the same song too soon) is taken back out
+    // of the log instead: re-sending it in the PATCH would get round the
+    // server's limits, and the server drops it there anyway.
     if (get().account && preferencesApi.preferencesApiEnabled) {
-      profilePushApi.appendPlay(plays[0]).catch(() => get()._scheduleProfilePush(['listeningPlays']))
+      const play = plays[0]
+      profilePushApi.appendPlay(play).then((result) => {
+        if (result === 'added') return
+        const log = get().listeningPlays
+        const rest = log.filter((e) => e.song !== play.song || e.played_at !== play.played_at)
+        if (rest.length !== log.length) get()._setListeningPlays(rest)
+      }).catch(() => get()._scheduleProfilePush(['listeningPlays']))
     } else {
       get()._scheduleProfilePush(['listeningPlays'])
     }
@@ -2550,6 +2722,15 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const path = id != null ? `/albums?id=${id}` : '/albums'
     if (path !== window.location.pathname + window.location.search) window.history.pushState({}, '', path)
   },
+  peopleSlug: null,
+  setPeopleSlug: (slug) => {
+    set({ peopleSlug: slug })
+    // /people/<slug>, like Albums, so a person's page can be shared. Only
+    // while the People page is showing; setActiveView carries it otherwise.
+    if (!window.location.pathname.startsWith('/people')) return
+    const path = slug ? `/people/${encodeURIComponent(slug)}` : '/people'
+    if (path !== window.location.pathname) window.history.pushState({ view: 'people' }, '', path)
+  },
   playlistsOpenFolderId: null,
   setPlaylistsOpenFolderId: (id) => set({ playlistsOpenFolderId: id }),
 
@@ -2573,6 +2754,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       try {
         const account = await userApi.getMe()
         set({ account })
+        // Grails made on this device while signed out move to the account.
+        void claimGrails().catch(() => undefined)
       } catch (err) {
         // Only clear token on auth errors - network/server errors should not log the user out
         const msg = String(err)
@@ -2655,11 +2838,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
     await get().loadAccount()
   },
 
-  signupWithPassword: async (username, password, displayName) => {
+  signupWithPassword: async (username, password, displayName, turnstileToken) => {
     const { token, user } = await userApi.registerAccount({
       username,
       password,
       display_name: displayName,
+      ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
     })
     userApi.setToken(token)
     set({ account: user })
@@ -2717,6 +2901,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // Chat notifications quote the account's messages; the rest of the
     // notification area (news, announcements, toasts) isn't anyone's.
     clearNotifications(['chat'])
+    // Downloaded playlists came through this account. Imported lazily: the
+    // download module reads this store, so a static import would be a cycle.
+    void import('../lib/offlineDownloads').then((m) => m.removeAllOffline())
   },
 
   // Keyed on the token rather than `account`, so loadAccount can start it
@@ -2838,9 +3025,13 @@ export const useStore = create<AppStore>((set, get, store) => ({
   communityEditModal: false,
   openCommunityEditSubmit: () => set({ communityEditModal: true }),
   closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  footageSubmitModal: false,
+  openFootageSubmit: () => set({ footageSubmitModal: true }),
+  closeFootageSubmit: () => set({ footageSubmitModal: false }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
-  openSongEditor: (songId) => {
+  openSongEditor: (songId, field) => {
+    requestEditorField(field ?? null, songId)
     set({ pendingEditorSongId: songId })
     get().setActiveView('editor')
   },
@@ -3579,6 +3770,12 @@ if (import.meta.env.DEV) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ;(window as any).__store = useStore
 }
+
+// The Tracker search's `is:liked` (lib/searchLookups.ts) asks by song id.
+const publishLikedSongIds = (ids: string[]): void =>
+  setLikedSongIds(new Set(ids.map((id) => userApi.trackIdToSongId(id)).filter((n): n is number => n != null)))
+publishLikedSongIds(useStore.getState().likedTrackIds)
+useStore.subscribe((s, prev) => { if (s.likedTrackIds !== prev.likedTrackIds) publishLikedSongIds(s.likedTrackIds) })
 
 // Subscribe to a shallow-compared subset of the store. A bare `useStore()`
 // re-renders the component on EVERY store write - including the ~4x/sec

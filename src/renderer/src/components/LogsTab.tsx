@@ -82,7 +82,7 @@ export default function LogsTab({ active }: { active: boolean }): JSX.Element {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      <div className="shrink-0 px-6 pt-3 pb-3 flex items-center gap-3">
+      <div className="shrink-0 px-5 md:px-8 pt-3 pb-3 flex items-center gap-3">
         <Segmented value={view} onChange={setView} options={[
           { value: 'overview', label: <><BarChart2 size={12} /> Overview</> },
           { value: 'live', label: <><LiveDot state={streaming ? live.state : 'closed'} paused={live.paused} /> Live</> },
@@ -98,7 +98,7 @@ export default function LogsTab({ active }: { active: boolean }): JSX.Element {
       </div>
 
       {(view === 'live' || view === 'search') && (
-        <div className="shrink-0 px-6 pb-3">
+        <div className="shrink-0 px-5 md:px-8 pb-3">
           <LogFilterBar filters={filters} onSet={setFilter} onClear={clearFilters} levels={levels} categories={categories} />
         </div>
       )}
@@ -144,9 +144,9 @@ function LiveDot({ state, paused }: { state: LogStreamState; paused: boolean }):
 }
 
 function Banner({ tone = 'warn', children }: { tone?: 'warn' | 'error'; children: ReactNode }): JSX.Element {
-  const cls = tone === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' : 'bg-amber-500/10 border-amber-500/20 text-amber-400'
+  const cls = tone === 'error' ? 'bg-red-500/10 text-red-400' : 'bg-amber-500/10 text-amber-400'
   return (
-    <div className={`shrink-0 flex items-start gap-2 px-3 py-2 mb-2.5 rounded-xl border text-xs ${cls}`}>
+    <div className={`shrink-0 flex items-start gap-2 px-3 py-2 mb-2.5 rounded-xl text-xs ${cls}`}>
       {tone === 'error' ? <AlertCircle size={13} className="shrink-0 mt-0.5" /> : <TriangleAlert size={13} className="shrink-0 mt-0.5" />}
       <div className="flex-1 min-w-0">{children}</div>
     </div>
@@ -158,7 +158,7 @@ function ToolButton({ onClick, disabled, icon: Icon, label, spin, title }: {
 }): JSX.Element {
   return (
     <button onClick={onClick} disabled={disabled} title={title ?? label}
-      className="shrink-0 h-7 flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-40">
+      className="shrink-0 h-7 flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-semibold text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors disabled:opacity-40">
       <Icon size={12} className={spin ? 'animate-spin' : ''} />{label}
     </button>
   )
@@ -180,7 +180,7 @@ function LogItems({ items, onFilter }: { items: LiveItem[]; onFilter: AddLogFilt
 
 function ListCard({ children, overlay }: { children: ReactNode; overlay?: ReactNode }): JSX.Element {
   return (
-    <div className="flex-1 min-h-0 relative flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+    <div className="flex-1 min-h-0 flex flex-col glass-pane rounded-2xl overflow-hidden">
       <LogListHeader />
       {overlay}
       {children}
@@ -218,7 +218,7 @@ function LiveView({ live, onFilter }: { live: ReturnType<typeof useLogStream>; o
   }
 
   return (
-    <div className="h-full flex flex-col px-6 pb-4">
+    <div className="h-full flex flex-col px-5 md:px-8 pb-4">
       <div className="shrink-0 flex items-center gap-3 pb-2.5">
         <span className={`flex items-center gap-2 h-7 px-2.5 rounded-lg text-[11px] font-semibold ${
           live.state === 'live' && !live.paused ? 'bg-emerald-500/10 text-emerald-400'
@@ -341,7 +341,7 @@ function SearchView({ active, filters, range, setRange, onFilter }: {
   const nextScan = Math.min(512, (scanMb ?? 64) * 2)
 
   return (
-    <div className="h-full flex flex-col px-6 pb-4">
+    <div className="h-full flex flex-col px-5 md:px-8 pb-4">
       <div className="shrink-0 flex items-center gap-3 pb-2.5 flex-wrap">
         <Segmented size="sm" value={range.preset} options={RANGE_OPTIONS}
           onChange={(p) => setRange(p === 'custom'
@@ -350,10 +350,10 @@ function SearchView({ active, filters, range, setRange, onFilter }: {
         {range.preset === 'custom' && (
           <div className="flex items-center gap-1.5 text-[11px] text-text-muted">
             <input type="datetime-local" value={range.since ?? ''} onChange={(e) => setRange({ ...range, since: e.target.value })}
-              className="h-7 px-2 rounded-lg bg-surface-overlay text-text-primary text-[11px] focus:outline-none focus:ring-1 focus:ring-accent/40" />
+              className="h-7 px-2 rounded-lg bg-[var(--fill)] text-text-primary text-[11px] focus:outline-none focus:ring-1 focus:ring-accent/40" />
             to
             <input type="datetime-local" value={range.until ?? ''} onChange={(e) => setRange({ ...range, until: e.target.value })}
-              className="h-7 px-2 rounded-lg bg-surface-overlay text-text-primary text-[11px] focus:outline-none focus:ring-1 focus:ring-accent/40" />
+              className="h-7 px-2 rounded-lg bg-[var(--fill)] text-text-primary text-[11px] focus:outline-none focus:ring-1 focus:ring-accent/40" />
             {!range.until && <span className="text-text-muted/70">now</span>}
           </div>
         )}
@@ -396,7 +396,7 @@ function SearchView({ active, filters, range, setRange, onFilter }: {
               <div className="flex justify-center py-4">
                 {res.next ? (
                   <button onClick={() => void run(res.next ?? undefined)} disabled={loadingMore}
-                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-surface-overlay text-[11px] font-semibold text-text-primary hover:bg-surface-raised transition-colors disabled:opacity-50">
+                    className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--fill)] text-[11px] font-semibold text-text-primary hover:bg-[var(--fill-strong)] transition-colors disabled:opacity-50">
                     {loadingMore ? <Loader2 size={12} className="animate-spin" /> : <ArrowDown size={12} />} Load older
                   </button>
                 ) : (
@@ -467,7 +467,7 @@ function OverviewView({ active, onOpenSearch }: { active: boolean; onOpenSearch:
     .sort((a, b) => b.count - a.count)
 
   return (
-    <div className="h-full overflow-y-auto px-6 pb-6">
+    <div className="h-full overflow-y-auto px-5 md:px-8 pb-6">
       <div className="flex items-center gap-3 pb-3 flex-wrap">
         <Segmented size="sm" value={win} onChange={setWin} options={WINDOWS.map((w) => ({ value: w.value, label: w.label }))} />
         <span className="text-[11px] text-text-muted">
@@ -552,7 +552,7 @@ function StatTile({ icon: Icon, value, label, hint, tone = 'accent', onClick }: 
 }): JSX.Element {
   return (
     <button onClick={onClick} title={`Search: ${label.toLowerCase()}`}
-      className="group min-w-0 text-left rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5 hover:bg-surface-raised/50 transition-colors">
+      className="group min-w-0 text-left glass-pane rounded-2xl p-3.5 hover:bg-[var(--fill)] transition-colors">
       <div className="flex items-center justify-between">
         <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${TILE_TONE[tone]}`}><Icon size={14} /></span>
         <SearchIcon size={11} className="text-text-muted opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -565,7 +565,7 @@ function StatTile({ icon: Icon, value, label, hint, tone = 'accent', onClick }: 
 
 function Card({ icon: Icon, title, hint, children }: { icon: LucideIcon; title: string; hint?: string; children: ReactNode }): JSX.Element {
   return (
-    <section className="min-w-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <section className="min-w-0 glass-pane rounded-2xl p-4">
       <header className="flex items-center gap-2 mb-3">
         <Icon size={13} className="text-text-muted shrink-0" />
         <h3 className="flex-1 min-w-0 truncate text-xs font-semibold text-text-primary">{title}</h3>
@@ -594,7 +594,7 @@ function Breakdown({ parts, total, onPick }: {
       <div className="mt-3 -mx-2">
         {parts.map((p) => (
           <button key={p.key} onClick={() => onPick(p.key)} disabled={!p.count}
-            className="w-full flex items-center gap-2.5 px-2 py-1 rounded-lg text-[11px] hover:bg-surface-raised/60 transition-colors disabled:hover:bg-transparent disabled:cursor-default">
+            className="w-full flex items-center gap-2.5 px-2 py-1 rounded-lg text-[11px] hover:bg-[var(--fill)] transition-colors disabled:hover:bg-transparent disabled:cursor-default">
             <span className={`w-2 h-2 rounded-full shrink-0 ${p.bar} ${p.count ? '' : 'opacity-30'}`} />
             <span className={`flex-1 text-left truncate ${p.count ? 'text-text-primary' : 'text-text-muted'}`}>{p.label}</span>
             <span className="tabular-nums font-semibold text-text-primary">{p.count.toLocaleString()}</span>
@@ -619,12 +619,12 @@ function BarList({ rows, mono, empty, onPick, label }: {
     <div className="-mx-2">
       {rows.map((r) => (
         <button key={r.key} onClick={() => onPick(r.key)} title={r.key}
-          className="w-full block px-2 py-1.5 rounded-lg text-left hover:bg-surface-raised/60 transition-colors">
+          className="w-full block px-2 py-1.5 rounded-lg text-left hover:bg-[var(--fill)] transition-colors">
           <span className="flex items-baseline gap-3">
             <span className={`flex-1 min-w-0 truncate text-[11px] text-text-primary ${mono ? 'font-mono' : ''}`}>{label ? label(r.key) : r.key}</span>
             <span className="shrink-0 tabular-nums text-[11px] font-semibold text-text-primary">{r.count.toLocaleString()}</span>
           </span>
-          <span className="mt-1 block h-1 rounded-full bg-surface-overlay overflow-hidden">
+          <span className="mt-1 block h-1 rounded-full bg-[var(--fill)] overflow-hidden">
             <span className="block h-full rounded-full bg-accent/60" style={{ width: `${Math.max(2, (r.count / max) * 100)}%` }} />
           </span>
         </button>
@@ -706,13 +706,13 @@ function FilesView({ active, sources, levels, onOpenSearch }: {
   const shown = tail && tail.name === selected ? tail : null
 
   return (
-    <div className="h-full flex px-6 pb-4 gap-4">
+    <div className="h-full flex px-5 md:px-8 pb-4 gap-4">
       <aside className="w-[220px] shrink-0 flex flex-col gap-3 overflow-y-auto">
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5">
+        <div className="glass-pane rounded-2xl p-1.5">
           <p className="px-2 pt-1.5 pb-1 text-[9px] font-bold uppercase tracking-wider text-text-muted/70">Text logs</p>
           {textSources.map((s) => (
             <button key={s.name} onClick={() => setName(s.name)}
-              className={`w-full text-left px-2.5 py-2 rounded-xl transition-colors ${selected === s.name ? 'bg-accent/10' : 'hover:bg-surface-raised/60'}`}>
+              className={`w-full text-left px-2.5 py-2 rounded-xl transition-colors ${selected === s.name ? 'bg-accent/10' : 'hover:bg-[var(--fill)]'}`}>
               <span className={`flex items-center gap-2 font-mono text-[11px] ${selected === s.name ? 'text-accent' : 'text-text-primary'}`}>
                 <FileText size={12} className="shrink-0 opacity-70" />{s.name}
               </span>
@@ -723,7 +723,7 @@ function FilesView({ active, sources, levels, onOpenSearch }: {
           ))}
         </div>
         {structured && (
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3.5">
+          <div className="glass-pane rounded-2xl p-3.5">
             <p className="text-[9px] font-bold uppercase tracking-wider text-text-muted/70">Structured log</p>
             <p className="mt-1.5 font-mono text-[11px] text-text-primary">{structured.name}</p>
             <p className="mt-0.5 text-[10px] text-text-muted">
@@ -743,19 +743,19 @@ function FilesView({ active, sources, levels, onOpenSearch }: {
             <input value={qDraft} onChange={(e) => setQDraft(e.target.value)} spellCheck={false}
               onKeyDown={(e) => { if (e.key === 'Enter') setQ(qDraft); if (e.key === 'Escape' && qDraft) { e.stopPropagation(); setQDraft(''); setQ('') } }}
               placeholder={`Search ${selected ?? ''}`}
-              className="w-full h-8 bg-surface-overlay rounded-lg pl-7 pr-2.5 text-[11px] text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent/40 transition-shadow" />
+              className="w-full h-8 bg-[var(--fill)] rounded-lg pl-7 pr-2.5 text-[11px] text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent/40 transition-shadow" />
           </div>
           <ThemedSelect value={level} onChange={setLevel} options={levelOptions(levels)}
-            className="shrink-0 w-[150px] h-8 bg-surface-overlay text-text-primary text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40" />
+            className="shrink-0 w-[150px] h-8 bg-[var(--fill)] text-text-primary text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40" />
           <ThemedSelect value={lines} onChange={setLines} options={LINE_OPTIONS}
-            className="shrink-0 w-[150px] h-8 bg-surface-overlay text-text-primary text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40" />
+            className="shrink-0 w-[150px] h-8 bg-[var(--fill)] text-text-primary text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40" />
           <ToolButton onClick={() => setRefreshKey((k) => k + 1)} icon={RefreshCw} spin={loading} disabled={loading} title="Reload" />
         </div>
 
         {level && <Banner>Traceback lines have no level, so a level filter hides them. Search for text instead to find them.</Banner>}
         {error != null && <Banner tone="error">{errorMessage(error, 'Couldn’t read the file')}</Banner>}
 
-        <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden">
+        <div className="flex-1 min-h-0 flex flex-col glass-pane rounded-2xl overflow-hidden">
           <div className="shrink-0 flex items-center gap-3 h-9 px-4 border-b border-[var(--border)]">
             <span className="font-mono text-[11px] font-semibold text-text-primary">{selected}</span>
             <span className="flex-1 min-w-0 truncate text-[10px] text-text-muted">
@@ -763,7 +763,7 @@ function FilesView({ active, sources, levels, onOpenSearch }: {
             </span>
             {shown && shown.lines.length > 0 && (
               <button onClick={() => navigator.clipboard.writeText(shown.lines.join('\n')).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200) }).catch(() => {})}
-                className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors">
+                className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors">
                 {copied ? <Check size={10} /> : <Copy size={10} />} {copied ? 'Copied' : 'Copy'}
               </button>
             )}
@@ -775,7 +775,7 @@ function FilesView({ active, sources, levels, onOpenSearch }: {
               <LogsNotice icon={FileText} title="No matching lines">{q || level ? 'Try another search or level.' : 'This file is empty.'}</LogsNotice>
             ) : (
               shown.lines.map((line, i) => (
-                <div key={i} className={`px-4 font-mono text-[11px] leading-5 whitespace-pre-wrap break-all select-text hover:bg-surface-raised/40 [content-visibility:auto] [contain-intrinsic-size:auto_20px] ${lineTone(line)}`}>
+                <div key={i} className={`px-4 font-mono text-[11px] leading-5 whitespace-pre-wrap break-all select-text hover:bg-[var(--fill)] [content-visibility:auto] [contain-intrinsic-size:auto_20px] ${lineTone(line)}`}>
                   <Highlighted text={line} q={q} />
                 </div>
               ))

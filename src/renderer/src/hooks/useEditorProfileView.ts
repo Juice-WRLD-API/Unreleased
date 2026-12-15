@@ -14,6 +14,7 @@ import { fetchEraList } from '../lib/erasApi'
 import { fetchCdnStats } from '../lib/cdnAdminApi'
 import { adminCoverArtCounts } from '../lib/coverArtApi'
 import { adminCommunityEditCounts } from '../lib/communityEditsApi'
+import { getLoreSuggestionCounts } from '../lib/loreApi'
 import type { AdminTab } from './useAdminQueue'
 import { useCanManage } from './useChannelRoles'
 import { filterCompProposals, compProposalSearchText, type CompFilterTab } from '../components/CompProposalList'
@@ -36,6 +37,7 @@ export interface AdminPreview {
   pendingComp: number | null
   pendingCoverArt: number | null
   pendingCommunityEdits: number | null
+  pendingLore: number | null
   pendingApplications: number | null
   pendingReports: number | null
   totalUsers: number | null
@@ -50,6 +52,7 @@ export interface AdminPreview {
   editors: number | null
   managers: number | null
   applicants: number | null
+  blocked: number | null
 }
 
 export function useEditorProfileView(): {
@@ -240,7 +243,7 @@ export function useEditorProfileView(): {
     filteredProposals, handleDelete, handleResubmit, handleReview, reviewingId, tabCount,
   } = useMyProposals(activeChannel, refreshKey)
 
-  const { leaderboard, loading: loadingLeaderboard, myEntry } = useLeaderboard(refreshKey, account?.discord_username)
+  const { leaderboard, loading: loadingLeaderboard, myEntry } = useLeaderboard(refreshKey, account?.id)
 
   // Grid mode has no "active tab" gating a tile's own fetch - every visible
   // tile is live at once - so this is gated on the role condition alone
@@ -287,11 +290,11 @@ export function useEditorProfileView(): {
     Promise.resolve().then(() => {
       if (cancelled) return
       const initial: AdminPreview = {
-        pendingProposals: null, pendingComp: null, pendingCoverArt: null, pendingCommunityEdits: null, pendingApplications: null, pendingReports: null,
+        pendingProposals: null, pendingComp: null, pendingCoverArt: null, pendingCommunityEdits: null, pendingLore: null, pendingApplications: null, pendingReports: null,
         totalUsers: null, totalChannels: channelsRef.current.length, totalEras: null,
         pendingCdnNodes: null, totalPending: null, otpEnabled: isAdmin ? !!account?.otp_enabled : null,
         totalProposals: null, approvedProposals: null, approvalPct: null,
-        editors: null, managers: null, applicants: null,
+        editors: null, managers: null, applicants: null, blocked: null,
       }
       setAdminPreview(null)
       let preview = initial
@@ -301,7 +304,7 @@ export function useEditorProfileView(): {
         preview.totalPending = preview.pendingProposals == null || preview.pendingComp == null
           || (isAdmin && (preview.pendingApplications == null || preview.pendingReports == null))
           || (canReviewCoverArt && preview.pendingCoverArt == null)
-          ? null : preview.pendingProposals + preview.pendingComp + (preview.pendingCoverArt ?? 0) + (preview.pendingCommunityEdits ?? 0)
+          ? null : preview.pendingProposals + preview.pendingComp + (preview.pendingCoverArt ?? 0) + (preview.pendingCommunityEdits ?? 0) + (preview.pendingLore ?? 0)
             + (preview.pendingApplications ?? 0) + (preview.pendingReports ?? 0)
         setAdminPreview(preview)
       }
@@ -320,10 +323,12 @@ export function useEditorProfileView(): {
         void adminCommunityEditCounts().then(counts => publish({ pendingCommunityEdits: counts.pending })).catch(() => {})
       }
       if (isAdmin) {
+        // Not waited for in totalPending either: older servers have no Lore suggestions.
+        void getLoreSuggestionCounts().then(counts => publish({ pendingLore: counts.pending })).catch(() => {})
         void adminListApplications('pending').then(apps => publish({ pendingApplications: apps.length })).catch(() => {})
         void reportsApi.listSongReports('pending').then(reps => publish({ pendingReports: reps.length })).catch(() => {})
         void adminUserCounts().then(counts => publish({ totalUsers: counts.total,
-          editors: counts.editors, managers: counts.managers, applicants: counts.applicants })).catch(() => {})
+          editors: counts.editors, managers: counts.managers, applicants: counts.applicants, blocked: counts.blocked ?? null })).catch(() => {})
         void fetchEraList().then(eras => publish({ totalEras: eras.length })).catch(() => {})
         void fetchCdnStats().then(cdn => publish({ pendingCdnNodes: cdn.pending_nodes })).catch(() => {})
       }

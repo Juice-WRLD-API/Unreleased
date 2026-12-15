@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { VISUALIZERS, needsWebGL, type Boost, type Quality } from '../lib/viz'
 import { useVizStore, type VizCycle } from '../store/vizStore'
+import type { MusicVideoChoice } from '../lib/musicVideos'
 import { lazyOverlay } from '../lib/lazyView'
 
 // Every visualizer, Edge light or lyric style, playing at once to pick one from (the picker Settings > Desktop uses too).
@@ -68,9 +69,10 @@ export function Toggle({ on, onClick, locked }: { on: boolean; onClick: () => vo
 /**
  * Every visualizer control, shared by Settings and the WRLD toolbar's popup.
  * The popup leaves out the mode picker: the toolbar's mode name, right beside
- * it, opens the same list.
+ * it, opens the same list. It adds the Old WRLD style switch, which Settings
+ * keeps as a row of its own.
  */
-export default function VizControls({ modes = true }: { modes?: boolean }): JSX.Element {
+export default function VizControls({ modes = true, wrldStyle = false }: { modes?: boolean; wrldStyle?: boolean }): JSX.Element {
   const s = useVizStore()
   const gl = webglAvailable()
   const [browsing, setBrowsing] = useState<'viz' | 'overlay' | 'lyrics' | null>(null)
@@ -146,10 +148,31 @@ export default function VizControls({ modes = true }: { modes?: boolean }): JSX.
           ]}
         />
       ))}
+      {line('Music videos', (
+        <Pills<MusicVideoChoice>
+          value={s.wrldVideos}
+          onChange={s.setWrldVideos}
+          options={[
+            { value: 'off', label: 'Off' },
+            { value: 'music', label: 'Music videos', title: 'A released song with a music video in Files plays it, muted and in time with the song, in place of the visualizer. A song with no music video plays its official visualizer' },
+            { value: 'all', label: 'All videos', title: 'Lyric videos too, for songs with neither a music video nor a visualizer' },
+          ]}
+        />
+      ))}
+      <div className="flex items-center gap-2" title="Footage of Juice, picked by the team, while a song has no video of its own: a random clip at a time, muted">
+        <span className="text-text-muted text-[11px] w-[86px] shrink-0">Footage</span>
+        <Toggle on={s.wrldFootage} onClick={() => s.setWrldFootage(!s.wrldFootage)} />
+      </div>
       <div className="flex items-center gap-2">
         <span className="text-text-muted text-[11px] w-[86px] shrink-0">Artwork colors</span>
         <Toggle on={s.vizUseArtwork} onClick={() => s.setVizUseArtwork(!s.vizUseArtwork)} />
       </div>
+      {wrldStyle && (
+        <div className="flex items-center gap-2" title="WRLD's own player and lyrics instead of the widgets">
+          <span className="text-text-muted text-[11px] w-[86px] shrink-0">Old WRLD style</span>
+          <Toggle on={!s.wrldWidgets} onClick={() => s.setWrldWidgets(!s.wrldWidgets)} />
+        </div>
+      )}
     </div>
   )
 }

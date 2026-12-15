@@ -21,7 +21,10 @@ import ReportsTab from './ReportsTab.mobile'
 import FeedbackTab from './FeedbackTab'
 import CompProposalsTab from './CompProposalsTab.mobile'
 import CoverArtTab from './CoverArtTab'
+import ArtistFolderField from './ArtistFolderField'
 import CommunityEditsTab from './CommunityEditsTab'
+import FootageSubmissionsTab from './FootageSubmissionsTab'
+import LoreSuggestionsTab from './LoreSuggestionsTab'
 import ChannelsTab from './ChannelsTab.mobile'
 import NewsChannelsTab from './NewsChannelsTab'
 import EraTab from './EraTab.mobile'
@@ -29,6 +32,14 @@ import CdnNodesTab from './CdnNodesTab.mobile'
 import LogsTab from './LogsTab'
 import LyricsGenAdminTab from './LyricsGenAdminTab'
 import ThanksAdminTab from './ThanksAdminTab'
+import WrldFootageAdminTab from './WrldFootageAdminTab'
+import GroupBuyProposalsTab from './GroupBuyProposalsTab'
+import FootageProposalsTab from './FootageProposalsTab'
+import IpBlocklistAdminTab from './IpBlocklistAdminTab'
+import SongLinksAdminTab from './SongLinksAdminTab'
+import PersonSuggestionsTab from './PersonSuggestionsTab'
+import ApiKeysAdminTab from './ApiKeysAdminTab'
+import SnippetSuggestionsTab from './SnippetSuggestionsTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -37,10 +48,14 @@ import { useOtpGate } from '../hooks/useOtpGate'
 import { useVisitedTabs } from '../hooks/useVisitedTabs'
 import { useReviseProposalForm } from '../hooks/useReviseProposalForm'
 import { useProposalsTabData } from '../hooks/useProposalsTabData'
-import { useAdminUsersList } from '../hooks/useAdminUsersList'
+import { isTrustedUser, useAdminUsersList } from '../hooks/useAdminUsersList'
+import { ChannelTrustToggles, ProposalBlockField } from './AdminUserTrust'
+import AdminPasswordReset from './AdminPasswordReset'
 import { useAdminStats } from '../hooks/useAdminStats'
 import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PROPOSAL_PAGE } from '../lib/proposalRevise'
 import RoleBadges from './RoleBadges'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import { showAppToast } from '../lib/appToast'
 import ThemedSelect from './ThemedSelect'
 import ThemedCheckbox from './ThemedCheckbox'
@@ -99,6 +114,10 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     refresh,
     refreshCoverArtCount,
     refreshCommunityEditCount,
+    refreshFootageSubmissionCount,
+    refreshLoreCount,
+    openSecurityFlags, setOpenSecurityFlags,
+    refreshFootageCount,
     nav,
   } = useAdminQueue({
     canLoad: isAdmin,
@@ -112,7 +131,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -173,7 +192,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'snippet-fixes' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -235,9 +254,19 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <CommunityEditsTab onCountsChanged={refreshCommunityEditCount} />
           </div>
         )}
+        {visited.has('footage-submissions') && canReviewCoverArt && (
+          <div className={tab === 'footage-submissions' ? 'h-full' : 'hidden'}>
+            <FootageSubmissionsTab onCountsChanged={refreshFootageSubmissionCount} />
+          </div>
+        )}
+        {visited.has('lore-suggestions') && (
+          <div className={tab === 'lore-suggestions' ? 'h-full' : 'hidden'}>
+            <LoreSuggestionsTab onCountsChanged={refreshLoreCount} />
+          </div>
+        )}
         {visited.has('cover-art') && canReviewCoverArt && (
           <div className={tab === 'cover-art' ? 'h-full' : 'hidden'}>
-            <CoverArtTab stacked onCountsChanged={refreshCoverArtCount} />
+            <CoverArtTab onCountsChanged={refreshCoverArtCount} />
           </div>
         )}
         {visited.has('comp-proposals') && (
@@ -260,7 +289,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         )}
         {visited.has('feedback') && (
           <div className={tab === 'feedback' ? 'h-full' : 'hidden'}>
-            <FeedbackTab feedback={feedback} filter={feedbackFilter} setFilter={setFeedbackFilter} stacked />
+            <FeedbackTab feedback={feedback} filter={feedbackFilter} setFilter={setFeedbackFilter} />
           </div>
         )}
         {visited.has('users') && (
@@ -301,6 +330,46 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('thanks') && (
           <div className={tab === 'thanks' ? 'h-full' : 'hidden'}>
             <ThanksAdminTab />
+          </div>
+        )}
+        {visited.has('snippet-fixes') && canReviewCoverArt && (
+          <div className={tab === 'snippet-fixes' ? 'h-full' : 'hidden'}>
+            <SnippetSuggestionsTab />
+          </div>
+        )}
+        {visited.has('wrld-footage') && (
+          <div className={tab === 'wrld-footage' ? 'h-full' : 'hidden'}>
+            <WrldFootageAdminTab />
+          </div>
+        )}
+        {visited.has('footage-proposals') && canReviewCoverArt && (
+          <div className={tab === 'footage-proposals' ? 'h-full' : 'hidden'}>
+            <FootageProposalsTab onCountsChanged={refreshFootageCount} />
+          </div>
+        )}
+        {visited.has('group-buys') && canReviewCoverArt && (
+          <div className={tab === 'group-buys' ? 'h-full' : 'hidden'}>
+            <GroupBuyProposalsTab />
+          </div>
+        )}
+        {visited.has('ip-blocklist') && (
+          <div className={tab === 'ip-blocklist' ? 'h-full' : 'hidden'}>
+            <IpBlocklistAdminTab openFlags={openSecurityFlags ?? 0} onOpenFlags={setOpenSecurityFlags} />
+          </div>
+        )}
+        {visited.has('song-links') && canReviewCoverArt && (
+          <div className={tab === 'song-links' ? 'h-full' : 'hidden'}>
+            <SongLinksAdminTab />
+          </div>
+        )}
+        {visited.has('person-fixes') && canReviewCoverArt && (
+          <div className={tab === 'person-fixes' ? 'h-full' : 'hidden'}>
+            <PersonSuggestionsTab />
+          </div>
+        )}
+        {visited.has('api-keys') && (
+          <div className={tab === 'api-keys' ? 'h-full' : 'hidden'}>
+            <ApiKeysAdminTab />
           </div>
         )}
         {visited.has('logs') && (
@@ -483,6 +552,7 @@ const ProposalRow = memo(function ProposalRow({ item, showUserHeader, pendingCou
           <span className="text-[10px] text-text-muted bg-surface-raised px-1.5 py-0.5 rounded font-medium">
             {item.change_type}
           </span>
+          {item.status === 'pending' && <SubmitterBadge userId={item.editor_id} />}
           {item.song_public_id != null && (
             <span className="text-[10px] text-text-muted ml-auto flex items-center gap-0.5">
               <Hash size={9} />{item.song_public_id}
@@ -527,6 +597,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     try {
       const updated = await userApi.adminReviewProposal(id, { action, review_notes: notes[id] || '', channel })
       dropCache(id); setArchive(null)
+      refreshSubmitterStats(updated.editor_id)
       // The endpoint hands back the updated row, so apply it in place instead
       // of refetching the whole queue (which also covered the list with the
       // loading overlay and collapsed "Show more").
@@ -541,6 +612,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     try {
       const updated = await userApi.adminReverseProposal(id, channel)
       dropCache(id); setArchive(null)
+      refreshSubmitterStats(updated.editor_id)
       onReviewed(updated); setSelected(null)
     }
     catch (e) { showAppToast(errorMessage(e, "Couldn't reverse the proposal")) } finally { setActionId(null) }
@@ -570,6 +642,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
         dropCache(row.id); setArchive(null)
         onReviewed({ ...original, ...row.proposal })
       }
+      refreshSubmitterStats(editorId)
       const failed = result.results.filter(row => row.result === 'failed' || row.result === 'not_run')
       if (failed.length) showAppToast(`${failed.length} proposals weren't reviewed. ${failed[0].detail ?? 'Try again.'}`)
       onChanged()
@@ -650,6 +723,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
               <span className="flex items-center gap-0.5 text-xs text-text-muted"><Hash size={10} />{p.song_public_id}</span>
             )}
             <span className="text-xs text-text-muted">by {p.editor_username}</span>
+            {!!p.vote_count && <span className="text-xs text-text-muted">{p.vote_count} {p.vote_count === 1 ? 'vote' : 'votes'}</span>}
             <span className="flex items-center gap-1 text-xs text-text-muted"><Calendar size={10} />{shortDate(p.created_at)}</span>
             {p.reviewer_username && <span className="text-xs text-text-muted">reviewed by {p.reviewer_username}</span>}
             {p.edit_count > 0 && <span className="text-xs text-text-muted">{p.edit_count} edit{p.edit_count !== 1 ? 's' : ''}</span>}
@@ -665,6 +739,8 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
               </button>
             )}
           </div>
+
+          <SubmitterPanel userId={p.editor_id} name={p.editor_username} />
 
           {playError && (
             <p className="flex items-center gap-1.5 text-[11px] text-amber-400">
@@ -845,12 +921,15 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
 function ApplicationsTab({ applications, onReviewed }: { applications: EditorApplication[]; onReviewed: (updated: EditorApplication) => void }): JSX.Element {
   const [actionId, setActionId] = useState<number | null>(null)
   const [notes,    setNotes]    = useState<Record<number, string>>({})
+  // Artist applications: the folder to give, when not the one they asked for.
+  const [folders,  setFolders]  = useState<Record<number, string>>({})
   const [selected, setSelected] = useState<EditorApplication | null>(null)
 
   const doReview = async (id: number, action: 'approve' | 'reject') => {
     setActionId(id)
     try {
-      const updated = await userApi.adminReviewApplication(id, { action, review_notes: notes[id] || '' })
+      const artist_folder = action === 'approve' ? folders[id]?.trim() || undefined : undefined
+      const updated = await userApi.adminReviewApplication(id, { action, review_notes: notes[id] || '', artist_folder })
       // Applied in place, same as ProposalsTab's doReview - no full refetch.
       onReviewed(updated); setSelected(null)
     }
@@ -889,7 +968,22 @@ function ApplicationsTab({ applications, onReviewed }: { applications: EditorApp
           {a.areas && <AppSection label="Areas of interest" value={a.areas} />}
           {a.experience && <AppSection label="Experience" value={a.experience} />}
           {a.motivation && <AppSection label="Motivation" value={a.motivation} />}
+          {a.portfolio && <AppSection label="Their work" value={a.portfolio} />}
+          {a.application_type === 'artist' && a.status !== 'pending' && a.artist_folder && <AppSection label="Folder" value={a.artist_folder} />}
         </div>
+
+        {a.application_type === 'artist' && a.status === 'pending' && (
+          <label className="space-y-2 block">
+            <span className="text-footnote font-semibold text-text-secondary">Folder under Cover Arts</span>
+            <input
+              value={folders[a.id] ?? a.artist_folder ?? ''}
+              onChange={e => setFolders(f => ({ ...f, [a.id]: e.target.value }))}
+              placeholder="Leave empty to name it after them"
+              maxLength={120}
+              className="w-full bg-[var(--fill)] border border-transparent rounded-xl px-3.5 py-2.5 text-text-primary text-sm focus:outline-none focus:border-accent/40"
+            />
+          </label>
+        )}
 
         {a.status === 'pending' && (
           <label className="space-y-2 block">
@@ -1013,11 +1107,7 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
                     {u.user_id === currentUserId && <span className="text-[10px] text-text-muted italic font-normal shrink-0">you</span>}
                   </p>
                   <div className="flex gap-1 flex-wrap mt-0.5">
-                    <RoleBadges isAdmin={u.role === 'administrator'} isManager={!!u.manager_enabled}
-                      isEditor={u.role === 'editor'} isContributor={u.contributor_enabled} />
-                    {u.role === 'applicant' && !u.contributor_enabled && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide text-text-muted bg-surface-raised">Applicant</span>
-                    )}
+                    <RoleBadges isAdmin={u.role === 'administrator'} isTrusted={isTrustedUser(u)} isBlocked={!!u.proposals_blocked} />
                     {!u.is_active && <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded text-red-400 bg-red-500/15">disabled</span>}
                   </div>
                 </div>
@@ -1028,7 +1118,7 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
                 <div className="px-3 pb-3 space-y-3">
                   <p className="text-text-muted text-xs">
                     Joined {shortDate(u.date_joined)} · {u.approved_count} approved · {u.proposal_count} props
-                    {u.contributor_enabled && <> · {u.comp_approved_count} comp approved · {u.comp_proposal_count} comp props</>}
+                    {u.comp_proposal_count > 0 && <> · {u.comp_approved_count} comp approved · {u.comp_proposal_count} comp props</>}
                   </p>
                   <p className="text-text-muted text-xs">Last seen {relativeTime(u.last_login)}</p>
 
@@ -1045,41 +1135,47 @@ function UsersTab({ users, setUsers, currentUserId }: { users: AdminUser[]; setU
 
                   {canAct(u) ? (
                     <>
-                      {(u.role === 'editor' || u.contributor_enabled) && (
-                        <div className="space-y-1.5">
-                          <p className="text-footnote font-semibold text-text-secondary">Auto-approve</p>
-                          {u.role === 'editor' && (
-                            <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
-                              Song edit proposals
-                              <ThemedCheckbox variant="switch" checked={u.auto_approve_proposals}
-                                onChange={v => doUpdate(u.user_id, { auto_approve_proposals: v })} />
-                            </label>
-                          )}
-                          {u.contributor_enabled && (
-                            <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
-                              Comp file proposals
-                              <ThemedCheckbox variant="switch" checked={u.auto_approve_comp_proposals}
-                                onChange={v => doUpdate(u.user_id, { auto_approve_comp_proposals: v })} />
-                            </label>
-                          )}
-                        </div>
-                      )}
+                      <div className="space-y-1.5">
+                        <p className="text-footnote font-semibold text-text-secondary">Auto-approve</p>
+                        <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
+                          Song edit proposals
+                          <ThemedCheckbox variant="switch" checked={u.auto_approve_proposals}
+                            onChange={v => doUpdate(u.user_id, { auto_approve_proposals: v })} />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 text-sm text-text-secondary">
+                          Comp file proposals
+                          <ThemedCheckbox variant="switch" checked={u.auto_approve_comp_proposals}
+                            onChange={v => doUpdate(u.user_id, { auto_approve_comp_proposals: v })} />
+                        </label>
+                      </div>
 
                       <div className="space-y-1.5 mb-3">
                         <p className="text-footnote font-semibold text-text-secondary">Roles</p>
                         {([
-                          ['Editor', u.role === 'editor', (on: boolean) => ({ role: on ? 'editor' : 'applicant' } as const)],
-                          ['Contributor', !!u.contributor_enabled, (on: boolean) => ({ contributor_enabled: on })],
-                          ['Manager', !!u.manager_enabled, (on: boolean) => ({ manager_enabled: on })],
-                          ['News', !!u.news_enabled, (on: boolean) => ({ news_enabled: on })],
-                        ] as const).map(([label, checked, payload]) => (
+                          ['Trusted', 'Approves proposals on every channel', !!u.manager_enabled, (on: boolean) => ({ manager_enabled: on })],
+                          ['News', 'Posts news', !!u.news_enabled, (on: boolean) => ({ news_enabled: on })],
+                          ['Artist', 'Uploads covers to their own folder', !!u.artist_enabled, (on: boolean) => ({ artist_enabled: on })],
+                          // The retired roles grant nothing new; they only skip the
+                          // proposal limits. Shown while set so they can be cleared.
+                          ...(u.role === 'editor' ? [['Former editor', 'Skips proposal limits', true, (on: boolean) => ({ role: on ? 'editor' : 'applicant' } as const)] as const] : []),
+                          ...(u.contributor_enabled ? [['Former contributor', 'Skips proposal limits', true, (on: boolean) => ({ contributor_enabled: on })] as const] : []),
+                        ] as const).map(([label, sub, checked, payload]) => (
                           <label key={label} className="flex items-center justify-between gap-2 text-sm text-text-secondary cursor-pointer">
-                            {label}
+                            <span className="min-w-0">
+                              {label}
+                              <span className="block text-[11px] text-text-muted">{sub}</span>
+                            </span>
                             <ThemedCheckbox variant="switch" checked={checked}
                               onChange={v => doUpdate(u.user_id, payload(v))} />
                           </label>
                         ))}
+                        <ChannelTrustToggles userId={u.user_id} />
+                        <ArtistFolderField user={u} onSave={folder => doUpdate(u.user_id, { artist_folder: folder })} />
                       </div>
+                      <ProposalBlockField user={u} onSave={(blocked, reason) => doUpdate(u.user_id, {
+                        proposals_blocked: blocked, ...(blocked ? { proposals_blocked_reason: reason } : {}),
+                      })} />
+                      <AdminPasswordReset user={u} onReset={row => setUsers(list => list.map(x => (x.user_id === row.user_id ? { ...x, ...row } : x)))} />
                       <div className="grid grid-cols-2 gap-2">
                         <button onClick={() => doUpdate(u.user_id, { is_active: !u.is_active })}
                           className="col-span-2 h-11 rounded-full text-subhead font-semibold text-text-primary bg-[var(--fill)] active:bg-[var(--fill-strong)] transition-colors">
@@ -1111,12 +1207,12 @@ function StatsTab({ applications, proposals, users }: {
 
   const metrics = [
     { label: 'Total users',       value: users.length,        color: 'text-accent',        icon: <Users size={16} /> },
-    { label: 'Editors',           value: editors.length,      color: 'text-emerald-400',   icon: <UserCheck size={16} /> },
-    { label: 'Managers',          value: managers.length,     color: 'text-amber-400',     icon: <Shield size={16} /> },
+    { label: 'Trusted',           value: managers.length,     color: 'text-amber-400',     icon: <Shield size={16} /> },
+    { label: 'Former editors',    value: editors.length,      color: 'text-emerald-400',   icon: <UserCheck size={16} /> },
     { label: 'Total proposals',   value: proposals.length,    color: 'text-blue-400',      icon: <FileEdit size={16} /> },
     { label: 'Approved',          value: approved,            color: 'text-emerald-400',   icon: <FileCheck size={16} /> },
     { label: 'Pending proposals', value: pendingProposals,    color: 'text-amber-400',     icon: <Clock size={16} /> },
-    { label: 'Pending apps',      value: pendingApplications, color: 'text-amber-400',     icon: <Clock size={16} /> },
+    { label: 'Artist apps',       value: pendingApplications, color: 'text-amber-400',     icon: <Clock size={16} /> },
     { label: 'Approval rate',     value: `${approvalPct}%`,   color: 'text-purple-400',    icon: <Activity size={16} /> },
     { label: 'Applicants',        value: applicants,          color: 'text-text-muted',    icon: <Users size={16} /> },
   ]
@@ -1135,7 +1231,7 @@ function StatsTab({ applications, proposals, users }: {
 
       {topEditors.length > 0 && (
         <div>
-          <p className="text-footnote font-semibold text-text-secondary mb-3">Top editors by approvals</p>
+          <p className="text-footnote font-semibold text-text-secondary mb-3">Top proposers by approvals</p>
           <div className="grid grid-cols-1 gap-2">
             {topEditors.map((u, i) => (
               <div key={u.user_id} className="flex items-center gap-3 px-4 py-3 bg-surface-overlay border border-[var(--separator)] rounded-xl">

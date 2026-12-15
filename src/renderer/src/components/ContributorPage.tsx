@@ -1,21 +1,28 @@
-﻿import { useEffect, useState, useRef, useId } from 'react'
+﻿import { useEffect, useMemo, useState, useRef, useId } from 'react'
 import ThemedCheckbox from './ThemedCheckbox'
 import {
   Loader2, Check, AlertCircle, LogIn, Clock, XCircle, Upload, Replace, Trash2,
   FolderOpen, ChevronLeft, RefreshCw, FileUp, ArrowRight, FolderSearch, ArrowUpFromLine, X, FolderPlus,
-  Pencil, FolderInput, FolderX,
+  Pencil, FolderInput, FolderX, Film,
 } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import { isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { CONTRIBUTOR_ENABLED } from '../lib/userApi'
-import type { CompFileProposal, CompProposalChangeType, EditorApplication } from '../lib/userApi'
+import type { CompFileProposal, CompProposalChangeType } from '../lib/userApi'
+import { ProposalsBlocked, SignInToSuggest } from './TrustedInvite'
 import type { ViewType } from '../types'
 import { formatBytes, errorMessage } from '../lib/format'
 import CompProposalList, { CompFilterBar, filterCompProposals, type CompFilterTab } from './CompProposalList'
 import FilePickerModal from './FilePickerModal'
 import { queueCompUploads, cancelCompUpload, COMP_UPLOADS_CHANGED } from '../lib/compUploads'
+import { lazyOverlay } from '../lib/lazyView'
+import type { FootageProposalClip } from '../lib/wrldFootageApi'
+
+// Picks WRLD footage clips out of a video before it is uploaded (propose mode, local file).
+const WrldFootageEditor = lazyOverlay(() => import('./WrldFootageEditor'))
+const VIDEO_RE = /\.(mp4|webm|mov|m4v)$/i
 
 /** Which field the browse modal is currently filling. Upload and a move's
  *  destination name a path that doesn't exist yet, so those browse for a
@@ -48,72 +55,6 @@ const FOLDER_SCOPED_TYPES = new Set<CompProposalChangeType>([
 // alongside the source above it).
 const DESTINATION_TYPES = new Set<CompProposalChangeType>(['move', 'rename_folder', 'move_folder'])
 
-function ApplyPanel({ onSubmitted, rejection, channel }: { onSubmitted: () => void; rejection?: EditorApplication | null; channel?: string }): JSX.Element {
-  const [motivation, setMotivation] = useState('')
-  const [contact, setContact] = useState('')
-  const [experience, setExperience] = useState('')
-  const [areas, setAreas] = useState('')
-  const [state, setState] = useState<SubmitState>('idle')
-  const [error, setError] = useState<string | null>(null)
-
-  const submit = async (): Promise<void> => {
-    if (motivation.trim().length < 20 || state === 'submitting') return
-    setState('submitting')
-    setError(null)
-    try {
-      await userApi.submitApplication({
-        motivation: motivation.trim(),
-        contact,
-        experience,
-        areas,
-        application_type: 'contributor',
-        channel,
-      })
-      setState('submitted')
-      setTimeout(onSubmitted, 1200)
-    } catch (e) {
-      setState('error')
-      setError(errorMessage(e, 'Application failed'))
-      setTimeout(() => setState('idle'), 4000)
-    }
-  }
-
-  return (
-    <div className="flex-1 min-w-0 overflow-y-auto">
-      <div className="max-w-lg mx-auto px-6 py-12">
-      {/* A rejected application is shown, not enforced - the reviewer's notes
-          usually say what to fix, so the form stays open underneath. */}
-      {rejection && (
-        <div className="mb-4 rounded-2xl border border-red-500/25 bg-red-500/5 p-4">
-          <p className="text-sm font-semibold text-red-400 flex items-center gap-1.5"><XCircle size={14} /> Previous application not approved</p>
-          {rejection.review_notes && <p className="text-sm text-text-muted italic mt-1.5 leading-relaxed">"{rejection.review_notes}"</p>}
-        </div>
-      )}
-      <div className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 p-6 space-y-4">
-        <div>
-          <h1 className="text-xl font-bold text-text-primary">Apply as contributor</h1>
-          <p className="text-sm text-text-muted mt-1">Propose uploads, replacements, and deletions for comp files. Admins review before changes go live.</p>
-        </div>
-        <textarea value={motivation} onChange={e => setMotivation(e.target.value)} rows={4} placeholder="Why do you want to contribute comp files? (min 20 chars)"
-          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent resize-none" />
-        <input value={contact} onChange={e => setContact(e.target.value)} placeholder="Contact (optional)"
-          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent" />
-        <textarea value={experience} onChange={e => setExperience(e.target.value)} rows={2} placeholder="Experience (optional)"
-          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent resize-none" />
-        <input value={areas} onChange={e => setAreas(e.target.value)} placeholder="Areas you can help with (optional)"
-          className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-3 text-sm text-text-primary focus:outline-none focus:border-accent" />
-        {error && <p className="text-sm text-red-400">{error}</p>}
-        <button onClick={submit} disabled={state === 'submitting' || motivation.trim().length < 20}
-          className="w-full py-3 rounded-xl bg-accent text-white font-semibold text-sm disabled:opacity-40 flex items-center justify-center gap-2">
-          {state === 'submitting' ? <Loader2 size={16} className="animate-spin" /> : state === 'submitted' ? <Check size={16} /> : <LogIn size={16} />}
-          {state === 'submitted' ? 'Application submitted' : 'Submit application'}
-        </button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 export default function ContributorPage(): JSX.Element {
   const { account, setActiveView, previousView, pendingCompProposal, setPendingCompProposal, uploads, activeChannel, channels } = useStorePick('account', 'setActiveView', 'previousView', 'pendingCompProposal', 'setPendingCompProposal', 'uploads', 'activeChannel', 'channels')
   // One prefix for the change-proposal form: its labels sit in flex rows
@@ -121,7 +62,6 @@ export default function ContributorPage(): JSX.Element {
   // wrapping the field.
   const fieldId = useId()
   const activeUploads = uploads.filter((d) => d.type === 'upload' && d.state === 'downloading')
-  const [application, setApplication] = useState<EditorApplication | null | undefined>(undefined)
   const [proposals, setProposals] = useState<CompFileProposal[]>([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState<CompFilterTab>('all')
@@ -148,6 +88,9 @@ export default function ContributorPage(): JSX.Element {
   const [togglingLeakId, setTogglingLeakId] = useState<number | null>(null)
   const [reviewingId, setReviewingId] = useState<ReadonlySet<number>>(new Set())
   const [picker, setPicker] = useState<PickerTarget | null>(null)
+  // WRLD footage clips picked from the video being uploaded; they're proposed once its upload proposal exists.
+  const [footagePick, setFootagePick] = useState<{ clips: FootageProposalClip[]; notes: string } | null>(null)
+  const [footageOpen, setFootageOpen] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // React state lags a render behind, so `submitState` alone can't stop a
   // second call fired in the same tick or during the post-submit cooldown.
@@ -158,14 +101,8 @@ export default function ContributorPage(): JSX.Element {
   const isContributor = userApi.isChannelContributor(account, activeChannel, isPrimaryChannelSlug(channels, activeChannel))
   const { canReviewProposals } = useStaffRoles(account, activeChannel, channels)
 
-  // Where "back" goes. Prefer the profile the user actually arrived from -
-  // an editor-contributor reaches this page from the editor profile, and
-  // sending them to the contributor profile strands them without the
-  // Proposals/Reports tabs. Fall back to whichever profile their role owns
-  // (same rule as Sidebar/BottomNav) when they deep-linked straight here.
-  const backView: ViewType = previousView === 'editor-profile' || previousView === 'contributor-profile'
-    ? previousView
-    : account?.is_editor || account?.is_administrator ? 'editor-profile' : 'contributor-profile'
+  // Where "back" goes: My proposals, the one profile page everyone has.
+  const backView: ViewType = previousView === 'editor-profile' ? previousView : 'editor-profile'
 
   const reload = (): void => {
     if (!isContributor) return
@@ -186,11 +123,9 @@ export default function ContributorPage(): JSX.Element {
 
   useEffect(() => {
     if (!account) {
-      setApplication(undefined)
       setLoading(false)
       return
     }
-    userApi.getMyApplication('contributor', activeChannel).then(r => setApplication(r.application)).catch(() => setApplication(null))
     if (isContributor) reload()
     else setLoading(false)
   }, [account, isContributor, activeChannel])
@@ -238,6 +173,13 @@ export default function ContributorPage(): JSX.Element {
   // hidden for it entirely.
   const usesPathFields = !isDelete
   const destinationPath = joinPath(destFolder.trim().replace(/\/+$/, ''), destFileName.trim())
+  // One video going into the primary channel can bring WRLD footage clips with it.
+  const footageFile = (isUpload || changeType === 'replace') && !isBatch && selectedFiles.length === 1
+    && isPrimaryChannelSlug(channels, activeChannel) && VIDEO_RE.test(filePath) ? selectedFiles[0] : null
+  const footageSrc = useMemo(() => (footageFile ? URL.createObjectURL(footageFile) : null), [footageFile])
+  useEffect(() => () => { if (footageSrc) URL.revokeObjectURL(footageSrc) }, [footageSrc])
+  // Clips belong to one file: picking another drops them.
+  useEffect(() => { setFootagePick(null) }, [footageFile])
 
   // Switching type drops any files picked under the previous one. The file
   // section is hidden for move/delete/create_folder, so a leftover selection
@@ -313,6 +255,7 @@ export default function ContributorPage(): JSX.Element {
           label: basename(job.path),
           form: buildForm(job.path, job.file),
           bytes: job.file?.size,
+          footage: footageFile && footagePick?.clips.length ? footagePick : undefined,
         })))
       } catch (e) {
         // Without this the latch never clears and the submit button stays dead
@@ -324,6 +267,7 @@ export default function ContributorPage(): JSX.Element {
       }
       setSubmitState('submitted')
       setSelectedFiles([])
+      setFootagePick(null)
       setNotes('')
       setIsNewLeak(false)
       setFileName('')
@@ -439,34 +383,9 @@ export default function ContributorPage(): JSX.Element {
     )
   }
 
-  if (!account) {
-    return (
-      <div className="flex-1 min-w-0 flex flex-col items-center justify-center h-full gap-4 text-text-muted">
-        <LogIn size={32} className="opacity-40" />
-        <p className="text-sm">Sign in with Discord to contribute comp files.</p>
-      </div>
-    )
-  }
+  if (!account) return <SignInToSuggest detail="Anyone signed in can propose uploads, replacements and fixes to the file archive." />
 
-  if (!isContributor) {
-    if (application === undefined) return <div className="flex-1 min-w-0 flex items-center justify-center h-full"><Loader2 className="animate-spin text-text-muted" /></div>
-    if (application?.status === 'pending') {
-      return (
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center h-full gap-3 text-text-muted px-6 text-center">
-          <Clock size={32} className="opacity-40" />
-          <p className="text-sm font-medium text-text-primary">Contributor application pending</p>
-          <p className="text-xs opacity-70">An admin will review your application soon.</p>
-        </div>
-      )
-    }
-    return (
-      <ApplyPanel
-        rejection={application?.status === 'rejected' ? application : null}
-        onSubmitted={() => userApi.getMyApplication('contributor', activeChannel).then(r => setApplication(r.application))}
-        channel={activeChannel}
-      />
-    )
-  }
+  if (!isContributor) return <ProposalsBlocked account={account} />
 
   return (
     <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
@@ -651,6 +570,32 @@ export default function ContributorPage(): JSX.Element {
                     name under <span className="font-mono">comp/{cleanFolder || '…'}</span>. Reviewers
                     approve or reject them individually.
                   </p>
+                )}
+                {footageFile && footageSrc && (
+                  <div className="mt-3 flex items-center gap-2 text-xs text-text-secondary">
+                    <button type="button" onClick={() => setFootageOpen(true)}
+                      className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-surface-overlay text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold">
+                      <Film size={13} /> {footagePick ? 'Edit WRLD footage clips' : 'Suggest WRLD footage clips'}
+                    </button>
+                    {footagePick ? (
+                      <>
+                        <span>{footagePick.clips.length} clip{footagePick.clips.length === 1 ? '' : 's'} go for review with the upload</span>
+                        <button type="button" onClick={() => setFootagePick(null)} className="text-text-muted hover:text-red-400">Remove</button>
+                      </>
+                    ) : (
+                      <span className="text-text-muted">Optional: parts of this video WRLD can show while a song has no video</span>
+                    )}
+                  </div>
+                )}
+                {footageOpen && footageFile && footageSrc && (
+                  <WrldFootageEditor
+                    path={filePath}
+                    mode="propose"
+                    src={footageSrc}
+                    initialPick={footagePick ?? undefined}
+                    onPick={(clips, pickNotes) => setFootagePick({ clips, notes: pickNotes })}
+                    onClose={() => setFootageOpen(false)}
+                  />
                 )}
                 <label className="mt-3 flex items-center gap-2 text-xs text-text-secondary cursor-pointer select-none">
                   <ThemedCheckbox checked={isNewLeak} onChange={setIsNewLeak} />

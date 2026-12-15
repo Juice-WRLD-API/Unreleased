@@ -56,7 +56,7 @@ function handoff({ spareSrc = 'next-url', readyState = 1, error = null } = {}) {
   }
   const env = {
     console: { warn() {}, error() {} }, HTMLMediaElement: { HAVE_METADATA: 1 },
-    useStore: { getState: () => state }, activeSlot: ref('A'), skipNextLoadUrl: ref(null), volumeRef: ref(0.5),
+    useStore: { getState: () => state }, activeSlot: ref('A'), handedTrackId: ref(null), skipNextLoadUrl: ref(null), volumeRef: ref(0.5),
     getActive: () => slots[env.activeSlot.current], getNext: () => slots[env.activeSlot.current === 'A' ? 'B' : 'A'],
     resolvePlaybackUrl: () => 'next-url', handoffActive: () => true, applyRate() {},
     playSlot: (a, onRejected) => { calls.push(`play:${a.name}`); rejected = onRejected },
@@ -115,12 +115,14 @@ test('iOS starts the next source synchronously on the same element without a ren
     IS_IOS: true, useStore: { getState: () => state }, getActive: () => audio,
     cfActive: ref(false), loopPositions: new WeakMap(), recoveryResumeAt: ref(179), volumeRef: ref(0.5),
     nextTrack: () => { state.currentTrack = { id: 'next' }; return state.currentTrack },
+    automatically: (_why, change) => change(), notePlayerSeek() {}, handedTrackId: ref(null),
+    iosPrefetch: null, dropIosPrefetch() {},
     resolvePlaybackUrl: () => 'next-url', applyRate() {}, playSlot: a => calls.push(['play', a.src]),
     setIsPlaying: v => { state.isPlaying = v }, seekSlot: (a, t) => { a.currentTime = t },
     iosPrefetch: null,
     handOffToSpare: () => assert.fail('iOS must reuse the unlocked element'),
   }
-  const ended = run(block('  const onAudioEnded =', '  const restartCurrentTrack ='), 'onAudioEnded', env)
+  const ended = run(block('  const advanceAfterEnd =', '  const restartCurrentTrack ='), 'onAudioEnded', env)
   ended(audio)
   assert.equal(audio.src, 'next-url')
   assert.deepEqual(calls, [['load', 'next-url'], ['play', 'next-url']])

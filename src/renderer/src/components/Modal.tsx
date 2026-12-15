@@ -241,11 +241,13 @@ function ResizeHandle({ onMouseDown }: { onMouseDown: (e: ReactMouseEvent) => vo
 // SongInfoModal's select-to-copy text) while the drag mechanism itself lives
 // here, in one place, instead of being re-derived per modal.
 //
-// Every panel gets the glass rim (.modal-glass in index.css), drawn from an
-// ::after layer over its edges. A panel that scrolls itself would carry that
-// layer away with its content, so those keep their plain border.
+// Every panel is frosted glass that blurs the page itself (.modal-frost in
+// index.css) and gets the glass rim (.modal-glass), drawn from an ::after
+// layer over its edges. A panel that scrolls itself would carry that layer
+// away with its content, so those keep their plain border.
 function panelGlass(panelClassName: string): string {
-  return /\boverflow-(?:y-)?(?:auto|scroll)\b/.test(panelClassName) ? '' : ' modal-glass'
+  const rim = /\boverflow-(?:y-)?(?:auto|scroll)\b/.test(panelClassName) ? '' : ' modal-glass'
+  return ` modal-frost${rim}`
 }
 
 export function ModalOverlay({
@@ -513,17 +515,24 @@ export function ModalOverlay({
     return createPortal(
       <div
         ref={rootRef}
-        className={`fixed inset-0 ${zIndexClassName} flex items-end md:items-center justify-center glass-scrim p-0 md:px-4`}
+        className={`fixed inset-0 ${zIndexClassName} flex items-end md:items-center justify-center p-0 md:px-4`}
         onMouseDown={(e) => { pressedBackdrop.current = e.target === e.currentTarget }}
         onClick={(e) => { if (e.target === e.currentTarget && pressedBackdrop.current) onClose() }}
-        // Fades out (rather than translating) as the panel is dragged, so the
-        // app behind is revealed cleanly instead of a dimmed rectangle just
-        // sliding down with it and hovering above the panel.
-        style={{
-          opacity: dragY ? Math.max(1 - dragY / 240, 0) : 1,
-          transition: dragging ? 'none' : 'opacity 0.25s ease-out',
-        }}
       >
+        {/* The scrim is a layer of its own, not the root: the panel blurs the
+            page itself (.modal-frost), and a backdrop-filter on an ancestor
+            would cut it off from the page. Clicks go through to the root.
+            It fades out (rather than translating) as the panel is dragged,
+            so the app behind is revealed cleanly instead of a dimmed
+            rectangle sliding down with it and hovering above the panel. */}
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 glass-scrim pointer-events-none"
+          style={{
+            opacity: dragY ? Math.max(1 - dragY / 240, 0) : 1,
+            transition: dragging ? 'none' : 'opacity 0.25s ease-out',
+          }}
+        />
         <div
           className={`relative flex flex-col overflow-hidden ${panelClassName}${panelGlass(panelClassName)}`}
           style={{

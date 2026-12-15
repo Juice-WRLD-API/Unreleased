@@ -63,6 +63,10 @@ function paletteOf(colors: AlbumColors | null): Palette {
 
 interface Art { picture: string; size: { width: number; height: number }; baseline: { x: number; y: number } }
 
+/** A word as drawn: the commas, periods and quotes around it are left off (phrases still break on them first).
+ *  A word that is only punctuation keeps it, and ! and ? stay. */
+const shown = (text: string): string => text.replace(/^[\s,.;:…—–"“”‘()[\]-]+|[\s,.;:…—–"“”()[\]-]+$/g, '') || text
+
 let penContext: CanvasRenderingContext2D | null = null
 
 /** Words already drawn, the most recently used last. Encoding a word's picture is the slow part of a new line, and
@@ -169,10 +173,17 @@ export class WordBlock implements LyricRenderer {
   get eye(): number { return 360 * this.s }
 
   /** Everything the block follows; it sets itself afresh only when the song, its look or the clock's course changed. */
+  // The app's picked lyric colors (`tune`) are left out on purpose: the block is always in the cover's own colors.
+  // Those picks are shared with the plain list, where white and grey are the usual choice, and here they drained
+  // every word of color.
   show(song: StageSong, { clock, isSeen, colors, face, scale }: StageLook): void {
     let redo = false
     if (face !== this.face) { this.face = face; this.song = null; this.arts.clear() }
-    if (JSON.stringify(colors) !== JSON.stringify(this.colors)) { this.colors = colors; this.palette = paletteOf(colors); this.arts.clear(); redo = true }
+    if (JSON.stringify(colors) !== JSON.stringify(this.colors)) {
+      this.colors = colors
+      this.palette = paletteOf(colors)
+      this.arts.clear(); redo = true
+    }
     if (!this.palette) this.palette = paletteOf(colors)
     if (scale !== this.s || song.id !== this.song?.id || song.lyrics !== this.song?.lyrics) {
       this.s = scale
@@ -549,7 +560,7 @@ export class WordBlock implements LyricRenderer {
     for (const line of lyrics.lines) {
       if (!line.words?.length) continue
       for (const phrase of this.phrases(line.words)) {
-        const rows = this.rows(phrase.map((w) => w.text))
+        const rows = this.rows(phrase.map((w) => shown(w.text)))
         let index = 0
         rows.forEach((row, number) => {
           if (number > 0 && number % MOST === 0) page++

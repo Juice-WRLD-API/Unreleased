@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState, useRef } from 'react'
+import { useEffect, useCallback, useState, useRef, type ReactNode } from 'react'
 import { X, ChevronLeft, ChevronRight, AlertCircle, Download, Loader2, ZoomIn, ZoomOut } from 'lucide-react'
 import { smallCoverUrl } from '../lib/juicewrldApi'
 import { syncThemeColorMeta } from '../lib/themeEffects'
@@ -8,6 +8,8 @@ export interface LightboxItem {
   url: string
   type: 'image' | 'video'
   name: string
+  /** A video's poster frame: shown before it plays and in the filmstrip. */
+  poster?: string
 }
 
 interface Props {
@@ -15,9 +17,13 @@ interface Props {
   index: number
   onClose: () => void
   onNav: (index: number) => void
+  /** Extra controls in the top bar, after the name (snippet links, actions). */
+  caption?: ReactNode
+  /** Full z-index class; the snippet viewer opens over Song info (z-[160]). */
+  zIndexClassName?: string
 }
 
-export default function MediaLightbox({ items, index, onClose, onNav }: Props): JSX.Element | null {
+export default function MediaLightbox({ items, index, onClose, onNav, caption, zIndexClassName = 'z-[100]' }: Props): JSX.Element | null {
   const [videoError, setVideoError] = useState(false)
   // Mobile browsers (iOS Safari especially) refuse to play a <video src=...>
   // pointed straight at the API's download endpoint unless the server
@@ -149,7 +155,7 @@ export default function MediaLightbox({ items, index, onClose, onNav }: Props): 
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex flex-col bg-black/95"
+      className={`fixed inset-0 ${zIndexClassName} flex flex-col bg-black/95`}
       onClick={onClose}
     >
       {/* Top bar - filename only. The counter/download/close controls used to
@@ -161,6 +167,7 @@ export default function MediaLightbox({ items, index, onClose, onNav }: Props): 
         onClick={(e) => e.stopPropagation()}
       >
         <span className="text-white/80 text-sm truncate max-w-[60vw]">{item.name}</span>
+        {caption}
       </div>
 
       {/* Media area */}
@@ -273,6 +280,7 @@ export default function MediaLightbox({ items, index, onClose, onNav }: Props): 
           ) : (
             <video
               src={item.url}
+              poster={item.poster}
               controls
               autoPlay
               className="max-w-[90vw] max-h-[72vh] rounded shadow-2xl"
@@ -311,6 +319,8 @@ export default function MediaLightbox({ items, index, onClose, onNav }: Props): 
                 // 48px filmstrip cell - the degraded copy, while the main
                 // view above keeps the original.
                 <img src={smallCoverUrl(it.url)} alt="" className="w-full h-full object-cover" />
+              ) : it.poster ? (
+                <img src={it.poster} alt="" loading="lazy" className="w-full h-full object-cover" />
               ) : (
                 <div className="w-full h-full bg-surface-overlay flex items-center justify-center text-[10px] text-white/60 uppercase">
                   vid

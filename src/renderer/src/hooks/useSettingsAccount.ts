@@ -17,6 +17,8 @@ export function useSettingsAccount(): {
   togglePublicPlayHistory: () => Promise<void>
   togglePublicPlaylists: () => Promise<void>
   togglePublicNowPlaying: () => Promise<void>
+  communityError: string | null
+  toggleHiddenFromCommunity: () => Promise<void>
 } {
   const account = useStore((s) => s.account)
 
@@ -69,6 +71,7 @@ export function useSettingsAccount(): {
 
   // Public profile toggles - optimistic, reverted on failure.
   const [privacyError, setPrivacyError] = useState<string | null>(null)
+  const [communityError, setCommunityError] = useState<string | null>(null)
   const togglePublicPlayHistory = async (): Promise<void> => {
     if (!account) return
     const next = !account.public_play_history
@@ -109,9 +112,24 @@ export function useSettingsAccount(): {
     }
   }
 
+  const toggleHiddenFromCommunity = async (): Promise<void> => {
+    if (!account) return
+    const next = !account.hidden_from_community
+    useStore.setState({ account: { ...account, hidden_from_community: next } })
+    setCommunityError(null)
+    try {
+      const updated = await updatePrivacySettings({ hidden_from_community: next })
+      useStore.setState({ account: updated })
+    } catch {
+      useStore.setState({ account: { ...account, hidden_from_community: !next } })
+      setCommunityError('Could not update. Try again.')
+    }
+  }
+
   return {
     avatarUploading, avatarError, handleAvatarFile, handleAvatarRemove,
     bioDraft, setBioDraft, bioSaving, saveBio,
     privacyError, togglePublicPlayHistory, togglePublicPlaylists, togglePublicNowPlaying,
+    communityError, toggleHiddenFromCommunity,
   }
 }
