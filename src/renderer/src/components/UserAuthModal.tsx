@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ModalOverlay } from './Modal'
-import { X, Loader2, AlertCircle, Fingerprint, Check } from 'lucide-react'
+import { X, Loader2, AlertCircle, Fingerprint, Check, Globe } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { accountDisplayName, errorMessage } from '../lib/format'
 import * as userApi from '../lib/userApi'
@@ -29,14 +29,17 @@ const secondaryBtn = 'w-full py-2.5 rounded-xl bg-[var(--surface-raised)] hover:
 const primaryBtn = 'w-full py-2.5 rounded-xl bg-accent hover:opacity-90 text-white text-sm font-semibold transition-opacity flex items-center justify-center gap-2 disabled:opacity-60'
 
 export default function UserAuthModal({ onClose }: Props): JSX.Element {
-  const { loginWithDiscord, cancelDiscordLogin, loginWithPassword, signupWithPassword, completeApprovedLogin, loginWithPasskey } = useStorePick(
+  const { loginWithDiscord, cancelDiscordLogin, loginFromWebsite, cancelWebsiteLogin, loginWithPassword, signupWithPassword, completeApprovedLogin, loginWithPasskey } = useStorePick(
     'loginWithDiscord',
     'cancelDiscordLogin',
+    'loginFromWebsite',
+    'cancelWebsiteLogin',
     'loginWithPasskey',
     'loginWithPassword',
     'signupWithPassword',
     'completeApprovedLogin',
   )
+  const canWebsiteLogin = !!(window as any).electron?.websiteLoginStart
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [mode, setMode] = useState<'login' | 'signup'>('login')
@@ -65,8 +68,15 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
   const discordWaitingRef = useRef(false)
   const switchToWindowRef = useRef(false)
   const setWaiting = (v: boolean): void => { discordWaitingRef.current = v; setDiscordWaiting(v) }
+  const [browserBusy, setBrowserBusy] = useState(false)
+  const [browserWaiting, setBrowserWaiting] = useState(false)
+  const browserWaitingRef = useRef(false)
+  const setBrowserWait = (v: boolean): void => { browserWaitingRef.current = v; setBrowserWaiting(v) }
   // Closing the dialog gives up on a browser login still waiting.
-  useEffect(() => () => { if (discordWaitingRef.current) cancelDiscordLogin() }, [cancelDiscordLogin])
+  useEffect(() => () => {
+    if (discordWaitingRef.current) cancelDiscordLogin()
+    if (browserWaitingRef.current) cancelWebsiteLogin()
+  }, [cancelDiscordLogin, cancelWebsiteLogin])
 
   useEffect(() => {
     let alive = true
@@ -145,6 +155,33 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
       setError(errorMessage(err, 'Could not send the request.'))
     } finally {
       setLoading(false)
+    }
+  }
+
+  const offerOrClose = (): void => {
+    const acc = useStore.getState().account
+    if (acc && acc.username_chosen === false && acc.has_password === false && !offerDismissed(acc.id)) {
+      setUsername('')
+      setPassword('')
+      setConfirm('')
+      setStep('finish')
+    } else {
+      onClose()
+    }
+  }
+
+  const startWebsiteLogin = async (): Promise<void> => {
+    setError(null)
+    setBrowserBusy(true)
+    try {
+      const ok = await loginFromWebsite({ onBrowserOpen: () => setBrowserWait(true) })
+      setBrowserWait(false)
+      if (ok) offerOrClose()
+    } catch (e) {
+      setError(errorMessage(e, 'Could not start the browser sign-in'))
+    } finally {
+      setBrowserWait(false)
+      setBrowserBusy(false)
     }
   }
 
@@ -232,7 +269,7 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
     }
   }
 
-  const busy = loading || discordBusy || passkeyBusy
+  const busy = loading || discordBusy || passkeyBusy || browserBusy
   const title = step === 'otp' ? 'Two-factor check'
     : step === 'finish' ? 'One more thing'
       : mode === 'signup' ? 'Create your account' : 'Welcome back'
@@ -293,6 +330,30 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
           )}
 
           {step === 'form' && (<>
+            {canWebsiteLogin && (<>
+              <button
+                onClick={() => void startWebsiteLogin()}
+                disabled={busy}
+                className={primaryBtn}
+              >
+                {browserBusy ? <Loader2 size={16} className="animate-spin" /> : <Globe size={17} />}
+                Sign in with browser
+              </button>
+              {browserWaiting && (
+                <div className="space-y-2.5 px-3 py-3 rounded-xl border border-[var(--border)] bg-[var(--surface-muted,rgba(255,255,255,0.05))] text-xs">
+                  <div className="flex items-start gap-2 text-text-secondary">
+                    <Loader2 size={13} className="animate-spin shrink-0 mt-0.5" />
+                    Finish signing in on the website in your browser. This window picks it up when you&apos;re done.
+                  </div>
+                  <div className="flex items-center justify-end gap-3">
+                    <button type="button" onClick={() => cancelWebsiteLogin()} className="text-text-muted hover:text-text-primary transition-colors">
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>)}
+            {!canWebsiteLogin && (<>
             <button
               onClick={() => void startDiscord()}
               disabled={busy}
@@ -321,6 +382,7 @@ export default function UserAuthModal({ onClose }: Props): JSX.Element {
                 </div>
               </div>
             )}
+            </>)}
             {mode === 'login' && passkeyReady && (
               <button onClick={() => void startPasskey()} disabled={busy} className={secondaryBtn}>
                 {passkeyBusy ? <Loader2 size={16} className="animate-spin" /> : <Fingerprint size={17} />}

@@ -69,6 +69,11 @@ function makeFrame(which: Which): HTMLIFrameElement {
   frame.style.zIndex = String(WIDGETS.indexOf(which))
   // The player starts letting clicks through; its page says when the pointer is over something solid.
   frame.style.pointerEvents = which === 'player' ? 'none' : 'auto'
+  frame.style.opacity = '0'
+  frame.style.transition = 'opacity 0.15s'
+  frame.addEventListener('load', () => {
+    window.setTimeout(() => { if (frame.style.opacity === '0') frame.style.opacity = '1' }, 1500)
+  })
   return frame
 }
 
@@ -280,6 +285,7 @@ export default function WrldWidgets(): JSX.Element {
         case 'hello':
           post(which, { type: 'reply', id: message.id, value: { which, settings, state, fit: scale, frost: null, isClear: false, hidden: false, primary: null, where: 'tab' } })
           greeted.add(kept[which]!)
+          kept[which]!.style.opacity = '1'
           break
         case 'request':
           void answerDesktopRequest(message.kind, message.arg).then(

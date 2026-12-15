@@ -511,6 +511,39 @@ export default function App(): JSX.Element {
   const account = useStore((s) => s.account)
   useEffect(() => preloadAllViews(account), [account])
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const port = params.get('app_port')
+    const nonce = params.get('app_nonce')
+    if (port && nonce && /^\d{2,5}$/.test(port)) {
+      try {
+        sessionStorage.setItem('app_login_port', port)
+        sessionStorage.setItem('app_login_nonce', nonce)
+      } catch {}
+    }
+  }, [])
+
+  useEffect(() => {
+    let port: string | null = null
+    let nonce: string | null = null
+    try {
+      port = sessionStorage.getItem('app_login_port')
+      nonce = sessionStorage.getItem('app_login_nonce')
+    } catch {}
+    if (!port || !nonce) return
+    if (!account) { setShowUserAuth(true); return }
+    const token = getToken()
+    if (!token) return
+    try {
+      sessionStorage.removeItem('app_login_port')
+      sessionStorage.removeItem('app_login_nonce')
+    } catch {}
+    const back = new URL(`http://127.0.0.1:${port}/auth/token`)
+    back.searchParams.set('token', token)
+    back.searchParams.set('nonce', nonce)
+    window.location.href = back.toString()
+  }, [account, setShowUserAuth])
+
   // Warm the local library into the store during idle after boot, so the first
   // Library/Playlists open is instant instead of paying a cold disk read + IPC.
   // loadLibrary is idempotent (see its guard), so this never double-reads with

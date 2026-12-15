@@ -122,6 +122,9 @@ contextBridge.exposeInMainWorld('electron', {
   discordBrowserLoginStart: () => ipcRenderer.invoke('discord-browser-login-start'),
   discordBrowserLoginWait: (url) => ipcRenderer.invoke('discord-browser-login-wait', url),
   discordBrowserLoginCancel: () => ipcRenderer.invoke('discord-browser-login-cancel'),
+  websiteLoginStart: () => ipcRenderer.invoke('website-login-start'),
+  websiteLoginWait: (url) => ipcRenderer.invoke('website-login-wait', url),
+  websiteLoginCancel: () => ipcRenderer.invoke('website-login-cancel'),
   // Passkeys: whether this OS can show the prompt, and the prompt itself in
   // its own player.juicewrldapi.com window (see passkey.js). Resolves
   // { ok, credential } | { cancelled } | { error }.

@@ -951,6 +951,8 @@ interface AppActions {
   /** Stops a desktop browser login that is waiting for Discord. */
   cancelDiscordLogin: () => void
   completeDiscordLogin: (code: string, state: string, redirectUri?: string) => Promise<void>
+  loginFromWebsite: (opts?: { onBrowserOpen?: () => void }) => Promise<boolean>
+  cancelWebsiteLogin: () => void
   signupWithPassword: (username: string, password: string, displayName?: string, turnstileToken?: string) => Promise<void>
   loginWithPassword: (username: string, password: string, otpToken?: string) => Promise<void>
   /** Signs in with a passkey (desktop: Windows only). Resolves false if the user cancelled the prompt. */
@@ -2928,6 +2930,28 @@ export const useStore = create<AppStore>((set, get, store) => ({
 
   cancelDiscordLogin: () => {
     void (window as any).electron?.discordBrowserLoginCancel?.()
+  },
+
+  loginFromWebsite: async (opts) => {
+    const el = (window as any).electron
+    if (!el?.websiteLoginStart) return false
+    const started = await el.websiteLoginStart() as { port: number; nonce: string } | null
+    if (!started?.port || !started.nonce) return false
+    const base = window.location.protocol === 'file:' ? 'https://player.juicewrldapi.com' : window.location.origin
+    const url = new URL(base)
+    url.searchParams.set('app_port', String(started.port))
+    url.searchParams.set('app_nonce', started.nonce)
+    const waiting = el.websiteLoginWait(url.toString()) as Promise<{ token?: string; cancelled?: boolean } | null>
+    opts?.onBrowserOpen?.()
+    const result = await waiting
+    if (!result?.token) return false
+    userApi.setToken(result.token)
+    await get().loadAccount()
+    return !!get().account
+  },
+
+  cancelWebsiteLogin: () => {
+    void (window as any).electron?.websiteLoginCancel?.()
   },
 
   completeDiscordLogin: async (code, state, redirectUriArg) => {

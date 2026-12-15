@@ -11,6 +11,7 @@ const discordRpc = require('./discordRpc')
 const { configureRuntime } = require('./platform')
 const { registerPasskeyIpc } = require('./passkey')
 const { createDiscordBrowserLogin } = require('./discordLogin')
+const { createWebsiteLogin } = require('./websiteLogin')
 const { canRequestMicrophone, canCaptureSystemAudio, canUseFileSystem } = require('./microphonePermission')
 const { createLaunchGate } = require('./launchUpdate')
 const { resolveTypedPath } = require('./localPaths')
@@ -4043,6 +4044,19 @@ const discordBrowserLogin = createDiscordBrowserLogin({
 ipcMain.handle('discord-browser-login-start', () => discordBrowserLogin.start())
 ipcMain.handle('discord-browser-login-wait', (_, authorizeUrl) => discordBrowserLogin.wait(String(authorizeUrl || '')))
 ipcMain.handle('discord-browser-login-cancel', () => { discordBrowserLogin.cancel() })
+
+const websiteLogin = createWebsiteLogin({
+  openExternal: (url) => shell.openExternal(url),
+  onDone: () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return
+    if (mainWindow.isMinimized()) mainWindow.restore()
+    mainWindow.show()
+    mainWindow.focus()
+  },
+})
+ipcMain.handle('website-login-start', () => websiteLogin.start())
+ipcMain.handle('website-login-wait', (_, targetUrl) => websiteLogin.wait(String(targetUrl || '')))
+ipcMain.handle('website-login-cancel', () => { websiteLogin.cancel() })
 
 // Passkey sign-in and setup run in a window of their own that Chromium treats
 // as https://player.juicewrldapi.com (see passkey.js for why and how).
