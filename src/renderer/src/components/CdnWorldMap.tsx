@@ -207,7 +207,7 @@ export default function CdnWorldMap({ nodes, dimmedIds, selectedId, onSelect, wh
   const still = reducedMotion()
 
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-surface-overlay overflow-hidden">
+    <div className="glass-pane rounded-2xl overflow-hidden">
       <div
         ref={box}
         className="relative select-none"
@@ -272,7 +272,7 @@ export default function CdnWorldMap({ nodes, dimmedIds, selectedId, onSelect, wh
 
         {hovered && cw > 0 && !hovered.selected && (
           <div
-            className="absolute z-10 pointer-events-none px-2.5 py-1.5 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-lg text-[11px] leading-snug whitespace-nowrap"
+            className="absolute z-10 pointer-events-none px-2.5 py-1.5 rounded-lg glass-bar border border-[var(--border)] shadow-lg text-[11px] leading-snug whitespace-nowrap"
             style={{
               left: Math.max(70, Math.min(cw - 70, ((hovered.x - view.x) / vw) * cw)),
               top: ((hovered.y - view.y) / vh) * ch,
@@ -297,7 +297,7 @@ export default function CdnWorldMap({ nodes, dimmedIds, selectedId, onSelect, wh
         )}
 
         {listFor && (
-          <div className="absolute z-20 top-2 left-2 w-52 max-w-[70%] rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-xl overflow-hidden">
+          <div className="absolute z-20 top-2 left-2 w-52 max-w-[70%] rounded-xl glass-bar border border-[var(--border)] shadow-xl overflow-hidden">
             <div className="flex items-center justify-between px-3 py-1.5 border-b border-[var(--border)]">
               <p className="text-[11px] font-semibold text-text-primary truncate">{nodeLocation(listFor.items[0].node)}</p>
               <button onClick={() => setListFor(null)} aria-label="Close" className="text-text-muted hover:text-text-primary"><X size={12} /></button>
@@ -305,7 +305,7 @@ export default function CdnWorldMap({ nodes, dimmedIds, selectedId, onSelect, wh
             <div className="max-h-40 overflow-y-auto">
               {listFor.items.map((p) => (
                 <button key={p.node.node_id} onClick={() => { onSelect(p.node.node_id); setListFor(null) }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs text-text-primary hover:bg-surface-overlay active:bg-surface-overlay">
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-left text-xs text-text-primary hover:bg-[var(--fill)] active:bg-[var(--fill)]">
                   <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: BUCKET_FILL[p.bucket] }} />
                   <span className="truncate">{p.node.name}</span>
                 </button>
@@ -314,17 +314,17 @@ export default function CdnWorldMap({ nodes, dimmedIds, selectedId, onSelect, wh
           </div>
         )}
 
-        <div className="absolute top-2 right-2 flex flex-col rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--surface)]/90 backdrop-blur-sm">
+        <div className="absolute top-2 right-2 flex flex-col rounded-lg overflow-hidden border border-[var(--border)] glass-bar">
           <button onClick={() => zoomAt(1.8)} disabled={view.k >= MAX_K} aria-label="Zoom in" title="Zoom in"
-            className="w-7 h-7 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-overlay disabled:opacity-30">
+            className="w-7 h-7 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] disabled:opacity-30">
             <Plus size={13} />
           </button>
           <button onClick={() => zoomAt(1 / 1.8)} disabled={view.k <= 1} aria-label="Zoom out" title="Zoom out"
-            className="w-7 h-7 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-overlay disabled:opacity-30 border-t border-[var(--border)]">
+            className="w-7 h-7 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] disabled:opacity-30 border-t border-[var(--border)]">
             <Minus size={13} />
           </button>
           <button onClick={() => { setView(HOME); setListFor(null) }} disabled={view.k === 1} aria-label="Reset view" title="Reset view"
-            className="w-7 h-7 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-surface-overlay disabled:opacity-30 border-t border-[var(--border)]">
+            className="w-7 h-7 flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] disabled:opacity-30 border-t border-[var(--border)]">
             <Maximize2 size={11} />
           </button>
         </div>

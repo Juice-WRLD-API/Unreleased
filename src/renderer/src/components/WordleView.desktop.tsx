@@ -15,6 +15,7 @@ import { formatCountdown, lastUsedBucket } from '../lib/heardleViewShared'
 import { tileTone, Row, useWordleSettingsForm, statsSummary } from '../lib/wordleViewShared'
 import { useWordleGame, useWordlePhysicalKeyboard, MODES, KEY_ROWS } from '../hooks/useWordleGame'
 import { useEscapeToClose } from '../hooks/useEscapeToClose'
+import { glassToolButton } from './glassControls'
 
 // ─── Board ────────────────────────────────────────────────────────────────────
 
@@ -99,9 +100,9 @@ function SettingsPanel({ settings, onChange, eras, mode, onClose }: {
   useEscapeToClose(onClose)
 
   return (
-    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
+        className="modal-frost w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 mb-1">
@@ -210,9 +211,9 @@ function StatsPanel({ onClose }: { onClose: () => void }): JSX.Element {
   const { max, winRate } = statsSummary(stats)
   useEscapeToClose(onClose)
   return (
-    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
-        className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
+        className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 mb-4">
@@ -277,7 +278,7 @@ export default function WordleView(): JSX.Element {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
 
       {/* Corner controls - the hero owns the middle, so navigation and the
@@ -291,7 +292,7 @@ export default function WordleView(): JSX.Element {
         <button
           onClick={() => setActiveView(previousView && previousView !== 'wordle' ? previousView : 'wrld')}
           title="Back"
-          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
         >
           <ChevronLeft size={22} />
         </button>
@@ -303,22 +304,23 @@ export default function WordleView(): JSX.Element {
         <button
           onClick={() => setShowSettings(true)}
           title="Game settings"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <SlidersHorizontal size={20} />
         </button>
         <button
           onClick={() => setShowStats(true)}
           title="Statistics"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <BarChart3 size={20} />
         </button>
       </div>
 
       <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-10">
+        {/* Outside the game column: eight games are wider than max-w-xl. */}
+        <GameSwitcher current="wordle" />
         <div className="mx-auto w-full max-w-xl">
-          <GameSwitcher current="wordle" />
 
           {/* Hero */}
           <div className="text-center mb-6">
@@ -404,7 +406,7 @@ export default function WordleView(): JSX.Element {
           ) : (
             <>
               {/* Board */}
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)]/60 p-4 sm:p-5 space-y-4">
+              <div className="glass-pane rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="space-y-1">
                   {Array.from({ length: tries }, (_, i) => {
                     const row = rows[i]
@@ -451,7 +453,7 @@ export default function WordleView(): JSX.Element {
                         onFocus={() => setDropdownOpen(true)}
                         onKeyDown={handleKeyDown}
                         placeholder={`or find a ${length}-letter title by name…`}
-                        className="w-full h-11 pl-9 pr-3 rounded-xl bg-[var(--surface-overlay)]/50 border border-[var(--border)] text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/50"
+                        className="w-full h-11 pl-9 pr-3 glass-field rounded-xl text-sm text-text-primary placeholder:text-text-muted"
                       />
                       {dropdownOpen && suggestions.length > 0 && (
                         <div className="absolute bottom-full mb-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] shadow-xl z-20">
@@ -520,11 +522,11 @@ export default function WordleView(): JSX.Element {
               )}
 
               {finished && (
-                <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+                <div className="glass-pane mt-4 rounded-2xl p-4">
                   <div className="flex gap-4">
                     {/* Art stays hidden until the round is over - era covers are
                         shared, so showing one early would narrow the field. */}
-                    <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] overflow-hidden flex items-center justify-center">
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-xl bg-[var(--fill)] overflow-hidden flex items-center justify-center">
                       {answer.song.imageUrl
                         ? <img src={smallCoverUrl(answer.song.imageUrl)} alt="" className="w-full h-full object-cover" />
                         : <Music2 size={28} className="text-text-muted" />}

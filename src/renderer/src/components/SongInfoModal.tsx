@@ -1,72 +1,29 @@
-import { useEffect, useMemo, useState, ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { ModalOverlay, LockToggle } from './Modal'
-import {
-  X, Music2, Pencil, Flag,
-  Clock, Hash, MicVocal, Music, Wrench, FileText, Piano, MapPin,
-  Calendar, CalendarClock, CalendarDays, Droplets, Gauge, Layers,
-  GitBranch, Info, StickyNote, Quote, Copy, Download, Loader2, LucideIcon,
-  Activity, Music4, ImagePlus
-} from 'lucide-react'
+import { X, Music2, Pencil, Clock, Copy, Download, Loader2, ArrowUpRight } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useDragToDismiss } from '../hooks/useDragToDismiss'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { JWApiSong, CATEGORY_LABELS, buildImageUrl, parseDuration, getSongById, resolvePrefCoverUrl } from '../lib/juicewrldApi'
-import { versionsEnabled } from '../lib/versionsApi'
-import { useVersionEntries } from '../hooks/useSongVersions'
-import { formatDuration, displayDate } from '../lib/format'
+import { formatDuration } from '../lib/format'
 import { copyCoverImage, saveCoverImage } from '../lib/coverImage'
-import SongPrefsSection from './SongPrefsSection'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
+import SongComments from './SongComments'
+import { SongGroupBuys } from './groupBuysShared'
+import SongRatings from './SongRatings'
+import GrailButton from './GrailButton'
+import SongSnippets from './SongSnippets'
 import { ProgressiveCover } from './ProgressiveCover'
 import { showAppToast } from '../lib/appToast'
+import { SongHistory } from './SongHistory'
+import { ListeningPill, MissingFacts, SongRelatedRows } from './SongExtras'
+import { SongFacts, SongLyrics, SongReportButtons, altTitlesOf } from './SongDetails'
 
 const CATEGORY_COLORS: Record<string, string> = {
   released:          'bg-emerald-500/15 text-emerald-400 border-emerald-500/25',
   unreleased:        'bg-blue-500/15 text-blue-400 border-blue-500/25',
   unsurfaced:        'bg-orange-500/15 text-orange-400 border-orange-500/25',
   recording_session: 'bg-purple-500/15 text-purple-400 border-purple-500/25',
-}
-
-// One info block styled like the reference design: a squircle icon chip on
-// the left, an uppercase tracked label, and the value(s) underneath. The row
-// highlights on hover and its values are text-selectable for copying.
-function Section({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }): JSX.Element {
-  return (
-    <div className="group flex gap-3.5 px-3 py-3 -mx-3 rounded-xl border border-transparent hover:border-[var(--border)] hover:bg-surface-raised transition-colors">
-      <div className="shrink-0 w-9 h-9 rounded-xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center text-text-muted group-hover:text-text-primary transition-colors">
-        <Icon size={15} strokeWidth={1.75} />
-      </div>
-      <div className="flex-1 min-w-0 pt-0.5">
-        <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-1.5 select-none">{label}</p>
-        <div className="select-text cursor-text">{children}</div>
-      </div>
-    </div>
-  )
-}
-
-function TextSection({ icon, label, value, mono = false }: {
-  icon: LucideIcon
-  label: string
-  value: string | null | undefined
-  mono?: boolean
-}): JSX.Element | null {
-  if (!value) return null
-  return (
-    <Section icon={icon} label={label}>
-      <p className={`text-text-primary leading-relaxed whitespace-pre-wrap ${mono ? 'text-[11px] font-mono' : 'text-xs'}`}>
-        {value}
-      </p>
-    </Section>
-  )
-}
-
-// A "Label: value" line inside a Section that holds several related fields.
-function SubVal({ label, value }: { label: string; value: string | null | undefined }): JSX.Element | null {
-  if (!value) return null
-  return (
-    <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">
-      <span className="text-text-muted">{label}: </span>{value}
-    </p>
-  )
 }
 
 interface Props {
@@ -76,9 +33,16 @@ interface Props {
 }
 
 export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Element | null {
+  // Song info is off for now: every opening goes to the song page instead.
+  const redirectToPage = !SONG_INFO_ENABLED
+  useEffect(() => {
+    if (redirectToPage && song) {
+      openSongPage(song.id)
+      onClose()
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [redirectToPage, song?.id])
   const songPrefs = useStore((s) => s.songPrefs)
-  const openReport = useStore((s) => s.openReport)
-  const openCoverArtSubmit = useStore((s) => s.openCoverArtSubmit)
   const signedIn = useStore((s) => !!s.account)
 
   // Clicking a linked version swaps the displayed song in place, without the
@@ -98,16 +62,6 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [song?.id])
   const displaySong = overrideSong ?? (fullSong && fullSong.id === song?.id ? fullSong : song)
-
-  // "Other versions" - a separate database from juicewrldapi.com (see
-  // lib/versionsApi.ts), since that API has no concept of grouping e.g.
-  // "Song (v1)" / "(v2)" / "(TV Mix)" together as the same underlying song.
-  // Linking/unlinking only happens from the editor (Edit song → Versions) -
-  // this view is read-only. Same list and cache as Change version
-  // (useVersionEntries), unplayable siblings included.
-  const versionEntries = useVersionEntries(versionsEnabled && displaySong ? displaySong.id : null)
-  const versions = useMemo(() => versionEntries.entries ?? [], [versionEntries.entries])
-  const loadingVersions = versionEntries.loading
 
   // Cover art actions (copy to clipboard / save to disk). `coverMsg` briefly
   // takes over the cover tile to report the outcome, since neither action
@@ -134,7 +88,7 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
   // we're actually rendering the modal.
   const { dragY, dragging, handlers: dragHandlers } = useDragToDismiss(onClose)
 
-  if (!displaySong) return null
+  if (redirectToPage || !displaySong) return null
 
   // The user's per-song override (custom name/cover). Subscribing to the whole
   // map keeps the hero in step when it's edited from the Personalize section
@@ -145,18 +99,10 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
   const coverUrl = resolvePrefCoverUrl(pref?.cover_url) ?? apiCoverUrl
   const apiPrimaryTitle = displaySong.name
   const primaryTitle = pref?.name || apiPrimaryTitle
-  // Every OTHER known title, not just track_titles[1:] - track_titles is an
-  // unordered alias list, so its first entry isn't reliably the primary name
-  // (see EditorPage's baseline() for the same mismatch). Excluding by value
-  // rather than by index keeps a real alias from vanishing off this list just
-  // because it happened to sort first.
-  const altTitles = (displaySong.track_titles ?? []).filter(t => t && t !== apiPrimaryTitle)
+  const altTitles = altTitlesOf(displaySong)
   const duration = formatDuration(parseDuration(displaySong.length), '—')
   const catColor = CATEGORY_COLORS[displaySong.category] ?? 'bg-surface-overlay text-text-muted border-[var(--border)]'
   const catLabel = CATEGORY_LABELS[displaySong.category] ?? displaySong.category
-
-  const hasInstrumentals = displaySong.instrumentals || displaySong.instrumental_names
-  const hasSession = displaySong.session_titles || displaySong.session_tracking
 
   const flashCoverMsg = (msg: string): void => {
     setCoverMsg(msg)
@@ -177,23 +123,6 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
       flashCoverMsg(kind === 'copy' ? "Couldn't copy" : "Couldn't save")
     } finally {
       setCoverBusy(null)
-    }
-  }
-
-  let notesDisplay: string | null = null
-  if (displaySong.notes) {
-    try {
-      const parsed = JSON.parse(displaySong.notes)
-      if (typeof parsed === 'object' && parsed !== null) {
-        notesDisplay = Object.entries(parsed)
-          .filter(([, v]) => v)
-          .map(([k, v]) => `${k}: ${v}`)
-          .join('\n')
-      } else {
-        notesDisplay = String(parsed)
-      }
-    } catch {
-      notesDisplay = displaySong.notes
     }
   }
 
@@ -238,15 +167,32 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
                 }`}
               />
             )}
-            {onEdit && (
+            {onEdit ? (
               <button
                 onClick={() => { onEdit(displaySong.id); onClose() }}
                 className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
-                title="Edit song info"
+                title="Suggest an edit"
+              >
+                <Pencil size={13} />
+              </button>
+            ) : !signedIn && (
+              <button
+                onClick={() => useStore.getState().setShowUserAuth(true)}
+                className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
+                title="Sign in to suggest an edit"
               >
                 <Pencil size={13} />
               </button>
             )}
+            {/* The whole page for this song. */}
+            <button
+              onClick={() => { openSongPage(displaySong.id); onClose() }}
+              className="w-7 h-7 flex items-center justify-center rounded-full bg-black/40 text-white/70 hover:text-white transition-colors"
+              title="Open song page"
+              aria-label="Open song page"
+            >
+              <ArrowUpRight size={14} />
+            </button>
             <button
               onClick={onClose}
               title="Close"
@@ -316,6 +262,8 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
                     <Clock size={9} /> {duration}
                   </span>
                 )}
+                <GrailButton songId={displaySong.id} category={displaySong.category} variant="chip" />
+                <ListeningPill songId={displaySong.id} onDark />
               </div>
             </div>
           </div>
@@ -324,138 +272,32 @@ export default function SongInfoModal({ song, onClose, onEdit }: Props): JSX.Ele
         {/* Scrollable info */}
         <div className="overflow-y-auto flex-1 min-h-0 px-5 py-4">
 
-          <SongPrefsSection
+          <MissingFacts song={displaySong} onLeave={onClose} className="mb-3" />
+
+          <SongFacts song={displaySong} onLeave={onClose} onOpenVersion={handleViewVersion} />
+          <SongRelatedRows songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
+          <SongGroupBuys key={`gb-${displaySong.id}`} songId={displaySong.id} songName={apiPrimaryTitle} className="mt-3 pt-4 border-t border-[var(--border)]" />
+          <SongSnippets songId={displaySong.id} count={displaySong.snippet_count} className="mt-3 pt-4 border-t border-[var(--border)]" />
+
+          <SongLyrics song={displaySong} />
+          <SongHistory songId={displaySong.id} className="mt-3 pt-4 border-t border-[var(--border)]" />
+
+          <SongRatings
+            key={`rt-${displaySong.id}`}
             songId={displaySong.id}
-            apiTitle={apiPrimaryTitle}
-            apiImageUrl={apiCoverUrl}
-            ownImageRaw={displaySong.image_url}
-            ownHasFile={!!displaySong.path}
-            versions={versions}
-            altTitles={altTitles}
+            base={displaySong}
+            onLeave={onClose}
+            className="mt-3 pt-4 border-t border-[var(--border)]"
           />
 
-          {/* Alt names as chips right under the hero, like the reference -
-              they're also what widens the cover picker's search (see
-              SongPrefsSection's altTitles prop). */}
-          {altTitles.length > 0 && (
-            <div className="px-3 py-3 -mx-3 rounded-xl border border-transparent hover:border-[var(--border)] hover:bg-surface-raised transition-colors">
-              <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-2 select-none">
-                <Hash size={11} /> Also Known As
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {altTitles.map((t) => (
-                  <span key={t} className="select-text cursor-text text-xs px-2.5 py-1 rounded-full bg-surface-overlay border border-[var(--border)] text-text-primary">
-                    {t}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
+          <SongComments
+            key={displaySong.id}
+            songId={displaySong.id}
+            onLeave={onClose}
+            className="mt-3 pt-4 border-t border-[var(--border)]"
+          />
 
-          <TextSection icon={MicVocal} label="Credited Artist(s)" value={displaySong.credited_artists || 'Juice WRLD'} />
-          <TextSection icon={Music} label="Producer(s)" value={displaySong.producers} />
-          <TextSection icon={Wrench} label="Engineer(s)" value={displaySong.engineers} />
-
-          {displaySong.file_names && (
-            <Section icon={FileText} label="File Name(s)">
-              <p className="text-text-primary text-[11px] font-mono leading-relaxed whitespace-pre-wrap">
-                {displaySong.file_names}
-              </p>
-            </Section>
-          )}
-
-          {hasInstrumentals && (
-            <Section icon={Piano} label="Instrumental Name(s)">
-              <div className="space-y-0.5">
-                {displaySong.instrumentals && (
-                  <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumentals}</p>
-                )}
-                {displaySong.instrumental_names && displaySong.instrumental_names !== displaySong.instrumentals && (
-                  <p className="text-text-primary text-xs leading-relaxed whitespace-pre-wrap">{displaySong.instrumental_names}</p>
-                )}
-              </div>
-            </Section>
-          )}
-
-          <TextSection icon={MapPin} label="Recording Location" value={displaySong.recording_locations} />
-          <TextSection icon={Calendar} label="Record Date(s)" value={displaySong.record_dates} />
-          <TextSection icon={CalendarClock} label="Preview Date" value={displayDate(displaySong.preview_date)} />
-          <TextSection icon={CalendarDays} label="Release Date" value={displayDate(displaySong.release_date)} />
-          <TextSection icon={CalendarDays} label="Other Date(s)" value={displaySong.dates} />
-
-          {(displaySong.leak_type || displaySong.date_leaked) && (
-            <Section icon={Droplets} label="Leak Info">
-              <div className="space-y-0.5">
-                <SubVal label="Type" value={displaySong.leak_type} />
-                <SubVal label="Date leaked" value={displayDate(displaySong.date_leaked)} />
-              </div>
-            </Section>
-          )}
-
-          <TextSection icon={Gauge} label="Bitrate" value={displaySong.bitrate} />
-          <TextSection icon={Activity} label="BPM" value={displaySong.bpm != null ? String(displaySong.bpm) : null} />
-          <TextSection icon={Music4} label="Key" value={displaySong.key} />
-
-          {hasSession && (
-            <Section icon={Layers} label="Session">
-              <div className="space-y-0.5">
-                <SubVal label="Titles" value={displaySong.session_titles} />
-                <SubVal label="Tracking" value={displaySong.session_tracking} />
-              </div>
-            </Section>
-          )}
-
-          {versionsEnabled && (
-            <Section icon={GitBranch} label="Other Versions">
-              {loadingVersions ? (
-                <p className="text-text-muted text-xs py-0.5">Loading…</p>
-              ) : versions.length === 0 ? (
-                <p className="text-text-muted text-xs py-0.5">No other versions linked.</p>
-              ) : (
-                <div className="space-y-1">
-                  {versions.map(({ song: v, meta }) => (
-                    <button
-                      key={v.id}
-                      onClick={() => handleViewVersion(v.id)}
-                      className="w-full text-left cursor-pointer hover:bg-surface-overlay rounded-lg px-1.5 py-1 -mx-1.5 transition-colors"
-                    >
-                      <span className="text-text-primary text-xs truncate block">
-                        {v.name}
-                        {meta.version && <span className="text-text-muted"> ({meta.version}{meta.versionTitle ? ` - ${meta.versionTitle}` : ''})</span>}
-                        {!meta.version && meta.versionTitle && <span className="text-text-muted"> ({meta.versionTitle})</span>}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </Section>
-          )}
-
-          <TextSection icon={Info} label="Additional Info" value={displaySong.additional_information} />
-          <TextSection icon={StickyNote} label="Notes" value={notesDisplay} />
-
-          {displaySong.lyrics && (
-            <Section icon={Quote} label="Lyrics">
-              <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
-                {displaySong.lyrics}
-              </pre>
-            </Section>
-          )}
-
-          <button
-            onClick={() => openReport({ kind: 'song', songId: displaySong.id, songName: apiPrimaryTitle })}
-            className="mt-4 w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors text-xs"
-          >
-            <Flag size={13} /> Report wrong or missing info / lyrics
-          </button>
-          {signedIn && (
-            <button
-              onClick={() => openCoverArtSubmit({ songId: displaySong.id, songName: apiPrimaryTitle, currentCover: displaySong.image_url })}
-              className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors text-xs"
-            >
-              <ImagePlus size={13} /> Submit cover art
-            </button>
-          )}
+          <SongReportButtons song={displaySong} />
 
         </div>
       </div>

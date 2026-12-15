@@ -10,7 +10,7 @@ import { apiFetch, JWApiSong, JWApiEra, buildImageUrl, toSiteRelativeImageUrl, s
 import * as userApi from '../lib/userApi'
 import { isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { invalidateLyricsCache } from './Player'
-import type { EditorApplication } from '../lib/userApi'
+import { ProposalsBlocked } from './TrustedInvite'
 import {
   versionsEnabled, getOwnVersionMeta, setSongVersion, setGroupVersionTitle, setOwnVersionTitle,
   searchVersionTitles, joinVersionGroup, getVersionGroup,
@@ -20,12 +20,13 @@ import { invalidateCompactGroupsCache } from '../lib/compactGroups'
 import type { SuggestField } from '../lib/fieldSuggestions'
 import { cleanDate, accountDisplayName, errorMessage } from '../lib/format'
 import {
-  CATEGORIES, CAT_PILL, CAT_BADGE, parseSynced, serializeSynced, type SyncedLine,
+  CATEGORIES, CAT_PILL, CAT_BADGE,
 } from '../lib/editorPageShared'
 import { useValueSuggestions, DatePickerButton, AppField } from './EditorPageParts'
 import { useEditorPageState } from '../hooks/useEditorPageState'
 import { clickable } from '../lib/a11y'
 import { lyricsToTime } from '../lib/lyricsGenApi'
+import { focusEditorFieldBox, takeEditorField } from '../lib/editorFocus'
 
 type SubmitState = 'idle' | 'submitting' | 'submitted' | 'error'
 type LyricsTab = 'lyrics' | 'synced'
@@ -86,8 +87,8 @@ function SuggestDropdown({ matches, onPick }: { matches: string[]; onPick: (v: s
 }
 
 /* ── Field - bordered box with the label inline at the top, touch-sized ───── */
-export function FieldRow({ label, value, original = '', onChange, placeholder, mono = false, span, onBrowse, suggest }: {
-  label: string; value: string; original?: string
+export function FieldRow({ field, label, value, original = '', onChange, placeholder, mono = false, span, onBrowse, suggest }: {
+  field?: string; label: string; value: string; original?: string
   onChange: (v: string) => void; placeholder?: string; mono?: boolean; span?: 2 | 3
   /** Shows a folder button inside the field that opens a file picker. */
   onBrowse?: () => void
@@ -97,7 +98,7 @@ export function FieldRow({ label, value, original = '', onChange, placeholder, m
   const changed = value !== original && !(value === '' && original === '')
   const { matches, open, setOpen } = useValueSuggestions(suggest, value)
   return (
-    <label className={`relative block rounded-xl border px-2.5 py-1.5 transition-colors ${span ? 'col-span-2' : ''} ${
+    <label data-edit-field={field} className={`relative block rounded-xl border px-2.5 py-1.5 transition-colors ${span ? 'col-span-2' : ''} ${
       changed ? 'border-accent/40 bg-accent/[0.06]' : 'border-[var(--separator)] bg-surface-raised/50'
     }`}>
       <span className="block text-[10px] font-semibold tracking-wide text-text-muted select-none leading-tight">{label}</span>
@@ -127,8 +128,8 @@ export function FieldRow({ label, value, original = '', onChange, placeholder, m
 }
 
 /* ── Textarea field ────────────────────────────────────────────────────────── */
-export function TextareaRow({ label, value, original = '', onChange, rows = 3, placeholder, mono = false, span, suggest, dateInput = false }: {
-  label: string; value: string; original?: string
+export function TextareaRow({ field, label, value, original = '', onChange, rows = 3, placeholder, mono = false, span, suggest, dateInput = false }: {
+  field?: string; label: string; value: string; original?: string
   onChange: (v: string) => void; rows?: number; placeholder?: string; mono?: boolean; span?: 2 | 3
   /** Autocompletes from other songs' values for this field (e.g. "recording_locations"). */
   suggest?: SuggestField
@@ -138,7 +139,7 @@ export function TextareaRow({ label, value, original = '', onChange, rows = 3, p
   const changed = value !== original && !(value === '' && original === '')
   const { matches, open, setOpen } = useValueSuggestions(suggest, value)
   return (
-    <label className={`relative block rounded-xl border px-2.5 py-1.5 transition-colors ${span ? 'col-span-2' : ''} ${
+    <label data-edit-field={field} className={`relative block rounded-xl border px-2.5 py-1.5 transition-colors ${span ? 'col-span-2' : ''} ${
       changed ? 'border-accent/40 bg-accent/[0.06]' : 'border-[var(--separator)] bg-surface-raised/50'
     }`}>
       <span className="block text-[10px] font-semibold tracking-wide text-text-muted select-none leading-tight">{label}</span>
@@ -279,68 +280,6 @@ export function BasicSelect({ label, value, original, onChange, options, placeho
   )
 }
 
-/* ── Synced lyrics table ───────────────────────────────────────────────────── */
-/* Raw LRC ("[1:05.96] Animal, animal") is hard to read and easy to corrupt, so
-   the editor can show it as one row per line: timestamp field + text field.
-   The bracket contents are kept verbatim rather than normalised, so a partly
-   typed timestamp survives a re-render and metadata tags ([ar: …]) round-trip
-   untouched. */
-export function SyncedLyricsTable({ value, onChange }: {
-  value: string; onChange: (v: string) => void
-}): JSX.Element {
-  const rows = parseSynced(value)
-  const commit = (next: SyncedLine[]): void => onChange(serializeSynced(next))
-  const update = (i: number, patch: Partial<SyncedLine>): void =>
-    commit(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)))
-  const insertAfter = (i: number): void =>
-    commit([...rows.slice(0, i + 1), { time: '', text: '' }, ...rows.slice(i + 1)])
-
-  return (
-    <div>
-      <div className="max-h-[320px] overflow-y-auto pr-0.5 space-y-1">
-        {rows.map((r, i) => (
-          <div key={i} className="group flex items-center gap-1.5">
-            <input
-              value={r.time}
-              onChange={e => update(i, { time: e.target.value })}
-              placeholder="0:00.00"
-              title="Timestamp for this line"
-              className={`w-[72px] shrink-0 rounded border px-1.5 py-1.5 font-mono text-[11px] text-center focus:outline-none focus:border-accent/50 transition-colors ${
-                r.time.trim()
-                  ? 'border-[var(--separator)] bg-surface-overlay text-text-primary'
-                  : 'border-dashed border-[var(--separator)] bg-transparent text-text-muted'
-              } placeholder:text-text-muted placeholder:opacity-40`}
-            />
-            <input
-              value={r.text}
-              onChange={e => update(i, { text: e.target.value })}
-              onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); insertAfter(i) } }}
-              placeholder="Lyric line…"
-              className="flex-1 min-w-0 rounded border border-transparent bg-transparent px-1.5 py-1.5 text-[13px] text-text-primary focus:outline-none focus:border-accent/50 focus:bg-surface-overlay transition-colors placeholder:text-text-muted placeholder:opacity-40"
-            />
-            <button
-              onClick={() => commit(rows.filter((_, j) => j !== i))}
-              title="Remove line"
-              className="shrink-0 p-1.5 rounded text-text-muted opacity-60 active:opacity-100 active:text-red-400 transition-all"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        ))}
-        {rows.length === 0 && (
-          <p className="py-2 text-[11px] text-text-muted opacity-60">No synced lines yet.</p>
-        )}
-      </div>
-      <button
-        onClick={() => commit([...rows, { time: '', text: '' }])}
-        className="mt-2 flex items-center gap-1 text-[11px] font-semibold text-text-muted opacity-70 active:opacity-100 active:text-accent transition-colors"
-      >
-        <Plus size={11} /> Add line
-      </button>
-    </div>
-  )
-}
-
 /* ── Main export ──────────────────────────────────────────────────────────── */
 export default function EditorPage({ initialSongId = null }: {
   /** Song to open on mount, for callers that know their target before this
@@ -351,7 +290,7 @@ export default function EditorPage({ initialSongId = null }: {
 } = {}): JSX.Element {
   const {
     account, isAdmin, canEdit, backView, setActiveView, activeChannel, channels,
-    application, appLoading, onSubmitted, onSignOut, setShowUserAuth, logoutAccount,
+    setShowUserAuth, logoutAccount,
     song, loading, loadError, lastLoadIdRef, loadSong, eras,
     isNewSongDraft, editingPropId, cancelEditProposal, closeSong,
     name, setName, artists, setArtists, album, setAlbum, cat, setCat, eraId, setEraId,
@@ -363,7 +302,6 @@ export default function EditorPage({ initialSongId = null }: {
     instrumentals, setInstrumentals, instrumentalNames, setInstrumentalNames,
     sessionTitles, setSessionTitles, sessionTracking, setSessionTracking,
     lyricsTab, setLyricsTab, lyricsLoading, lyricsError, handleLyricsPaste,
-    syncedTable, setSyncedTable,
     submitState, submitError, submit,
     deleteState, setDeleteState, deleteError, submitDeletion,
     showMore, setShowMore,
@@ -373,6 +311,17 @@ export default function EditorPage({ initialSongId = null }: {
     titleSuggestions, showTitleSuggestions, setShowTitleSuggestions, handlePickTitleSuggestion,
     base, current, patch, changedCount, alreadySubmitted, confirmDiscard,
   } = useEditorPageState(initialSongId)
+
+  // A song page's missing-fact link: once that song is loaded, go to the
+  // field's box (opening More fields first for the ones it holds).
+  useEffect(() => {
+    if (!song || loading) return
+    const field = takeEditorField(song.id)
+    if (!field) return
+    if (field === 'lyrics') setLyricsTab('lyrics')
+    if (field === 'bpm' || field === 'key' || field === 'leak_type') setShowMore(true)
+    window.setTimeout(() => focusEditorFieldBox(field), 80)
+  }, [song, loading, setLyricsTab, setShowMore])
 
   // Sync: the Synced lyrics dialog (Home → Tools) on this song, starting from
   // these lyrics - the synced ones, or else the plain ones to time. Its
@@ -405,8 +354,8 @@ export default function EditorPage({ initialSongId = null }: {
         <LogIn size={24} className="text-text-muted" />
       </div>
       <div className="space-y-1.5">
-        <p className="text-title3 text-text-primary">Log in to contribute</p>
-        <p className="text-subhead text-text-secondary max-w-[240px]">Editors propose corrections to song entries.</p>
+        <p className="text-title3 text-text-primary">Sign in to suggest an edit</p>
+        <p className="text-subhead text-text-secondary max-w-[240px]">Anyone signed in can propose corrections to song entries. Trusted reviewers check them.</p>
       </div>
       <button onClick={() => setShowUserAuth(true)}
         className="flex items-center gap-2.5 px-6 h-12 rounded-full bg-[#5865F2] active:bg-[#4752c4] text-white text-headline transition-colors">
@@ -416,12 +365,8 @@ export default function EditorPage({ initialSongId = null }: {
     </div>
   )
 
-  if (!canEdit) return (
-    <ApplicationView
-      application={application} loading={appLoading}
-      onSubmitted={onSubmitted} onSignOut={onSignOut} channel={activeChannel}
-    />
-  )
+  // Anyone signed in proposes; only an account an administrator blocked lands here.
+  if (!canEdit) return <ProposalsBlocked account={account} />
 
   const showFooter = (song || isNewSongDraft) && !loading
 
@@ -555,25 +500,25 @@ export default function EditorPage({ initialSongId = null }: {
             <Card title="Credits" overflowVisible>
               <TextareaRow rows={2} label="Credited artists" value={artists} original={String(base.credited_artists || '')} onChange={setArtists} suggest="credited_artists" />
               <FieldGrid>
-                <TextareaRow rows={2} label="Producers" value={prod} original={String(base.producers || '')} onChange={setProd} suggest="producers" />
-                <TextareaRow rows={2} label="Engineers" value={eng}  original={String(base.engineers || '')} onChange={setEng} suggest="engineers" />
+                <TextareaRow field="producers" rows={2} label="Producers" value={prod} original={String(base.producers || '')} onChange={setProd} suggest="producers" />
+                <TextareaRow field="engineers" rows={2} label="Engineers" value={eng}  original={String(base.engineers || '')} onChange={setEng} suggest="engineers" />
               </FieldGrid>
             </Card>
 
             <Card title="Recording" overflowVisible>
-              <TextareaRow label="Locations"    value={loc}     original={String(base.recording_locations || '')} onChange={setLoc}     rows={2} placeholder="Studio / city" suggest="recording_locations" />
-              <TextareaRow label="Record dates" value={recDate} original={String(base.record_dates || '')}        onChange={setRecDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
+              <TextareaRow field="recording_locations" label="Locations"    value={loc}     original={String(base.recording_locations || '')} onChange={setLoc}     rows={2} placeholder="Studio / city" suggest="recording_locations" />
+              <TextareaRow field="record_dates" label="Record dates" value={recDate} original={String(base.record_dates || '')}        onChange={setRecDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
             </Card>
 
             <Card title="Dates" overflowVisible>
               <div className="grid grid-cols-3 gap-2">
                 <TextareaRow label="Preview" value={previewDate} original={String(base.preview_date || '')} onChange={setPreviewDate} rows={2} placeholder="YYYY-MM-DD" mono dateInput />
                 <TextareaRow label="Released" value={relDate}    original={String(base.release_date || '')} onChange={setRelDate}     rows={2} placeholder="YYYY-MM-DD" mono dateInput />
-                <TextareaRow label="Leaked"  value={dateLeaked}  original={String(base.date_leaked || '')}  onChange={setDateLeaked}  rows={2} placeholder="YYYY-MM-DD" mono dateInput />
+                <TextareaRow field="date_leaked" label="Leaked"  value={dateLeaked}  original={String(base.date_leaked || '')}  onChange={setDateLeaked}  rows={2} placeholder="YYYY-MM-DD" mono dateInput />
               </div>
             </Card>
 
-            {versionsEnabled && song && (
+            {versionsEnabled && song && userApi.isTrusted(account) && (
               <Card title="Versions" overflowVisible>
                 <FieldGrid>
                   <FieldRow label="Version" value={versionNum} original={versionNum} onChange={setVersionNum} placeholder="v1, TV Mix" />
@@ -637,12 +582,12 @@ export default function EditorPage({ initialSongId = null }: {
               <Card title="More fields">
                 <div className="grid grid-cols-3 gap-2">
                   <FieldRow label="Length" value={songLength} original={String(base.length || '')}  onChange={setSongLength} placeholder="3:59" mono />
-                  <FieldRow label="BPM"    value={bpm}        original={base.bpm != null ? String(base.bpm) : ''} onChange={setBpm} placeholder="140" mono />
-                  <FieldRow label="Key"    value={musicalKey} original={String(base.key || '')}      onChange={setMusicalKey} placeholder="C# Minor" />
+                  <FieldRow field="bpm" label="BPM"    value={bpm}        original={base.bpm != null ? String(base.bpm) : ''} onChange={setBpm} placeholder="140" mono />
+                  <FieldRow field="key" label="Key"    value={musicalKey} original={String(base.key || '')}      onChange={setMusicalKey} placeholder="C# Minor" />
                 </div>
                 <TextareaRow label="Bitrate" value={bitrate} original={String(base.bitrate || '')}  onChange={setBitrate}    rows={2} placeholder="320 kbps" mono />
                 <FieldGrid>
-                  <TextareaRow label="Leak type" value={leak} original={String(base.leak_type || '')} onChange={setLeak} rows={2} placeholder="HQ, LQ…" suggest="leak_type" />
+                  <TextareaRow field="leak_type" label="Leak type" value={leak} original={String(base.leak_type || '')} onChange={setLeak} rows={2} placeholder="HQ, LQ…" suggest="leak_type" />
                   <TextareaRow rows={2} label="File names"        value={fileNames}        original={String(base.file_names || '')}            onChange={setFileNames} />
                   <TextareaRow rows={2} label="Instrumentals"     value={instrumentals}    original={String(base.instrumentals || '')}         onChange={setInstrumentals} placeholder="Versions available" />
                   <TextareaRow rows={2} label="Inst. names"       value={instrumentalNames} original={String(base.instrumental_names || '')}   onChange={setInstrumentalNames} />
@@ -674,15 +619,6 @@ export default function EditorPage({ initialSongId = null }: {
                       Sync
                     </button>
                   )}
-                  {lyricsTab === 'synced' && (
-                    <button
-                      onClick={() => { setSyncedTable(v => !v); localStorage.setItem('editor:syncedFormat', syncedTable ? 'raw' : 'table') }}
-                      title={syncedTable ? 'Edit the raw LRC text' : 'Edit as timestamped lines'}
-                      className="px-1.5 py-1 rounded-lg text-[10px] font-semibold text-text-muted opacity-60 active:opacity-100 transition-opacity"
-                    >
-                      {syncedTable ? 'Raw' : 'Lines'}
-                    </button>
-                  )}
                   {(['lyrics', 'synced'] as LyricsTab[]).map(tab => {
                     const active = lyricsTab === tab
                     const dirty = tab === 'lyrics'
@@ -705,6 +641,7 @@ export default function EditorPage({ initialSongId = null }: {
                 <div className="relative">
                   <textarea
                     rows={12} value={lyrics} onChange={e => setLyrics(e.target.value)}
+                    data-edit-field="lyrics"
                     onPaste={handleLyricsPaste}
                     disabled={lyricsLoading}
                     placeholder="Full lyrics… or paste a Genius URL"
@@ -725,8 +662,6 @@ export default function EditorPage({ initialSongId = null }: {
                     </div>
                   )}
                 </div>
-              ) : syncedTable ? (
-                <SyncedLyricsTable value={synced} onChange={setSynced} />
               ) : (
                 <textarea
                   rows={12} value={synced} onChange={e => setSynced(e.target.value)}
@@ -833,93 +768,3 @@ export default function EditorPage({ initialSongId = null }: {
 }
 
 /* ── Application view ─────────────────────────────────────────────────────── */
-const ApplicationView = memo(function ApplicationView({ application, loading, onSubmitted, onSignOut, channel }: {
-  application: EditorApplication | null
-  loading: boolean
-  onSubmitted: (a: EditorApplication) => void
-  onSignOut: () => void
-  channel?: string
-}): JSX.Element {
-  const [displayName, setDisplayName] = useState('')
-  const [contact,     setContact]     = useState('')
-  const [experience,  setExperience]  = useState('')
-  const [motivation,  setMotivation]  = useState('')
-  const [areas,       setAreas]       = useState('')
-  const [submitting,  setSubmitting]  = useState(false)
-  const [error,       setError]       = useState<string | null>(null)
-
-    const submit = async (): Promise<void> => {
-    setError(null)
-    if (motivation.trim().length < 20) { setError('Motivation must be at least 20 characters.'); return }
-    setSubmitting(true)
-    try { onSubmitted(await userApi.submitApplication({ display_name: displayName, contact, experience, motivation, areas, channel })) }
-    catch (e) { setError(errorMessage(e, 'Submission failed')) }
-    finally { setSubmitting(false) }
-  }
-
-  if (loading) return <div className="flex-1 flex items-center justify-center"><Loader2 size={18} className="animate-spin text-text-muted" /></div>
-
-  if (application?.status === 'pending') return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="w-14 h-14 rounded-2xl bg-yellow-500/10 border border-yellow-500/20 flex items-center justify-center">
-        <Clock size={22} className="text-yellow-400" />
-      </div>
-      <div className="space-y-1.5">
-        <p className="text-text-primary font-bold">Application pending</p>
-        <p className="text-text-muted text-sm max-w-[220px] leading-relaxed">Your application is under review. You'll be notified on Discord.</p>
-      </div>
-      <button onClick={onSignOut} className="text-xs text-text-muted opacity-65 active:text-text-muted transition-colors mt-1">Sign out</button>
-    </div>
-  )
-
-  if (application?.status === 'rejected') return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
-        <X size={22} className="text-red-400" />
-      </div>
-      <div className="space-y-1.5">
-        <p className="text-text-primary font-bold">Not approved</p>
-        {application.review_notes && <p className="text-text-muted text-sm max-w-[220px] italic leading-relaxed">"{application.review_notes}"</p>}
-      </div>
-      <button onClick={onSignOut} className="text-xs text-text-muted opacity-65 active:text-text-muted transition-colors mt-1">Sign out</button>
-    </div>
-  )
-
-  return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-      <div className="w-full px-4 py-6">
-        <div className="rounded-2xl border border-[var(--separator)] bg-surface-raised/50 overflow-hidden">
-          <div className="px-5 pt-5 pb-4 border-b border-[var(--separator)] flex items-center gap-3">
-            <div className="w-11 h-11 rounded-xl bg-accent/10 border border-accent/20 flex items-center justify-center shrink-0">
-              <Award size={19} className="text-accent" />
-            </div>
-            <div>
-              <p className="text-text-primary font-bold text-[15px]">Become an editor</p>
-              <p className="text-text-muted opacity-75 text-xs mt-0.5">Propose corrections. Admins review and apply them.</p>
-            </div>
-          </div>
-          <div className="px-5 py-5 space-y-3.5">
-            <AppField label="Display name"      value={displayName} onChange={setDisplayName} placeholder="How you want to be credited" />
-            <AppField label="Contact"           value={contact}     onChange={setContact}     placeholder="Discord, email…" />
-            <AppField label="Areas of focus"    value={areas}       onChange={setAreas}       placeholder="Lyrics, sessions, recording dates…" />
-            <AppField label="Experience"        value={experience}  onChange={setExperience}  rows={3}
-              placeholder="Other databases you've contributed to, sources you have access to…" />
-            <AppField label="Motivation"        value={motivation}  onChange={setMotivation}  rows={4} hint="min. 20 chars"
-              placeholder="Why do you want to be an editor and what can you contribute?" />
-            {error && (
-              <div className="flex items-center gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 text-red-500 text-footnote">
-                <AlertCircle size={13} className="shrink-0" /> {error}
-              </div>
-            )}
-            <button onClick={submit} disabled={submitting}
-              className="w-full py-3 rounded-xl bg-accent text-white active:bg-accent/90 text-sm font-bold transition-colors flex items-center justify-center gap-2 shadow-lg shadow-accent/20">
-              {submitting && <Loader2 size={14} className="animate-spin" />}
-              Submit application
-            </button>
-            <button onClick={onSignOut} className="w-full text-xs text-text-muted opacity-65 active:opacity-100 transition-colors py-1">Sign out</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-})

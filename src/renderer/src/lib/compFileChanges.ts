@@ -13,7 +13,7 @@ import { apiFetch, listFilesRecursive, listSubtree, parseBrowseEntries, type JWA
 
 export interface CompFileChange {
   /** The subset of comp proposal change types the Files tab produces. */
-  changeType: 'move' | 'move_folder' | 'create_folder' | 'upload'
+  changeType: 'move' | 'move_folder' | 'rename_folder' | 'create_folder' | 'upload'
   /** The file/folder being moved, the folder to create, or where an uploaded
    *  file will land. */
   path: string
@@ -100,7 +100,7 @@ export async function planDroppedUploads(folder: string, relPaths: string[], cha
 // Folders before the moves that land in them: a reviewer applying the batch in
 // order shouldn't hit a move whose destination folder doesn't exist yet.
 const ORDER: Record<CompFileChange['changeType'], number> = {
-  create_folder: 0, move_folder: 1, move: 2, upload: 3,
+  create_folder: 0, rename_folder: 1, move_folder: 1, move: 2, upload: 3,
 }
 
 function buildForm(change: CompFileChange): FormData {

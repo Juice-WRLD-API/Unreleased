@@ -10,7 +10,9 @@
 import { recordNotification } from './notificationHistory'
 
 export interface AppToastAction { label: string; onClick: () => void }
-export interface AppToast { id: number; text: string; tone: 'error' | 'info'; action?: AppToastAction }
+/** `sticky` toasts stay until their button or X is pressed (`onDismiss` runs
+ *  for the X only), and are never pushed out by newer toasts. */
+export interface AppToast { id: number; text: string; tone: 'error' | 'info'; action?: AppToastAction; sticky?: boolean; onDismiss?: () => void }
 
 type Listener = (toasts: AppToast[]) => void
 
@@ -27,15 +29,22 @@ export function dismissAppToast(id: number): void {
   emit()
 }
 
-export function showAppToast(text: string, opts?: { tone?: 'error' | 'info'; action?: AppToastAction }): void {
+export function showAppToast(
+  text: string,
+  opts?: { tone?: 'error' | 'info'; action?: AppToastAction; sticky?: boolean; onDismiss?: () => void }
+): number {
   const id = nextId++
   // Same text already showing (e.g. a bulk add where every request failed):
-  // keep the one toast instead of stacking copies.
-  toasts = [...toasts.filter(t => t.text !== text).slice(-2), { id, text, tone: opts?.tone ?? 'error', action: opts?.action }]
+  // keep the one toast instead of stacking copies. Sticky toasts are waiting
+  // on the user, so they are never replaced or trimmed.
+  const sticky = toasts.filter(t => t.sticky)
+  const rest = toasts.filter(t => !t.sticky && t.text !== text).slice(-2)
+  toasts = [...sticky, ...rest, { id, text, tone: opts?.tone ?? 'error', action: opts?.action, sticky: opts?.sticky, onDismiss: opts?.onDismiss }]
   emit()
   recordNotification({ kind: 'app', title: text, level: opts?.tone === 'info' ? 'info' : 'error', read: true })
   // A toast with a button stays up a bit longer so there's time to reach it.
-  setTimeout(() => dismissAppToast(id), opts?.action ? 6500 : 4200)
+  if (!opts?.sticky) setTimeout(() => dismissAppToast(id), opts?.action ? 6500 : 4200)
+  return id
 }
 
 export function subscribeAppToasts(listener: Listener): () => void {

@@ -3,6 +3,7 @@ import { CATEGORY_LABELS, parseDuration, OMIT_BULK } from './juicewrldApi'
 import type { JWApiSong } from './juicewrldApi'
 import { eraLabel } from './eras'
 import { formatDuration, displayDate } from './format'
+import { bpmKeyValue } from './bpmKey'
 
 // ─── Customizable Tracker fields ──────────────────────────────────────────────
 // The Detailed view's metadata grid and the List view's columns used to be a
@@ -28,6 +29,10 @@ export interface TrackerField {
 }
 
 const str = (v: string | number | null | undefined): string => (v == null ? '' : String(v).trim())
+const estimated = (s: JWApiSong, field: 'bpm' | 'key'): string => {
+  const v = bpmKeyValue(s, field)
+  return !v ? '' : v.estimate ? `~${v.value}` : v.value
+}
 
 export const TRACKER_FIELDS: TrackerField[] = [
   { key: 'artist', label: 'Artist', get: (s) => s.credited_artists || 'Juice WRLD' },
@@ -54,8 +59,9 @@ export const TRACKER_FIELDS: TrackerField[] = [
   { key: 'instrumental_names', label: 'Instrumental Names', get: (s) => str(s.instrumental_names) },
   { key: 'additional_information', label: 'Additional Info', get: (s) => str(s.additional_information) },
   { key: 'notes', label: 'Notes', get: (s) => str(s.notes) },
-  { key: 'bpm', label: 'BPM', get: (s) => str(s.bpm) },
-  { key: 'musical_key', label: 'Key', get: (s) => str(s.key) },
+  // "~" marks an estimate (lib/bpmKey.ts).
+  { key: 'bpm', label: 'BPM', get: (s) => estimated(s, 'bpm') },
+  { key: 'musical_key', label: 'Key', get: (s) => estimated(s, 'key') },
   { key: 'album', label: 'Album', get: (s) => str(s.album) },
 ]
 

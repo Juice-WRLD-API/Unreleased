@@ -5,7 +5,8 @@ import { TABS, TabPanel } from './docs/content'
 import { DocsPrimitivesProvider } from './docs/primitivesContext'
 import { Code, Section, Endpoint, MethodPath } from './docs/primitives.desktop'
 import { useDocsSearch } from '../hooks/useDocsSearch'
-import { GLASS_SEARCH, GLASS_SEARCH_WRAP } from './glassControls'
+import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
+import { GlassSegmented } from './GlassSegmented'
 
 export default function DocsPage(): JSX.Element {
   const { activeTab, setActiveTab, rawQuery, setRawQuery, query, register, hitsByTab, totalHits } = useDocsSearch()
@@ -17,14 +18,15 @@ export default function DocsPage(): JSX.Element {
   const primitives = useMemo(() => ({ Code, Section, Endpoint, MethodPath }), [])
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="flex-1 flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="flex-shrink-0 px-6 pt-6 pb-0 border-b border-[var(--border)]">
-        <div className="flex items-baseline gap-3 mb-4">
+      <div className="flex-shrink-0 px-6 pt-6 pb-3">
+        <div className="flex items-center gap-3 mb-4">
           <button
             onClick={() => setActiveView(backView)}
             title="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0 self-center"
+            aria-label="Back"
+            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0"
           >
             <ChevronLeft size={18} />
           </button>
@@ -34,9 +36,9 @@ export default function DocsPage(): JSX.Element {
             href="https://juicewrldapi.com/api-docs"
             target="_blank"
             rel="noopener noreferrer"
-            className="ml-auto flex items-center gap-1 text-xs text-text-muted hover:text-accent transition-colors"
+            className={`ml-auto ${glassPillButton(false)}`}
           >
-            Open live docs <ExternalLink size={11} />
+            Open live docs <ExternalLink size={12} />
           </a>
         </div>
         {/* Search */}
@@ -64,42 +66,36 @@ export default function DocsPage(): JSX.Element {
             </>
           )}
         </div>
-        {/* Tabs */}
-        <div className="flex gap-1 overflow-x-auto pb-0 scrollbar-none">
-          {TABS.map(tab => {
+        {/* Tabs. While searching no tab is chosen: a click jumps to that
+            category's results instead of clearing the query - every matching
+            tab stays rendered (stacked, filtered by `visible` below). */}
+        <GlassSegmented<(typeof TABS)[number]['id'] | ''>
+          ariaLabel="Docs section"
+          value={query ? '' : activeTab}
+          onChange={(id) => {
+            if (!id) return
+            setActiveTab(id)
+            if (query && (hitsByTab.get(id) ?? 0) > 0) {
+              document.getElementById(`docs-panel-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }
+          }}
+          options={TABS.map((tab) => {
             const hits = hitsByTab.get(tab.id) ?? 0
-            const dimmed = !!query && hits === 0
-            return (
-              <button
-                key={tab.id}
-                // Clicking a tab while searching jumps to that category's
-                // results instead of clearing the query - every matching tab
-                // stays rendered (stacked, filtered by `visible` below), so
-                // this just scrolls the target section into view.
-                onClick={() => {
-                  setActiveTab(tab.id)
-                  if (query && hits > 0) {
-                    document.getElementById(`docs-panel-${tab.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                  }
-                }}
-                className={`flex-shrink-0 flex items-center gap-1.5 px-4 py-2 text-sm font-medium transition-colors border-b-2 -mb-px ${
-                  !query && activeTab === tab.id
-                    ? 'text-accent border-accent'
-                    : `border-transparent hover:text-text-primary ${dimmed ? 'text-text-muted/40' : 'text-text-muted'}`
-                }`}
-              >
-                {tab.label}
-                {!!query && hits > 0 && (
-                  <span className="text-[10px] tabular-nums bg-accent/15 text-accent rounded px-1 py-0.5">{hits}</span>
-                )}
-              </button>
-            )
+            return {
+              value: tab.id,
+              label: (
+                <span className={query && hits === 0 ? 'opacity-40' : ''}>
+                  {tab.label}
+                  {!!query && hits > 0 && <span className="ml-1.5 text-[10px] tabular-nums text-accent">{hits}</span>}
+                </span>
+              ),
+            }
           })}
-        </div>
+        />
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-6 pb-player">
+      <div className="flex-1 overflow-y-auto px-6 pt-3 pb-player">
         <div className="max-w-4xl mx-auto space-y-6">
           {query && totalHits === 0 && (
             <div className="text-center py-16">

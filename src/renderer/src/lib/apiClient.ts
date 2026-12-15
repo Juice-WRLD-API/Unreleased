@@ -2,6 +2,8 @@
 // does the fetch, the offline-cache fallback, and error parsing, so neither
 // caller has to reimplement any of it.
 import { cacheGet, cacheSet } from './apiCache'
+// Feeds the outage monitor (Status page, the "down" banner).
+import { noteApiResult } from './serviceStatus'
 
 export async function defaultParseError(res: Response): Promise<string> {
   try {
@@ -16,6 +18,57 @@ export async function defaultParseError(res: Response): Promise<string> {
   } catch {}
   return `Request failed (${res.status})`
 }
+
+// A refused request keeps its status and, when the server says how long to
+// wait (Retry-After, or DRF's "Expected available in N seconds."), that wait.
+// The message is the same one a plain Error carried before.
+export class ApiError extends Error {
+  readonly status: number
+  readonly retryAfterMs: number | null
+
+  constructor(message: string, status: number, retryAfterMs: number | null) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.retryAfterMs = retryAfterMs
+  }
+}
+
+export class RateLimitedError extends ApiError {
+  constructor(message: string, status: number, retryAfterMs: number | null) {
+    super(message, status, retryAfterMs)
+    this.name = 'RateLimitedError'
+  }
+}
+
+export const isRateLimited = (err: unknown): err is RateLimitedError => err instanceof RateLimitedError
+
+export function retryAfterMs(res: Response, message?: string): number | null {
+  const header = res.headers.get('retry-after')
+  if (header) {
+    const seconds = Number(header)
+    if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000)
+    const at = Date.parse(header)
+    if (Number.isFinite(at)) return Math.max(0, at - Date.now())
+  }
+  const match = message?.match(/available in (\d+) seconds?/i)
+  return match ? Number(match[1]) * 1000 : null
+}
+
+async function errorFor(res: Response, parseError: (res: Response) => Promise<string>): Promise<ApiError> {
+  const message = await parseError(res)
+  const wait = retryAfterMs(res, message)
+  if (res.status === 429 || (res.status === 503 && wait !== null)) return new RateLimitedError(message, res.status, wait)
+  return new ApiError(message, res.status, wait)
+}
+
+const BUSY_RETRY_MAX_MS = 5000
+const sleep = (ms: number, signal?: AbortSignal | null): Promise<void> => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', onAbort); resolve() }, ms)
+  const onAbort = (): void => { clearTimeout(timer); reject(new DOMException('Aborted', 'AbortError')) }
+  if (signal?.aborted) { onAbort(); return }
+  signal?.addEventListener('abort', onAbort, { once: true })
+})
 
 export interface ApiRequestOptions<T = unknown> extends RequestInit {
   // Opts a GET into the offline fallback cache — pass only for idempotent
@@ -107,9 +160,17 @@ async function sendRequest<T>(
   let res: Response
   try {
     res = await fetch(url, init)
+    if (res.status === 503 && (init.method ?? 'GET').toUpperCase() === 'GET') {
+      const wait = retryAfterMs(res)
+      if (wait !== null && wait <= BUSY_RETRY_MAX_MS) {
+        await sleep(wait + Math.random() * 500, init.signal)
+        res = await fetch(url, init)
+      }
+    }
   } catch (err) {
     // A cancel is not an outage - never answer it with a stale cached copy.
     if (init.signal?.aborted) throw err
+    noteApiResult(url, null)
     if (cacheKey) {
       const cached = cacheGet<T>(cacheKey)
       if (cached !== undefined) return cached
@@ -117,7 +178,8 @@ async function sendRequest<T>(
     throw err
   }
 
-  if (!res.ok) throw new Error(await parseError(res))
+  noteApiResult(url, res.status)
+  if (!res.ok) throw await errorFor(res, parseError)
   if (res.status === 204) return undefined as T
 
   const text = await res.text()

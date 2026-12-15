@@ -6,11 +6,12 @@ import {
   Waves, RotateCcw, ExternalLink,
   ListOrdered, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload,
   ScrollText, ShieldCheck, User, LogOut, LogIn, AlertCircle, GripVertical, Images, Search, X, Wrench, Bug, Disc, Lock, House, Heart, History, Bell, BellOff, Radio, Server, SlidersHorizontal,
-  Activity, Bluetooth, Car,
+  Activity, Bluetooth, Car, MonitorSpeaker, Star, Users,
 } from 'lucide-react'
 import { syncCarLibrary } from '../lib/carLibrary'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { BADGE_ROW_INSET, GroupedRow, GroupedSection, IconBadge } from './mobile/Grouped'
+import OfflineDownloadsSettings from './OfflineDownloadsSettings'
 import { BackButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
 import { Segmented } from './mobile/Segmented'
 import { SearchField } from './mobile/SearchField'
@@ -25,12 +26,16 @@ import { hasChatAccess, useChatStore } from '../store/chatStore'
 import ChatDevices from './chat/ChatDevices'
 import MyCdnNodes from './MyCdnNodes'
 import MyCoverArt from './MyCoverArt'
+import ArtistCovers from './ArtistCovers'
+import ArtistApply from './ArtistApply'
 import MyCommunityEdits from './MyCommunityEdits'
+import MyFootage from './MyFootage'
 import ApiKeys from './ApiKeys'
 import Passkeys from './Passkeys'
+import AccountSignIn from './AccountSignIn'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
 import { HOME_SECTIONS, DEFAULT_HOME_SECTION_VISIBILITY, isHomeSectionVisible } from '../lib/homeSections'
-import { getToken, CONTRIBUTOR_ENABLED, showStaffProfile, staffProfileLabel } from '../lib/userApi'
+import { getToken, DISCORD_INVITE_URL, isTrusted, showStaffProfile, staffProfileLabel } from '../lib/userApi'
 import { APP_VERSION, COMMIT_HASH, useCommitStatus } from '../lib/appVersion'
 import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, setServerOverride, getRouteRules, setRouteRules, cleanRouteRules, KNOWN_ROUTE_PREFIXES, type RouteRule } from '../lib/apiServers'
 import { lastfmConfigured } from '../lib/lastfm'
@@ -155,6 +160,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'appearance', label: 'Lyric colors', sub: 'Current line and other lines' },
   // Preferences
   { tab: 'preferences', label: 'Full era names', sub: 'Show eras spelled out instead of abbreviated' },
+  { tab: 'preferences', label: 'Ratings on song rows', sub: 'Show the star average on Discography rows' },
   { tab: 'preferences', label: 'Add song info to downloads', sub: "Write the song's name, artist, cover and lyrics into downloaded MP3s" },
   { tab: 'preferences', label: 'Navigation position', sub: 'Where the nav menu sits' },
   { tab: 'preferences', label: 'Menu items', sub: 'Reorder or hide nav tabs' },
@@ -171,8 +177,12 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   ...(IS_IOS ? [] : [{ tab: 'playback' as const, label: 'Smooth fade when pausing' }]),
   ...(isAndroidApp() ? [{ tab: 'playback' as const, label: 'Resume when Bluetooth connects', sub: 'Pick up where you left off when your car or headphones reconnect' }] : []),
   ...(isAndroidApp() ? [{ tab: 'playback' as const, label: 'Android Auto', sub: 'Playlists, favorites, eras and 999 FM in your car' }] : []),
+  { tab: 'playback', label: 'Connect your devices', sub: 'See and control what your other devices play' },
+  { tab: 'playback', label: 'Comments on the seek bar', sub: 'Timed comments as avatars above the scrubber in WRLD' },
   { tab: 'playback', label: 'Prefer OG version' },
+  { tab: 'playback', label: 'Ask me to rate songs', sub: 'After most of a song you haven’t rated, a small card asks for stars' },
   { tab: 'playback', label: 'Rotate suggested covers' },
+  { tab: 'playback', label: 'Covers from every comp', sub: 'Suggest and pick covers from every comp in Files, not just the main one' },
   { tab: 'playback', label: 'Era covers', sub: 'Custom cover art per era, used when a song has no cover of its own' },
   { tab: 'playback', label: 'Notification sound' },
   { tab: 'playback', label: 'Sleep timer' },
@@ -195,20 +205,24 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'about', label: 'Open debug log', sub: 'View a saved debug log file - requests, errors and console messages' },
   { tab: 'about', label: 'About', sub: 'Version, GitHub, Discord, API links' },
   { tab: 'account', label: "Share what you're listening to", sub: "Shows the track you're currently playing on your profile" },
+  { tab: 'account', label: 'Hide me from Contribute', sub: 'Trusted accounts: stay off the contributors board' },
   { tab: 'account', label: 'My cover art', sub: 'Cover art you sent in for songs' },
   { tab: 'account', label: 'My CDN nodes', sub: 'Nodes linked to your account' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code' },
+  { tab: 'account', label: 'Username', sub: 'Choose or change the name you sign in with' },
+  { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too' },
   { tab: 'account', label: 'Passkeys', sub: 'Sign in with your face, fingerprint, PIN, a security key or your phone' },
   { tab: 'account', label: 'API keys', sub: 'Keys for scripts and integrations' },
   { tab: 'about', label: 'Auth Token', sub: 'View and copy your account token' },
   { tab: 'about', label: 'API Docs' },
   { tab: 'about', label: 'Thank You', sub: 'Donors and contributors' },
+  { tab: 'about', label: 'Service status', sub: 'Is juicewrldapi.com up? Uptime and incidents' },
   { tab: 'about', label: 'GitHub' },
   { tab: 'about', label: 'Discord' },
   { tab: 'about', label: 'Terms of Service' },
   { tab: 'about', label: 'Privacy Policy' },
-  { tab: 'about', label: 'Become an Editor' },
-  { tab: 'about', label: 'Become a Contributor' },
+  { tab: 'about', label: 'Suggest an edit', sub: 'Anyone signed in can propose changes' },
+  { tab: 'about', label: 'Want to approve edits?', sub: 'Become trusted through the Discord server' },
   { tab: 'about', label: 'FAQ', sub: 'What is this? Who are you? Why did you build this? Technical stuff?' },
 ]
 
@@ -564,11 +578,13 @@ export default function Settings(): JSX.Element {
     homeSectionVisibility, setHomeSectionVisible,
     audioOutput, setAudioOutput,
     crossfadeEnabled, crossfadeDuration, setCrossfade,
-    pauseFadeEnabled, setPauseFade,
     resumeOnBluetooth, setResumeOnBluetooth,
+    pauseFadeEnabled, setPauseFade, connectDevices, setConnectDevices,
+    seekBarComments, setSeekBarComments,
     rememberQueue, setRememberQueue,
     preferOgVersion, setPreferOgVersion,
     rotateSuggestedCovers, setRotateSuggestedCovers,
+    coversFromAllComps, setCoversFromAllComps,
     mediaOverlayEnabled, setMediaOverlayEnabled,
     lyricsOffset, setLyricsOffset,
     sleepTimerEnd, setSleepTimer,
@@ -587,16 +603,17 @@ export default function Settings(): JSX.Element {
     surfaceGradientsEnabled, setSurfaceGradientsEnabled,
     wrldThemeBackground, setWrldThemeBackground,
     playlistHeroEnabledDark, playlistHeroEnabledLight, setPlaylistHeroEnabled,
-    fullEraNames, setFullEraNames,
+    fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings, ratePrompts, setRatePrompts,
     autoReportErrors, setAutoReportErrors,
     embedSongInfoOnDownload, setEmbedSongInfoOnDownload,
-  } = useStorePick('setShowSettings', 'setActiveView', 'openProfile', 'account', 'setShowUserAuth', 'logoutAccount', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'resumeOnBluetooth', 'setResumeOnBluetooth', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'fullEraNames', 'setFullEraNames', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
+  } = useStorePick('setShowSettings', 'setActiveView', 'openProfile', 'account', 'setShowUserAuth', 'logoutAccount', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'seekBarComments', 'setSeekBarComments', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload', 'resumeOnBluetooth', 'setResumeOnBluetooth')
 
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const {
     avatarUploading, avatarError, handleAvatarFile, handleAvatarRemove,
     bioDraft, setBioDraft, bioSaving, saveBio,
     privacyError, togglePublicPlayHistory, togglePublicPlaylists, togglePublicNowPlaying,
+    communityError, toggleHiddenFromCommunity,
   } = useSettingsAccount()
   const chatPresenceEnabled = useChatStore((s) => s.presenceEnabled)
   const chatReadEnabled = useChatStore((s) => s.readEnabled)
@@ -750,7 +767,7 @@ export default function Settings(): JSX.Element {
               }}
               onDoubleClick={() => { if (skin.custom) { setEditingSkinId(skin.id); setPickerOpen(null) } }}
               className="w-full text-left"
-              title={skin.dynamic ? 'Palette follows the current song’s cover art' : skin.name}
+              title={skin.dynamic ? 'Palette follows the current song’s cover art' : skin.backdrop === 'wrld' ? 'WRLD’s background behind the whole app' : skin.name}
             >
               {/* Mini app mock: sidebar strip, two "text" lines, and a
                   player bar with the skin's accent - a live swatch of
@@ -758,12 +775,15 @@ export default function Settings(): JSX.Element {
               <div
                 className="h-16 rounded-xl overflow-hidden flex border transition-transform group-active:scale-[0.97]"
                 style={{
-                  background: skin.vars['--surface'],
+                  // WRLD skin: a dim cover-colored wash, like its backdrop.
+                  background: skin.backdrop === 'wrld'
+                    ? 'radial-gradient(80% 90% at 85% 15%, #3b1d5c, transparent 70%), radial-gradient(70% 80% at 15% 90%, #12324a, transparent 70%), #000'
+                    : skin.vars['--surface'],
                   borderColor: active ? 'var(--accent)' : 'var(--border)',
                   boxShadow: active ? '0 0 0 1px var(--accent)' : undefined,
                 }}
               >
-                <div className="w-1/4 h-full border-r" style={{ background: skin.vars['--sidebar'], borderColor: skin.vars['--border'] }} />
+                <div className="w-1/4 h-full border-r" style={{ background: skin.backdrop === 'wrld' ? 'rgba(0, 0, 0, 0.35)' : skin.vars['--sidebar'], borderColor: skin.vars['--border'] }} />
                 <div className="flex-1 p-1.5 flex flex-col gap-1 min-w-0">
                   <div className="h-1.5 rounded-full w-3/4" style={{ background: skin.vars['--text-primary'] }} />
                   <div className="h-1.5 rounded-full w-1/2" style={{ background: skin.vars['--text-secondary'], opacity: 0.7 }} />
@@ -1068,6 +1088,21 @@ export default function Settings(): JSX.Element {
                       {privacyError && <p className="text-red-400 text-xs pb-2">{privacyError}</p>}
                     </SettingsCard>
 
+                    {/* Only trusted accounts can hide; the server ignores the flag for anyone else. */}
+                    {isTrusted(account) && (
+                      <SettingsCard title="Community">
+                        <Row
+                          icon={Users}
+                          iconColor="#7c3aed"
+                          label="Hide me from Contribute"
+                          sub="Leave you off the contributors board and the author line of your pending edits. Your approved edits still count."
+                        >
+                          <Toggle on={!!account.hidden_from_community} onClick={() => void toggleHiddenFromCommunity()} />
+                        </Row>
+                        {communityError && <p className="text-red-400 text-xs pb-2">{communityError}</p>}
+                      </SettingsCard>
+                    )}
+
                     {hasChatAccess(account) && (
                       <SettingsCard title="Chat privacy">
                         <Row
@@ -1094,11 +1129,15 @@ export default function Settings(): JSX.Element {
                         <ChatKeyTransfer userId={account.id} />
                       </SettingsCard>
                     )}
+                    <SettingsCard title="Artist folder">{account?.is_artist ? <ArtistCovers /> : <ArtistApply />}</SettingsCard>
                     <SettingsCard title="My cover art">
                       <MyCoverArt />
                     </SettingsCard>
                     <SettingsCard title="My remixes & edits">
                       <MyCommunityEdits />
+                    </SettingsCard>
+                    <SettingsCard title="My footage">
+                      <MyFootage />
                     </SettingsCard>
                     <SettingsCard title="My CDN nodes">
                       <MyCdnNodes />
@@ -1106,6 +1145,9 @@ export default function Settings(): JSX.Element {
                     {/* Setup is admin-only on the server (GET otp/setup/ answers
                         "Administrator access required."), and Admin already
                         parks an admin without 2FA on its setup panel. */}
+                    <SettingsCard title="Sign-in">
+                      <AccountSignIn account={account} />
+                    </SettingsCard>
                     <SettingsCard title="Security">
                       <Row
                         icon={ShieldCheck}
@@ -1434,6 +1476,13 @@ export default function Settings(): JSX.Element {
                     labelExtra={<Toggle on={fullEraNames} onClick={() => setFullEraNames(!fullEraNames)} />}
                   />
                   <Row
+                    icon={Star}
+                    iconColor="#f59e0b"
+                    label="Ratings on song rows"
+                    sub="Show the star average on Discography rows"
+                    labelExtra={<Toggle on={showRowRatings} onClick={() => setShowRowRatings(!showRowRatings)} />}
+                  />
+                  <Row
                     icon={ScrollText}
                     iconColor="#8b5cf6"
                     label="Add song info to downloads"
@@ -1611,6 +1660,13 @@ export default function Settings(): JSX.Element {
                       <Toggle on={pauseFadeEnabled} onClick={() => setPauseFade(!pauseFadeEnabled)} />
                     </Row>
                   )}
+                  <Row icon={MonitorSpeaker} iconColor="#16a34a" label="Connect your devices" sub="See and control what your other devices play, and let them control this one">
+                    <Toggle on={connectDevices} onClick={() => setConnectDevices(!connectDevices)} />
+                  </Row>
+                  {/* Phones have no waveform or pop-ups: the markers sit above WRLD's scrubber. */}
+                  <Row icon={MessageCircle} iconColor="#f59e0b" label="Comments on the seek bar" sub="Timed comments as avatars above the scrubber in WRLD">
+                    <Toggle on={seekBarComments} onClick={() => setSeekBarComments(!seekBarComments)} />
+                  </Row>
                   <Row
                     icon={ListOrdered}
                     iconColor="#7c3aed"
@@ -1633,12 +1689,22 @@ export default function Settings(): JSX.Element {
                   <Row icon={FileText} iconColor="#059669" label="Prefer OG version">
                     <Toggle on={preferOgVersion} onClick={() => setPreferOgVersion(!preferOgVersion)} />
                   </Row>
+                  <Row icon={Star} iconColor="#f59e0b" label="Ask me to rate songs" sub="After most of a song you haven’t rated, a small card asks for stars">
+                    <Toggle on={ratePrompts} onClick={() => setRatePrompts(!ratePrompts)} />
+                  </Row>
                   <Row
                     icon={Images}
                     iconColor="#d946ef"
                     label="Rotate suggested covers"
                     sub="Songs without a custom cover show a different cover from the API files each play"
                     labelExtra={<Toggle on={rotateSuggestedCovers} onClick={() => setRotateSuggestedCovers(!rotateSuggestedCovers)} />}
+                  />
+                  <Row
+                    icon={Images}
+                    iconColor="#0ea5e9"
+                    label="Covers from every comp"
+                    sub="Suggest and pick covers from every comp in Files, not just the main one"
+                    labelExtra={<Toggle on={coversFromAllComps} onClick={() => setCoversFromAllComps(!coversFromAllComps)} />}
                   />
                   <div className="py-2">
                     <EraCoversSection />
@@ -1797,6 +1863,7 @@ export default function Settings(): JSX.Element {
                     <></>
                   </Block>
                 </SettingsCard>
+                <OfflineDownloadsSettings />
               </div>
             )}
 
@@ -2007,6 +2074,7 @@ export default function Settings(): JSX.Element {
                     <DebugAnonymousToggle />
                   </Row>
                   <ActionRow icon={Heart} iconColor="#ec4899" label="Thank You" sub="Donors and contributors" onClick={() => openMainView('thanks')} />
+                  <ActionRow icon={Activity} iconColor="#16a34a" label="Service status" sub="Is juicewrldapi.com up?" onClick={() => openMainView('status')} />
                 </SettingsCard>
 
                 <div className="mt-3 px-3 py-2.5 rounded-xl bg-[var(--surface-raised)] border border-[var(--border)]">
@@ -2019,19 +2087,13 @@ export default function Settings(): JSX.Element {
                   </div>
                 </div>
 
-                {/* Only shown to accounts that aren't already one - these are
-                    the application pages, not a status display. */}
-                {((!account || (!account.is_editor && !account.is_administrator))
-                  || (CONTRIBUTOR_ENABLED && (!account || (!account.is_contributor && !account.is_administrator)))) && (
-                  <SettingsCard title="Get involved">
-                    {(!account || (!account.is_editor && !account.is_administrator)) && (
-                      <ActionRow icon={PenLine} iconColor="#7c3aed" label="Become an Editor" sub="Help correct song info and lyrics" onClick={() => openMainView('editor')} />
-                    )}
-                    {CONTRIBUTOR_ENABLED && (!account || (!account.is_contributor && !account.is_administrator)) && (
-                      <ActionRow icon={FolderOpen} iconColor="#0ea5e9" label="Become a Contributor" sub="Submit files to the archive" onClick={() => openMainView('contributor')} />
-                    )}
-                  </SettingsCard>
-                )}
+                {/* Anyone signed in proposes; trusted reviewers are picked by the team. */}
+                <SettingsCard title="Get involved">
+                  <ActionRow icon={PenLine} iconColor="#7c3aed" label="Suggest an edit" sub="Anyone signed in can fix song info and files" onClick={() => openMainView('editor')} />
+                  {!isTrusted(account) && (
+                    <ActionRow icon={ShieldCheck} iconColor="#d97706" label="Want to approve edits?" sub="Trusted reviewers are picked by the team. Contact us on the Discord server." onClick={() => window.open(DISCORD_INVITE_URL, '_blank', 'noopener,noreferrer')} />
+                  )}
+                </SettingsCard>
 
                 <SettingsCard title="Legal">
                   <ActionRow icon={ScrollText} iconColor="#6b7280" label="Terms of Service" onClick={() => setLegalDoc('terms')} />

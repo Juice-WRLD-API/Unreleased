@@ -7,27 +7,71 @@ import {
 import { isAbortError } from '../lib/apiClient'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
+import { forgetLyricsJob } from '../lib/lyricsJobWatch'
+import { getSongById, songToTrack, type JWApiSong } from '../lib/juicewrldApi'
+import { lazyOverlay } from '../lib/lazyView'
+import { useStore } from '../store/useStore'
+import { useCanEdit } from '../hooks/useChannelRoles'
 import { useListMotion } from '../hooks/useListMotion'
 import ThemedSelect from './ThemedSelect'
+import type { SongContextMenuState } from './SongContextMenu'
 import { relativeTime } from './adminShared'
 import { ConfirmButton, MODE_INFO, ModeTile, StatusPill, sourceHint } from './lyricsGenShared'
 
 // The "Your jobs" and "All jobs" tabs of the Synced lyrics dialog. Rows open
 // the job in the dialog's job view; finished jobs can be deleted from here,
-// and administrators can cancel anyone's running job.
+// and administrators can cancel a running job in either tab. A row made from a
+// catalogue song right-clicks to the usual song menu.
+
+// Right-click only, so it loads on the first right-click.
+const SongContextMenu = lazyOverlay(() => import('./SongContextMenu'))
 
 const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 const ADMIN_PAGE = 25
 const ADMIN_POLL_MS = 5000
 
-function JobRow({ job, user, onOpen, action }: {
+// A job only names its song (id, name, path), and the menu needs the whole
+// Track, so the song is fetched on right-click (cached after the first time).
+function useJobSongMenu(): { open: (job: LyricsGenJobSummary, e: React.MouseEvent) => void; menu: JSX.Element | null } {
+  const canEdit = useCanEdit()
+  const [state, setState] = useState<(SongContextMenuState & { song: JWApiSong }) | null>(null)
+  // Only the latest right-click opens, if an earlier lookup answers late.
+  const reqRef = useRef(0)
+
+  const open = (job: LyricsGenJobSummary, e: React.MouseEvent): void => {
+    const songId = job.source?.song?.id
+    if (songId == null) return
+    e.preventDefault()
+    const { clientX: x, clientY: y } = e
+    const req = ++reqRef.current
+    getSongById(songId).then(
+      (song) => { if (req === reqRef.current) setState({ track: songToTrack(song), songId, x, y, song }) },
+      (err) => { if (req === reqRef.current) showAppToast(errorMessage(err, 'Could not load this song')) },
+    )
+  }
+
+  const menu = state && (
+    <SongContextMenu
+      state={state}
+      song={state.song}
+      onClose={() => setState(null)}
+      canEdit={canEdit}
+      onInfo={() => useStore.getState().setInfoSongId(state.songId as number)}
+      onPlay={() => useStore.getState().playTrack(state.track)}
+    />
+  )
+  return { open, menu }
+}
+
+function JobRow({ job, user, onOpen, onMenu, action }: {
   job: LyricsGenJobSummary
   user?: string
   onOpen: () => void
+  onMenu: (e: React.MouseEvent) => void
   action?: React.ReactNode
 }): JSX.Element {
   return (
-    <div data-flip-key={job.id} className="flex items-center gap-1 pr-2 rounded-xl hover:bg-surface-overlay/70 transition-colors">
+    <div data-flip-key={job.id} onContextMenu={onMenu} className="flex items-center gap-1 pr-2 rounded-xl hover:bg-[var(--fill)] transition-colors">
       <button onClick={onOpen} className="flex-1 min-w-0 flex items-center gap-3 pl-2.5 py-2.5 text-left">
         <ModeTile mode={job.mode} status={job.status} />
         <span className="flex-1 min-w-0">
@@ -47,18 +91,37 @@ function JobRow({ job, user, onOpen, action }: {
   )
 }
 
-export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onCreate }: {
+export function MyJobs({ jobs, loading, error, canCancel, onOpen, onRefresh, onDeleted, onCancelled, onCreate }: {
   jobs: LyricsGenJobSummary[] | null
   loading: boolean
   error: string | null
+  /** Administrators can stop their own running jobs here too (admin route). */
+  canCancel: boolean
   onOpen: (id: string) => void
   onRefresh: () => void
   onDeleted: (id: string) => void
+  onCancelled: (job: Pick<LyricsGenJobSummary, 'id' | 'status' | 'error'>) => void
   onCreate: () => void
 }): JSX.Element {
   const listRef = useRef<HTMLDivElement>(null)
   useListMotion(listRef)
+  const songMenu = useJobSongMenu()
   const [deleting, setDeleting] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+
+  const cancel = async (id: string): Promise<void> => {
+    setCancelling(id)
+    try {
+      const job = await cancelAdminLyricsJob(id)
+      // The user stopped it themselves: no "job cancelled" banner later.
+      forgetLyricsJob(id)
+      onCancelled(job)
+    } catch (e) {
+      showAppToast(errorMessage(e, 'Could not cancel this job'))
+    } finally {
+      setCancelling(null)
+    }
+  }
 
   const remove = async (id: string): Promise<void> => {
     setDeleting(id)
@@ -86,7 +149,7 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
           onClick={onRefresh}
           disabled={loading}
           title="Refresh"
-          className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-60"
+          className="w-8 h-8 rounded-full flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors disabled:opacity-60"
         >
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
         </button>
@@ -108,9 +171,10 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
             key={j.id}
             job={j}
             onOpen={() => onOpen(j.id)}
-            action={isFinished(j) && (
-              <ConfirmButton iconOnly icon={Trash2} label="Delete" confirmLabel="Delete?" busy={deleting === j.id} onConfirm={() => void remove(j.id)} />
-            )}
+            onMenu={(e) => songMenu.open(j, e)}
+            action={isFinished(j)
+              ? <ConfirmButton iconOnly icon={Trash2} label="Delete" confirmLabel="Delete?" busy={deleting === j.id} onConfirm={() => void remove(j.id)} />
+              : canCancel && <ConfirmButton iconOnly icon={CircleStop} label="Cancel" confirmLabel="Cancel?" busy={cancelling === j.id} onConfirm={() => void cancel(j.id)} />}
           />
         ))}
       </div>
@@ -129,6 +193,7 @@ export function MyJobs({ jobs, loading, error, onOpen, onRefresh, onDeleted, onC
           </button>
         </div>
       )}
+      {songMenu.menu}
     </div>
   )
 }
@@ -156,7 +221,7 @@ function ModelCard(): JSX.Element {
   }
 
   return (
-    <section className="rounded-2xl border border-[var(--border)] bg-surface-overlay/30 p-4">
+    <section className="rounded-2xl bg-[var(--fill)] p-4">
       <div className="flex items-center gap-3">
         <span className="w-10 h-10 shrink-0 rounded-xl bg-accent/15 text-accent flex items-center justify-center"><Cpu size={18} /></span>
         <div className="flex-1 min-w-0">
@@ -175,7 +240,7 @@ function ModelCard(): JSX.Element {
               { value: '', label: `Server default (${settings.default_model})` },
               ...settings.available_models.map((m) => ({ value: m, label: m })),
             ]}
-            className="h-8 px-3 rounded-lg bg-surface-overlay border border-[var(--border)] text-xs text-text-primary min-w-[150px]"
+            className="h-8 px-3 rounded-full bg-[var(--fill)] text-xs text-text-primary min-w-[150px]"
           />
         )}
       </div>
@@ -206,6 +271,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
   const [cancelling, setCancelling] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   useListMotion(listRef)
+  const songMenu = useJobSongMenu()
 
   useEffect(() => {
     const t = window.setTimeout(() => setUser(userQuery.trim()), 350)
@@ -284,7 +350,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
               value={userQuery}
               onChange={(e) => setUserQuery(e.target.value)}
               placeholder="Username"
-              className="h-8 w-36 pl-7 pr-2.5 rounded-lg bg-surface-overlay border border-[var(--border)] text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/60 transition-colors"
+              className="h-8 w-36 pl-7 pr-2.5 rounded-full bg-[var(--fill)] text-xs text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/40 transition-shadow"
             />
           </label>
         </div>
@@ -294,8 +360,8 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
             <button
               key={f.id}
               onClick={() => setStatus(f.id)}
-              className={`h-7 px-3 rounded-full text-xs font-semibold border transition-colors ${
-                status === f.id ? 'border-accent/50 bg-accent/15 text-accent' : 'border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay'
+              className={`h-7 px-3 rounded-full text-xs font-semibold transition-colors ${
+                status === f.id ? 'bg-accent/15 text-accent' : 'bg-[var(--fill)] text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)]'
               }`}
             >
               {f.label}
@@ -317,6 +383,7 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
               job={j}
               user={j.user.username}
               onOpen={() => onOpen(j.id)}
+              onMenu={(e) => songMenu.open(j, e)}
               action={!isFinished(j) && (
                 <ConfirmButton iconOnly icon={CircleStop} label="Cancel" confirmLabel="Cancel?" busy={cancelling === j.id} onConfirm={() => void cancel(j.id)} />
               )}
@@ -329,12 +396,13 @@ export function AdminJobs({ onOpen }: { onOpen: (id: string) => void }): JSX.Ele
           <button
             onClick={() => void more()}
             disabled={loadingMore}
-            className="self-center inline-flex items-center gap-1.5 h-8 px-4 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-60"
+            className="self-center inline-flex items-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold text-text-secondary bg-[var(--fill)] hover:bg-[var(--fill-strong)] hover:text-text-primary transition-colors disabled:opacity-60"
           >
             {loadingMore && <Loader2 size={13} className="animate-spin" />} Show more
           </button>
         )}
       </div>
+      {songMenu.menu}
     </div>
   )
 }

@@ -6,6 +6,7 @@ import * as userApi from '../lib/userApi'
 import { addPlaylistInBackground } from '../lib/optimisticPlaylist'
 import type { LocalPlaylist } from '../types'
 import { showAppToast } from '../lib/appToast'
+import { useStore } from '../store/useStore'
 
 export function usePlaylistBulkDeletePlaylists(
   refreshPlaylists: () => Promise<void>,
@@ -24,7 +25,9 @@ export function usePlaylistBulkDeletePlaylists(
     const apiIds = keys.filter(k => k.startsWith('api:')).map(k => Number(k.slice(4)))
     const localIds = keys.filter(k => k.startsWith('local:')).map(k => k.slice(6))
     try {
-      const results = await Promise.all(apiIds.map(id => userApi.deletePlaylist(id).then(() => true, () => false)))
+      // Someone else's collaborative playlist in the selection is left, not deleted.
+      const myId = useStore.getState().account?.id
+      const results = await Promise.all(apiIds.map(id => userApi.deleteOrLeavePlaylist(id, myId).then(() => true, () => false)))
       const failed = results.filter(ok => !ok).length
       if (failed > 0) showAppToast(failed === 1 && apiIds.length === 1 ? "Couldn't delete the playlist" : `Couldn't delete ${failed} of ${apiIds.length} playlists`)
     } finally {

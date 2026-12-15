@@ -5,6 +5,7 @@ import { usePlaylistBulkDeletePlaylists, usePlaylistBulkAddPlaylistsTo } from '.
 import React, { useEffect, useState, useCallback, useRef, useMemo, useLayoutEffect } from 'react'
 import { useClosingValue } from '../hooks/usePresence'
 import { useCascade } from '../hooks/useCascade'
+import { PAGE_SWAP_IN_MS } from '../lib/dashboardSwap'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { useListMotion } from '../hooks/useListMotion'
 import { createPortal } from 'react-dom'
@@ -13,8 +14,10 @@ import {
   X, Check, Heart, Shuffle, Music2, Clock, GripVertical, Rss,
   ListPlus, Download, Archive, Info, FolderInput, MoreHorizontal,
   Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ImageOff, Globe, Lock, Link, ListEnd, HardDrive, CircleArrowDown, Layers,
-  CheckSquare2, Square, LayoutGrid, Rows3,
+  CheckSquare2, Square, LayoutGrid, Rows3, UserPlus, LogOut, Users,
 } from 'lucide-react'
+import { PlaylistCollaboratorsModal, PlaylistJoinModal, PeopleStack } from './PlaylistCollaborators'
+import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvitePending'
 import { useStore, useStorePick } from '../store/useStore'
 import * as userApi from '../lib/userApi'
 import { addTracksInBackground, addEntriesInBackground, addPlaylistInBackground, setPlaylistPublic, PRIVATE_PLAYLIST_REASON } from '../lib/optimisticPlaylist'
@@ -40,12 +43,13 @@ import type { SongUnit } from '../lib/compactGroups'
 import { versionsEnabled } from '../lib/versionsApi'
 import { baseTitle } from '../lib/onThisDay'
 import { shareOrigin } from '../lib/platform'
-import { useVirtualWindowEl } from '../hooks/useVirtualWindow'
+import { useVirtualWindowEl, useVariableVirtualWindow } from '../hooks/useVirtualWindow'
 import PlaylistCard from './PlaylistCard'
 import { allFolderedKeys, folderOfPlaylist, parsePlaylistKey } from '../lib/playlistFolders'
 import ContextMenu, { AnchoredContextMenu, type ContextMenuEntry } from './ContextMenu'
 import type { PlaylistFolder } from '../lib/playlistFolders'
-import { Folder, FolderPlus, FolderOpen, FolderMinus } from 'lucide-react'
+import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
+import { useGrailsStore } from '../store/grailsStore'
 import { useMultiSelect } from '../hooks/useMultiSelect'
 import { useLongPress } from '../hooks/useLongPress'
 import { ClampedMenu } from './ClampedMenu'
@@ -111,7 +115,9 @@ function PlaylistMosaic({ tracks, className = '' }: { tracks: Track[]; className
 }
 
 // ── HeroBackdrop - Apple Music-style full-bleed blurred cover art behind the
-// playlist header. The mask fades the artwork into the ambient backdrop.
+// playlist header. It fades out with a mask rather than into var(--surface):
+// the page under it is the see-through ambient backdrop (glass chrome), so an
+// opaque end stop drew a solid band across the top of the track list.
 // Independent of the "App gradients" setting - this is the hero's own art,
 // not a decorative accent wash.
 //
@@ -119,24 +125,76 @@ function PlaylistMosaic({ tracks, className = '' }: { tracks: Track[]; className
 // slapped onto an otherwise light page on a light skin. Mirror it instead:
 // dark skins darken toward black (unchanged), light skins lighten toward
 // white, with the same mask on both.
+// The image overhangs the box by a fixed 150px on every side: blur samples
+// transparency past an element's edges, and a scale() overhang shrinks with
+// the hero's short height, so the top edge (behind the window buttons) used
+// to fade to nothing.
+// It is drawn across the whole window, from the top down to the hero's bottom,
+// in the ambient backdrop's layer (portaled to <body> at z-index -1, under
+// every box): kept inside the page, it stopped at the sidebar's edge and left
+// the plain backdrop showing in the gap above the glass sidebar and side
+// panels. The box in the page only measures where the hero ends.
 function HeroBackdrop({ src, isDarkSkin }: { src?: string | null; isDarkSkin: boolean }): JSX.Element {
+  const anchorRef = useRef<HTMLDivElement>(null)
+  const layerRef = useRef<HTMLDivElement>(null)
+  const [bottom, setBottom] = useState(0)
+  // Hidden under the terminal (display: none) or left for WRLD, the page is
+  // still mounted; the layer lives outside it, so it fades on its own.
+  const shown = useStore(s => s.activeView === 'playlists')
+  useLayoutEffect(() => {
+    const el = anchorRef.current
+    if (!el) return
+    const measure = (): void => setBottom(el.offsetWidth ? Math.round(el.getBoundingClientRect().bottom) : 0)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    ro.observe(document.documentElement)
+    return () => ro.disconnect()
+  }, [])
+  const visible = shown && bottom > 0
+  // Fades in with the page (ViewFade's 0.2 s).
+  useLayoutEffect(() => {
+    if (!visible || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    layerRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(0.33, 0, 0.15, 1)' })
+  }, [visible])
   return (
-    <div className="absolute inset-0 overflow-hidden pointer-events-none [mask-image:linear-gradient(to_bottom,#000_45%,transparent)]" style={{ zIndex: 0 }}>
+    <>
+      <div ref={anchorRef} className="absolute inset-0 pointer-events-none" aria-hidden />
+      {bottom > 0 && createPortal(
+        <div
+          ref={layerRef}
+          className="fixed top-0 inset-x-0 overflow-hidden pointer-events-none transition-opacity duration-200 motion-reduce:transition-none [mask-image:linear-gradient(to_bottom,#000_45%,transparent)]"
+          style={{ zIndex: -1, height: bottom, opacity: visible ? 1 : 0 }}
+          aria-hidden
+        >
+          <HeroBackdropArt src={src} isDarkSkin={isDarkSkin} />
+        </div>,
+        document.body,
+      )}
+    </>
+  )
+}
+
+function HeroBackdropArt({ src, isDarkSkin }: { src?: string | null; isDarkSkin: boolean }): JSX.Element {
+  return (
+    <>
       {src && (
         <img
           // Blurred past recognition, so the degraded copy is indistinguishable
           // from the original and shows up far sooner.
           src={smallCoverUrl(src)}
           alt=""
-          className="absolute inset-0 w-full h-full object-cover"
+          className="absolute max-w-none object-cover"
           style={{
+            inset: -150,
+            width: 'calc(100% + 300px)',
+            height: 'calc(100% + 300px)',
             filter: `blur(50px) saturate(1.7) brightness(${isDarkSkin ? 0.5 : 0.85})`,
-            transform: 'scale(1.3)',
           }}
         />
       )}
       <div className={`absolute inset-0 ${isDarkSkin ? 'bg-black/10' : 'bg-white/30'}`} />
-    </div>
+    </>
   )
 }
 
@@ -153,6 +211,15 @@ function HeroPlayButton({ onClick }: { onClick: () => void }): JSX.Element {
     </button>
   )
 }
+// Playlist detail pages: the hero and the list header stay put and only the
+// track list scrolls. The page box doesn't scroll; the list does, padded for
+// the floating player (.pb-player). Its scrollbar starts at the top of the
+// list (no 40px clearance for the window buttons, which sit over the hero).
+const DETAIL_PAGE = 'relative flex-1 flex flex-col min-h-0 overflow-hidden'
+const LIST_SCROLLER = 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden pb-player'
+const LIST_SCROLLER_STYLE = { '--scroll-top-inset': '0px' } as React.CSSProperties
+// The selection bar floats over the bottom of the list, above the player.
+const SELECT_BAR_DOCK = 'absolute inset-x-0 bottom-0 sticky-dock z-30 px-4 pb-3 pt-1 pointer-events-none'
 // Secondary hero controls: glass circles and pills beside the accent Play.
 const HERO_ROUND = 'glass-field glass-specular relative shrink-0 flex items-center justify-center w-11 h-11 rounded-full text-text-primary focus-visible:outline-none disabled:opacity-40'
 const heroPill = (on: boolean): string => `glass-field glass-specular relative shrink-0 flex items-center gap-1.5 h-11 px-4 rounded-full text-sm font-medium focus-visible:outline-none disabled:opacity-60 ${on ? 'is-on' : 'text-text-primary'}`
@@ -428,6 +495,30 @@ function useGridColumnCount(el: HTMLDivElement | null): number {
   return cols
 }
 
+// Columns and row stride (card height + row gap) of a windowed card grid,
+// read from the grid itself: both follow its width. Until it mounts, one
+// column at a rough stride, so the first render stays a few cards.
+function useGridMetrics(el: HTMLDivElement | null): { cols: number; stride: number } {
+  const [metrics, setMetrics] = useState({ cols: 1, stride: 200 })
+  useLayoutEffect(() => {
+    if (!el) return
+    const measure = (): void => {
+      const style = getComputedStyle(el)
+      const cols = style.gridTemplateColumns.split(' ').filter(Boolean).length || 1
+      // Fractional height: offsetHeight rounds, and the error adds up per row.
+      const card = (el.firstElementChild as HTMLElement | null)?.getBoundingClientRect().height ?? 0
+      if (card <= 0) return
+      const stride = card + (parseFloat(style.rowGap) || 0)
+      setMetrics(prev => (prev.cols === cols && prev.stride === stride ? prev : { cols, stride }))
+    }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [el])
+  return metrics
+}
+
 // Each row's panel goes in a GridPanelSlot keyed by the row, not the card. A
 // row can briefly hold two - the one closing and the one just opened from
 // another card in the same row - and then the open one takes the slot over,
@@ -460,6 +551,9 @@ function layoutGridEntries(entries: GridEntry[], columns: number): JSX.Element[]
 // Closing holds that space until the fade finishes; same-row switches only
 // fade the content. The caret moves on its own full-width transform layer.
 const SLOT_CLOSE_MS = 280 // the 240ms exit, plus a frame
+// The view's own entrance after mount: the browse-page swipe, the longer of
+// it and ViewFade's 200ms fade.
+const VIEW_ENTRANCE_MS = PAGE_SWAP_IN_MS
 
 function GridPanelSlot({ contentKey, closing, col, columns, caretClass = 'is-glass', children }: {
   contentKey: string
@@ -498,6 +592,24 @@ function GridPanelSlot({ contentKey, closing, col, columns, caretClass = 'is-gla
   )
 }
 
+// Reports its content's height, so the windowed compact list can place the
+// rows below an open version group (whose row count is only known once the
+// missing versions load).
+function MeasuredBlock({ onHeight, children }: { onHeight: (h: number) => void; children: React.ReactNode }): JSX.Element {
+  const ref = useRef<HTMLDivElement>(null)
+  const onHeightRef = useRef(onHeight)
+  onHeightRef.current = onHeight
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    onHeightRef.current(el.offsetHeight)
+    const ro = new ResizeObserver(() => onHeightRef.current(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  return <div ref={ref}>{children}</div>
+}
+
 // Entries worth copying into another playlist: songs that can play (not
 // unsurfaced, not a session without an edit to play) and every file entry.
 function copyableEntries(detail: PlaylistDetail): PlaylistEntryInput[] {
@@ -511,6 +623,9 @@ function copyableEntries(detail: PlaylistDetail): PlaylistEntryInput[] {
 }
 
 export default function PlaylistsView(): JSX.Element {
+  // Your grails (docs/29-grails.md) get an entry beside Liked Songs once you have any.
+  const grailCount = useGrailsStore((s) => s.mine.length)
+  useEffect(() => { void useGrailsStore.getState().loadMine() }, [])
   const { account, playlists, refreshPlaylists, playTrack, shufflePlay, playNext, playCollection, addToQueue, setShowUserAuth, likedTrackIds, toggleLike, setActiveView, setPendingEditorSongId,
     localPlaylists, libraryTracks, libraryArt, loadLibrary, deleteLocalPlaylist, renameLocalPlaylist, updateLocalPlaylist, addToLocalPlaylist,
     pendingPlaylistId, setPendingPlaylistId,
@@ -654,6 +769,10 @@ export default function PlaylistsView(): JSX.Element {
   // The open-playlist hero's "⋯" menu (replaces the old cluster of loose
   // action buttons next to Play/Shuffle).
   const [showHeroMenu, setShowHeroMenu] = useState(false)
+  // Collaborators dialog for the open playlist, and the "join from an invite
+  // link" dialog ('' = ask for the link).
+  const [collabFor, setCollabFor] = useState<number | null>(null)
+  const [joinToken, setJoinToken] = useState<string | null>(null)
   const heroMenuRef = useRef<HTMLDivElement>(null)
   const heroBtnRef = useRef<HTMLButtonElement>(null)
   const [libraryActionMenu, setLibraryActionMenu] = useState<'new' | null>(null)
@@ -770,6 +889,14 @@ export default function PlaylistsView(): JSX.Element {
     [detail, tracks]
   )
   const otherPlaylists = useMemo(() => playlists.filter(p => p.id !== selectedId), [playlists, selectedId])
+  // Collaborators add, remove and reorder; the name, description, cover,
+  // visibility and deleting stay with the owner.
+  const isOwner = userApi.ownsPlaylist(detail ?? summary)
+  const canEditDetails = !isSharedView && isOwner
+  const collabPeople = useMemo(() => {
+    const src = detail ?? summary
+    return src?.owner ? [src.owner, ...(src.collaborators ?? [])] : []
+  }, [detail, summary])
   const isFollowingCurrent = useMemo(() => selectedId != null && followedPlaylists.some(f => f.id === selectedId), [followedPlaylists, selectedId])
   const dragEnabled = sort.field === 'default' && !search.trim()
 
@@ -809,17 +936,6 @@ export default function PlaylistsView(): JSX.Element {
   // Element-state refs (not RefObjects) because the detail view mounts long
   // after this component does - see useVirtualWindowEl.
   const [listScrollEl, setListScrollEl] = useState<HTMLDivElement | null>(null)
-  const [headerMarker, setHeaderMarker] = useState<HTMLDivElement | null>(null)
-  const [headerPinned, setHeaderPinned] = useState(false)
-  useEffect(() => {
-    setHeaderPinned(false)
-    if (!listScrollEl || !headerMarker) return
-    const observer = new IntersectionObserver(([entry]) => {
-      setHeaderPinned(!entry.isIntersecting && entry.boundingClientRect.top < (entry.rootBounds?.top ?? 0))
-    }, { root: listScrollEl, threshold: 0 })
-    observer.observe(headerMarker)
-    return () => observer.disconnect()
-  }, [listScrollEl, headerMarker])
   const [listContentEl, setListContentEl] = useState<HTMLDivElement | null>(null)
   // 56 = px-4 py-2 row wrapping 40px album art at normal scale. Multiplied by
   // the app text-size setting so the virtualized rows (whose height and
@@ -827,10 +943,14 @@ export default function PlaylistsView(): JSX.Element {
   // inside them - otherwise larger scales clipped rows and shrank the covers.
   const TRACK_ROW_H = Math.round(56 * appTextScale)
   const { start: rowStart, end: rowEnd, totalHeight: rowsTotalHeight } =
-    useVirtualWindowEl(listScrollEl, listContentEl, displayTracks.length, TRACK_ROW_H)
+    // The range moves in 8-row steps (see useFixedWindow), so this whole view
+    // re-renders about once per 450px of scrolling instead of once per row.
+    useVirtualWindowEl(listScrollEl, listContentEl, displayTracks.length, TRACK_ROW_H, 8, 8)
   // Rows cascade in on opening a playlist - each list/grid/compact container
-  // below carries the flag.
-  const rowsCascade = useCascade(displayTracks.length > 0, `${selectedId}|${localSelectedId}|${showLiked}`)
+  // below carries the flag. Not while the view itself is swiping or fading in
+  // (arriving at Playlists with one open, or from the sidebar's playlist
+  // list): the whole page moves as one there, like the Tracker and Files.
+  const rowsCascade = useCascade(displayTracks.length > 0, `${selectedId}|${localSelectedId}|${showLiked}`, VIEW_ENTRANCE_MS)
 
   // Compact view's rows: one per song, in whatever order (search + sort)
   // displayTracks has, led by the song's first visible entry. A track the
@@ -850,6 +970,42 @@ export default function PlaylistsView(): JSX.Element {
     return rows
   }, [songUnits, displayTracks])
   const compactLeads = useMemo(() => compactRows.map(r => r.lead), [compactRows])
+  // Compact rows are windowed like the list: mounting every song row at once
+  // froze the switch to Playlists for a second or more on big playlists. A
+  // row is one track high plus, while its group is open, the measured height
+  // of its version rows (one row's worth until measured).
+  const [compactContentEl, setCompactContentEl] = useState<HTMLDivElement | null>(null)
+  const [versionBlockHeights, setVersionBlockHeights] = useState<ReadonlyMap<number, number>>(() => new Map())
+  const setVersionBlockHeight = useCallback((groupId: number, h: number) => {
+    setVersionBlockHeights(prev => {
+      if (prev.get(groupId) === h) return prev
+      const next = new Map(prev)
+      next.set(groupId, h)
+      return next
+    })
+  }, [])
+  const compactOffsets = useMemo(() => {
+    const out = [0]
+    let y = 0
+    for (const { unit } of compactRows) {
+      y += TRACK_ROW_H
+      if (unit.versions.length > 1 && unit.groupId != null && expandedGroups.has(unit.groupId)) {
+        y += versionBlockHeights.get(unit.groupId) ?? TRACK_ROW_H
+      }
+      out.push(y)
+    }
+    return out
+  }, [compactRows, expandedGroups, versionBlockHeights, TRACK_ROW_H])
+  // Grid layout, windowed by grid row for the same reason.
+  const [trackGridWrapEl, setTrackGridWrapEl] = useState<HTMLDivElement | null>(null)
+  const [trackGridEl, setTrackGridEl] = useState<HTMLDivElement | null>(null)
+  const { cols: trackGridCols, stride: trackGridStride } = useGridMetrics(trackGridEl)
+  const trackGridRows = Math.ceil(displayTracks.length / trackGridCols)
+  const { start: gridRowStart, end: gridRowEnd, totalHeight: trackGridHeight } =
+    useVirtualWindowEl(gridView ? listScrollEl : null, trackGridWrapEl, trackGridRows, trackGridStride, 2, 2)
+  const compactTotalHeight = compactOffsets[compactOffsets.length - 1]
+  const { start: compactStart, end: compactEnd } =
+    useVariableVirtualWindow(compactView ? listScrollEl : null, compactContentEl, compactOffsets, compactTotalHeight)
   // songId → this playlist's Track, for the expanded version rows.
   const playlistTrackBySong = useMemo(
     () => new Map(tracks.map(t => [userApi.trackIdToSongId(t.id) ?? -1, t])),
@@ -1051,6 +1207,15 @@ export default function PlaylistsView(): JSX.Element {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId])
 
+  useEffect(() => {
+    const token = userApi.playlistInviteTokenFrom(window.location.pathname.startsWith('/playlists/join/') ? window.location.pathname : '')
+    if (!token) return
+    setJoinToken(token)
+    // Signing in with Discord leaves the page; App brings the link back after.
+    if (!useStore.getState().account) rememberPlaylistInvite(token)
+    window.history.replaceState(window.history.state, '', '/playlists')
+  }, [])
+
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   const createPlaylist = async () => {
@@ -1061,6 +1226,11 @@ export default function PlaylistsView(): JSX.Element {
   const deleteSelected = async () => {
     if (selectedId == null) return
     try { await userApi.deletePlaylist(selectedId); setSelectedId(null); await refreshPlaylists() } catch {}
+  }
+
+  const leaveSelected = async () => {
+    if (selectedId == null || !account) return
+    try { await userApi.leavePlaylist(selectedId, account.id); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't leave the playlist") }
   }
 
   const renameSelected = async () => {
@@ -1382,6 +1552,7 @@ export default function PlaylistsView(): JSX.Element {
       return pl.trackIds.map(id => byId.get(id)).filter((t): t is LibraryTrack => !!t)
     }
     const apiPl = cardMenu.playlist as PlaylistSummary
+    const apiOwned = userApi.ownsPlaylist(apiPl)
 
     const items: ContextMenuEntry[] = local
       ? [
@@ -1392,7 +1563,7 @@ export default function PlaylistsView(): JSX.Element {
           label: 'Play all',
           onSelect: () => {
             const q = localTracksOf(localPl).map(libTrackToTrack)
-            if (q.length) playCollection(q)
+            if (q.length) playCollection(q, null, 'playlist')
           },
         },
         {
@@ -1435,7 +1606,7 @@ export default function PlaylistsView(): JSX.Element {
             try {
               const d = await userApi.getPlaylist(apiPl.id)
               const tracks = playlistItemsToTracks(d.items).filter(t => t.path)
-              if (tracks.length) playCollection(tracks)
+              if (tracks.length) playCollection(tracks, null, 'playlist')
             } catch { showAppToast("Couldn't load the playlist") }
           },
         },
@@ -1458,7 +1629,7 @@ export default function PlaylistsView(): JSX.Element {
           },
         },
         'divider',
-        {
+        (apiOwned || apiPl.is_public) && {
           icon: Link,
           label: 'Copy share link',
           onSelect: async () => {
@@ -1469,13 +1640,14 @@ export default function PlaylistsView(): JSX.Element {
             } catch {}
           },
         },
-        {
+        apiOwned && {
           icon: apiPl.is_public ? Globe : Lock,
           label: apiPl.is_public ? 'Make private' : 'Make public',
           onSelect: () => { void setPlaylistPublic(apiPl.id, !apiPl.is_public) },
         },
+        { icon: apiOwned ? UserPlus : Users, label: apiOwned ? 'Invite collaborators' : 'Collaborators', onSelect: () => setCollabFor(apiPl.id) },
         'divider',
-        { icon: Pencil, label: 'Rename', keepOpen: true, onSelect: startRename },
+        apiOwned && { icon: Pencil, label: 'Rename', keepOpen: true, onSelect: startRename },
         {
           icon: FolderInput,
           label: 'Add all to playlist',
@@ -1489,13 +1661,24 @@ export default function PlaylistsView(): JSX.Element {
         },
         { icon: Folder, label: 'Move to folder', children: folderChildren([`api:${apiPl.id}`]) },
         'divider',
-        {
+        apiOwned ? {
           icon: Trash2,
           label: 'Delete playlist',
           danger: true,
           onSelect: async () => {
             const id = apiPl.id
             await userApi.deletePlaylist(id)
+            if (selectedId === id) setSelectedId(null)
+            await refreshPlaylists()
+          },
+        } : {
+          icon: LogOut,
+          label: 'Leave playlist',
+          danger: true,
+          onSelect: async () => {
+            const id = apiPl.id
+            if (!account) return
+            try { await userApi.leavePlaylist(id, account.id) } catch { showAppToast("Couldn't leave the playlist"); return }
             if (selectedId === id) setSelectedId(null)
             await refreshPlaylists()
           },
@@ -1607,8 +1790,13 @@ export default function PlaylistsView(): JSX.Element {
         <PlaylistCard
           key={plKey}
           name={p.name}
-          subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}`}
+          subtitle={`${p.track_count} ${p.track_count === 1 ? 'track' : 'tracks'}${userApi.ownsPlaylist(p) ? '' : p.owner ? ` · by ${p.owner.display_name}` : ''}`}
           cover={apiCoverNode(p)}
+          badge={p.collaborative ? (
+            <span className="flex items-center gap-1 bg-black/60 text-white text-[10px] px-1.5 py-0.5 rounded-md" title="Collaborative playlist">
+              <Users size={9} /> Shared
+            </span>
+          ) : undefined}
           selected={plSelected || (!plSelectMode && expandedKey === plKey)}
           selectMode={plSelectMode}
           onClick={e => {
@@ -1630,8 +1818,10 @@ export default function PlaylistsView(): JSX.Element {
           onMenuButton={e => setCardMenu({ kind: 'api', playlist: p, x: e.clientX, y: e.clientY })}
           onPlay={async () => {
             const d = await userApi.getPlaylist(p.id).catch(() => null)
-            const trks = d ? playlistItemsToTracks(d.items).filter(t => t.path) : []
-            if (trks.length) playCollection(trks)
+            if (!d) { showAppToast(`Couldn't load "${p.name}"`); return }
+            const trks = playlistItemsToTracks(d.items).filter(t => t.path)
+            if (trks.length) playCollection(trks, null, 'playlist')
+            else showAppToast(`Nothing in "${p.name}" can be played`, { tone: 'info' })
           }}
           {...dragSourceProps(plKey)}
           {...(inFolder ? {} : dropOntoPlaylistProps(plKey))}
@@ -1647,7 +1837,7 @@ export default function PlaylistsView(): JSX.Element {
           tracks={pv.tracks}
           loading={pv.loading}
           onClose={() => setExpandedKey(null)}
-          onPlayTrack={t => playTrack(t, pv.tracks)}
+          onPlayTrack={t => playTrack(t, pv.tracks, null, 'playlist')}
           onTrackContextMenu={openTrackMenu}
           onOpenFull={() => setSelectedId(p.id)}
         />
@@ -1690,7 +1880,8 @@ export default function PlaylistsView(): JSX.Element {
           onPlay={() => {
             const byId = new Map(libraryTracks.map(t => [t.id, t]))
             const qt = lp.trackIds.map(id => byId.get(id)).filter((t): t is LibraryTrack => !!t).map(libTrackToTrack)
-            if (qt.length) playCollection(qt)
+            if (qt.length) playCollection(qt, null, 'playlist')
+            else showAppToast(`Nothing in "${lp.name}" can be played`, { tone: 'info' })
           }}
           {...dragSourceProps(plKey)}
           {...(inFolder ? {} : dropOntoPlaylistProps(plKey))}
@@ -1706,7 +1897,7 @@ export default function PlaylistsView(): JSX.Element {
           tracks={pv.tracks}
           loading={pv.loading}
           onClose={() => setExpandedKey(null)}
-          onPlayTrack={t => playTrack(t, pv.tracks)}
+          onPlayTrack={t => playTrack(t, pv.tracks, null, 'playlist')}
           onTrackContextMenu={openTrackMenu}
           onOpenFull={() => setLocalSelectedId(lp.id)}
         />
@@ -1979,7 +2170,7 @@ export default function PlaylistsView(): JSX.Element {
       // HeroBackdrop), both of which want the normal dark-on-light text.
       const heroLight = !!heroSrc && isDarkSkin && playlistHeroEnabled
       return (
-        <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden pb-player">
+        <div className={DETAIL_PAGE}>
           <div className="relative overflow-hidden px-6 pb-6 shrink-0">
             {playlistHeroEnabled && <HeroBackdrop src={heroSrc} isDarkSkin={isDarkSkin} />}
             <div className="relative z-10 pt-5">
@@ -2001,25 +2192,25 @@ export default function PlaylistsView(): JSX.Element {
               </div>
             </div>
             <div className="relative z-10 flex items-center gap-3 mt-5">
-              {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks)} />}
+              {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
               {localQTracks.length > 1 && (
-                <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks) }} />
+                <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
               )}
             </div>
           </div>
-          <div className="px-2 pb-8">
-            <div className="grid items-center gap-3 px-4 pb-2 text-text-muted text-xs uppercase tracking-widest" style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}>
-              <span className="text-center">#</span><span /><span>Title</span><div className="flex justify-center"><Clock size={12} /></div>
-            </div>
+          <div className="shrink-0 px-6 pb-2 grid items-center gap-3 text-text-muted text-xs uppercase tracking-widest" style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}>
+            <span className="text-center">#</span><span /><span>Title</span><div className="flex justify-center"><Clock size={12} /></div>
+          </div>
+          <div className={`${LIST_SCROLLER} px-2`} style={LIST_SCROLLER_STYLE}>
             {localTracks.map((lt, i) => {
               const qt = libTrackToTrack(lt)
               return (
                 <div key={lt.id} className="group grid items-center gap-3 px-4 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
                   style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}
-                  onDoubleClick={() => playTrack(qt, localQTracks)}
+                  onDoubleClick={() => playTrack(qt, localQTracks, null, 'playlist')}
                 >
                   <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{i + 1}</span>
-                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks)}><Play size={14} fill="currentColor" /></button>
+                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks, null, 'playlist')}><Play size={14} fill="currentColor" /></button>
                   <div className="w-10 h-10 rounded-md overflow-hidden shrink-0">
                     <AlbumArtThumb track={lt} size={40} />
                   </div>
@@ -2160,7 +2351,7 @@ export default function PlaylistsView(): JSX.Element {
             onClose={() => setTrackMenu(null)}
             canEdit={canEdit}
             onInfo={() => trackMenu.songId != null && openSongInfo(trackMenu.songId)}
-            onPlay={() => playTrack(trackMenu.track, expandedTracks)}
+            onPlay={() => playTrack(trackMenu.track, expandedTracks, null, 'playlist')}
             onPlayNext={() => playNext(trackMenu.track)}
             onAddToQueue={() => addToQueue(trackMenu.track)}
             liked={likedTrackIds.includes(trackMenu.track.id)}
@@ -2170,6 +2361,29 @@ export default function PlaylistsView(): JSX.Element {
       </div>
     )
   }
+
+  // Collaborators of the open playlist, and joining from an invite link. Both
+  // the playlist page and the library grid render these.
+  const collabDialogs = (
+    <>
+      {collabFor != null && (
+        <PlaylistCollaboratorsModal
+          playlistId={collabFor}
+          playlistName={(collabFor === selectedId ? detail?.name : undefined) ?? playlists.find(p => p.id === collabFor)?.name ?? 'Playlist'}
+          onClose={() => setCollabFor(null)}
+          onChanged={() => { void refreshPlaylists() }}
+          onLeft={() => { if (selectedId === collabFor) setSelectedId(null); void refreshPlaylists() }}
+        />
+      )}
+      {joinToken !== null && (
+        <PlaylistJoinModal
+          initialToken={joinToken}
+          onClose={() => { takePlaylistInvite(); setJoinToken(null) }}
+          onJoined={(id) => { setLocalSelectedId(null); setSelectedId(id) }}
+        />
+      )}
+    </>
+  )
 
   // ── Playlist detail ────────────────────────────────────────────────────────
 
@@ -2187,7 +2401,7 @@ export default function PlaylistsView(): JSX.Element {
     // lib/versionPrefs' pickGroupVersion). In normal/grid view each row is
     // still its own independent track.
     const playShuffle = (): void => {
-      void shufflePlay(tracks, { bySong: compactView && versionsEnabled })
+      void shufflePlay(tracks, { bySong: compactView && versionsEnabled, source: 'playlist' })
     }
 
     // Plays one of a compact row's versions, in place of that row's lead in
@@ -2195,7 +2409,7 @@ export default function PlaylistsView(): JSX.Element {
     // into the rest of the list. The song pool keeps any later reshuffle of
     // this queue per-song too.
     const playCompactVersion = (track: Track, lead: Track): void => {
-      playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, null, { songPool: tracks })
+      playTrack(track, compactLeads.map(t => (t === lead ? track : t)), null, 'playlist', { songPool: tracks })
     }
 
     // One track-list row - shared by the normal (windowed) list and compact
@@ -2255,14 +2469,20 @@ export default function PlaylistsView(): JSX.Element {
             </span>
           )}
           <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{displayIdx + 1}</span>
-          <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={e => { e.stopPropagation(); if (selectMode) toggleTrackSelect(track); else playTrack(track, queue, null, null, { songPool }) }}>
+          <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={e => { e.stopPropagation(); if (selectMode) toggleTrackSelect(track); else playTrack(track, queue, null, 'playlist', { songPool }) }}>
             <Play size={14} fill="currentColor" />
           </button>
           <AlbumArtThumbnail track={track} size={40} className="rounded-md" shimmer={false} eager />
-          <div className="min-w-0" onDoubleClick={() => { if (!selectMode) playTrack(track, queue, null, null, { songPool }) }}>
+          <div className="min-w-0" onDoubleClick={() => { if (!selectMode) playTrack(track, queue, null, 'playlist', { songPool }) }}>
             <p className="text-text-primary text-sm font-medium truncate" title={track.title}>{compact ? baseTitle(track.title) : track.title}</p>
             <p className="text-text-muted text-xs truncate flex items-center gap-1">
               <span className="truncate">{track.artist}{track.album ? ` · ${track.album}` : ''}</span>
+              {/* In a shared playlist, who put it there (Spotify's "added by"). */}
+              {collabPeople.length > 1 && itemByTrackId.get(track.id)?.added_by && (
+                <span className="shrink-0 truncate max-w-[40%]" title={`Added by ${itemByTrackId.get(track.id)?.added_by?.display_name}`}>
+                  · {itemByTrackId.get(track.id)?.added_by?.display_name}
+                </span>
+              )}
             </p>
           </div>
           <span className="text-text-muted text-xs truncate" title={track.era || undefined}>{track.era ? eraLabel(track.era, fullEraNames) : '—'}</span>
@@ -2293,11 +2513,12 @@ export default function PlaylistsView(): JSX.Element {
     // the text has to actually track both.
     const heroLight = !!heroSrc && isDarkSkin && playlistHeroEnabled
     return (
-      <div ref={setListScrollEl} className="relative flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden pb-player" onClick={() => { setTrackMenu(null); setShowHeroMenu(false) }}>
+      <div className={DETAIL_PAGE} onClick={() => { setTrackMenu(null); setShowHeroMenu(false) }}>
+        {collabDialogs}
         {/* ── Hero (shown immediately using summary data) — the backdrop now
             extends behind the back button too, instead of leaving a plain
             theme-background strip above the gradient. ── */}
-        <div className="relative overflow-hidden px-6 pb-6 shrink-0">
+        <div className="relative overflow-hidden px-6 pb-3 shrink-0">
           {playlistHeroEnabled && <HeroBackdrop src={heroSrc} isDarkSkin={isDarkSkin} />}
 
           <div className="relative z-10 px-0 pt-5">
@@ -2320,7 +2541,7 @@ export default function PlaylistsView(): JSX.Element {
 
           <div className="relative z-10 flex gap-6 items-end pt-6">
             {/* Cover image — clickable to upload (owner only) */}
-            <div className={`shrink-0 self-start group/cover relative rounded-2xl shadow-2xl overflow-hidden ${isSharedView ? "cursor-default" : "cursor-pointer"}`} style={{ width: 180, height: 180 }} onClick={() => !isSharedView && coverInputRef.current?.click()}>
+            <div className={`shrink-0 self-start group/cover relative rounded-2xl shadow-2xl overflow-hidden ${!canEditDetails ? "cursor-default" : "cursor-pointer"}`} style={{ width: 180, height: 180 }} onClick={() => canEditDetails && coverInputRef.current?.click()}>
               {loadingDetail && tracks.length === 0 ? (
                 <div className="w-full h-full bg-[var(--fill)] animate-pulse" />
               ) : coverLoading ? (
@@ -2338,7 +2559,7 @@ export default function PlaylistsView(): JSX.Element {
                 <PlaylistMosaic tracks={tracks} className="w-full h-full" />
               )}
               {/* Upload overlay (owner only) */}
-              <div className={`absolute inset-0 bg-black/50 transition-opacity flex flex-col items-center justify-center gap-2 ${isSharedView ? "opacity-0 pointer-events-none" : "opacity-0 group-hover/cover:opacity-100"}`}>
+              <div className={`absolute inset-0 bg-black/50 transition-opacity flex flex-col items-center justify-center gap-2 ${!canEditDetails ? "opacity-0 pointer-events-none" : "opacity-0 group-hover/cover:opacity-100"}`}>
                 {coverUploading ? (
                   <Loader2 size={24} className="text-white animate-spin" />
                 ) : (
@@ -2349,7 +2570,7 @@ export default function PlaylistsView(): JSX.Element {
                 )}
               </div>
               {/* Remove cover button (owner only) */}
-              {!isSharedView && (coverData?.cover_image_url || coverData?.cover_image) && !coverImgError && (
+              {canEditDetails && (coverData?.cover_image_url || coverData?.cover_image) && !coverImgError && (
                 <button
                   className="absolute top-1.5 right-1.5 p-1 rounded-md bg-black/60 text-white opacity-0 group-hover/cover:opacity-100 transition-opacity hover:bg-red-500/80"
                   onClick={e => { e.stopPropagation(); handleRemoveCover() }}
@@ -2374,7 +2595,19 @@ export default function PlaylistsView(): JSX.Element {
                 </h1>
               )}
               <div className={`flex items-center gap-1.5 text-sm mb-2 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>
-                <span className={`font-medium ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}>{account.discord_username}</span>
+                {collabPeople.length > 1 ? (
+                  <button
+                    onClick={() => { if (!isSharedView) setCollabFor(selectedId) }}
+                    disabled={isSharedView}
+                    title={collabPeople.map(p => p.display_name).join(', ')}
+                    className={`flex items-center gap-1.5 font-medium enabled:hover:underline ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}
+                  >
+                    <PeopleStack people={collabPeople} size={20} />
+                    {collabPeople[0].display_name} and {collabPeople.length - 1} {collabPeople.length === 2 ? 'other' : 'others'}
+                  </button>
+                ) : (
+                  <span className={`font-medium ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}>{collabPeople[0]?.display_name ?? account.discord_username}</span>
+                )}
                 {!loadingDetail && (
                   <>
                     <span>·</span>
@@ -2402,7 +2635,7 @@ export default function PlaylistsView(): JSX.Element {
                     <button onClick={() => setEditingDesc(false)} className={`p-1.5 rounded-lg ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={14} /></button>
                   </div>
                 </div>
-              ) : isSharedView ? (
+              ) : !canEditDetails ? (
                 detail?.description ? (
                   <p className={`text-sm line-clamp-2 mb-3 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>{detail.description}</p>
                 ) : null
@@ -2424,7 +2657,7 @@ export default function PlaylistsView(): JSX.Element {
 
               {/* Action row */}
               <div className="flex items-center gap-2 flex-wrap">
-                {tracks.length > 0 && <HeroPlayButton onClick={() => playCollection(tracks)} />}
+                {tracks.length > 0 && <HeroPlayButton onClick={() => playCollection(tracks, null, 'playlist')} />}
                 {tracks.length > 1 && <HeroShuffleButton onClick={playShuffle} />}
 
                 {/* Shared (not-owned) playlists get two ways to keep this
@@ -2461,6 +2694,16 @@ export default function PlaylistsView(): JSX.Element {
                      importState === 'done' ? <Check size={14} /> :
                      <FolderInput size={14} />}
                     {importState === 'loading' ? 'Saving…' : importState === 'done' ? 'Saved!' : importState === 'error' ? 'Failed' : 'Save a copy'}
+                  </button>
+                )}
+
+                {!isSharedView && detail && (
+                  <button
+                    onClick={() => setCollabFor(selectedId)}
+                    title={isOwner ? 'Invite collaborators' : 'Collaborators'}
+                    className={`${HERO_ROUND} ${collabFor === selectedId ? 'is-on' : ''}`}
+                  >
+                    {isOwner ? <UserPlus size={18} /> : <Users size={18} />}
                   </button>
                 )}
 
@@ -2507,29 +2750,32 @@ export default function PlaylistsView(): JSX.Element {
                               ],
                             },
                             'divider',
-                            {
+                            (isOwner || detail.is_public) && {
                               icon: shareCopied ? Check : Link,
                               label: shareCopied ? 'Link copied!' : 'Copy share link',
                               disabled: tracks.length === 0,
                               keepOpen: true,
                               onSelect: () => { handleShare() },
                             },
-                            {
+                            isOwner && {
                               icon: detail.is_public ? Globe : Lock,
                               label: detail.is_public ? 'Make private' : 'Make public',
                               disabled: togglingPublic,
                               keepOpen: true,
                               onSelect: () => { handleTogglePublic() },
                             },
+                            { icon: isOwner ? UserPlus : Users, label: isOwner ? 'Invite collaborators' : 'Collaborators', onSelect: () => setCollabFor(selectedId) },
                             'divider',
-                            !renaming && { icon: Pencil, label: 'Rename', onSelect: () => { setRenameValue(detail.name); setRenaming(true) } },
+                            isOwner && !renaming && { icon: Pencil, label: 'Rename', onSelect: () => { setRenameValue(detail.name); setRenaming(true) } },
                             otherPlaylists.length > 0 && tracks.length > 0 && {
                               icon: FolderInput,
                               label: 'Add all to playlist',
                               children: otherPlaylists.map(p => ({ label: p.name, onSelect: () => handleAddAllTo(p.id, detail) })),
                             },
                             'divider',
-                            { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: () => deleteSelected() },
+                            isOwner
+                              ? { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: () => deleteSelected() }
+                              : { icon: LogOut, label: 'Leave playlist', danger: true, onSelect: () => { void leaveSelected() } },
                           ]}
                         />
                       )
@@ -2544,30 +2790,25 @@ export default function PlaylistsView(): JSX.Element {
 
         {/* ── Tracklist ── */}
         {loadingDetail ? (
-          <TrackSkeleton />
+          <div className="flex-1 min-h-0 overflow-hidden"><TrackSkeleton /></div>
         ) : tracks.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 gap-2 text-center px-8">
             <Music2 className="text-text-muted opacity-20" size={40} />
             <p className="text-text-muted text-sm">This playlist is empty.</p>
-            <p className="text-text-muted text-xs">Add tracks from the Tracker or Liked Songs.</p>
+            <p className="text-text-muted text-xs">Add tracks from the Discography or Liked Songs.</p>
           </div>
         ) : (
-          <div className="px-2 pb-8">
-            {/* Pinned list header: controls on one row, column labels on their
-                own full-width row beneath. Sticky so scrolled track rows never
-                reach the top of the scroll container, where they'd render
-                behind the frameless window's fixed min/max/close buttons; the
-                frosted background appears only once the header is pinned.
-                The controls sit on the LEFT on purpose. Right-aligned they'd
-                land under those window buttons, which forces the 188px gutter
-                the other toolbars carry - and that gutter is pure dead space
-                next to the controls. Nothing here may share the column row
-                either: anything in that grid steals width from the columns and
-                knocks the duration header out of line with the rows.
-                -mx-2 px-6 keeps the grid lined up with the track rows. */}
-            <div ref={setHeaderMarker} className="h-px" aria-hidden="true" />
-            <div className={`playlist-track-header sticky top-0 z-20 -mx-2 px-6 pt-3 pb-2 ${headerPinned ? 'playlist-track-header-pinned' : ''}`}>
-              <div className="flex items-center gap-3 mb-4">
+          <>
+            {/* List header, fixed between the hero and the scrolling rows:
+                controls on one row, column labels on their own full-width row
+                beneath. The controls sit on the LEFT on purpose. Right-aligned
+                they'd land under the window buttons on short windows. Nothing
+                here may share the column row either: anything in that grid
+                steals width from the columns and knocks the duration header
+                out of line with the rows. px-6 lines the grid up with the
+                rows (scroller px-2 + row px-4). */}
+            <div className="shrink-0 px-6 pt-0 pb-2">
+              <div className="flex items-center gap-3 mb-2">
                 {searchOpen ? (
                   <>
                     <div className={`${GLASS_SEARCH_WRAP} w-64`}>
@@ -2662,6 +2903,7 @@ export default function PlaylistsView(): JSX.Element {
                 </div>
             </div>
 
+            <div ref={setListScrollEl} className={LIST_SCROLLER} style={LIST_SCROLLER_STYLE}>
             {compactView ? (
               loadingCompact && songUnits.length === 0 ? (
                 <div className="flex items-center justify-center h-40 gap-2 text-text-muted">
@@ -2671,13 +2913,13 @@ export default function PlaylistsView(): JSX.Element {
               ) : compactRows.length === 0 ? (
                 <p className="text-text-muted text-sm text-center py-8">No tracks match "{search}"</p>
               ) : (
-                <div className={rowsCascade ? 'rows-cascade' : undefined}>
-                  {compactRows.map(({ lead, unit }, idx) => {
-                    const key = unit.groupId ?? lead.id
+                <div ref={setCompactContentEl} className={rowsCascade ? 'rows-cascade' : undefined} style={{ height: compactTotalHeight, position: 'relative' }}>
+                  {compactRows.slice(compactStart, compactEnd).map(({ lead, unit }, sliceIdx) => {
+                    const idx = compactStart + sliceIdx
                     const hasVersions = unit.versions.length > 1
                     const open = hasVersions && expandedGroups.has(unit.groupId!)
                     return (
-                      <div key={key}>
+                      <div key={unit.groupId ?? lead.id} style={{ position: 'absolute', top: compactOffsets[idx], left: 0, right: 0 }}>
                         {renderTrackRow(lead, idx, {
                           canDrag: false,
                           queue: compactLeads,
@@ -2688,16 +2930,18 @@ export default function PlaylistsView(): JSX.Element {
                             : undefined,
                         })}
                         {open && (
-                          <CompactVersionRows
-                            versions={unit.versions}
-                            playlistTracks={playlistTrackBySong}
-                            layout="desktop"
-                            gridCols={gridCols}
-                            selectMode={selectMode}
-                            rowHeight={TRACK_ROW_H}
-                            onPlay={track => playCompactVersion(track, lead)}
-                            onMenu={(track, songId, e) => setTrackMenu({ track, songId, x: e.clientX, y: e.clientY })}
-                          />
+                          <MeasuredBlock onHeight={h => setVersionBlockHeight(unit.groupId!, h)}>
+                            <CompactVersionRows
+                              versions={unit.versions}
+                              playlistTracks={playlistTrackBySong}
+                              layout="desktop"
+                              gridCols={gridCols}
+                              selectMode={selectMode}
+                              rowHeight={TRACK_ROW_H}
+                              onPlay={track => playCompactVersion(track, lead)}
+                              onMenu={(track, songId, e) => setTrackMenu({ track, songId, x: e.clientX, y: e.clientY })}
+                            />
+                          </MeasuredBlock>
                         )}
                       </div>
                     )
@@ -2708,12 +2952,18 @@ export default function PlaylistsView(): JSX.Element {
               displayTracks.length === 0 ? (
                 <p className="text-text-muted text-sm text-center py-8">No tracks match "{search}"</p>
               ) : (
-                <div className={`grid gap-4 pt-1 ${rowsCascade ? 'rows-cascade' : ''}`} style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))' }}>
+                // 4px top inset, the old pt-1 (absolute children ignore padding).
+                // 1.5rem sides match the header's px-6, so the cards line up with it.
+                <div ref={setTrackGridWrapEl} style={{ height: trackGridHeight + 4, position: 'relative' }}>
+                <div ref={setTrackGridEl} className={`grid gap-4 ${rowsCascade ? 'rows-cascade' : ''}`}
+                  style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(9.5rem, 1fr))', position: 'absolute', left: '1.5rem', right: '1.5rem', top: 4 + gridRowStart * trackGridStride }}>
                   {/* Drag-to-reorder mirrors the list view: idx doubles as both
                       the original playlist index and the displayTracks index
                       because dragEnabled only allows dragging when there's no
-                      search/sort applied, so the two orders are identical. */}
-                  {displayTracks.map((track, idx) => {
+                      search/sort applied, so the two orders are identical.
+                      Only the visible grid rows are mounted. */}
+                  {displayTracks.slice(gridRowStart * trackGridCols, gridRowEnd * trackGridCols).map((track, sliceIdx) => {
+                    const idx = gridRowStart * trackGridCols + sliceIdx
                     const songId = track.id ? (userApi.trackIdToSongId(track.id) ?? -1) : -1
                     const isSelected = selectedTracks.has(track.id)
                     const isDragging = dragEnabled && dragIdx === idx
@@ -2739,11 +2989,12 @@ export default function PlaylistsView(): JSX.Element {
                           onLongPress={() => toggleTrackSelect(track)}
                           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setTrackMenu({ track, songId, x: e.clientX, y: e.clientY }) }}
                           onMenuButton={e => setTrackMenu({ track, songId, x: e.clientX, y: e.clientY })}
-                          onPlay={() => { if (selectMode) toggleTrackSelect(track); else playTrack(track, displayTracks) }}
+                          onPlay={() => { if (selectMode) toggleTrackSelect(track); else playTrack(track, displayTracks, null, 'playlist') }}
                         />
                       </div>
                     )
                   })}
+                </div>
                 </div>
               )
             ) : (
@@ -2767,7 +3018,8 @@ export default function PlaylistsView(): JSX.Element {
             </div>
               </>
             )}
-          </div>
+            </div>
+          </>
         )}
 
         {/* ── Track context menu ── */}
@@ -2777,7 +3029,7 @@ export default function PlaylistsView(): JSX.Element {
             onClose={() => setTrackMenu(null)}
             canEdit={canEdit}
             onInfo={() => openSongInfo(trackMenu.songId as number)}
-            onPlay={() => playTrack(trackMenu.track, displayTracks)}
+            onPlay={() => playTrack(trackMenu.track, displayTracks, null, 'playlist')}
             onAddToQueue={() => addToQueue(trackMenu.track)}
             onSelect={() => toggleTrackSelect(trackMenu.track)}
             liked={likedTrackIds.includes(trackMenu.track.id)}
@@ -2786,9 +3038,10 @@ export default function PlaylistsView(): JSX.Element {
           />
         )}
 
-        {/* ── Bulk selection action bar ── */}
+        {/* ── Bulk selection action bar ── (floats over the bottom of the
+            list; the page itself doesn't scroll) */}
         {selectMode && (
-          <div className="sticky bottom-0 sticky-dock shrink-0 z-30 px-4 pb-3 pt-1 pointer-events-none" onClick={e => e.stopPropagation()}>
+          <div className={SELECT_BAR_DOCK} onClick={e => e.stopPropagation()}>
           <div className="pointer-events-auto glass-thick glass-specular relative rounded-full pl-5 pr-2 py-2 flex items-center gap-1.5">
             <span className="text-sm text-text-primary font-medium flex-1">
               {selectedTracks.size} {selectedTracks.size === 1 ? 'track' : 'tracks'} selected
@@ -2882,7 +3135,7 @@ export default function PlaylistsView(): JSX.Element {
     const heroLight = !!heroSrc && isDarkSkin && playlistHeroEnabled
 
     return (
-      <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden pb-player" onClick={() => setShowHeroMenu(false)}>
+      <div className={DETAIL_PAGE} onClick={() => setShowHeroMenu(false)}>
         {/* Hero */}
         <div className="relative overflow-hidden px-6 pb-6 shrink-0">
           {playlistHeroEnabled && <HeroBackdrop src={heroSrc} isDarkSkin={isDarkSkin} />}
@@ -2922,9 +3175,9 @@ export default function PlaylistsView(): JSX.Element {
                 {localDurLabel && <><span>·</span><span className="flex items-center gap-1"><Clock size={12} />{localDurLabel}</span></>}
               </div>
               <div className="flex items-center gap-2 flex-wrap">
-                {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks)} />}
+                {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
                 {localQTracks.length > 1 && (
-                  <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks) }} />
+                  <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
                 )}
                 {!localRenaming && (
                   <button onClick={() => { setLocalRenameVal(localPl.name); setLocalRenaming(true) }} className={`p-2.5 rounded-full text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white hover:bg-white/10' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'}`} title="Rename">
@@ -2973,22 +3226,23 @@ export default function PlaylistsView(): JSX.Element {
             <p className="text-text-muted text-xs">Add tracks from the Library tab.</p>
           </div>
         ) : (
-          <div className="px-2 pb-8">
-            <div className="grid items-center gap-3 px-4 pb-2 text-text-muted text-xs uppercase tracking-widest" style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}>
-              <span>#</span>
-              <span />
-              <span>Title</span>
-              <div className="flex justify-center"><Clock size={12} /></div>
-            </div>
+          <>
+          <div className="shrink-0 px-6 pb-2 grid items-center gap-3 text-text-muted text-xs uppercase tracking-widest" style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}>
+            <span>#</span>
+            <span />
+            <span>Title</span>
+            <div className="flex justify-center"><Clock size={12} /></div>
+          </div>
+          <div className={`${LIST_SCROLLER} px-2`} style={LIST_SCROLLER_STYLE}>
             {localTracks.map((lt, i) => {
               const qt = libTrackToTrack(lt)
               return (
                 <div key={lt.id} className="group grid items-center gap-3 px-4 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
                   style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}
-                  onDoubleClick={() => playTrack(qt, localQTracks)}
+                  onDoubleClick={() => playTrack(qt, localQTracks, null, 'playlist')}
                 >
                   <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{i + 1}</span>
-                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks)}>
+                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks, null, 'playlist')}>
                     <Play size={14} fill="currentColor" />
                   </button>
                   <div className="w-10 h-10 rounded-md overflow-hidden shrink-0">
@@ -3005,6 +3259,7 @@ export default function PlaylistsView(): JSX.Element {
               )
             })}
           </div>
+          </>
         )}
       </div>
     )
@@ -3014,6 +3269,7 @@ export default function PlaylistsView(): JSX.Element {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player" onClick={() => { setCardMenu(null); setFolderMenu(null) }}>
+      {collabDialogs}
       <div className="px-6 pt-6 pb-10">
         <div className="flex items-center justify-between mb-7">
           <div>
@@ -3034,6 +3290,7 @@ export default function PlaylistsView(): JSX.Element {
                   items={[
                     { icon: ListMusic, label: 'Playlist', onSelect: () => setCreating(true) },
                     { icon: FolderPlus, label: 'Folder', onSelect: () => { setCreatingFolder(true); setNewFolderName('') } },
+                    { icon: UserPlus, label: 'Join with a link', hint: "Join someone's collaborative playlist from their invite link", onSelect: () => setJoinToken('') },
                   ]}
                 />
               )}
@@ -3097,7 +3354,7 @@ export default function PlaylistsView(): JSX.Element {
                       tracks={pv.tracks}
                       loading={pv.loading}
                       onClose={() => setExpandedKey(null)}
-                      onPlayTrack={t => playTrack(t, pv.tracks)}
+                      onPlayTrack={t => playTrack(t, pv.tracks, null, 'playlist')}
                       onTrackContextMenu={openTrackMenu}
                       onOpenFull={() => { setExpandedKey(null); setShowLiked(true) }}
                     />
@@ -3105,6 +3362,23 @@ export default function PlaylistsView(): JSX.Element {
                 }
               })(),
             },
+            ...(grailCount > 0 ? [{
+              key: 'grails',
+              panel: null,
+              tile: (
+                <button
+                  key="grails"
+                  onClick={() => { useGrailsStore.getState().setTab('mine'); setActiveView('grails') }}
+                  className="group text-left cursor-pointer"
+                >
+                  <div className="aspect-square rounded-2xl bg-gradient-to-br from-amber-400/50 to-amber-400/10 flex items-center justify-center mb-2.5 shadow-md group-hover:shadow-xl group-hover:-translate-y-1 transition-all duration-200">
+                    <Trophy size={44} className="text-amber-300" fill="currentColor" />
+                  </div>
+                  <p className="text-text-primary text-sm font-semibold truncate">Your Grails</p>
+                  <p className="text-text-muted text-xs mt-0.5">{grailCount} {grailCount === 1 ? 'song' : 'songs'}</p>
+                </button>
+              ),
+            }] : []),
             ...folderTileEntries(false),
             ...ungroupedApi.map(p => apiEntry(p)),
           ], mainGridCols)}
@@ -3268,7 +3542,7 @@ export default function PlaylistsView(): JSX.Element {
           onClose={() => setTrackMenu(null)}
           canEdit={canEdit}
           onInfo={() => trackMenu.songId != null && openSongInfo(trackMenu.songId)}
-          onPlay={() => playTrack(trackMenu.track, expandedTracks)}
+          onPlay={() => playTrack(trackMenu.track, expandedTracks, null, 'playlist')}
           onPlayNext={() => playNext(trackMenu.track)}
           onAddToQueue={() => addToQueue(trackMenu.track)}
           liked={likedTrackIds.includes(trackMenu.track.id)}

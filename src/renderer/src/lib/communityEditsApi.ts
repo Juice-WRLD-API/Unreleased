@@ -1,7 +1,7 @@
 // Community remixes and edits (backend docs/23-community-edits.md). Anyone
 // signed in can send one in; managers of the primary channel and admins
 // approve it into the community channel in Files, at
-// Remixes & Edits/Community-Made/<uuid>/edit.<ext>.
+// Remixes & Edits/Community-Made/<uuid>/<title>.<ext>.
 //
 // The server turns away a file that is too much like one it already has (409)
 // and says which one, so the app can send the user there instead.
@@ -173,6 +173,28 @@ export function submitCommunityEdit(
 /** Your own submissions, newest first. */
 export async function listMyCommunityEdits(params: CommunityEditListParams = {}): Promise<CommunityEditPage> {
   return authedRequest<CommunityEditPage>(listUrl(BASE, params), { method: 'GET' }, getToken())
+}
+
+export interface PublicCommunityEditParams {
+  /** Backend kinds (`remix`, `stem_edit`, `studio_edit`, `remaster`, `other`). */
+  kinds?: string[]
+  /** Internal song id. */
+  song?: number
+  q?: string
+  limit?: number
+  offset?: number
+  signal?: AbortSignal
+}
+
+/** Everyone's approved edits, most recently approved first. No sign-in needed. */
+export async function listPublicCommunityEdits(params: PublicCommunityEditParams = {}): Promise<CommunityEditPage> {
+  const url = new URL(`${BASE}/public/`)
+  if (params.kinds?.length) url.searchParams.set('kind', params.kinds.join(','))
+  if (params.song != null) url.searchParams.set('song', String(params.song))
+  if (params.q?.trim()) url.searchParams.set('q', params.q.trim())
+  if (params.limit != null) url.searchParams.set('limit', String(params.limit))
+  if (params.offset) url.searchParams.set('offset', String(params.offset))
+  return authedRequest<CommunityEditPage>(url.toString(), { method: 'GET', signal: params.signal }, getToken())
 }
 
 export async function getMyCommunityEdit(id: number): Promise<CommunityEdit> {

@@ -2,8 +2,8 @@ import { apiFetch, apiUrl, titleVariants, resolveSessionEditSource, OMIT_BULK, p
 import { apiRequest } from './apiClient'
 import { createTtlCache } from './ttlCache'
 import { peekActiveChannel } from './activeChannelState'
-import { peekSessionEditLink, setSessionEditLink, setSessionEditLinksCache, sessionEditSongId, sessionEditPlaceholder, isSessionEditPlaceholder } from './sessionEditLinksMirror'
-import { peekSessionEditOverride } from './sessionEditOverrides'
+import { peekSessionEditLink, setSessionEditLink, setSessionEditLinksCache, sessionEditSongId, sessionEditPlaceholder, isSessionEditPlaceholder, sessionEditLinkSongForPath } from './sessionEditLinksMirror'
+import { peekSessionEditOverride, sessionEditOverrideSongForPath } from './sessionEditOverrides'
 
 export interface SessionEditFile {
   name: string
@@ -199,6 +199,22 @@ async function lookupSessionEdit(songId: number, channel: string): Promise<Sessi
     if (link) return link
   }
   return null
+}
+
+/** The session song a session edit file stands for, so playing the file
+ *  from Files, Community works or a playlist counts as a play of that song
+ *  (Wrapped, play counts). The user's own link wins, then a link this
+ *  session already looked up, then the file's name matched the way
+ *  buildLinkMap matches it. Null for anything else. */
+export async function sessionEditSongForFile(path: string, channel = ''): Promise<number | null> {
+  const linked = sessionEditOverrideSongForPath(path) ?? sessionEditLinkSongForPath(path, channel)
+  if (linked != null) return linked
+  if (!path.toLowerCase().startsWith(SESSION_EDITS_PREFIX) || !AUDIO_FILE.test(path)) return null
+  const stem = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
+  const norm = normalizeSongTitle(stripSessionEditSuffix(stem))
+  if (!norm) return null
+  const { primary, alt } = await loadSessionEditMatches()
+  return (primary.get(norm) ?? alt.get(norm))?.id ?? null
 }
 
 /** The stream URL for a `sessionedit://<id>` marker, or null if it hasn't been looked up yet. */

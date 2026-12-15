@@ -10,6 +10,7 @@ import { apiRequest, authedRequest, authHeaders, cacheDelete, defaultParseError 
 import { IS_NATIVE_APP, shareOrigin } from './platform'
 import type { ApiRequestOptions } from './apiClient'
 import { cacheGet, cacheHas, cacheSet } from './apiCache'
+import { getPlaylistRecord as getOfflinePlaylistRecord, getPlaylistRecords as getOfflinePlaylistRecords } from './offlineStore'
 import type { Skin } from './skins'
 import type { GifResult } from './gifApi'
 import type { TierlistSummary } from './tierlistApi'
@@ -19,6 +20,10 @@ const ACCOUNT_BASE = routeUrl('/accounts')
 const LIBRARY_BASE = routeUrl('/library')
 const ME_URL = `${ACCOUNT_BASE}/account/me/`
 const PLAYLISTS_URL = `${LIBRARY_BASE}/playlists/?omit_cover_image=true&include_items=true`
+// What getPlaylists actually asks for: collaborative=1 adds the playlists the
+// account collaborates on. The cache stays under PLAYLISTS_URL so copies saved
+// before collaborators existed still paint the first launch.
+const PLAYLISTS_FETCH_URL = `${PLAYLISTS_URL}&collaborative=1`
 const FAVORITES_URL = `${LIBRARY_BASE}/favorites/`
 const TOKEN_KEY = 'unreleased:authToken'
 
@@ -32,21 +37,46 @@ export interface AccountUser {
   // see Username + Password Auth docs). discord_username is empty for the
   // latter, so this is the fallback wherever a handle must never be blank.
   username?: string
+  // false while `username` is still the `discord_<id>` placeholder. Optional:
+  // older servers and cached profiles omit these sign-in fields.
+  username_chosen?: boolean
+  has_password?: boolean
+  username_changed_at?: string | null
+  // When the next rename is allowed; null when it is allowed now.
+  username_next_change_at?: string | null
   discord_avatar: string
   avatar?: string
   bio?: string
   public_play_history?: boolean
   public_playlists?: boolean
   public_now_playing?: boolean
+  // Trusted accounts only: kept off the Community page's contributors board
+  // and pending-edit author lines. Older servers omit it.
+  hidden_from_community?: boolean
   now_playing?: NowPlayingState | Record<string, never>
+  // Retired roles. The server reports both true for anyone who can propose
+  // (for older app versions); gate on canPropose()/isTrusted() instead.
   is_editor: boolean
   is_contributor: boolean
+  // Anyone signed in and not blocked can propose edits; only trusted accounts
+  // (managers anywhere, administrators) review them. Older servers and cached
+  // profiles omit these, so read them through canPropose()/isTrusted().
+  can_propose?: boolean
+  is_trusted?: boolean
+  proposals_blocked?: boolean
+  proposals_blocked_reason?: string
   // Optional: the API only started returning this with the manager role, so
   // older responses and anything replayed from cache simply omit it.
+  // The UI calls it "Trusted".
   is_manager?: boolean
   // Grants News write access (create/edit-own/delete-own posts) - separate
   // from is_editor. Admins can write News regardless of this flag.
   is_news?: boolean
+  // Artist: uploads cover art straight into `Cover Arts/<artist_folder>/` in
+  // the community channel (lib/artistCoversApi). Admin-granted; not implied by
+  // administrator. Older servers omit both.
+  is_artist?: boolean
+  artist_folder?: string
   // Donor priority (see docs/content.tsx "Donor Priority API") - admin-granted
   // only, never PATCHable. donor_since is null while is_donor is false.
   is_donor?: boolean
@@ -81,6 +111,10 @@ export interface UserSettings {
   muted_user_ids?: number[]
   /** Active theme/skin id. */
   theme?: string
+  /** Set once this account has been moved to the WRLD skin (the one-time
+   *  switch in useStore's `initialTheme`), so another device doesn't move it
+   *  again over a skin picked since. */
+  wrld_skin_applied?: boolean
 
   // ── Appearance ──────────────────────────────────────────────────────────
   custom_skins?: Skin[]
@@ -111,6 +145,7 @@ export interface UserSettings {
   // ── Navigation/layout ───────────────────────────────────────────────────
   nav_order?: ViewType[]
   nav_visibility?: Record<string, boolean>
+  side_nav_hidden?: Record<string, boolean>
   nav_control_order?: string[]
   nav_control_visibility?: Record<string, boolean>
   home_section_visibility?: Record<string, boolean>
@@ -122,6 +157,7 @@ export interface UserSettings {
   pause_fade_enabled?: boolean
   prefer_og_version?: boolean
   rotate_suggested_covers?: boolean
+  rate_prompts?: boolean
   /** Era name → cover pointer (URL or storage path) replacing that era's
    *  shared placeholder on its unreleased songs. */
   era_covers?: Record<string, string>
@@ -196,27 +232,46 @@ export function channelMembership(
   return null
 }
 
-// The global is_editor/is_contributor/is_manager booleans are an unscoped
-// grant that predates per-channel memberships - but the backend only ever
-// honours it on the *primary* channel (legacy accounts never got a membership
-// row, so their global flag has to keep covering the one channel that existed
-// before channels did). On any other channel, the global flag alone isn't
-// enough - the account needs an explicit membership row for that channel, or
+/** Discord server people contact to become trusted. A 410 from the old
+ *  application endpoint carries the server's own `discord_url`. */
+export const DISCORD_INVITE_URL = 'https://discord.gg/jwa'
+
+/** Anyone signed in proposes edits (song data and comp files) unless an
+ *  administrator blocked them. Older servers omit `can_propose`: treat a
+ *  signed-in account as able to propose. */
+export function canPropose(account: AccountUser | null | undefined): boolean {
+  if (!account) return false
+  if (account.is_administrator) return true
+  if (account.proposals_blocked) return false
+  return account.can_propose ?? true
+}
+
+/** Trusted accounts approve proposals and change catalogue data directly.
+ *  Trusted is the manager role, on any channel, or administrator. */
+export function isTrusted(account: AccountUser | null | undefined): boolean {
+  if (!account) return false
+  if (account.is_trusted !== undefined) return account.is_trusted
+  return !!(account.is_administrator || account.is_manager || account.memberships?.some((m) => m.is_manager))
+}
+
+// The editor and contributor roles are retired: proposing is open to anyone
+// who canPropose. These keep their old names and channel parameters because
+// so many views gate their propose actions on them; review rights are
+// isChannelManager/isTrusted, never these.
+export function isChannelEditor(account: AccountUser | null, _slug?: string | null, _isPrimary = true): boolean {
+  return canPropose(account)
+}
+
+export function isChannelContributor(account: AccountUser | null, _slug?: string | null, _isPrimary = true): boolean {
+  if (!CONTRIBUTOR_ENABLED) return false
+  return canPropose(account)
+}
+
+// The global is_manager boolean is an unscoped grant that predates per-channel
+// memberships - but the backend only ever honours it on the *primary* channel.
+// On any other channel the account needs a membership row with is_manager, or
 // admin. `isPrimary` defaults true so call sites that can't yet determine it
 // (e.g. before the channel list has loaded) keep the old, safe behavior.
-export function isChannelEditor(account: AccountUser | null, slug: string | null | undefined, isPrimary = true): boolean {
-  if (account?.is_administrator) return true
-  if (account?.is_editor && isPrimary) return true
-  return !!channelMembership(account, slug)?.is_editor
-}
-
-export function isChannelContributor(account: AccountUser | null, slug: string | null | undefined, isPrimary = true): boolean {
-  if (!CONTRIBUTOR_ENABLED) return false
-  if (account?.is_administrator) return true
-  if (account?.is_contributor && isPrimary) return true
-  return !!channelMembership(account, slug)?.is_contributor
-}
-
 export function isChannelManager(account: AccountUser | null, slug: string | null | undefined, isPrimary = true): boolean {
   if (account?.is_administrator) return true
   if (account?.is_manager && isPrimary) return true
@@ -243,7 +298,26 @@ export interface FavoriteEntry {
   created_at: string
 }
 
-export interface PlaylistSummary {
+/** The owner or a collaborator of a playlist. `avatar` is a URL or "" in list
+ *  and detail payloads; the collaborators endpoint also sends data-URI avatars. */
+export interface PlaylistPerson {
+  id: number
+  display_name: string
+  avatar: string
+}
+
+/** Fields collaborative playlists add to list and detail payloads. Absent on
+ *  older servers, where every playlist is the caller's own. */
+export interface PlaylistCollaboration {
+  owner?: PlaylistPerson
+  /** False on a playlist the account collaborates on rather than owns. */
+  is_owner?: boolean
+  /** The invite link is on, or someone has joined. */
+  collaborative?: boolean
+  collaborators?: PlaylistPerson[]
+}
+
+export interface PlaylistSummary extends PlaylistCollaboration {
   id: number
   name: string
   description: string | null
@@ -280,6 +354,8 @@ export interface PlaylistItemEntry {
   title?: string
   position: number
   added_at: string
+  /** Who added it. Null for entries from before collaborative playlists. */
+  added_by?: { id: number; display_name: string } | null
 }
 
 /** Body for POST /library/playlists/{id}/items/ - one of the four sources. */
@@ -289,7 +365,7 @@ export type PlaylistEntryInput =
   | { source: 'donor'; file_id: string; title?: string }
   | { source: 'local'; local_id: string; title?: string }
 
-export interface PlaylistDetail {
+export interface PlaylistDetail extends PlaylistCollaboration {
   id: number
   name: string
   description: string | null
@@ -308,8 +384,12 @@ export interface PublicProfile {
   display_name: string
   avatar: string
   bio: string
+  // The retired roles, kept for profiles that held them.
   is_editor: boolean
   is_contributor: boolean
+  /** Approves proposals (manager anywhere, or administrator). Older servers omit it. */
+  is_trusted?: boolean
+  is_artist?: boolean
   is_donor: boolean
   donor_since: string | null
   public_play_history: boolean
@@ -510,11 +590,68 @@ export async function registerAccount(payload: {
   username: string
   password: string
   display_name?: string
+  turnstile_token?: string
 }): Promise<{ token: string; user: AccountUser }> {
   return request(`${ACCOUNT_BASE}/auth/register/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   }, false)
+}
+
+export interface SignupChallenge {
+  required: boolean
+  site_key: string
+}
+
+/** Whether sign-up asks for the Cloudflare check. An older server has no
+ *  such endpoint; that counts as not required. */
+export async function getSignupChallenge(): Promise<SignupChallenge> {
+  try {
+    return await request<SignupChallenge>(`${ACCOUNT_BASE}/auth/challenge/config/`, {}, false)
+  } catch {
+    return { required: false, site_key: '' }
+  }
+}
+
+/** The page the sign-up form frames for the check; it posts its token back. */
+export function signupChallengeUrl(): string {
+  return `${ACCOUNT_BASE}/auth/challenge/`
+}
+
+export interface UsernameCheck {
+  username: string
+  available: boolean
+  reason: string | null
+}
+
+/** Live availability check for the sign-up and rename forms (no auth). */
+export async function checkUsername(username: string): Promise<UsernameCheck> {
+  const url = new URL(`${ACCOUNT_BASE}/auth/username-available/`)
+  url.searchParams.set('username', username)
+  return request(url.toString(), { method: 'GET' }, false)
+}
+
+/** Pick a username (Discord accounts start without one) or change it; once every 14 days. */
+export async function changeUsername(username: string): Promise<AccountUser> {
+  const result = await request<AccountUser>(`${ACCOUNT_BASE}/account/username/`, {
+    method: 'POST',
+    body: JSON.stringify({ username }),
+  })
+  cacheSet(ME_URL, result)
+  return result
+}
+
+/** Add a first password (no current one needed) or change it. A change signs other devices out. */
+export async function changePassword(payload: {
+  new_password: string
+  current_password?: string
+}): Promise<{ user: AccountUser; signed_out: number }> {
+  const result = await request<{ user: AccountUser; signed_out: number }>(`${ACCOUNT_BASE}/account/password/`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  cacheSet(ME_URL, result.user)
+  return result
 }
 
 export async function passwordLogin(payload: {
@@ -542,7 +679,10 @@ export type LoginApprovalPoll =
 
 export interface PendingLoginApproval {
   id: string
-  code: string
+  /** Null when the server wants the approving device to type the code in
+   *  (code_required) instead of comparing it on screen. */
+  code: string | null
+  code_required?: boolean
   ip: string | null
   user_agent: string
   created_at: string
@@ -567,8 +707,11 @@ export async function listLoginApprovals(): Promise<PendingLoginApproval[]> {
   return request(`${ACCOUNT_BASE}/account/login-approvals/`, { method: 'GET' })
 }
 
-export async function decideLoginApproval(id: string, decision: 'approve' | 'deny'): Promise<void> {
-  await request(`${ACCOUNT_BASE}/account/login-approvals/${id}/${decision}/`, { method: 'POST' })
+export async function decideLoginApproval(id: string, decision: 'approve' | 'deny', code?: string): Promise<void> {
+  await request(`${ACCOUNT_BASE}/account/login-approvals/${id}/${decision}/`, {
+    method: 'POST',
+    ...(code ? { body: JSON.stringify({ code }) } : {}),
+  })
 }
 
 export async function logout(): Promise<void> {
@@ -641,6 +784,7 @@ export async function updatePrivacySettings(payload: {
   public_play_history?: boolean
   public_playlists?: boolean
   public_now_playing?: boolean
+  hidden_from_community?: boolean
 }): Promise<AccountUser> {
   const url = `${ACCOUNT_BASE}/account/me/`
   const result = await request<AccountUser>(url, {
@@ -732,12 +876,33 @@ export async function removeFavorite(songId: number): Promise<void> {
 // the next launch paints the playlists and their tracks from it at once (see
 // peekCachedPlaylists).
 export async function getPlaylists(): Promise<PlaylistSummary[]> {
-  const rows = await request<PlaylistRow[]>(withoutLyricsParam(PLAYLISTS_URL), {
-    method: 'GET',
-    transform: (r) => r.map(detailWithoutLyrics),
-  }, true, PLAYLISTS_URL)
+  let rows: PlaylistRow[]
+  try {
+    rows = await request<PlaylistRow[]>(withoutLyricsParam(PLAYLISTS_FETCH_URL), {
+      method: 'GET',
+      transform: (r) => r.map(detailWithoutLyrics),
+    }, true, PLAYLISTS_URL)
+  } catch (err) {
+    // No network and no cached list: the downloaded playlists still open.
+    const saved = await offlinePlaylistRows().catch(() => [])
+    if (!saved.length) throw err
+    rows = saved
+  }
   slimCachedDetailsOnce(rows)
   return seedPlaylistRows(rows)
+}
+
+// Playlists downloaded for offline use (lib/offlineDownloads), as the rows
+// the list endpoint returns - the last line of defence when both the network
+// and the localStorage cache come up empty.
+async function offlinePlaylistRows(): Promise<PlaylistRow[]> {
+  const records = await getOfflinePlaylistRecords()
+  return records
+    .filter((r) => r.detail != null)
+    .map((r) => {
+      const d = r.detail as PlaylistDetail
+      return { ...d, track_count: d.items?.length ?? 0 } as PlaylistRow
+    })
 }
 
 type PlaylistRow = PlaylistSummary & { items?: PlaylistItemEntry[] }
@@ -857,10 +1022,13 @@ export async function createPlaylist(
   name: string,
   opts?: { description?: string | null; song_ids?: number[]; cover_image?: string | null; is_public?: boolean }
 ): Promise<PlaylistDetail> {
-  return request(`${LIBRARY_BASE}/playlists/`, {
+  const songIds = opts?.song_ids ? [...new Set(opts.song_ids)] : undefined
+  const created = await request<PlaylistDetail>(`${LIBRARY_BASE}/playlists/`, {
     method: 'POST',
-    body: JSON.stringify({ name, ...opts }),
+    body: JSON.stringify({ name, ...opts, ...(songIds ? { song_ids: songIds.slice(0, PLAYLIST_ADD_CHUNK) } : {}) }),
   })
+  if (!songIds || songIds.length <= PLAYLIST_ADD_CHUNK) return created
+  return addSongsToPlaylist(created.id, songIds.slice(PLAYLIST_ADD_CHUNK))
 }
 
 // ── Image compression (canvas → JPEG, max 400px / ~200 KB) ─────────────────
@@ -958,11 +1126,15 @@ export function getPlaylist(id: number): Promise<PlaylistDetail> {
   }
   const p = request<PlaylistDetail>(withoutLyricsParam(url), { transform: detailWithoutLyrics, parseError }, true, url)
     .then((result) => storePlaylistDetail(id, result))
-    .catch((err) => {
+    .catch(async (err) => {
       if (notFound) {
         forgetPlaylist(id)
         playlistGoneListeners.forEach((fn) => fn(id))
+        throw err
       }
+      // No network and no cached copy: a downloaded playlist still opens.
+      const saved = await getOfflinePlaylistRecord(id).catch(() => null)
+      if (saved?.detail) return storePlaylistDetail(id, saved.detail as PlaylistDetail)
       throw err
     })
     .finally(() => playlistDetailInFlight.delete(id))
@@ -1053,6 +1225,9 @@ export async function setPlaylistCoverBase64(id: number, b64: string): Promise<v
 export async function deletePlaylist(id: number): Promise<void> {
   await request(`${LIBRARY_BASE}/playlists/${id}/`, { method: 'DELETE' })
   forgetPlaylist(id)
+  // Same as finding it gone on the server: the list drops it, and so does
+  // its offline download.
+  playlistGoneListeners.forEach((fn) => fn(id))
 }
 
 type PlaylistItemsAddCreated = {
@@ -1099,14 +1274,20 @@ async function applyPlaylistItemsAddResponse(id: number, result: PlaylistItemsAd
 export async function addSongsToPlaylist(id: number, songIds: number[]): Promise<PlaylistDetail> {
   if (!songIds.length) return playlistDetailCache.get(id) ?? getPlaylist(id)
   const unique = [...new Set(songIds)]
-  const result = await request<PlaylistItemsAddResponse>(`${LIBRARY_BASE}/playlists/${id}/items/`, {
-    method: 'POST',
-    body: JSON.stringify({ song_ids: unique }),
-  })
-  const stored = await applyPlaylistItemsAddResponse(id, result)
+  let detail: PlaylistDetail | undefined
+  for (let i = 0; i < unique.length; i += PLAYLIST_ADD_CHUNK) {
+    const result = await request<PlaylistItemsAddResponse>(`${LIBRARY_BASE}/playlists/${id}/items/`, {
+      method: 'POST',
+      body: JSON.stringify({ song_ids: unique.slice(i, i + PLAYLIST_ADD_CHUNK) }),
+    })
+    detail = await applyPlaylistItemsAddResponse(id, result)
+  }
   if (IS_NATIVE_APP) void import('../store/useStore').then(({ useStore }) => useStore.getState().autoDownloadIfOffline(id, unique)).catch(console.error)
-  return stored
+  return detail as PlaylistDetail
 }
+
+/** The server takes at most this many song ids per add (backend library/views.py). */
+const PLAYLIST_ADD_CHUNK = 500
 
 export async function addToPlaylist(id: number, songId: number): Promise<PlaylistDetail> {
   return addSongsToPlaylist(id, [songId])
@@ -1147,6 +1328,122 @@ export async function removeFromPlaylist(id: number, songId: number): Promise<vo
     const updated = { ...cached, items: (cached.items ?? []).filter(it => it.song?.id !== songId) }
     storePlaylistDetail(id, updated)
   }
+}
+
+// ── Collaborative playlists ─────────────────────────────────────────────────
+// The owner shares an invite link; whoever opens it while signed in joins as a
+// collaborator and can add, remove and reorder entries. Name, description,
+// cover, visibility and deleting stay with the owner. Backend:
+// docs/05-playlists.md, "Collaborative playlists".
+
+export interface PlaylistCollaborators {
+  owner: PlaylistPerson
+  collaborators: (PlaylistPerson & { added_at: string })[]
+  is_owner: boolean
+  /** Only in the owner's copy; null while invites are off. */
+  invite_token: string | null
+}
+
+export interface PlaylistInvitePreview {
+  id: number
+  name: string
+  description: string
+  cover_image?: string | null
+  cover_image_url?: string | null
+  track_count: number
+  owner: PlaylistPerson
+  collaborator_count: number
+  is_owner: boolean
+  is_member: boolean
+}
+
+/** Whether the account owns this playlist. Older servers send no is_owner and
+ *  only ever list the caller's own playlists. */
+export function ownsPlaylist(p: PlaylistCollaboration | null | undefined): boolean {
+  return p?.is_owner !== false
+}
+
+export function playlistInviteUrl(token: string): string {
+  return `${shareOrigin()}/playlists/join/${token}`
+}
+
+/** The token from an invite link (or a bare token), or '' when there is none. */
+export function playlistInviteTokenFrom(text: string): string {
+  const trimmed = text.trim()
+  const match = /\/playlists\/join\/([A-Za-z0-9_-]{8,64})/.exec(trimmed)
+  if (match) return match[1]
+  return /^[A-Za-z0-9_-]{8,64}$/.test(trimmed) ? trimmed : ''
+}
+
+// Data-URI avatars run up to 500 KB, too big for the cached playlist copies.
+const urlAvatar = (person: PlaylistPerson): PlaylistPerson => ({
+  id: person.id,
+  display_name: person.display_name,
+  avatar: /^https?:/i.test(person.avatar || '') ? person.avatar : '',
+})
+
+/** Keeps the cached detail's people in step after a change to them. */
+function applyCollaborators(id: number, data: PlaylistCollaborators): PlaylistCollaborators {
+  const cached = playlistDetailCache.get(id)
+  if (cached) {
+    const collaborators = data.collaborators.map(urlAvatar)
+    const collaborative = data.is_owner ? (!!data.invite_token || collaborators.length > 0) : true
+    storePlaylistDetail(id, { ...cached, owner: urlAvatar(data.owner), collaborators, collaborative })
+  }
+  return data
+}
+
+export async function getPlaylistCollaborators(id: number): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/collaborators/`)
+  return applyCollaborators(id, data)
+}
+
+/** Turns the invite link on (owner only). `rotate` replaces it, so the old
+ *  link stops working. */
+export async function enablePlaylistInvite(id: number, rotate = false): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/invite/`, {
+    method: 'POST',
+    body: JSON.stringify(rotate ? { rotate: true } : {}),
+  })
+  return applyCollaborators(id, data)
+}
+
+/** Turns the invite link off. People who already joined stay. */
+export async function disablePlaylistInvite(id: number): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/invite/`, { method: 'DELETE' })
+  return applyCollaborators(id, data)
+}
+
+/** The owner removes a collaborator. To leave, use leavePlaylist. */
+export async function removePlaylistCollaborator(id: number, userId: number): Promise<PlaylistCollaborators> {
+  const data = await request<PlaylistCollaborators>(`${LIBRARY_BASE}/playlists/${id}/collaborators/${userId}/`, { method: 'DELETE' })
+  return applyCollaborators(id, data)
+}
+
+/** Stop collaborating on someone else's playlist. It drops out of the caches. */
+export async function leavePlaylist(id: number, myUserId: number): Promise<void> {
+  await request(`${LIBRARY_BASE}/playlists/${id}/collaborators/${myUserId}/`, { method: 'DELETE' })
+  forgetPlaylist(id)
+}
+
+/** Deletes an owned playlist, or leaves one the account collaborates on
+ *  (bulk "Delete" over a selection that holds both). */
+export async function deleteOrLeavePlaylist(id: number, myUserId: number | null | undefined): Promise<void> {
+  if (!ownsPlaylist(playlistDetailCache.get(id)) && myUserId != null) return leavePlaylist(id, myUserId)
+  return deletePlaylist(id)
+}
+
+/** What an invite link points at, before joining. */
+export async function getPlaylistInvite(token: string): Promise<PlaylistInvitePreview> {
+  return request<PlaylistInvitePreview>(`${LIBRARY_BASE}/playlists/join/${encodeURIComponent(token)}/`)
+}
+
+/** Join from an invite link. Joining your own playlist, or one you're already
+ *  in, changes nothing and still returns it. */
+export async function joinPlaylist(token: string): Promise<PlaylistDetail> {
+  const url = withoutLyricsParam(`${LIBRARY_BASE}/playlists/join/${encodeURIComponent(token)}/?omit_cover_image=true`)
+  const result = await request<PlaylistDetail>(url, { method: 'POST', body: '{}', transform: detailWithoutLyrics })
+  return storePlaylistDetail(result.id, result)
 }
 
 export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'reversed'
@@ -1242,6 +1539,8 @@ export interface SongEditProposal {
   revised_by_admin: boolean
   original_snapshot?: Record<string, unknown>
   changed_fields?: string[]
+  /** Members backing it (docs/45-community-editing.md); older servers omit it. */
+  vote_count?: number
   editor_notes: string
   status: ProposalStatus
   reviewer_username: string | null
@@ -1253,7 +1552,7 @@ export interface SongEditProposal {
 }
 
 export type ApplicationStatus = 'pending' | 'approved' | 'rejected'
-export type ApplicationType = 'editor' | 'contributor'
+export type ApplicationType = 'editor' | 'contributor' | 'artist'
 
 export interface EditorApplication {
   id: number
@@ -1266,6 +1565,10 @@ export interface EditorApplication {
   experience: string
   motivation: string
   areas: string
+  // Artist applications only: links to their work, and the folder they asked
+  // for under Cover Arts/ (once approved, the folder they were given).
+  portfolio?: string
+  artist_folder?: string
   // Optional on the way in: applications created before contributor
   // applications existed have no type, and neither do cached rows. Read it
   // through applicationType() rather than directly.
@@ -1285,12 +1588,22 @@ export interface AdminUser {
   contributor_enabled: boolean
   manager_enabled?: boolean
   news_enabled?: boolean
+  artist_enabled?: boolean
+  artist_folder?: string
   discord_id: string
   discord_username: string
   discord_avatar: string
   otp_enabled: boolean
   auto_approve_proposals: boolean
   auto_approve_comp_proposals: boolean
+  // Blocked from proposing, with the reason shown to them. Older servers omit these.
+  proposals_blocked?: boolean
+  proposals_blocked_reason?: string
+  proposals_blocked_at?: string | null
+  is_trusted?: boolean
+  // False while the username is the discord_<id> placeholder. Older servers omit both.
+  username_chosen?: boolean
+  has_password?: boolean
   date_joined: string
   last_login: string | null
   proposal_count: number
@@ -1311,39 +1624,34 @@ export interface OtpSetupPayload {
 /** Editor was the only kind of application until contributor applications
  *  shipped, so an untyped row is an editor row. */
 export function applicationType(app: Pick<EditorApplication, 'application_type'> | null | undefined): ApplicationType {
-  return app?.application_type === 'contributor' ? 'contributor' : 'editor'
+  const type = app?.application_type
+  return type === 'contributor' || type === 'artist' ? type : 'editor'
 }
 
-/** The caller's application *of one kind*.
- *
- *  `type` is sent as a query param for a backend that can narrow, and the
- *  result is filtered client-side regardless - the endpoint historically
- *  returned "the" single application, and a page that blocks on the wrong kind
- *  strands the user (an editor rejection is not a reason to refuse a
- *  contributor application, and vice versa). Filtering here means the worst
- *  case is an apply form whose POST fails with the server's own message,
- *  rather than a dead end with no controls. */
-export async function getMyApplication(type?: ApplicationType, channel?: string): Promise<{ application: EditorApplication | null }> {
+/** The caller's latest artist cover-folder application. Editor and contributor
+ *  applications are closed (the server answers 410): anyone signed in
+ *  proposes, and trusted reviewers are picked by the team on Discord. */
+export async function getMyApplication(): Promise<{ application: EditorApplication | null }> {
   const url = new URL(`${ACCOUNT_BASE}/application/`)
-  if (type) url.searchParams.set('type', type)
-  if (channel) url.searchParams.set('channel', channel)
+  url.searchParams.set('type', 'artist')
   const res = await request<{ application: EditorApplication | null }>(url.toString(), { method: 'GET' })
-  if (type && res.application && applicationType(res.application) !== type) return { application: null }
+  if (res.application && applicationType(res.application) !== 'artist') return { application: null }
   return res
 }
 
+/** Apply for an artist cover folder (the only application left). */
 export async function submitApplication(payload: {
   display_name?: string
   contact?: string
   experience?: string
   motivation: string
   areas?: string
-  application_type?: ApplicationType
-  channel?: string
+  portfolio?: string
+  artist_folder?: string
 }): Promise<EditorApplication> {
   return request(`${ACCOUNT_BASE}/application/`, {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ ...payload, application_type: 'artist' }),
   })
 }
 
@@ -1501,7 +1809,7 @@ export async function resubmitProposal(p: SongEditProposal): Promise<SongEditPro
   return made
 }
 
-export async function getLeaderboard(): Promise<Array<{
+export interface LeaderboardRow {
   rank: number
   user_id: number
   username: string
@@ -1509,8 +1817,12 @@ export async function getLeaderboard(): Promise<Array<{
   discord_avatar: string
   approved_count: number
   badges: EditorBadgeAward[]
-}>> {
-  return request(`${ACCOUNT_BASE}/editor/leaderboard/`, { method: 'GET' })
+}
+
+/** Approved-edit leaderboard. `week` counts only the last seven days
+ *  (backend docs/45-community-editing.md). */
+export async function getLeaderboard(range?: 'week'): Promise<LeaderboardRow[]> {
+  return request(`${ACCOUNT_BASE}/editor/leaderboard/${range ? `?range=${range}` : ''}`, { method: 'GET' })
 }
 
 
@@ -1582,6 +1894,8 @@ export async function adminListApplications(statusFilter?: ApplicationStatus): P
 export async function adminReviewApplication(id: number, payload: {
   action: 'approve' | 'reject'
   review_notes?: string
+  /** Artist applications: the folder to give, instead of the one they asked for. */
+  artist_folder?: string
 }): Promise<EditorApplication> {
   return request(`${ACCOUNT_BASE}/admin/applications/${id}/review/`, {
     method: 'POST',
@@ -1589,8 +1903,8 @@ export async function adminReviewApplication(id: number, payload: {
   })
 }
 
-export async function adminUserCounts(): Promise<{ total: number; editors: number; managers: number; applicants: number }> {
-  const data = await request<{ total: number; editors: number; managers: number; applicants: number }>(`${ACCOUNT_BASE}/admin/users/?counts=1`, { method: 'GET' })
+export async function adminUserCounts(): Promise<{ total: number; editors: number; managers: number; applicants: number; blocked?: number }> {
+  const data = await request<{ total: number; editors: number; managers: number; applicants: number; blocked?: number }>(`${ACCOUNT_BASE}/admin/users/?counts=1`, { method: 'GET' })
   // Older servers ignore counts and return the full list. Don't treat that as totals.
   if (Array.isArray(data)) throw new Error('User counts require an updated server')
   return data
@@ -1611,13 +1925,40 @@ export async function adminUpdateUser(userId: number, payload: {
   contributor_enabled?: boolean
   manager_enabled?: boolean
   news_enabled?: boolean
+  artist_enabled?: boolean
+  /** Folder name under Cover Arts/. Renaming one that holds covers moves them. */
+  artist_folder?: string
   is_active?: boolean
   auto_approve_proposals?: boolean
   auto_approve_comp_proposals?: boolean
+  /** Stop (or allow again) this account proposing edits. */
+  proposals_blocked?: boolean
+  /** Shown to the user while blocked. */
+  proposals_blocked_reason?: string
 }): Promise<AdminUser> {
   return request(`${ACCOUNT_BASE}/admin/users/${userId}/`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  })
+}
+
+export interface AdminPasswordReset {
+  user: AdminUser
+  /** Sessions of theirs that were ended. */
+  signed_out: number
+  /** The generated password, returned only this once; null when one was given. */
+  temporary_password: string | null
+}
+
+/** Set a new password on someone else's account and sign them out
+ *  everywhere (backend docs/11-admin.md, "Reset a password"). Leave
+ *  `newPassword` out to have the server generate one. Administrators only,
+ *  signed in with a session (API keys are refused), never on administrators
+ *  or your own account. */
+export async function adminResetUserPassword(userId: number, newPassword?: string): Promise<AdminPasswordReset> {
+  return request(`${ACCOUNT_BASE}/admin/users/${userId}/password/`, {
+    method: 'POST',
+    body: JSON.stringify(newPassword ? { new_password: newPassword } : {}),
   })
 }
 
@@ -1646,6 +1987,8 @@ export interface UserApiKey {
   key_prefix: string
   scopes: ApiKeyScope[]
   is_active: boolean
+  /** Set by an administrator for bots: the key skips most rate limits. Missing on older servers. */
+  unthrottled?: boolean
   last_used_at: string | null
   created_at: string | null
 }
@@ -1689,9 +2032,9 @@ export async function deleteApiKey(id: string): Promise<void> {
 // of leading users to forms that fail on submit.
 export const CONTRIBUTOR_ENABLED = true
 
+/** Anyone who can propose: the editor role is retired (see canPropose). */
 export function isEditorAnywhere(account: AccountUser | null): boolean {
-  if (!account) return false
-  return !!account.is_editor || !!account.memberships?.some((m) => m.is_editor)
+  return canPropose(account)
 }
 
 export function isManagerAnywhere(account: AccountUser | null): boolean {
@@ -1699,41 +2042,31 @@ export function isManagerAnywhere(account: AccountUser | null): boolean {
   return !!account.is_manager || !!account.memberships?.some((m) => m.is_manager)
 }
 
+/** Anyone who can propose: the contributor role is retired (see canPropose). */
 export function isContributorAnywhere(account: AccountUser | null): boolean {
-  if (!account || !CONTRIBUTOR_ENABLED) return false
-  return !!account.is_contributor || !!account.memberships?.some((m) => m.is_contributor)
+  if (!CONTRIBUTOR_ENABLED) return false
+  return canPropose(account)
 }
 
+/** Everyone signed in has the My proposals page; trusted accounts get the
+ *  review queues on it too. */
 export function showStaffProfile(account: AccountUser | null): boolean {
-  if (!account) return false
-  return !!(account.is_administrator || isEditorAnywhere(account) || isManagerAnywhere(account) || isContributorAnywhere(account))
+  return !!account
 }
 
 export function staffProfileView(account: AccountUser | null): ViewType {
   if (!account) return 'api-tracker'
-  // Everyone with review duties lands on the editor profile - it's the personal
-  // page (your own song edits, your own comp files) and it embeds the review
-  // queue as a tab. Pointing managers straight at the review panel instead cost
-  // them any way to reach their own proposals, since this is the single profile
-  // entry in the sidebar and bottom bar. It also carries a Comp tab of its own,
-  // so contributors who also hold one of these roles lose nothing here.
-  if (account.is_administrator || isEditorAnywhere(account) || isManagerAnywhere(account)) return 'editor-profile'
-  if (isContributorAnywhere(account)) return 'contributor-profile'
+  // One page for everyone: your own song edits and comp files, plus the review
+  // queue as a tab for trusted accounts. 'contributor-profile' only survives
+  // as an old link that setActiveView sends here.
   return 'editor-profile'
 }
 
 export function staffProfileLabel(account: AccountUser | null): string {
   if (!account) return 'Profile'
   if (account.is_administrator) return 'Admin'
-  const isContributor = isContributorAnywhere(account)
-  const isEditor = isEditorAnywhere(account)
-  const isManager = isManagerAnywhere(account)
-  if (isEditor && isManager) return 'Staff'
-  if (isManager) return 'Manager'
-  if (isEditor && isContributor) return 'Staff'
-  if (isEditor) return 'Editor'
-  if (isContributor) return 'Contributor'
-  return 'Profile'
+  if (isTrusted(account)) return 'Trusted'
+  return 'My proposals'
 }
 
 function assertContributorApi(): void {

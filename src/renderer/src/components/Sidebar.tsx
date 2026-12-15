@@ -1,19 +1,23 @@
-﻿import React, { useState, useEffect } from 'react'
-import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell } from 'lucide-react'
+﻿import React, { useState, useEffect, useRef } from 'react'
+import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare, Compass } from 'lucide-react'
 import logo from '../assets/logo.png'
 import { useStore, useStorePick } from '../store/useStore'
 import { ViewType } from '../types'
 import { showStaffProfile, getToken } from '../lib/userApi'
-import { orderedNavItems, isNavItemVisible, orderedNavControls, isNavControlVisible, navTabFor, tabEntryView, type NavControlId } from '../lib/navItems'
+import { orderedNavItems, isNavItemVisible, orderedNavControls, isNavControlVisible, navTabFor, tabEntryView, sideNavSections, sideNavLayout, isSideNavLayout, rowPages, type NavControlId, type NavItemDef, type SideNavRow } from '../lib/navItems'
 import { preloadView } from '../lib/lazyViews'
 import { hasChatAccess } from '../lib/chatAccess'
 import type { PlaylistContextMenuState } from './PlaylistContextMenu'
 import { lazyOverlay } from '../lib/lazyView'
-import ContextMenu from './ContextMenu'
+import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import NavPillGrip from './NavPillGrip'
 import { accountDisplayName, initial } from '../lib/format'
 import { useSlidingIndicator } from '../hooks/useSlidingIndicator'
 import { MotionDisclosure } from './MotionDisclosure'
+import { useLiquidLens } from '../hooks/useLiquidLens'
+import { useRadioChatStore } from '../store/radioChatStore'
+
+const NAV_LENS = { bezel: 16, strength: 12, coreBlur: 14 }
 import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
 
 // Right-click only - fetched on first open rather than with the app shell.
@@ -21,15 +25,42 @@ const PlaylistContextMenu = lazyOverlay(() => import('./PlaylistContextMenu'))
 
 const LS_COLLAPSED = 'sidebar:collapsed'
 const LS_PLAYLISTS_EXPANDED = 'sidebar:playlistsExpanded'
+const LS_GROUPS_OPEN = 'sidebar:groupsOpen'
+
+// ContextMenu takes icon components; nav icons are elements. One wrapper per
+// page, made once, so the Explore menu's rows keep their icons stable.
+const menuIcons = new Map<string, React.ElementType>()
+function menuIconFor(item: NavItemDef): React.ElementType {
+  let C = menuIcons.get(item.view)
+  if (!C) {
+    const node = item.icon
+    C = function NavMenuIcon(): JSX.Element { return <span className="w-4 h-4 flex items-center justify-center shrink-0 [&>svg]:w-4 [&>svg]:h-4 [&>img]:w-4 [&>img]:h-4">{node}</span> }
+    menuIcons.set(item.view, C)
+  }
+  return C
+}
 
 export default function Sidebar(): JSX.Element {
-  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, navControlOrder, navControlVisibility, setNavControlVisible, showUploadManager, setShowUploadManager } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showUploadManager', 'setShowUploadManager')
+  const { activeView, setActiveView, openProfile, openOwnPublicProfile, openSettings, setShowDiagnostics, developerMode, account, setShowUserAuth, playlists, setPendingPlaylistId, sidebarPosition, navStyle, navOrder, setNavOrder, navVisibility, setNavItemVisible, sideNavHidden, setSideNavHidden, navControlOrder, navControlVisibility, setNavControlVisible, showUploadManager, setShowUploadManager, flatNav } = useStorePick('activeView', 'setActiveView', 'openProfile', 'openOwnPublicProfile', 'openSettings', 'setShowDiagnostics', 'developerMode', 'account', 'setShowUserAuth', 'playlists', 'setPendingPlaylistId', 'sidebarPosition', 'navStyle', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'navControlOrder', 'navControlVisibility', 'setNavControlVisible', 'showUploadManager', 'setShowUploadManager', 'flatNav')
+  // The pre-glass look (Settings → Navigation → Flat menu): a solid bar flush
+  // with the window edge and a hairline border, not an inset glass pane.
+  const flat = flatNav && navStyle !== 'pill'
+  // The docked side menu shows every page in sections; the top/bottom bar and
+  // the pill keep their short, user-ordered list plus an Explore button.
+  const sideLayout = isSideNavLayout(navStyle, sidebarPosition)
   // Counts, not the list: every progress tick replaces `uploads`, and the
   // whole menu re-rendered with it.
   const hasUploads = useStore((s) => s.uploads.length > 0)
   const activeUploadCount = useStore((s) => s.uploads.reduce((n, u) => (u.state === 'downloading' ? n + 1 : n), 0))
   const { showNotifications, setShowNotifications } = useStorePick('showNotifications', 'setShowNotifications')
   const unreadNotifications = useUnreadNotificationCount()
+  // The 999 FM chat pop-up (FmChatPopup) shares the top-right corner with
+  // Notifications and Transfers, so opening it closes them.
+  const fmChatOpen = useRadioChatStore((s) => s.popupOpen)
+  const toggleFmChat = (): void => {
+    if (!fmChatOpen) { setShowNotifications(false); setShowUploadManager(false) }
+    useRadioChatStore.getState().setPopupOpen(!fmChatOpen)
+  }
 
   const [collapsed, setCollapsed] = useState<boolean>(
     () => localStorage.getItem(LS_COLLAPSED) === 'true'
@@ -98,7 +129,7 @@ export default function Sidebar(): JSX.Element {
     e.stopPropagation()
     setNavMenu({ label, hide, x: e.clientX, y: e.clientY })
   }
-  const openNavMenu = (view: ViewType, label: string) => openHideMenu(label, () => setNavItemVisible(view, false))
+  const openNavMenu = (view: ViewType, label: string) => openHideMenu(label, () => (sideLayout ? setSideNavHidden(view, true) : setNavItemVisible(view, false)))
   const openControlMenu = (id: NavControlId, label: string) => openHideMenu(label, () => setNavControlVisible(id, false))
   const navContextMenu = navMenu && (
     <ContextMenu
@@ -125,13 +156,46 @@ export default function Sidebar(): JSX.Element {
   // items. orderedNavItems sanitizes the saved order; isNavItemVisible drops
   // web-only tabs on web and anything the user has toggled off.
   const items = orderedNavItems(navOrder, hasChatAccess(account), showStaffProfile(account)).filter((i) => isNavItemVisible(i, navVisibility, false))
+  const navOpts = { includeStaff: hasChatAccess(account), includeStaffProfile: showStaffProfile(account), isElectron: false }
+  // The side menu's sections, minus what the user hid (lib/navItems).
+  const sections = sideLayout ? sideNavSections(navOpts, sideNavHidden) : []
+  // On the bar and the pill, every page that isn't a button there, in the side
+  // menu's sections, for the Explore menu.
+  const exploreSections = sideLayout ? [] : sideNavLayout(navOpts)
+    .map((sec) => sec.rows.flatMap(rowPages).filter((i) => !items.some((b) => b.view === i.view)))
+    .filter((list) => list.length > 0)
   // Which tab reads as current - not always activeView, since some views are
-  // sub-views of a tab (the games inside Games). See navTabFor.
-  const activeTab = navTabFor(activeView)
+  // sub-views of a tab (the games inside Games), and a page reached from the
+  // Explore menu lights Explore. See navTabFor.
+  const viewTab = navTabFor(activeView)
+  const activeTab = exploreSections.some((list) => list.some((i) => i.view === viewTab)) ? 'explore' : viewTab
+
+  // Which side menu groups are open, kept per device. Landing on a page inside
+  // a closed group opens it, so the highlight has a row to sit on; closing it
+  // again afterwards sticks, and the group's own row carries the highlight.
+  const [groupsOpen, setGroupsOpen] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem(LS_GROUPS_OPEN) ?? '{}') as Record<string, boolean> } catch { return {} }
+  })
+  const setGroupOpen = (id: string, open: boolean): void => {
+    setGroupsOpen((m) => {
+      const next = { ...m, [id]: open }
+      try { localStorage.setItem(LS_GROUPS_OPEN, JSON.stringify(next)) } catch {}
+      return next
+    })
+  }
+  const activeGroup = sections.flatMap((sec) => sec.rows).find((r) => r.kind === 'group' && r.items.some((i) => i.view === viewTab))
+  const activeGroupId = activeGroup?.kind === 'group' ? activeGroup.group.id : null
+  useEffect(() => {
+    if (activeGroupId && !groupsOpen[activeGroupId]) setGroupOpen(activeGroupId, true)
+    // Only a change of group opens it; a group closed while on its page stays closed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroupId])
   // The active tab's highlight slides from tab to tab rather than jumping -
   // one indicator behind the items, in whichever layout below is rendered.
   const navLayout = navStyle === 'pill' ? 'pill' : sidebarPosition === 'top' || sidebarPosition === 'bottom' ? 'bar' : 'side'
   const { containerRef: navRef, indicatorRef: navIndicatorRef } = useSlidingIndicator<HTMLElement>(activeTab, navLayout)
+  // Only the floating pill frosts a page under it; the docked layouts don't.
+  useLiquidLens(navRef, 'lens-nav', NAV_LENS, navLayout === 'pill')
 
   // Start the view's chunk on hover/focus rather than on click. Pointing at a
   // menu item precedes clicking it by ~100ms, which is usually the whole
@@ -156,13 +220,38 @@ export default function Sidebar(): JSX.Element {
     }
   }
 
+  // Explore (bar and pill only): the pages without a button of their own,
+  // grouped as the side menu's sections are.
+  const exploreBtnRef = useRef<HTMLButtonElement>(null)
+  const [exploreMenu, setExploreMenu] = useState<{ x: number; y: number; anchor: { top: number; bottom: number } } | null>(null)
+  const toggleExplore = (e: React.MouseEvent<HTMLElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setExploreMenu((m) => (m ? null : { x: r.left, y: r.bottom + 6, anchor: { top: r.top, bottom: r.bottom } }))
+  }
+  const exploreEntries: ContextMenuEntry[] = exploreSections.flatMap((list, i): ContextMenuEntry[] => [
+    i > 0 ? 'divider' : null,
+    ...list.map((item): ContextMenuEntry => ({ label: item.label, icon: menuIconFor(item), active: viewTab === item.view, onSelect: () => navClick(item.view) })),
+  ])
+  const exploreContextMenu = exploreMenu && (
+    <ContextMenu
+      x={exploreMenu.x}
+      y={exploreMenu.y}
+      anchor={exploreMenu.anchor}
+      ignoreRef={exploreBtnRef}
+      onClose={() => setExploreMenu(null)}
+      zIndex={61}
+      className="min-w-[210px]"
+      items={exploreEntries}
+    />
+  )
+
   // Foot-of-menu controls (Profile, Log out, Diagnostics, Settings) -
   // ordered and filtered to what's both available and toggled on in Settings.
   // Log in and the collapse toggle are rendered separately (never hideable).
   const controlCtx = { account: !!account, isElectron: false, developerMode, hasUploads }
   const controls = orderedNavControls(navControlOrder).filter((c) => isNavControlVisible(c, navControlVisibility, controlCtx))
 
-  const rowCls = 'flex items-center w-full py-2 rounded text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors gap-3 px-3'
+  const rowCls = 'flex items-center w-full py-2 rounded text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors gap-3 px-3'
   const iconWrap = 'w-6 h-6 flex items-center justify-center shrink-0'
   const labelCls = `truncate transition-opacity duration-200 ${collapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'}`
 
@@ -195,6 +284,13 @@ export default function Sidebar(): JSX.Element {
               )}
             </span>
             <span aria-hidden={collapsed} className={labelCls}>Transfers</span>
+          </button>
+        )
+      case 'fmchat':
+        return (
+          <button key="fmchat" data-fmchat-toggle onClick={toggleFmChat} onContextMenu={openControlMenu('fmchat', '999 FM chat')} title={collapsed ? '999 FM chat' : undefined} aria-pressed={fmChatOpen} className={rowCls}>
+            <span className={iconWrap}><MessagesSquare size={18} className={fmChatOpen ? 'text-accent' : ''} /></span>
+            <span aria-hidden={collapsed} className={labelCls}>999 FM chat</span>
           </button>
         )
       case 'notifications':
@@ -236,7 +332,7 @@ export default function Sidebar(): JSX.Element {
   }
 
   // Icon-only control button for the horizontal (top/bottom) bar cluster.
-  const barIconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors shrink-0'
+  const barIconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0'
   const renderControlIcon = (id: NavControlId): JSX.Element | null => {
     switch (id) {
       case 'profile':
@@ -260,6 +356,12 @@ export default function Sidebar(): JSX.Element {
             )}
           </button>
         )
+      case 'fmchat':
+        return (
+          <button key="fmchat" data-fmchat-toggle onClick={toggleFmChat} onContextMenu={openControlMenu('fmchat', '999 FM chat')} title="999 FM chat" aria-pressed={fmChatOpen} className={barIconBtn}>
+            <MessagesSquare size={18} className={fmChatOpen ? 'text-accent' : ''} />
+          </button>
+        )
       case 'notifications':
         return (
           <button key="notifications" data-notifications-toggle onClick={() => setShowNotifications(!showNotifications)} onContextMenu={openControlMenu('notifications', 'Notifications')} title="Notifications" aria-label={unreadNotifications > 0 ? `Notifications, ${unreadNotifications} new` : 'Notifications'} className={`${barIconBtn} relative`}>
@@ -278,6 +380,122 @@ export default function Sidebar(): JSX.Element {
       case 'settings':
         return <button key="settings" onClick={() => openSettings()} {...warmOnIntent('settings')} title="Settings" className={barIconBtn}><Settings size={18} /></button>
     }
+  }
+
+  // ── Side menu rows (the docked layout's sections).
+  const sideRowCls = (lit: boolean): string =>
+    `flex items-center w-full rounded text-sm font-medium transition-colors ${lit ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]'}`
+  const sideLabelCls = `text-left truncate transition-opacity duration-200 ${collapsed ? 'w-0 flex-none opacity-0 pointer-events-none' : 'flex-1 opacity-100'}`
+
+  // `nested`: a page inside an open group, under the group's rule.
+  const renderSideItem = (item: NavItemDef, nested = false): JSX.Element => {
+    const { view, label, icon } = item
+    const playlistTree = view === 'playlists' && showExpanded && playlists.length > 0
+    return (
+      <div key={view} onContextMenu={item.alwaysVisible ? undefined : openNavMenu(view, label)}>
+        <div data-indicator-key={view} className={sideRowCls(activeTab === view)}>
+          <button
+            onClick={() => navClick(view)}
+            {...warmOnIntent(view)}
+            title={collapsed ? label : undefined}
+            className={`flex items-center flex-1 min-w-0 py-1.5 ${nested ? 'gap-2.5 pl-2' : 'gap-3 pl-2'}`}
+          >
+            <span className={`${nested ? 'w-5 h-5 [&>svg]:w-4 [&>svg]:h-4' : 'w-6 h-6'} shrink-0 flex items-center justify-center`}>{icon}</span>
+            <span aria-hidden={collapsed} className={sideLabelCls}>{label}</span>
+          </button>
+          {playlistTree && (
+            <button
+              onClick={togglePlaylistsExpanded}
+              aria-expanded={playlistsExpanded}
+              title={playlistsExpanded ? 'Hide playlists' : 'Show playlists'}
+              className="p-2 pr-3 text-text-muted hover:text-text-primary transition-colors shrink-0"
+            >
+              <ChevronDown size={14} className={`control-motion ${playlistsExpanded ? 'rotate-180' : ''}`} />
+            </button>
+          )}
+        </div>
+        {playlistTree && (
+          <MotionDisclosure open={playlistsExpanded} className="mt-0.5 ml-[19px] space-y-0.5 border-l border-[var(--border)] pl-2 max-h-64 overflow-y-auto">
+            {playlists.map((pl) => (
+              <button
+                key={pl.id}
+                onClick={() => openPlaylist(pl.id)}
+                onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setPlaylistMenu({ playlist: pl, x: e.clientX, y: e.clientY }) }}
+                title={pl.name}
+                className="flex items-center w-full py-1.5 px-2 rounded text-xs text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors truncate"
+              >
+                <span className="truncate">{pl.name}</span>
+              </button>
+            ))}
+          </MotionDisclosure>
+        )}
+      </div>
+    )
+  }
+
+  const renderSideGroup = (row: Extract<SideNavRow, { kind: 'group' }>): JSX.Element => {
+    const { group, items: pages, page } = row
+    const open = !!groupsOpen[group.id]
+    const holdsActive = pages.some((i) => i.view === activeTab)
+    // Hung off a page (Discography): the row is that page, and the chevron
+    // beside it folds the rest out, like the playlists tree.
+    if (page) {
+      const pageActive = activeTab === page.view
+      return (
+        <div key={group.id}>
+          <div
+            onContextMenu={page.alwaysVisible ? undefined : openNavMenu(page.view, page.label)}
+            data-indicator-key={pageActive ? page.view : !open && holdsActive ? activeTab : undefined}
+            className={sideRowCls(pageActive || (holdsActive && !open))}
+          >
+            <button
+              onClick={() => navClick(page.view)}
+              {...warmOnIntent(page.view)}
+              className="flex items-center flex-1 min-w-0 py-1.5 gap-3 pl-2"
+            >
+              <span className="w-6 h-6 shrink-0 flex items-center justify-center">{page.icon}</span>
+              <span className={sideLabelCls}>{page.label}</span>
+            </button>
+            <button
+              onClick={() => setGroupOpen(group.id, !open)}
+              aria-expanded={open}
+              title={open ? `Hide ${pages.map((i) => i.label).join(', ')}` : `Show ${pages.map((i) => i.label).join(', ')}`}
+              className="p-2 pr-3 text-text-muted hover:text-text-primary transition-colors shrink-0"
+            >
+              <ChevronDown size={14} className={`control-motion ${open ? '' : '-rotate-90'}`} />
+            </button>
+          </div>
+          <MotionDisclosure open={open} className="mt-0.5 ml-[19px] space-y-0.5 border-l border-[var(--border)] pl-1">
+            {pages.map((item) => renderSideItem(item, true))}
+          </MotionDisclosure>
+        </div>
+      )
+    }
+    // A page-hung group whose page is hidden shows as a plain group; hiding it
+    // hides its pages, since its own id isn't a hide key (see NavGroupDef.page).
+    const hideGroup = (): void => {
+      if (group.page) pages.forEach((i) => setSideNavHidden(i.view, true))
+      else setSideNavHidden(group.id, true)
+    }
+    return (
+      <div key={group.id} onContextMenu={openHideMenu(group.label, hideGroup)}>
+        {/* Closed over the current page, the group's row takes the highlight.
+            It comes before the pages in the DOM, so it wins the lookup. */}
+        <button
+          onClick={() => setGroupOpen(group.id, !open)}
+          aria-expanded={open}
+          data-indicator-key={!open && holdsActive ? activeTab : undefined}
+          className={`${sideRowCls(holdsActive && !open)} py-1.5 pl-2 pr-3 gap-3`}
+        >
+          <span className="w-6 h-6 shrink-0 flex items-center justify-center">{group.icon}</span>
+          <span className="flex-1 text-left truncate">{group.label}</span>
+          <ChevronDown size={14} className={`shrink-0 text-text-muted control-motion ${open ? '' : '-rotate-90'}`} />
+        </button>
+        <MotionDisclosure open={open} className="mt-0.5 ml-[19px] space-y-0.5 border-l border-[var(--border)] pl-1">
+          {pages.map((item) => renderSideItem(item, true))}
+        </MotionDisclosure>
+      </div>
+    )
   }
 
   // ── Floating pill (Settings → Appearance → Navigation style). Icon-only, rounded,
@@ -318,6 +536,22 @@ export default function Sidebar(): JSX.Element {
             {icon}
           </button>
         ))}
+        {exploreSections.length > 0 && (
+          <button
+            ref={exploreBtnRef}
+            onClick={toggleExplore}
+            title="Explore"
+            aria-label="Explore"
+            aria-haspopup="menu"
+            aria-expanded={!!exploreMenu}
+            data-indicator-key="explore"
+            className={`w-10 h-10 shrink-0 flex items-center justify-center rounded-full transition-colors ${
+              activeTab === 'explore' ? 'text-accent' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
+            }`}
+          >
+            <Compass size={18} />
+          </button>
+        )}
         <div className={`shrink-0 bg-[var(--border)] ${horizontal ? 'w-px h-6 mx-1' : 'h-px w-6 my-1'}`} />
         {!account && (
           <button onClick={() => setShowUserAuth(true)} title="Log in" aria-label="Log in" className={`${barIconBtn} !w-10 !h-10 !rounded-full`}>
@@ -327,6 +561,7 @@ export default function Sidebar(): JSX.Element {
         {controls.map((c) => renderControlIcon(c.id))}
         <div ref={navIndicatorRef} className="nav-indicator rounded-full bg-accent/20" aria-hidden />
         {navContextMenu}
+        {exploreContextMenu}
       </aside>
     )
   }
@@ -335,9 +570,9 @@ export default function Sidebar(): JSX.Element {
   // Nav items keep icon+label; the account/admin/settings cluster goes
   // icon-only, and the collapse toggle + inline playlist tree don't apply.
   if (sidebarPosition === 'top' || sidebarPosition === 'bottom') {
-    const iconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors shrink-0'
+    const iconBtn = 'flex items-center justify-center w-8 h-8 rounded text-text-secondary hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0'
     return (
-      <aside className={`app-sidebar glass-pane relative hidden md:flex flex-col min-w-0 mx-2 rounded-2xl shrink-0 ${sidebarPosition === 'top' ? 'mt-2' : 'mb-2'}`}>
+      <aside className={`app-sidebar relative hidden md:flex flex-col min-w-0 shrink-0 ${flat ? `bg-sidebar border-[var(--border)] ${sidebarPosition === 'top' ? 'border-b' : 'border-t'}` : `glass-pane mx-2 rounded-2xl ${sidebarPosition === 'top' ? 'mt-2' : 'mb-2'}`}`}>
         <div className="flex items-center gap-1 px-3 py-1.5 min-w-0">
           <nav ref={navRef} className="relative isolate flex items-center gap-1 flex-1 min-w-0 overflow-x-auto">
             {items.map(({ icon, label, view }, idx) => (
@@ -366,6 +601,21 @@ export default function Sidebar(): JSX.Element {
                 <span>{label}</span>
               </button>
             ))}
+            {exploreSections.length > 0 && (
+              <button
+                ref={exploreBtnRef}
+                onClick={toggleExplore}
+                aria-haspopup="menu"
+                aria-expanded={!!exploreMenu}
+                data-indicator-key="explore"
+                className={`flex items-center gap-2 pl-2 pr-3 py-1.5 rounded text-sm font-medium whitespace-nowrap transition-colors ${
+                  activeTab === 'explore' ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
+                }`}
+              >
+                <span className="w-6 h-6 shrink-0 flex items-center justify-center"><Compass size={18} /></span>
+                <span>Explore</span>
+              </button>
+            )}
             <div ref={navIndicatorRef} className="nav-indicator rounded bg-surface-raised" aria-hidden />
           </nav>
           <div className="flex items-center gap-1 shrink-0">
@@ -380,6 +630,7 @@ export default function Sidebar(): JSX.Element {
           </div>
         </div>
         {navContextMenu}
+        {exploreContextMenu}
       </aside>
     )
   }
@@ -388,7 +639,9 @@ export default function Sidebar(): JSX.Element {
     <aside
       // A glass pane inset from the window edges (my-2 plus the outer side),
       // stretched to the row's height rather than h-full so the margins fit.
-      className={`app-sidebar glass-pane relative hidden md:flex flex-col shrink-0 rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
+      // The flat menu instead runs the full height, flush with the window
+      // edge, with a hairline border toward the page.
+      className={`app-sidebar relative hidden md:flex flex-col shrink-0 ${flat ? `bg-sidebar border-[var(--border)] ${sidebarPosition === 'right' ? 'border-l' : 'border-r'}` : `glass-pane rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'}`} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
     >
       {/* Logo - collapses to zero height when the sidebar is collapsed. The
           open cap is in rem like its contents (11.75rem), so a larger app
@@ -408,76 +661,26 @@ export default function Sidebar(): JSX.Element {
         </div>
       </div>
 
-      {/* Nav items */}
+      {/* Nav items, in fixed sections (sideNavSections in lib/navItems).
+          Right-click hides a row; Settings → Menu items brings it back. A
+          collapsed menu drops the headings for hairlines and lists a group's
+          pages as plain icons. */}
       <div className="flex-1 min-h-0 overflow-y-auto px-3">
         {/* Natural height lets the highlight's ResizeObserver follow a
             disclosure finishing its close, even without a sidebar render. */}
-        <nav ref={navRef} className="relative isolate space-y-1">
-        {items.map(({ icon, label, view }, idx) => (
-          <div
-            key={view}
-            draggable
-            onDragStart={(e) => { setNavDragIdx(idx); e.dataTransfer.effectAllowed = 'move' }}
-            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; setNavOverIdx(idx) }}
-            onDrop={(e) => { e.preventDefault(); if (navDragIdx !== null) moveNavItem(navDragIdx, idx); setNavDragIdx(null); setNavOverIdx(null) }}
-            onDragEnd={() => { setNavDragIdx(null); setNavOverIdx(null) }}
-            onContextMenu={openNavMenu(view, label)}
-            className={`cursor-grab active:cursor-grabbing ${navDragIdx === idx ? 'opacity-40' : ''}`}
-          >
-            <div
-              data-indicator-key={view}
-              className={`flex items-center w-full rounded text-sm font-medium transition-colors ${
-                navOverIdx === idx && navDragIdx !== null && navDragIdx !== idx ? 'ring-1 ring-accent' : ''
-              } ${
-                activeTab === view
-                  ? 'text-text-primary'
-                  : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
-              }`}
-            >
-              <button
-                onClick={() => navClick(view)}
-                {...warmOnIntent(view)}
-                title={collapsed ? label : undefined}
-                className="flex items-center flex-1 min-w-0 py-2 pl-2 gap-3"
-              >
-                <span className="w-6 h-6 shrink-0 flex items-center justify-center">{icon}</span>
-                <span
-                  aria-hidden={collapsed}
-                  className={`text-left truncate transition-opacity duration-200 ${collapsed ? 'w-0 flex-none opacity-0 pointer-events-none' : 'flex-1 opacity-100'}`}
-                >
-                  {label}
-                </span>
-              </button>
-              {view === 'playlists' && showExpanded && playlists.length > 0 && (
-                <button
-                  onClick={togglePlaylistsExpanded}
-                  aria-expanded={playlistsExpanded}
-                  title={playlistsExpanded ? 'Hide playlists' : 'Show playlists'}
-                  className="p-2 pr-3 text-text-muted hover:text-text-primary transition-colors shrink-0"
-                >
-                  <ChevronDown size={14} className={`control-motion ${playlistsExpanded ? 'rotate-180' : ''}`} />
-                </button>
-              )}
+        <nav ref={navRef} className="relative isolate pb-2">
+          {sections.map((section, si) => (
+            <div key={section.id} className={si > 0 ? (collapsed ? 'mt-4' : 'mt-0.5') : ''}>
+              {/* No headings or gaps: one continuous list (a rule between sections when collapsed). */}
+              {section.label && collapsed && <div className="mx-3 mb-2 h-px bg-[var(--border)]" aria-hidden />}
+              <div className="space-y-0.5">
+                {section.rows
+                  .flatMap((row): SideNavRow[] => (row.kind === 'group' && collapsed ? rowPages(row).map((item) => ({ kind: 'item', item })) : [row]))
+                  .map((row) => (row.kind === 'item' ? renderSideItem(row.item) : renderSideGroup(row)))}
+              </div>
             </div>
-
-            {view === 'playlists' && showExpanded && playlists.length > 0 && (
-              <MotionDisclosure open={playlistsExpanded} className="mt-0.5 ml-[26px] space-y-0.5 border-l border-[var(--border)] pl-2 max-h-64 overflow-y-auto">
-                {playlists.map((pl) => (
-                  <button
-                    key={pl.id}
-                    onClick={() => openPlaylist(pl.id)}
-                    onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); setPlaylistMenu({ playlist: pl, x: e.clientX, y: e.clientY }) }}
-                    title={pl.name}
-                    className="flex items-center w-full py-1.5 px-2 rounded text-xs text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors truncate"
-                  >
-                    <span className="truncate">{pl.name}</span>
-                  </button>
-                ))}
-              </MotionDisclosure>
-            )}
-          </div>
-        ))}
-        <div ref={navIndicatorRef} className="nav-indicator rounded bg-surface-raised" aria-hidden />
+          ))}
+          <div ref={navIndicatorRef} className="nav-indicator rounded bg-surface-raised" aria-hidden />
         </nav>
       </div>
 
@@ -500,7 +703,7 @@ export default function Sidebar(): JSX.Element {
         <button
           onClick={toggle}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="flex items-center w-full py-2 rounded text-sm font-medium text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors gap-3 px-3"
+          className="flex items-center w-full py-2 rounded text-sm font-medium text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors gap-3 px-3"
         >
           {/* Chevron points where the edge will move - mirrored when the
               sidebar sits on the right. */}

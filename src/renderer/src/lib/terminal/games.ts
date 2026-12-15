@@ -8,6 +8,7 @@ import { fetchRadioLibrary, searchRadioLibrary } from '../radioLibrary'
 import { fetchRadioLive } from '../radioLive'
 import { useStore } from '../../store/useStore'
 import { completeSongs, songFromArg } from './player'
+import { CATALOGUE_GAME_COMMANDS } from './catalogueGames'
 import { asJson, clock, fail, parseArgs, table, type TermCommand, type TermCtx } from './types'
 
 // The server-graded daily Heardle, its leaderboards, and 999 FM. The practice
@@ -148,11 +149,11 @@ const fmCommand: TermCommand = {
       ctx.print(`${table(shown.slice(0, 60).map((t) => [t.id, t.title, t.era]))}\n${shown.length} track${shown.length === 1 ? '' : 's'}${shown.length > 60 ? ' (60 shown - add an era to narrow it)' : ''}`)
     } else if (sub === 'search') {
       const q = rest.join(' ')
-      if (!q) fail('usage: fm search <text> - field:"value" tokens work like the Tracker search, e.g. producers:"Nick Mira"')
+      if (!q) fail('usage: fm search <text> - field:"value" tokens work like the Discography search, e.g. producers:"Nick Mira"')
       const found = await searchRadioLibrary(q, 20)
       ctx.print(found.length ? table(found.map((t) => [t.id, t.title, t.artist, t.era])) : `nothing on the station matches "${q}"`, found.length ? 'plain' : 'dim')
     } else fail('usage: fm [live | library | search]')
   },
 }
 
-export const GAME_COMMANDS: TermCommand[] = [dailyCommand, fmCommand]
+export const GAME_COMMANDS: TermCommand[] = [dailyCommand, fmCommand, ...CATALOGUE_GAME_COMMANDS]

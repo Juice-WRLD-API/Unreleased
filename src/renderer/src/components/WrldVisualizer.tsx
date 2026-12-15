@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices } from 'lucide-react'
+import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users, MessageCircle } from 'lucide-react'
 import { Visualizer, VISUALIZERS, needsWebGL, type VizLayout } from '../lib/viz'
 import { getAnalysisTap, resumeEffectsContext } from '../lib/audioEffects'
 import { smallCoverUrl } from '../lib/juicewrldApi'
@@ -9,13 +9,19 @@ import { eventToCombo } from '../lib/hotkeys'
 import { hasEscapeLayer, useEscapeToClose } from '../hooks/useEscapeToClose'
 import { useStore } from '../store/useStore'
 import { useVizStore, useWrldEdgeLook } from '../store/vizStore'
+import { usePartyStore } from '../store/partyStore'
+import { trackIdToSongId } from '../lib/userApi'
+import { useCommentSummary } from '../lib/commentsPanel'
 import VizControls from './VizControls'
 import WrldEdgeLight from './WrldEdgeLight'
+import WrldMusicVideo from './WrldMusicVideo'
 import LyricsControls from './LyricsControls'
 import DesktopSettings from './DesktopSettings'
 import { ls } from '../lib/persist'
 import { desktopWindowsSupported } from '../desktop/api'
 import { eraAssetPath } from '../desktop/artColors'
+import { acquireWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
+import { getSkin } from '../lib/skins'
 
 const DESKTOP_WIDGETS = ['player', 'playlist', 'clock'] as const
 type DesktopWidget = (typeof DESKTOP_WIDGETS)[number]
@@ -94,7 +100,7 @@ interface Props {
   /** 999 FM toggle, shown in the toolbar. */
   fm: { active: boolean; live: boolean; label: string; disabled: boolean; toggle: () => void
     /** Which panel the FM column shows. */
-    tab: 'radio' | 'lyrics'; setTab: (t: 'radio' | 'lyrics') => void }
+    tab: 'radio' | 'chat' | 'lyrics'; setTab: (t: 'radio' | 'chat' | 'lyrics') => void }
   onEnter: () => void
   onExit: () => void
 }
@@ -128,8 +134,19 @@ export default function WrldVisualizer({
   const shownEdge = overlayFailed ? null : vizEdgeOverlay
   // "Off" tears the engine down entirely - no canvases, audio tap or frame loop.
   const off = activeMode === 'none'
+  // The WRLD skin already runs this visualizer behind every page; WRLD borrows
+  // that engine rather than building its own (lib/wrldSkinEngine).
+  const skinEngine = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
   const [showSettings, setShowSettings] = useState(false)
   useEscapeToClose(() => setShowSettings(false), showSettings)
+  // The song's videos to pick from, in the old WRLD style (the Widgets layout's player card has its own button).
+  const videoNow = useVizStore((s) => s.wrldVideoNow)
+  const videoPick = useVizStore((s) => (s.wrldVideoNow ? s.wrldVideoPicks[s.wrldVideoNow.songPath] ?? null : null))
+  const oldStyle = useVizStore((s) => !s.wrldWidgets)
+  const [showVideos, setShowVideos] = useState(false)
+  useEscapeToClose(() => setShowVideos(false), showVideos)
+  const videoPicker = oldStyle && (videoNow?.videos.length ?? 0) > 1
+  useEffect(() => { if (!videoPicker) setShowVideos(false) }, [videoPicker])
   // The settings popup's tab, the same one next time.
   const [settingsTab, setSettingsTab] = useState<'viz' | 'desktop'>(() => (ls.get('wrldSettingsTab') === 'desktop' ? 'desktop' : 'viz'))
   const pickSettingsTab = (tab: 'viz' | 'desktop'): void => { setSettingsTab(tab); ls.set('wrldSettingsTab', tab) }
@@ -138,6 +155,29 @@ export default function WrldVisualizer({
   useEffect(() => {
     const host = hostRef.current
     if (!host || off) return
+    const glFallback = (viz: Visualizer): void => {
+      setGlSupported(viz.glSupported)
+      // A saved shader mode can't run without WebGL: the engine would quietly draw
+      // Aurora while the saved mode still named the shader. Show what's actually
+      // drawn - unsaved, so the same choice still works where WebGL does.
+      if (!viz.glSupported) {
+        const { activeMode: cur, selectMode } = useVizStore.getState()
+        if (needsWebGL(VISUALIZERS.find((v) => v.id === cur))) selectMode('aurora', false)
+      }
+    }
+    if (skinEngine) {
+      // The canvases move into WRLD: here WRLD keeps its own background over
+      // the page left under it (WrldView.desktop's seeThrough), which would
+      // cover them in the app backdrop. The engine still runs on unbroken.
+      const viz = acquireWrldEngine({ home: host, priority: 1, layout: () => readLayout(rootRef.current) })
+      vizRef.current = viz
+      glFallback(viz)
+      resumeEffectsContext()
+      return () => {
+        vizRef.current = null
+        releaseWrldEngine(host)
+      }
+    }
     // React owns only the host div. If a lost GL context never comes back the
     // engine swaps its canvas for a fresh clone, and doing that to a
     // React-managed node would pull it out from under the reconciler.
@@ -147,17 +187,10 @@ export default function WrldVisualizer({
       host.appendChild(c)
       return c
     }
-    const viz = new Visualizer(canvas(), canvas())
+    const viz = new Visualizer(canvas(), canvas(), { offThread: true })
     viz.setLayoutProvider(() => readLayout(rootRef.current))
     vizRef.current = viz
-    setGlSupported(viz.glSupported)
-    // A saved shader mode can't run without WebGL: the engine would quietly draw
-    // Aurora while the saved mode still named the shader. Show what's actually
-    // drawn - unsaved, so the same choice still works where WebGL does.
-    if (!viz.glSupported) {
-      const { activeMode: cur, selectMode } = useVizStore.getState()
-      if (needsWebGL(VISUALIZERS.find((v) => v.id === cur))) selectMode('aurora', false)
-    }
+    glFallback(viz)
     // Entering fullscreen is a click, which is the one moment a suspended
     // context is allowed to resume.
     resumeEffectsContext()
@@ -168,13 +201,13 @@ export default function WrldVisualizer({
       vizRef.current = null
       host.replaceChildren()
     }
-  }, [rootRef, off])
+  }, [rootRef, off, skinEngine, skinEngine && fullscreen])
 
   // Still under a picker: its own screens draw instead.
-  useEffect(() => { vizRef.current?.setHeld(covered) }, [covered, off])
-  useEffect(() => { vizRef.current?.setQuality(vizQuality) }, [vizQuality, off])
-  useEffect(() => { vizRef.current?.setBoost(vizBoost) }, [vizBoost, off])
-  useEffect(() => { vizRef.current?.setUsePalette(vizUseArtwork) }, [vizUseArtwork, off])
+  useEffect(() => { vizRef.current?.setHeld(covered) }, [covered, off, skinEngine])
+  useEffect(() => { vizRef.current?.setQuality(vizQuality) }, [vizQuality, off, skinEngine])
+  useEffect(() => { vizRef.current?.setBoost(vizBoost) }, [vizBoost, off, skinEngine])
+  useEffect(() => { vizRef.current?.setUsePalette(vizUseArtwork) }, [vizUseArtwork, off, skinEngine])
   useEffect(() => {
     const viz = vizRef.current
     if (!viz) return
@@ -186,7 +219,7 @@ export default function WrldVisualizer({
     if (era) viz.setArtworkPalette(ERA_PALETTES[era] ?? null)
     // Sampled at 48px, so the degraded cover is all it needs.
     else void viz.setArtwork(artUrl ? (smallCoverUrl(artUrl) ?? artUrl) : '')
-  }, [artUrl, off])
+  }, [artUrl, off, skinEngine])
 
   useEffect(() => {
     const viz = vizRef.current
@@ -198,7 +231,7 @@ export default function WrldVisualizer({
       const tap = getAnalysisTap()
       if (tap) viz.enableAudioNode(tap.ctx, tap.node)
     }
-  }, [isPlaying, off])
+  }, [isPlaying, off, skinEngine])
 
   useEffect(() => {
     const viz = vizRef.current
@@ -209,8 +242,17 @@ export default function WrldVisualizer({
       return
     }
     viz.syncAccent()
-    viz.start()
-  }, [activeMode, off])
+    if (!useVizStore.getState().wrldVideoShown) viz.start()
+  }, [activeMode, off, skinEngine])
+
+  // The song's video covers the whole page once it's faded in: nothing of the visualizer would show, so it stops.
+  const videoShown = useVizStore((s) => s.wrldVideoShown)
+  useEffect(() => {
+    const viz = vizRef.current
+    if (!viz || activeMode === 'none') return
+    if (videoShown) viz.stop()
+    else viz.start()
+  }, [videoShown, activeMode, off, skinEngine])
 
   // --accent is written to <html>'s inline style by several paths (accent
   // picker, skins, the chat /theme command), so follow the style itself rather
@@ -326,7 +368,7 @@ export default function WrldVisualizer({
   // app's "Toggle lyrics" hotkey; this only follows the stores to announce it.
   const showQueue = useStore((s) => s.showQueue)
   const lyricsVisible = fm.active ? !lyricsOverride : hasLyrics !== lyricsOverride
-  const panel: 'off' | 'lyrics' | 'queue' | 'radio' = fm.active
+  const panel: 'off' | 'lyrics' | 'queue' | 'radio' | 'chat' = fm.active
     ? (lyricsVisible ? fm.tab : 'off')
     : showQueue ? 'queue' : lyricsVisible ? 'lyrics' : 'off'
 
@@ -334,7 +376,7 @@ export default function WrldVisualizer({
   useEffect(() => {
     if (seenPanel.current === panel) return
     seenPanel.current = panel
-    announce(panel === 'queue' ? 'Queue' : panel === 'radio' ? 'Radio' : panel === 'lyrics' ? 'Lyrics' : 'Panel off')
+    announce(panel === 'queue' ? 'Queue' : panel === 'radio' ? 'Radio' : panel === 'chat' ? 'Chat' : panel === 'lyrics' ? 'Lyrics' : 'Panel off')
   }, [panel, announce])
   // ←/→ and V. Capture phase so these run before the Player's document-level
   // hotkeys and stop them for the keys handled here; anything else (Space,
@@ -378,6 +420,19 @@ export default function WrldVisualizer({
     announce(vizName(next))
   }, [trackKey, albumKey, announce])
 
+  // The 999 FM card of the Widgets layout (WrldFmWidget); open on its own or while 999 FM is on.
+  const fmCardAvailable = useVizStore((s) => s.wrldWidgets && s.wrldFm)
+  const fmCardShown = useVizStore((s) => fm.active ? !s.wrldFmCollapsed : s.wrldFmOpen)
+  // The listening party card (WrldPartyWidget): always up in a party, so the button folds it there.
+  const partyCardAvailable = useVizStore((s) => s.wrldParty)
+  const inParty = usePartyStore((s) => !!s.party)
+  const partyUnread = usePartyStore((s) => s.unread > 0)
+  const partyCardShown = useVizStore((s) => inParty ? !s.wrldPartyCollapsed : s.wrldPartyOpen)
+  // The comments card (WrldCommentsWidget), with the playing song's count on its button.
+  const commentsCardAvailable = useVizStore((s) => s.wrldComments)
+  const commentsCardShown = useVizStore((s) => s.wrldCommentsOpen)
+  const commentsSongId = useStore((s) => (s.currentTrack && !s.radioFmActive ? trackIdToSongId(s.currentTrack.id) : null))
+  const commentTotal = useCommentSummary(commentsCardAvailable ? commentsSongId : null)?.total ?? 0
   const tool = 'w-9 h-9 flex items-center justify-center rounded-[10px] transition-colors disabled:opacity-30 disabled:pointer-events-none'
   const toolIdle = 'text-white/60 hover:text-white hover:bg-white/10'
   const toolOn = 'text-[var(--accent)] bg-[rgb(var(--accent-rgb)/0.16)]'
@@ -386,6 +441,7 @@ export default function WrldVisualizer({
     <>
       {/* Above WRLD's blurred-art background, beneath its content. */}
       <div ref={hostRef} className="absolute inset-0 pointer-events-none" aria-hidden />
+      <WrldMusicVideo onShow={announce} />
       {shownEdge !== null && (
         <div className="absolute inset-0 pointer-events-none" aria-hidden>
           {/* One light whatever the look: a new one per look meant a new WebGL context and its programs built again. */}
@@ -400,13 +456,45 @@ export default function WrldVisualizer({
       <div
         ref={toolbarRef}
         // Below a top-docked floating nav pill only when they'd overlap.
-        style={underPill ? { top: 'calc(var(--nav-pill-top, 0px) + 1rem)' } : { top: '1rem' }}
-        className={`absolute right-4 z-40 flex items-center gap-0.5 p-[5px] rounded-[14px] bg-black/40 backdrop-blur-xl border border-white/10 transition-[opacity,transform] duration-300 ${
-          idle && !showSettings ? 'opacity-0 -translate-y-1.5 pointer-events-none' : ''
+        style={{ top: underPill ? 'calc(var(--nav-pill-top, 0px) + 1rem)' : '1rem', right: 'calc(var(--wrld-right, 0px) + 1rem)' }}
+        className={`absolute z-40 flex items-center gap-0.5 p-[5px] rounded-[14px] bg-black/40 backdrop-blur-xl border border-white/10 transition-[opacity,transform] duration-300 ${
+          idle && !showSettings && !showVideos ? 'opacity-0 -translate-y-1.5 pointer-events-none' : ''
         }`}
         onMouseEnter={() => { overToolbar.current = true }}
         onMouseLeave={() => { overToolbar.current = false; wake() }}
       >
+        {videoPicker && videoNow && (
+          <div className="relative">
+            <button
+              className={`${tool} ${showVideos ? toolOn : toolIdle}`}
+              onClick={() => { setShowVideos((v) => !v); setShowSettings(false) }}
+              title="Videos: the song's music video, visualizer or lyric video"
+              aria-label="Videos"
+              aria-expanded={showVideos}
+            >
+              <Clapperboard size={16} />
+            </button>
+            {showVideos && (
+              <div className="absolute top-full left-0 mt-2 w-[260px] p-1.5 rounded-[14px] bg-[var(--surface)] border border-[var(--border)] shadow-2xl">
+                <p className="px-2.5 pt-1 pb-1.5 text-[11px] font-semibold text-text-muted">Video</p>
+                {[
+                  { value: null, label: 'Automatic', note: videoPick === null ? (videoNow.active ? 'On' : 'On, none lines up') : '' },
+                  ...videoNow.videos.map((v) => ({ value: v.path, label: v.label, note: videoNow.active === v.path ? 'Playing' : videoPick === v.path ? 'Doesn’t line up' : videoNow.serverDefault === v.path ? 'Default' : '' })),
+                  { value: 'none', label: 'Visualizer', note: videoPick === 'none' ? 'On' : videoNow.serverDefault === '' ? 'Default' : '' },
+                ].map((row) => (
+                  <button
+                    key={row.value ?? 'auto'}
+                    onClick={() => { useVizStore.getState().setWrldVideoPick(videoNow.songPath, row.value); setShowVideos(false) }}
+                    className="w-full flex items-baseline gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs text-text-primary hover:bg-[var(--surface-overlay)] transition-colors"
+                  >
+                    <span className="min-w-0 truncate">{row.label}</span>
+                    {row.note && <span className="ml-auto shrink-0 text-[10.5px] font-semibold text-[var(--accent)]">{row.note}</span>}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
         <button
           className={`h-9 px-2.5 flex items-center gap-1.5 rounded-[10px] text-[11px] font-bold tracking-[0.1em] uppercase transition-colors disabled:opacity-30 disabled:pointer-events-none ${fm.active ? (fm.live ? 'text-red-400 bg-red-500/15' : toolOn) : toolIdle}`}
           onClick={fm.toggle}
@@ -418,6 +506,54 @@ export default function WrldVisualizer({
           <Radio size={15} className={fm.active && fm.live ? 'animate-pulse' : ''} />
           <span>{fm.label}</span>
         </button>
+        {fmCardAvailable && (
+          <button
+            className={`${tool} ${fmCardShown ? toolOn : toolIdle}`}
+            onClick={() => {
+              const viz = useVizStore.getState()
+              // While 999 FM is on the card is always up, so the button folds it instead.
+              if (fm.active) viz.setWrldFmCollapsed(!viz.wrldFmCollapsed)
+              else viz.setWrldFmOpen(!viz.wrldFmOpen)
+            }}
+            title={fmCardShown ? (fm.active ? 'Fold the 999 FM card' : 'Close the 999 FM card') : 'Open the 999 FM card: chat, votes and up next, without tuning in'}
+            aria-label="999 FM card"
+            aria-pressed={fmCardShown}
+          >
+            <MessagesSquare size={17} />
+          </button>
+        )}
+        {partyCardAvailable && (
+          <button
+            className={`relative ${tool} ${partyCardShown ? toolOn : toolIdle}`}
+            onClick={() => {
+              const viz = useVizStore.getState()
+              if (inParty) viz.setWrldPartyCollapsed(!viz.wrldPartyCollapsed)
+              else viz.setWrldPartyOpen(!viz.wrldPartyOpen)
+            }}
+            title={partyCardShown ? (inParty ? 'Fold the listening party card' : 'Close the listening party card') : inParty ? 'Open the listening party card' : 'Listening party: start one or join a friend’s'}
+            aria-label="Listening party card"
+            aria-pressed={partyCardShown}
+          >
+            <Users size={16} />
+            {partyUnread && !partyCardShown && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500" aria-label="New party messages" />}
+          </button>
+        )}
+        {commentsCardAvailable && (
+          <button
+            className={`relative ${tool} ${commentsCardShown ? toolOn : toolIdle}`}
+            onClick={() => { const viz = useVizStore.getState(); viz.setWrldCommentsOpen(!viz.wrldCommentsOpen) }}
+            title={commentsCardShown ? 'Close the comments card' : commentTotal ? `Comments: ${commentTotal} on this song` : 'Comments on this song'}
+            aria-label="Comments card"
+            aria-pressed={commentsCardShown}
+          >
+            <MessageCircle size={16} />
+            {commentTotal > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--accent)] text-white text-[9px] font-bold leading-[15px] text-center tabular-nums pointer-events-none">
+                {commentTotal > 99 ? '99+' : commentTotal}
+              </span>
+            )}
+          </button>
+        )}
         <button
           className={`h-9 px-2.5 flex items-center gap-1.5 rounded-[10px] text-[11px] font-bold tracking-[0.1em] uppercase transition-colors disabled:opacity-30 disabled:pointer-events-none ${randomOn ? toolOn : toolIdle}`}
           onClick={() => setRandomMode(!randomOn)}
@@ -489,7 +625,7 @@ export default function WrldVisualizer({
             )}
             {IS_ELECTRON && settingsTab === 'desktop' ? <DesktopSettings heading={false} /> : (
               <>
-                <VizControls modes={false} />
+                <VizControls modes={false} wrldStyle />
                 <p className="mt-4 mb-3 pt-4 border-t border-[var(--border)] text-text-secondary text-xs font-semibold">Lyrics</p>
                 <LyricsControls />
               </>

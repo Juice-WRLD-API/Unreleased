@@ -129,11 +129,11 @@ export const LogRow = memo(function LogRow({ entry, onFilter }: { entry: LogEntr
   const d = new Date(entry.ts)
   const s = levelStyle(entry.level)
   return (
-    <div className={`border-l-2 ${s.edge} ${open ? 'bg-surface-raised/40' : ''} [content-visibility:auto] [contain-intrinsic-size:auto_34px]`}>
+    <div className={`border-l-2 ${s.edge} ${open ? 'bg-[var(--fill)]' : ''} [content-visibility:auto] [contain-intrinsic-size:auto_34px]`}>
       <button
         onClick={() => { setOpened(true); setOpen((o) => !o) }}
         aria-expanded={open}
-        className={`w-full ${LOG_GRID} h-[34px] pl-3.5 pr-4 text-left transition-colors ${open ? '' : 'hover:bg-surface-raised/60'}`}
+        className={`w-full ${LOG_GRID} h-[34px] pl-3.5 pr-4 text-left transition-colors ${open ? '' : 'hover:bg-[var(--fill)]'}`}
       >
         <span className="font-mono text-[11px] tabular-nums text-text-muted" title={fullTime(d)}>
           {clockTime(d)}<span className="opacity-50">.{String(d.getMilliseconds()).padStart(3, '0')}</span>
@@ -180,7 +180,7 @@ function CopyLabel({ text, label }: { text: string; label: string }): JSX.Elemen
       onClick={() => {
         navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1200) }).catch(() => {})
       }}
-      className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+      className="flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
     >
       {copied ? <Check size={10} /> : <Copy size={10} />} {copied ? 'Copied' : label}
     </button>
@@ -195,7 +195,7 @@ function LogDetails({ entry, onFilter }: { entry: LogEntry; onFilter?: AddLogFil
   const by = (key: keyof LogFilters, value: unknown) => (onFilter && value != null && value !== '' ? () => onFilter(key, String(value)) : undefined)
   const multiLine = entry.msg.includes('\n') || entry.msg.length > 140
   return (
-    <div className="mx-3 mb-2.5 mt-0.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 space-y-3">
+    <div className="mx-3 mb-2.5 mt-0.5 rounded-xl bg-[var(--fill)] p-3.5 space-y-3">
       <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-6 gap-y-2.5">
         <Field label="When"><span title={entry.ts}>{fullTime(d)}</span></Field>
         <Field label="Logger" filter={by('logger', entry.logger)}><span className="font-mono">{entry.logger}</span></Field>
@@ -254,7 +254,7 @@ export function LogListHeader(): JSX.Element {
 /** A sticky day label where the local date changes between rows. */
 export function DayDivider({ date }: { date: Date }): JSX.Element {
   return (
-    <div className="sticky top-0 z-[1] px-4 py-1 text-[10px] font-semibold text-text-muted bg-[var(--surface)]/90 backdrop-blur-sm border-b border-[var(--border)]">
+    <div className="sticky top-0 z-[1] px-4 py-1 text-[10px] font-semibold text-text-muted glass-bar border-b border-[var(--border)]">
       {dayLabel(date)}
     </div>
   )
@@ -278,9 +278,9 @@ export function LogsNotice({ icon: Icon, title, children, tone = 'muted', spin }
   tone?: 'muted' | 'warn' | 'error'
   spin?: boolean
 }): JSX.Element {
-  const ring = tone === 'error' ? 'bg-red-500/10 text-red-400' : tone === 'warn' ? 'bg-amber-500/10 text-amber-400' : 'bg-surface-overlay text-text-muted'
+  const ring = tone === 'error' ? 'bg-red-500/10 text-red-400' : tone === 'warn' ? 'bg-amber-500/10 text-amber-400' : 'bg-[var(--fill)] text-text-muted'
   return (
-    <div className="h-full flex flex-col items-center justify-center gap-2 px-6 text-center">
+    <div className="h-full flex flex-col items-center justify-center gap-2 px-5 md:px-8 text-center">
       <span className={`w-11 h-11 rounded-full flex items-center justify-center mb-1 ${ring}`}><Icon size={18} className={spin ? 'animate-spin' : ''} /></span>
       <p className="text-sm font-semibold text-text-primary">{title}</p>
       {children && <div className="max-w-sm text-xs text-text-muted leading-relaxed">{children}</div>}
@@ -333,7 +333,7 @@ function CommitInput({ value, onCommit, placeholder, list, mono, icon, className
         }}
         placeholder={placeholder}
         spellCheck={false}
-        className={`w-full h-8 bg-surface-overlay rounded-lg ${icon ? 'pl-7' : 'pl-2.5'} ${draft ? 'pr-7' : 'pr-2.5'} text-[11px] text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent/40 transition-shadow ${mono ? 'font-mono' : ''}`}
+        className={`w-full h-8 bg-[var(--fill)] rounded-lg ${icon ? 'pl-7' : 'pl-2.5'} ${draft ? 'pr-7' : 'pr-2.5'} text-[11px] text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-accent/40 transition-shadow ${mono ? 'font-mono' : ''}`}
       />
       {draft && (
         <button onClick={() => { setDraft(''); onCommit('') }} title="Clear"
@@ -405,7 +405,7 @@ export function LogFilterBar({ filters, onSet, onClear, levels = LOG_LEVELS, cat
           value={filters.level ?? ''}
           onChange={(v) => set('level', v)}
           options={levelOptions(levels)}
-          className="shrink-0 w-[150px] h-8 bg-surface-overlay text-text-primary text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40"
+          className="shrink-0 w-[150px] h-8 bg-[var(--fill)] text-text-primary text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40"
         />
         {compOptions.length > 2 && (
           <ThemedSelect
@@ -413,13 +413,13 @@ export function LogFilterBar({ filters, onSet, onClear, levels = LOG_LEVELS, cat
             onChange={(v) => set('channel', v)}
             options={compOptions}
             className={`shrink-0 w-[150px] h-8 text-[11px] px-2.5 rounded-lg focus:outline-none focus:ring-1 focus:ring-accent/40 ${
-              comp ? 'bg-accent/15 text-accent' : 'bg-surface-overlay text-text-primary'
+              comp ? 'bg-accent/15 text-accent' : 'bg-[var(--fill)] text-text-primary'
             }`}
           />
         )}
         <button onClick={() => setMore((m) => !m)} aria-expanded={more}
           className={`shrink-0 h-8 flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold transition-colors ${
-            more || advanced.length ? 'bg-accent/15 text-accent' : 'bg-surface-overlay text-text-muted hover:text-text-primary'
+            more || advanced.length ? 'bg-accent/15 text-accent' : 'bg-[var(--fill)] text-text-muted hover:text-text-primary'
           }`}>
           <SlidersHorizontal size={12} /> Filters
           {advanced.length > 0 && <span className="text-[9px] font-bold px-1 min-w-[14px] text-center rounded-full bg-accent/20">{advanced.length}</span>}
@@ -439,7 +439,7 @@ export function LogFilterBar({ filters, onSet, onClear, levels = LOG_LEVELS, cat
           return (
             <button key={c} onClick={() => toggleCategory(c)} aria-pressed={on}
               className={`shrink-0 flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
-                on ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
+                on ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-[var(--fill)]'
               }`}>
               <Icon size={11} className={on ? '' : 'opacity-70'} /> {c}
             </button>
@@ -450,7 +450,7 @@ export function LogFilterBar({ filters, onSet, onClear, levels = LOG_LEVELS, cat
       {!more && advanced.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
           {advanced.map((f) => (
-            <span key={f.key} className="flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-surface-overlay text-[10px] text-text-muted">
+            <span key={f.key} className="flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-md bg-[var(--fill)] text-[10px] text-text-muted">
               {f.label.toLowerCase()}
               <span className={`text-text-primary ${f.mono ? 'font-mono' : ''}`}>{filters[f.key]}</span>
               <button onClick={() => set(f.key, '')} title={`Remove ${f.label.toLowerCase()} filter`}
@@ -487,11 +487,11 @@ export function Segmented<T extends string>({ value, onChange, options, size = '
   // inside panels keep this compact one.
   if (size === 'md') return <GlassSegmented value={value} onChange={onChange} options={options} />
   return (
-    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-surface-overlay">
+    <div className="inline-flex items-center gap-0.5 p-0.5 rounded-xl bg-[var(--fill)]">
       {options.map((o) => (
         <button key={o.value} onClick={() => onChange(o.value)} aria-pressed={value === o.value}
           className={`flex items-center gap-1.5 rounded-[10px] font-semibold transition-colors ${size === 'sm' ? 'px-2 py-1 text-[10px]' : 'px-3 py-1.5 text-[11px]'} ${
-            value === o.value ? 'bg-[var(--surface-raised)] text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'
+            value === o.value ? 'bg-[var(--fill-strong)] text-text-primary' : 'text-text-muted hover:text-text-primary'
           }`}>
           {o.label}
         </button>

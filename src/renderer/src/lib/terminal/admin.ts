@@ -9,13 +9,14 @@ import {
 import { adminCoverArtCounts } from '../coverArtApi'
 import { confirmAction, fail, takeYes, type TermCommand } from './types'
 import { pageRows } from './more'
+import { sortProposals } from '../proposalRevise'
 
 // The Admin page's review queues, user list and site moderation list, as
 // commands. They call the same endpoints the Admin page does and need the same
 // standing, so a non-admin account just gets the API's own refusal.
 const PROPOSAL_STATUSES: ProposalStatus[] = ['pending', 'approved', 'rejected', 'reversed']
 const APPLICATION_STATUSES: ApplicationStatus[] = ['pending', 'approved', 'rejected']
-const USER_ROLES = ['administrator', 'editor', 'contributor', 'manager', 'applicant']
+const USER_ROLES = ['administrator', 'editor', 'contributor', 'manager', 'news', 'artist', 'applicant']
 const LIMIT = 50
 
 type Kind = 'song' | 'comp' | 'app'
@@ -35,22 +36,25 @@ function statusArg(arg: string, allowed: readonly string[], fallback: string): s
 
 // "approve 12", "approve comp 12 looks good" - the kind is optional (song edit
 // proposals are the common case), then the id, then a free-text note.
-function parseReviewArgs(args: string, usage: string): { kind: Kind; id: number; notes: string } {
+function parseReviewArgs(args: string, usage: string): { kind: Kind; id: number; notes: string; folder?: string } {
+  // Artist applications: approve app <id> --folder "name" gives another folder.
+  let folder: string | undefined
+  args = args.replace(/\s--folder\s+(?:"([^"]*)"|'([^']*)'|(\S+))/, (_m, dq?: string, sq?: string, bare?: string) => { folder = dq ?? sq ?? bare; return '' })
   const words = args.trim().split(/\s+/).filter(Boolean)
   let kind: Kind = 'song'
   const k = words[0]?.toLowerCase()
   if (k && (KINDS as string[]).includes(k)) { kind = k as Kind; words.shift() } else if (k === 'application' || k === 'applications') { kind = 'app'; words.shift() } else if (k === 'songs') words.shift()
   const id = Number(words.shift())
   if (!Number.isInteger(id) || id < 1) fail(`usage: ${usage}`)
-  return { kind, id, notes: words.join(' ') }
+  return { kind, id, notes: words.join(' '), folder }
 }
 
-async function review(kind: Kind, id: number, action: 'approve' | 'reject', notes: string): Promise<string> {
+async function review(kind: Kind, id: number, action: 'approve' | 'reject', notes: string, folder?: string): Promise<string> {
   const review_notes = notes || undefined
   if (kind === 'song') { const r = await adminReviewProposal(id, { action, review_notes }); return `song proposal #${id} ${r.status}: ${oneLine(r.title)}` }
   if (kind === 'comp') { const r = await adminReviewCompProposal(id, { action, review_notes }); return `comp proposal #${id} ${r.status}: ${oneLine(r.file_path)}` }
-  const r = await adminReviewApplication(id, { action, review_notes })
-  return `application #${id} ${r.status}: ${oneLine(r.display_name || r.username)}`
+  const r = await adminReviewApplication(id, { action, review_notes, artist_folder: action === 'approve' ? folder : undefined })
+  return `${r.application_type ?? 'editor'} application #${id} ${r.status}: ${oneLine(r.display_name || r.username)}${r.application_type === 'artist' && r.status === 'approved' && r.artist_folder ? ` · folder "${r.artist_folder}"` : ''}`
 }
 
 export const ADMIN_COMMANDS: TermCommand[] = [
@@ -79,13 +83,15 @@ export const ADMIN_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'proposals', group: 'Admin', usage: 'proposals [pending|approved|rejected|reversed]', description: 'List song edit proposals (default: pending)',
+    name: 'proposals', group: 'Admin', usage: 'proposals [pending|approved|rejected|reversed] [--votes]', description: 'List song edit proposals (default: pending); --votes puts the ones members back most first',
     complete: (before, partial) => (before.length === 0 ? PROPOSAL_STATUSES.filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
-      const status = statusArg(args, PROPOSAL_STATUSES, 'pending') as ProposalStatus
-      const list = await adminListProposals(status)
+      const byVotes = /(^|\s)--votes(?=\s|$)/.test(args)
+      const status = statusArg(args.replace(/(^|\s)--votes(?=\s|$)/, ' '), PROPOSAL_STATUSES, 'pending') as ProposalStatus
+      const fetched = await adminListProposals(status)
+      const list = byVotes ? sortProposals(fetched, 'votes') : fetched
       if (list.length === 0) { ctx.print(`no ${status} song proposals`, 'dim'); return }
-      const rows = pageRows(list.length, (i) => { const p = list[i]; return `#${String(p.id).padEnd(6)}${p.change_type.padEnd(8)}${oneLine(p.title, 46).padEnd(48)}${p.editor_username}  ${relativeTime(p.created_at)}` }, LIMIT)
+      const rows = pageRows(list.length, (i) => { const p = list[i]; return `#${String(p.id).padEnd(6)}${p.change_type.padEnd(8)}${oneLine(p.title, 46).padEnd(48)}${p.editor_username}  ${relativeTime(p.created_at)}${p.vote_count ? `  ${p.vote_count} votes` : ''}` }, LIMIT)
       ctx.print(`${rows}\n${list.length} ${status} · inspect <id> · approve <id> · reject <id> [note]`)
     },
   },
@@ -101,7 +107,7 @@ export const ADMIN_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'applications', aliases: ['apps'], group: 'Admin', usage: 'applications [pending|approved|rejected]', description: 'List editor and contributor applications (default: pending)',
+    name: 'applications', aliases: ['apps'], group: 'Admin', usage: 'applications [pending|approved|rejected]', description: 'List editor, contributor and artist applications (default: pending)',
     complete: (before, partial) => (before.length === 0 ? APPLICATION_STATUSES.filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       const status = statusArg(args, APPLICATION_STATUSES, 'pending') as ApplicationStatus
@@ -141,14 +147,16 @@ export const ADMIN_COMMANDS: TermCommand[] = [
           `areas: ${oneLine(a.areas, 200)}`,
           `experience: ${oneLine(a.experience, 300)}`,
           `motivation: ${oneLine(a.motivation, 300)}`,
+          ...(a.portfolio ? [`work: ${oneLine(a.portfolio, 300)}`] : []),
+          ...(a.application_type === 'artist' ? [`folder: ${a.artist_folder || '(named after them)'}${a.status === 'pending' ? ' · approve app <id> --folder "name" to give another' : ''}`] : []),
         ].join('\n'))
       }
     },
   },
   {
-    name: 'approve', group: 'Admin', usage: 'approve [song|comp|app] <id> [note]', description: 'Approve a proposal or application',
+    name: 'approve', group: 'Admin', usage: 'approve [song|comp|app] <id> [note] [--folder "name"]', description: 'Approve a proposal or application (--folder: the folder for an artist application)',
     complete: (before, partial) => (before.length === 0 ? KINDS.filter((s) => s.startsWith(partial.toLowerCase())) : []),
-    run: async (args, ctx) => { const r = parseReviewArgs(args, 'approve [song|comp|app] <id> [note]'); ctx.print(await review(r.kind, r.id, 'approve', r.notes), 'ok') },
+    run: async (args, ctx) => { const r = parseReviewArgs(args, 'approve [song|comp|app] <id> [note] [--folder "name"]'); ctx.print(await review(r.kind, r.id, 'approve', r.notes, r.folder), 'ok') },
   },
   {
     name: 'reject', group: 'Admin', usage: 'reject [song|comp|app] <id> [note]', description: 'Reject a proposal or application, optionally saying why',
@@ -192,7 +200,7 @@ export const ADMIN_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'users', group: 'Admin', usage: 'users [role] [filter]', description: 'List accounts, optionally by role (administrator, editor, contributor, manager, applicant) and a name filter. See one with: role @user',
+    name: 'users', group: 'Admin', usage: 'users [role] [filter]', description: 'List accounts, optionally by role (administrator, editor, contributor, manager, news, artist, applicant) and a name filter. See one with: role @user',
     complete: (before, partial) => (before.length === 0 ? USER_ROLES.filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       const words = args.trim().split(/\s+/).filter(Boolean)
@@ -203,7 +211,7 @@ export const ADMIN_COMMANDS: TermCommand[] = [
       if (list.length === 0) { ctx.print('no matching users', 'dim'); return }
       list = [...list].sort((a, b) => a.username.localeCompare(b.username))
       const flags = (u: (typeof list)[number]): string => [
-        u.contributor_enabled ? 'contrib' : '', u.manager_enabled ? 'mgr' : '', u.news_enabled ? 'news' : '',
+        u.contributor_enabled ? 'contrib' : '', u.manager_enabled ? 'mgr' : '', u.news_enabled ? 'news' : '', u.artist_enabled ? 'artist' : '',
         u.auto_approve_proposals ? 'auto-edits' : '', u.auto_approve_comp_proposals ? 'auto-comp' : '', u.is_active ? '' : 'DISABLED',
       ].filter(Boolean).join(',')
       ctx.print(`${pageRows(list.length, (i) => { const u = list[i]; return `${String(u.user_id).padEnd(7)}${u.username.padEnd(22)}${u.role.padEnd(15)}${relativeTime(u.last_login).padEnd(12)}${flags(u)}` }, LIMIT)}\n${list.length} user${list.length === 1 ? '' : 's'}`)

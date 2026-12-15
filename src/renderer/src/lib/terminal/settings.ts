@@ -7,18 +7,20 @@ import { HOME_SECTIONS, isHomeSectionVisible } from '../homeSections'
 import { listEras, loadEraFullNames } from '../eras'
 import {
   DEFAULT_NAV_CONTROL_ORDER, DEFAULT_NAV_CONTROL_VISIBILITY, DEFAULT_NAV_ORDER, DEFAULT_NAV_VISIBILITY,
-  NAV_ITEMS, orderedNavControls, orderedNavItems,
+  NAV_ITEMS, orderedNavControls, orderedNavItems, sideNavLayout, isSideNavLayout,
 } from '../navItems'
+import { hasChatAccess } from '../chatAccess'
 import type { ViewType } from '../../types'
-import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, setRouteRules, setServerOverride } from '../apiServers'
+import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, normalizeServerUrl, setRouteRules, setServerOverride } from '../apiServers'
 import cdnService from '../cdn'
 import { useSandboxStore } from '../../components/Modal'
 import { useChatStore } from '../../store/chatStore'
 import { useVizStore, wrldEdgeLook, type VizCycle } from '../../store/vizStore'
+import type { MusicVideoChoice } from '../musicVideos'
 import { VISUALIZERS, type Boost, type Quality } from '../viz'
 import { LOOKS } from '../../desktop/light/looks'
 import { NOTIFICATION_SOUNDS, getNotificationSoundId, playNotificationSound, setNotificationSoundId } from '../notifications'
-import { updatePrivacySettings } from '../userApi'
+import { isTrusted, showStaffProfile, updatePrivacySettings } from '../userApi'
 import { isAndroidApp } from '../androidUpdate'
 import type { AudioFx } from '../audioEffects'
 import { IS_IOS } from '../platform'
@@ -66,11 +68,12 @@ const pills = (...values: string[]): Setting['options'] => () => values.map((v) 
 let audioDevices: MediaDeviceInfo[] = []
 navigator.mediaDevices?.enumerateDevices().then((d) => { audioDevices = d.filter((x) => x.kind === 'audiooutput') }).catch(() => {})
 
-type PrivacyField = 'public_play_history' | 'public_playlists' | 'public_now_playing'
+type PrivacyField = 'public_play_history' | 'public_playlists' | 'public_now_playing' | 'hidden_from_community'
 // Optimistic like the Settings toggles; a failed save puts the old value back.
-const privacy = (key: string, desc: string, field: PrivacyField): Setting =>
+const privacy = (key: string, desc: string, field: PrivacyField, trustedOnly = false): Setting =>
   bool(key, desc, () => !!st().account?.[field], async (v) => {
     const account = st().account ?? fail('sign in first (login)')
+    if (trustedOnly && v && !isTrusted(account)) fail('only trusted accounts can turn this on')
     useStore.setState({ account: { ...account, [field]: v } })
     try {
       useStore.setState({ account: await updatePrivacySettings({ [field]: v }) })
@@ -86,6 +89,7 @@ const SETTINGS: Setting[] = [
   choice('sidebar', 'Where the navigation sits', () => ['left', 'right', 'top', 'bottom'].map((v) => ({ value: v, label: v })), () => st().sidebarPosition, (v) => st().setSidebarPosition(v as 'left' | 'right' | 'top' | 'bottom')),
   choice('nav-style', 'Navigation style (classic or floating pill)', () => ['classic', 'pill'].map((v) => ({ value: v, label: v })), () => st().navStyle, (v) => st().setNavStyle(v as 'classic' | 'pill')),
   bool('auto-hide-nav', 'Hide the navigation until you reach for it', () => st().autoHideNav, (v) => st().setAutoHideNav(v)),
+  bool('flat-nav', 'Old flat menu docked to the window edge (classic style only)', () => st().flatNav, (v) => st().setFlatNav(v)),
   num('auto-hide-nav-zone', 'Width of the edge strip that reveals the hidden navigation', 4, 120, () => st().autoHideNavZone, (v) => st().setAutoHideNavZone(v), 'px'),
   bool('lyrics-override', 'Use your own lyrics colours over the theme', () => st().lyricsOverride, (v) => st().setLyricsOverride(v)),
   num('text-scale', 'App-wide text size', 0.75, 1.5, () => st().appTextScale, (v) => st().setAppTextScale(v), 'x'),
@@ -100,16 +104,24 @@ const SETTINGS: Setting[] = [
   color('lyrics-color-inactive', 'Colour of the other lines (or auto)', () => st().lyricsColorInactive, (v) => st().setLyricsColorInactive(v)),
   bool('gradients', 'Accent gradients on the shell', () => st().gradientsEnabled, (v) => st().setGradientsEnabled(v)),
   bool('surface-gradients', 'Gradients on small surfaces too', () => st().surfaceGradientsEnabled, (v) => st().setSurfaceGradientsEnabled(v)),
+  bool('glass-refraction', 'Player bar and pill nav bend what is behind their edges, like glass (Chromium only)', () => st().glassRefraction, (v) => st().setGlassRefraction(v)),
   bool('wrld-theme-bg', 'WRLD tab uses the theme instead of the cover', () => st().wrldThemeBackground, (v) => st().setWrldThemeBackground(v)),
   bool('full-era-names', 'Show full era names', () => st().fullEraNames, (v) => st().setFullEraNames(v)),
+  bool('row-ratings', 'Show star ratings on Discography rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),
+  bool('rate-prompts', 'Ask to rate a song after hearing most of it', () => st().ratePrompts, (v) => st().setRatePrompts(v)),
   bool('prefer-og', 'Play the OG version when one is linked', () => st().preferOgVersion, (v) => st().setPreferOgVersion(v)),
   bool('rotate-covers', 'Rotate suggested covers on each play', () => st().rotateSuggestedCovers, (v) => st().setRotateSuggestedCovers(v)),
+  bool('all-comp-covers', 'Suggest and pick covers from every comp, not just the main one', () => st().coversFromAllComps, (v) => st().setCoversFromAllComps(v)),
   num('volume', 'Volume', 0, 100, () => Math.round(st().volume * 100), (v) => st().setVolume(v / 100), '%'),
   num('speed', 'Playback speed', 0.5, 2, () => st().playbackSpeed, (v) => st().setPlaybackSpeed(v), 'x'),
   bool('crossfade', 'Crossfade between tracks', () => st().crossfadeEnabled, (v) => st().setCrossfade(v, st().crossfadeDuration)),
   num('crossfade-seconds', 'Crossfade length', 1, 12, () => st().crossfadeDuration, (v) => st().setCrossfade(st().crossfadeEnabled, v), 's'),
   // Not offered on iOS: Safari ignores <audio>.volume, so the fade can't run.
   ...(IS_IOS ? [] : [bool('pause-fade', 'Fade out on pause', () => st().pauseFadeEnabled, (v) => st().setPauseFade(v))]),
+  bool('waveform-seek', 'Show the seek bar as a waveform', () => st().waveformSeek, (v) => st().setWaveformSeek(v)),
+  bool('seek-comments', 'Show timed comments above the seek bar', () => st().seekBarComments, (v) => st().setSeekBarComments(v)),
+  bool('comment-popups', 'Pop up timed comments as the song reaches them (wider screens)', () => st().commentPopups, (v) => st().setCommentPopups(v)),
+  bool('connect-devices', 'Show and control what your other devices play, and let them control this one', () => st().connectDevices, (v) => st().setConnectDevices(v)),
   bool('remember-queue', 'Restore the queue, current track and position on this device (paused)', () => st().rememberQueue, (v) => st().setRememberQueue(v)),
   ...(isAndroidApp() ? [bool('bluetooth-resume', 'Play again when your car or headphones reconnect, if disconnecting paused it', () => st().resumeOnBluetooth, (v) => st().setResumeOnBluetooth(v))] : []),
   bool('skip-silence', 'Skip silence', () => st().skipSilence, (v) => st().setSkipSilence(v)),
@@ -136,6 +148,8 @@ const SETTINGS: Setting[] = [
   num('comp-ratio', 'Compressor ratio', 1, 20, () => fx().compRatio, (v) => setFx({ compRatio: v }), ':1'),
   num('comp-attack', 'Compressor attack', 1, 200, () => Math.round(fx().compAttack * 1000), (v) => setFx({ compAttack: v / 1000 }), 'ms'),
   num('comp-release', 'Compressor release', 50, 1000, () => Math.round(fx().compRelease * 1000), (v) => setFx({ compRelease: v / 1000 }), 'ms'),
+  num('vocals', 'Vocals: 0 = full mix, 1 = remove vocals (beat only), 2 = vocals only', 0, 2, () => fx().vocals, (v) => setFx({ vocals: Math.round(v) })),
+  num('vocals-strength', 'How far the vocal remover / isolator goes', 0, 100, () => Math.round(fx().vocalsAmount * 100), (v) => setFx({ vocalsAmount: v / 100 }), '%'),
   bool('filter', 'Low/high cut filter on', () => fx().filter, (v) => setFx({ filter: v })),
   num('low-cut', 'Filter: cut everything below', 20, 2000, () => fx().lowCut, (v) => setFx({ lowCut: v }), 'Hz'),
   num('high-cut', 'Filter: cut everything above', 1000, 20000, () => fx().highCut, (v) => setFx({ highCut: v }), 'Hz'),
@@ -150,7 +164,16 @@ const SETTINGS: Setting[] = [
   choice('viz-quality','Visualizer quality', pills('low', 'medium', 'high', 'ultra'), () => vz().vizQuality, (v) => vz().setVizQuality(v as Quality)),
   choice('viz-boost', 'Visualizer input boost', pills('off', 'auto', '2', '4', '8'), () => vz().vizBoost, (v) => vz().setVizBoost(v as Boost)),
   choice('viz-cycle', 'Switch visualizer automatically', pills('off', 'track', 'album'), () => vz().vizCycle, (v) => vz().setVizCycle(v as VizCycle)),
+  choice('wrld-videos', 'A released song’s video from Files in place of the WRLD visualizer: off, music videos (a visualizer when a song has none), or lyric videos too', pills('off', 'music', 'all'), () => vz().wrldVideos, (v) => vz().setWrldVideos(v as MusicVideoChoice)),
+  bool('wrld-footage', 'Footage of Juice, picked by the team, in place of the WRLD visualizer while a song has no video of its own (footage lists it)', () => vz().wrldFootage, (v) => vz().setWrldFootage(v)),
   bool('wrld-widgets', 'WRLD shows the desktop player, playlist and clock instead of its own player', () => vz().wrldWidgets, (v) => vz().setWrldWidgets(v)),
+  bool('wrld-fm', 'The 999 FM card (votes, suggestions, chat) in WRLD’s widgets while 999 FM is on, or opened without it', () => vz().wrldFm, (v) => vz().setWrldFm(v)),
+  bool('wrld-fm-sound', 'Play the notification sound for new 999 FM chat lines and votes in WRLD’s 999 FM card', () => vz().wrldFmSound, (v) => vz().setWrldFmSound(v)),
+  bool('wrld-fm-open', 'Keep the 999 FM card up in WRLD’s widgets without tuning in', () => vz().wrldFmOpen, (v) => vz().setWrldFmOpen(v)),
+  bool('wrld-party', 'The listening party card in WRLD (what’s playing, who’s in, the chat) while in a party, or opened from WRLD’s toolbar', () => vz().wrldParty, (v) => vz().setWrldParty(v)),
+  bool('wrld-party-open', 'Keep the listening party card up in WRLD outside a party, to start or join one', () => vz().wrldPartyOpen, (v) => vz().setWrldPartyOpen(v)),
+  bool('wrld-comments', 'The comments card in WRLD (the playing song’s comments), opened from WRLD’s toolbar', () => vz().wrldComments, (v) => vz().setWrldComments(v)),
+  bool('wrld-comments-open', 'Show the comments card in WRLD', () => vz().wrldCommentsOpen, (v) => vz().setWrldCommentsOpen(v)),
   bool('viz-artwork', 'WRLD background and visualizer use colours from the artwork', () => vz().vizUseArtwork, (v) => vz().setVizUseArtwork(v)),
   choice('audio-output', 'Audio output device (default = system)', () => [{ value: 'default', label: 'system default' }, ...audioDevices.map((d) => ({ value: d.deviceId, label: d.label || `Device ${d.deviceId.slice(0, 6)}` }))], () => st().audioOutput || 'default', (v) => st().setAudioOutput(v === 'default' ? '' : v)),
   choice('notification-sound', 'Sound for chat and news notifications', () => NOTIFICATION_SOUNDS.map((x) => ({ value: x.id, label: x.label })), () => getNotificationSoundId(), (v) => { setNotificationSoundId(v); playNotificationSound(v) }),
@@ -158,6 +181,7 @@ const SETTINGS: Setting[] = [
   privacy('public-history', 'Show your listening history on your profile', 'public_play_history'),
   privacy('public-playlists', 'Show your public playlists on your profile', 'public_playlists'),
   privacy('public-now-playing', 'Show what you are listening to on your profile', 'public_now_playing'),
+  privacy('hide-from-community', 'Trusted accounts: stay off the Contribute page (contributors board, pending-edit authors)', 'hidden_from_community', true),
   bool('chat-presence', 'Request and show who is online', () => useChatStore.getState().presenceEnabled, (v) => useChatStore.getState().setPresenceEnabled(v)),
   bool('chat-read-receipts', 'Send read receipts', () => useChatStore.getState().readEnabled, (v) => useChatStore.getState().setReadEnabled(v)),
   bool('cdn', 'Distributed CDN downloads (off always uses the origin server)', () => cdnService.enabled, (v) => cdnService.setEnabled(v)),
@@ -222,14 +246,30 @@ export function searchSettings(q: string): { key: string; value: string; desc: s
 }
 
 // The menu's tabs and bottom buttons share one namespace for the `nav` command
-// (their ids never collide), so one verb set covers both.
-interface NavEntry { id: string; label: string; kind: 'tab' | 'button'; visible: boolean }
+// (their ids never collide), so one verb set covers both. On the docked side
+// menu the tabs are its sections' rows (groups included), shown or hidden
+// through sideNavHidden; on the bar and the pill they're the reorderable list.
+interface NavEntry { id: string; label: string; kind: 'tab' | 'button'; visible: boolean; section?: string; always?: boolean }
+
+const sideMenuActive = (): boolean => isSideNavLayout(st().navStyle, st().sidebarPosition)
 
 function navEntries(): NavEntry[] {
   const s = st()
-  const tabs = orderedNavItems(s.navOrder, true, true).map((i): NavEntry => ({
-    id: i.view, label: i.label, kind: 'tab', visible: !!i.alwaysVisible || (s.navVisibility[i.view] ?? !i.defaultHidden),
-  }))
+  const tabs = sideMenuActive()
+    ? sideNavLayout({ includeStaff: hasChatAccess(s.account), includeStaffProfile: showStaffProfile(s.account), isElectron: false }).flatMap((sec) => sec.rows.flatMap((r): NavEntry[] => {
+      const section = sec.label ?? 'Top'
+      if (r.kind === 'item') return [{ id: r.item.view, label: r.item.label, kind: 'tab', section, always: !!r.item.alwaysVisible, visible: !!r.item.alwaysVisible || !s.sideNavHidden[r.item.view] }]
+      const head: NavEntry = r.page
+        ? { id: r.page.view, label: r.page.label, kind: 'tab', section, always: !!r.page.alwaysVisible, visible: !!r.page.alwaysVisible || !s.sideNavHidden[r.page.view] }
+        : { id: r.group.id, label: r.group.label, kind: 'tab', section, visible: !s.sideNavHidden[r.group.id] }
+      return [
+        head,
+        ...r.items.map((i): NavEntry => ({ id: i.view, label: `  ${i.label}`, kind: 'tab', section, always: !!i.alwaysVisible, visible: !!i.alwaysVisible || !s.sideNavHidden[i.view] })),
+      ]
+    }))
+    : orderedNavItems(s.navOrder, true, true).map((i): NavEntry => ({
+      id: i.view, label: i.label, kind: 'tab', always: !!i.alwaysVisible, visible: !!i.alwaysVisible || (s.navVisibility[i.view] ?? !i.defaultHidden),
+    }))
   const buttons = orderedNavControls(s.navControlOrder).map((c): NavEntry => ({
     id: c.id, label: c.label, kind: 'button', visible: s.navControlVisibility[c.id] ?? !c.defaultHidden,
   }))
@@ -239,18 +279,20 @@ function navEntries(): NavEntry[] {
 function findNavEntry(name: string): NavEntry {
   const all = navEntries()
   const q = name.trim().toLowerCase()
-  return all.find((e) => e.id === q) ?? pickByName(all, (e) => e.id, q) ?? pickByName(all, (e) => e.label, q) ?? fail(`no menu item "${name}" (try: nav)`)
+  return all.find((e) => e.id === q) ?? pickByName(all, (e) => e.id, q) ?? pickByName(all, (e) => e.label.trim(), q) ?? fail(`no menu item "${name}" (try: nav)`)
 }
 
 function setNavVisible(e: NavEntry, visible: boolean): void {
   if (e.kind === 'tab') {
-    if (NAV_ITEMS.find((i) => i.view === e.id)?.alwaysVisible && !visible) fail(`${e.label} can't be hidden`)
-    st().setNavItemVisible(e.id as ViewType, visible)
+    if ((e.always || NAV_ITEMS.find((i) => i.view === e.id)?.alwaysVisible) && !visible) fail(`${e.label.trim()} can't be hidden`)
+    if (sideMenuActive()) st().setSideNavHidden(e.id, !visible)
+    else st().setNavItemVisible(e.id as ViewType, visible)
   } else st().setNavControlVisible(e.id, visible)
 }
 
 function moveNavEntry(e: NavEntry, to: string): void {
   const s = st()
+  if (e.kind === 'tab' && sideMenuActive()) fail('the side menu keeps a fixed order; tabs reorder on the top/bottom bar and the pill')
   const group = navEntries().filter((x) => x.kind === e.kind).map((x) => x.id)
   const from = group.indexOf(e.id)
   let index: number
@@ -277,12 +319,6 @@ const NAV_VERBS = ['show', 'hide', 'toggle', 'move', 'reset']
 // message goes up first and the change follows a moment later.
 const API_SUBS = ['set', 'reset', 'rule', 'unrule']
 
-function isHttpUrl(s: string): boolean {
-  try {
-    const { protocol } = new URL(s)
-    return protocol === 'https:' || protocol === 'http:'
-  } catch { return false }
-}
 
 const reloadAfter = (apply: () => void): void => { setTimeout(apply, 500) }
 
@@ -358,7 +394,7 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
   },
   {
     name: 'nav', aliases: ['menu', 'navbar'], group: 'Settings', usage: 'nav [show|hide|toggle <item> | move <item> <up|down|top|bottom|n> | reset]',
-    description: 'List the menu items and bottom buttons, show or hide them, reorder them, or reset to the defaults (same as Settings > Menu items)',
+    description: 'List the menu items and bottom buttons, show or hide them, reorder them (bar and pill; the side menu keeps fixed sections), or reset to the defaults (same as Settings > Menu items)',
     complete: (before, partial) => {
       const p = partial.toLowerCase()
       if (before.length === 0) return NAV_VERBS.filter((v) => v.startsWith(p))
@@ -371,14 +407,15 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
       const [verb, ...rest] = args.trim().split(/\s+/).filter(Boolean)
       if (!verb) {
         const rows = navEntries()
-        const line = (e: NavEntry, i: number): string => `${String(i + 1).padStart(2)}  ${e.id.padEnd(16)}${e.label.padEnd(16)}${e.visible ? 'shown' : 'hidden'}`
-        ctx.print(`Menu tabs\n${rows.filter((e) => e.kind === 'tab').map(line).join('\n')}\n\nBottom buttons\n${rows.filter((e) => e.kind === 'button').map(line).join('\n')}`)
+        const line = (e: NavEntry, i: number): string => `${String(i + 1).padStart(2)}  ${e.id.padEnd(16)}${e.label.padEnd(18)}${e.section ? e.section.padEnd(11) : ''}${e.visible ? 'shown' : 'hidden'}`
+        ctx.print(`Menu tabs${sideMenuActive() ? ' (side menu)' : ''}\n${rows.filter((e) => e.kind === 'tab').map(line).join('\n')}\n\nBottom buttons\n${rows.filter((e) => e.kind === 'button').map(line).join('\n')}`)
         return
       }
       const v = verb.toLowerCase()
       if (v === 'reset') {
         const s = st()
         s.setNavOrder(DEFAULT_NAV_ORDER)
+        s.resetSideNav()
         s.setNavControlOrder(DEFAULT_NAV_CONTROL_ORDER)
         for (const [id, on] of Object.entries(DEFAULT_NAV_VISIBILITY)) s.setNavItemVisible(id as ViewType, on)
         for (const [id, on] of Object.entries(DEFAULT_NAV_CONTROL_VISIBILITY)) s.setNavControlVisible(id, on)
@@ -397,7 +434,7 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
       }
       const e = findNavEntry(rest.join(' '))
       setNavVisible(e, v === 'toggle' ? !e.visible : v === 'show')
-      ctx.print(`${e.label}: ${findNavEntry(e.id).visible ? 'shown' : 'hidden'}`, 'ok')
+      ctx.print(`${e.label.trim()}: ${findNavEntry(e.id).visible ? 'shown' : 'hidden'}`, 'ok')
     },
   },
   {
@@ -544,8 +581,7 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
         return
       }
       if (verb === 'set') {
-        const url = (rest[0] ?? '').trim().replace(/\/+$/, '')
-        if (!isHttpUrl(url)) fail('usage: api set <url>  (a full http(s) address, e.g. https://staging.example.com/juicewrld)')
+        const url = normalizeServerUrl(rest[0] ?? '') ?? fail('usage: api set <url>  (a server address, e.g. staging.example.com/juicewrld; https unless it is local)')
         ctx.print(`API base -> ${url} - reloading…`, 'ok')
         reloadAfter(() => setServerOverride(url))
         return
@@ -558,8 +594,9 @@ export const SETTINGS_COMMANDS: TermCommand[] = [
       }
       if (verb === 'rule') {
         const prefix = normalizePrefix(rest[0] ?? '')
-        const base = (rest[1] ?? '').trim().replace(/\/+$/, '')
-        if (!prefix || !isHttpUrl(base)) fail('usage: api rule <prefix> <url>  (e.g. api rule /cdn https://cdn.example.com/juicewrld)')
+        const usage = 'usage: api rule <prefix> <url>  (e.g. api rule /cdn https://cdn.example.com/juicewrld)'
+        if (!prefix) fail(usage)
+        const base = normalizeServerUrl(rest[1] ?? '') ?? fail(usage)
         ctx.print(`${prefix} -> ${base} - reloading…`, 'ok')
         reloadAfter(() => setRouteRules([...getRouteRules().filter((r) => r.prefix !== prefix), { prefix, base }]))
         return

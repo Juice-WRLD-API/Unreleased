@@ -1,16 +1,16 @@
 import { useStore } from '../../store/useStore'
 import { getSongById } from '../juicewrldApi'
 import {
-  compressImageFile, decideLoginApproval, getDiscordAuthUrl, getFavorites, getMe, getOtpSetup, listLoginApprovals, pollLoginApproval,
-  confirmOtpSetup, removeAvatar, requestLoginApproval, updateAvatar, updateBio, updateDisplayName,
-  updateNowPlaying, updatePrivacySettings, updateUserSettings, discordRedirectUri, type AccountUser,
+  changePassword, changeUsername, checkUsername, compressImageFile, decideLoginApproval, getDiscordAuthUrl, getFavorites, getMe, getOtpSetup, listLoginApprovals, pollLoginApproval,
+  confirmOtpSetup, getSignupChallenge, removeAvatar, requestLoginApproval, updateAvatar, updateBio, updateDisplayName,
+  getNowPlaying, updateNowPlaying, updatePrivacySettings, updateUserSettings, discordRedirectUri, type AccountUser,
   API_KEY_SCOPES, createApiKey, isManagerAnywhere, deleteApiKey, listApiKeys, updateApiKey, type ApiKeyScope, type UserApiKey,
 } from '../userApi'
 import { addPasskey, deletePasskey, getPasskeySupport, listPasskeys, renamePasskey, type Passkey } from '../passkeyApi'
 import { relativeTime } from '../../components/adminShared'
 import { pickLocalFile } from './pick'
 import { songFromArg, completeSongs } from './player'
-import { asJson, confirmAction, fail, oneLine, parseArgs, parseBool, parseJsonArg, table, type TermCommand, type TermCtx } from './types'
+import { asJson, confirmAction, fail, oneLine, parseArgs, parseBool, parseJsonArg, table, takeYes, type TermCommand, type TermCtx } from './types'
 
 // Everything the sign-in modal, the Settings account section and the
 // sign-in-approval prompt do. Passwords are asked for with a masked prompt so
@@ -25,7 +25,15 @@ const sleep = (ms: number, signal: AbortSignal): Promise<void> =>
     signal.addEventListener('abort', () => { window.clearTimeout(t); reject(new Error('cancelled')) }, { once: true })
   })
 
-const who = (a: AccountUser): string => a.username || a.discord_username || a.display_name
+// `username` is the `discord_<id>` placeholder until a Discord account picks one.
+const who = (a: AccountUser): string => (a.username_chosen !== false && a.username) || a.discord_username || a.display_name
+
+const signInLine = (a: AccountUser): string => {
+  if (a.username_chosen === undefined && a.has_password === undefined) return ''
+  const name = a.username_chosen === false ? 'no username yet' : `username ${a.username}`
+  const next = a.username_next_change_at ? ` (next change ${new Date(a.username_next_change_at).toLocaleDateString()})` : ''
+  return `sign-in     ${[a.discord_id && 'discord', `${name}${next}`, a.has_password ? 'password set' : 'no password'].filter(Boolean).join(' · ')}`
+}
 
 // The login "approve on another device" flow: the request shows a code, a
 // signed-in device approves it, and this polls until it is decided.
@@ -64,13 +72,16 @@ async function passwordSignIn(username: string, ctx: TermCtx): Promise<void> {
 }
 
 function describeMe(a: AccountUser): string {
-  const roles = [a.is_administrator && 'administrator', a.is_manager && 'manager', a.is_editor && 'editor', a.is_contributor && 'contributor', a.is_news && 'news', a.is_donor && 'donor'].filter(Boolean)
+  // Anyone signed in proposes; trusted (manager) accounts review. The old editor/contributor flags are always on now, so they say nothing.
+  const roles = [a.is_administrator && 'administrator', !a.is_administrator && (a.is_trusted || a.is_manager) && 'trusted', a.proposals_blocked && 'blocked from proposing', a.is_news && 'news', a.is_donor && 'donor'].filter(Boolean)
   return [
     `${a.display_name}  (@${who(a)})  #${a.id}`,
     `roles       ${roles.length ? roles.join(', ') : 'listener'}${a.otp_enabled ? '  ·  2FA on' : ''}`,
     `bio         ${oneLine(a.bio, 120) || '-'}`,
     `public      history ${a.public_play_history ? 'on' : 'off'} · playlists ${a.public_playlists ? 'on' : 'off'} · now playing ${a.public_now_playing ? 'on' : 'off'}`,
-  ].join('\n')
+    a.hidden_from_community && 'community   hidden (set hide-from-community off to show again)',
+    signInLine(a),
+  ].filter(Boolean).join('\n')
 }
 
 // `read,write` -> validated scope list in canonical order. Like the Settings
@@ -120,7 +131,7 @@ const passkeyLine = (p: Passkey): string[] => [
 ]
 
 const apiKeyLine = (k: UserApiKey): string[] => [
-  k.id.slice(0, 8), k.name, `${k.key_prefix}…`, k.scopes.join(','), k.is_active ? 'active' : 'revoked',
+  k.id.slice(0, 8), k.name, `${k.key_prefix}…`, k.scopes.join(','), k.is_active ? (k.unthrottled ? 'active, unthrottled' : 'active') : 'revoked',
   k.last_used_at ? `used ${relativeTime(k.last_used_at)}` : 'never used',
 ]
 
@@ -171,10 +182,11 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
   {
     name: 'register', aliases: ['signup'], group: 'Account', usage: 'register [username] [--name "Display name"]',
     description: 'Create a username + password account (asks for the password twice)',
-    covers: ['userApi.registerAccount'],
+    covers: ['userApi.registerAccount', 'userApi.getSignupChallenge'],
     run: async (args, ctx) => {
       const { rest, value } = parseArgs(args, ['name'])
       if (st().account) fail('you are signed in - logout first to create another account')
+      if ((await getSignupChallenge()).required) fail('sign-ups need a security check here - use Sign up in the account dialog')
       const username = (rest[0] ?? (await ctx.ask('username: '))).trim()
       if (!username) fail('a username is required')
       const password = await ctx.ask('password: ', { secret: true })
@@ -182,6 +194,59 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
       if (password !== (await ctx.ask('again: ', { secret: true }))) fail('the passwords don’t match')
       await st().signupWithPassword(username, password, value.get('name'))
       ctx.print(`account created - signed in as ${who(signedIn())}`, 'ok')
+    },
+  },
+  {
+    name: 'username', group: 'Account', usage: 'username [<new name> [-y] | check <name>]',
+    description: 'Show, choose or change your sign-in username (once every 14 days), or check whether a name is free',
+    covers: ['userApi.changeUsername', 'userApi.checkUsername'],
+    run: async (args, ctx) => {
+      const { text, yes } = takeYes(args)
+      const [first, second] = text.trim().split(/\s+/).filter(Boolean)
+      if (first === 'check') {
+        if (!second) fail('usage: username check <name>')
+        const r = await checkUsername(second)
+        ctx.print(r.available ? `${r.username} is free` : `${r.username}: ${r.reason}`, r.available ? 'ok' : 'error')
+        return
+      }
+      const a = signedIn()
+      if (!first) {
+        ctx.print(a.username_chosen === false
+          ? 'no username yet - choose one with: username <name>'
+          : `${a.username}${a.username_next_change_at ? `  (can change again ${new Date(a.username_next_change_at).toLocaleDateString()})` : ''}`)
+        return
+      }
+      if (a.username_next_change_at) fail(`you can change your username again on ${new Date(a.username_next_change_at).toLocaleDateString()}`)
+      const action = a.username_chosen === false ? `choose ${first} as your username` : `change your username from ${a.username} to ${first}`
+      if (!confirmAction(ctx, `${action}? It can't change again for 14 days.`, yes)) return
+      const updated = await changeUsername(first)
+      useStore.setState({ account: updated })
+      ctx.print(`username is now ${updated.username}`, 'ok')
+    },
+  },
+  {
+    name: 'password', aliases: ['passwd'], group: 'Account', usage: 'password',
+    description: 'Add a password to your account (Discord accounts pick a username first) or change it; a change signs your other devices out',
+    covers: ['userApi.changePassword'],
+    run: async (_args, ctx) => {
+      let a = signedIn()
+      if (a.username_chosen === false) {
+        const name = (await ctx.ask('choose a username: ')).trim()
+        if (!name) fail('a username is required to sign in with a password')
+        a = await changeUsername(name)
+        useStore.setState({ account: a })
+        ctx.print(`username is now ${a.username}`, 'ok')
+      }
+      const current = a.has_password ? await ctx.ask('current password: ', { secret: true }) : undefined
+      if (a.has_password && !current) fail('the current password is required')
+      const next = await ctx.ask('new password: ', { secret: true })
+      if (!next) fail('a password is required')
+      if (next !== (await ctx.ask('again: ', { secret: true }))) fail('the passwords don’t match')
+      const res = await changePassword({ new_password: next, ...(current ? { current_password: current } : {}) })
+      useStore.setState({ account: res.user })
+      ctx.print(a.has_password
+        ? `password changed${res.signed_out ? ` - signed out of ${res.signed_out} other device${res.signed_out === 1 ? '' : 's'}` : ''}`
+        : `password added - you can sign in as ${res.user.username} with it`, 'ok')
     },
   },
   {
@@ -261,8 +326,17 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
       const account = signedIn()
       const [sub = '', ...more] = args.trim().split(/\s+/).filter(Boolean)
       if (!sub) {
-        const np = account.now_playing as { song?: number; path?: string; position?: number; updated_at?: string } | undefined
-        if (!np?.song) { ctx.print('nothing shown as now playing', 'dim'); return }
+        // What anyone else (a bot, a profile page) reads from /np/. The cached
+        // account copy is only as fresh as the last account load, since the
+        // app's sharer never writes its pushes back into it.
+        const live = await getNowPlaying(account.id).catch(() => null)
+        const np = (live ? live.now_playing : account.now_playing) as { song?: number; path?: string; position?: number; updated_at?: string } | null | undefined
+        if (!np?.song) {
+          ctx.print(account.public_now_playing
+            ? 'nothing shown as now playing (it clears on pause, radio and Files tracks, and after 5 minutes without an update)'
+            : 'nothing shown as now playing: "Show what you are listening to" is off (set public-now-playing on)', 'dim')
+          return
+        }
         const song = await getSongById(np.song).catch(() => null)
         ctx.print(`${song?.name ?? `song #${np.song}`}  ${np.position ? `at ${Math.round(np.position)}s` : ''}${np.updated_at ? `  ·  ${relativeTime(np.updated_at)}` : ''}`)
       } else if (sub.toLowerCase() === 'clear') {
@@ -277,22 +351,27 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'approvals', group: 'Account', usage: 'approvals [approve <id> | deny <id>]',
+    name: 'approvals', group: 'Account', usage: 'approvals [approve <id> [code] | deny <id>]',
     description: 'Sign-in requests from other devices waiting for you to approve (staff 2FA option)',
     covers: ['userApi.listLoginApprovals', 'userApi.decideLoginApproval'],
     complete: (before, partial) => (before.length === 0 ? ['approve', 'deny'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       signedIn()
-      const [sub = '', id = ''] = args.trim().split(/\s+/)
+      const [sub = '', id = '', typedCode = ''] = args.trim().split(/\s+/)
       if (!sub) {
         const list = await listLoginApprovals()
         if (list.length === 0) { ctx.print('no sign-in requests waiting', 'dim'); return }
-        ctx.print(`${table(list.map((a) => [a.id, `code ${a.code}`, a.ip ?? '?', oneLine(a.user_agent, 40), relativeTime(a.created_at)]))}\napprovals approve <id> · approvals deny <id>`)
+        ctx.print(`${table(list.map((a) => [a.id, a.code ? `code ${a.code}` : 'type the code', a.ip ?? '?', oneLine(a.user_agent, 40), relativeTime(a.created_at)]))}\napprovals approve <id> [code] · approvals deny <id>`)
         return
       }
       const verb = sub.toLowerCase()
-      if ((verb !== 'approve' && verb !== 'deny') || !id) fail('usage: approvals [approve <id> | deny <id>]')
-      await decideLoginApproval(id, verb as 'approve' | 'deny')
+      if ((verb !== 'approve' && verb !== 'deny') || !id) fail('usage: approvals [approve <id> [code] | deny <id>]')
+      let code = verb === 'approve' ? typedCode : ''
+      if (verb === 'approve' && !code) {
+        const entry = (await listLoginApprovals()).find((a) => a.id === id)
+        if (entry?.code_required) code = (await ctx.ask('code shown on the new device: ')).trim()
+      }
+      await decideLoginApproval(id, verb as 'approve' | 'deny', code || undefined)
       ctx.print(`${verb === 'approve' ? 'approved' : 'denied'} ${id}`, 'ok')
     },
   },

@@ -18,7 +18,8 @@ export function useAdminStats(applications: EditorApplication[], proposals: Song
   const approvalPct = reviewed > 0 ? Math.round(approved / reviewed * 100) : 0
   const editors = users.filter(u => u.role === 'editor')
   const managers = users.filter(u => !!u.manager_enabled)
-  const topEditors = [...editors].sort((a, b) => b.approved_count - a.approved_count).slice(0, 8)
+  // Anyone proposes now, so the top list is everyone with approvals, not just the retired editor role.
+  const topEditors = users.filter(u => u.approved_count > 0).sort((a, b) => b.approved_count - a.approved_count).slice(0, 8)
 
   return {
     approved, reviewed, approvalPct, editors, managers, topEditors,

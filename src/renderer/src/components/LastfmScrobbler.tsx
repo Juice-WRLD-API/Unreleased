@@ -6,6 +6,7 @@ import {
   lastfmQueueSize, setLastfmSessionInvalidHandler, type LastfmTrackInfo,
 } from '../lib/lastfm'
 import { apiFileIdToRef } from '../lib/juicewrldApi'
+import { useRemotePlayback } from '../lib/remotePlayback'
 
 // Last.fm's scrobbling rules (https://www.last.fm/api/scrobbling): a track
 // qualifies once it's been listened to for half its length or 4 minutes,
@@ -47,7 +48,9 @@ export default function LastfmScrobbler(): JSX.Element | null {
     lastfmEnabled: s.lastfmEnabled,
   })))
 
-  const active = lastfmConfigured() && !!lastfmUser && lastfmEnabled
+  // The device that plays scrobbles; one that only controls it doesn't.
+  const remote = useRemotePlayback((s) => s.on)
+  const active = lastfmConfigured() && !!lastfmUser && lastfmEnabled && !remote
 
   const candidateRef = useRef<Candidate | null>(null)
   // Last sampled playback position - only used for the restart detection.

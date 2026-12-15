@@ -1,15 +1,18 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  AlignLeft, ChevronLeft, ChevronRight, ChevronsDown, Clock, Crosshair, Ear, Eraser, Keyboard, Pause, Play, Plus, RotateCcw, WholeWord, X,
+  AlignLeft, ChevronLeft, ChevronRight, ChevronsDown, Clock, Crosshair, Ear, Eraser, Keyboard, MicVocal, Parentheses, Pause, Play, Plus, RotateCcw,
+  WholeWord, X,
 } from 'lucide-react'
 import { formatDuration } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
 import { ls } from '../lib/persist'
 import { exactSeekAudio } from '../lib/exactSeekAudio'
+import { useStore } from '../store/useStore'
+import { ADLIB_OPACITY, splitAdLibs } from '../lib/lyrics'
 import {
-  clearTarget, firstTarget, hasWordTiming, insertLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp, nudgeTarget, outOfOrder, parseStamp,
-  parseSyncedLyrics, removeLine, resetTarget, serializeSyncedLyrics, setLineText, shiftAll, stampTarget, stepTarget, syncProgress, targetKey,
-  targetStart, wordAt, wordsOf, type SyncLine, type SyncMode, type SyncTarget,
+  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, firstTarget, hasWordTiming, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp,
+  nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, placeAdlib, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll, stampTarget,
+  stepTarget, syncProgress, targetKey, targetStart, wordAt, wordsOf, type SyncLine, type SyncMode, type SyncPass, type SyncTarget,
 } from '../lib/syncedLyrics'
 
 // The Synced lyrics tool: time lyrics to a song by hand, a line or a word at a
@@ -75,6 +78,10 @@ export function useAudioClock(src: string | null): { clock: SyncClock; element: 
   const played = src && exact?.from === src ? exact.url : src
   useEffect(() => { setPlaying(false) }, [src])
   useEffect(() => { if (ref.current) ref.current.playbackRate = rate }, [rate, played])
+  // One song at a time: the app's player (or 999 FM) starting pauses this one.
+  useEffect(() => useStore.subscribe((s, prev) => {
+    if ((s.isPlaying && !prev.isPlaying) || (s.radioFmActive && !prev.radioFmActive)) ref.current?.pause()
+  }), [])
   const clock: SyncClock = {
     ready: !!src,
     playing,
@@ -95,7 +102,13 @@ export function useAudioClock(src: string | null): { clock: SyncClock; element: 
         ref={ref}
         src={played}
         preload="auto"
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true)
+          // ...and this one starting pauses whatever the app was playing.
+          const store = useStore.getState()
+          if (store.isPlaying) store.setIsPlaying(false)
+          if (store.radioFmActive) store.setRadioFmActive(false)
+        }}
         onPause={() => setPlaying(false)}
         onLoadedMetadata={(e) => {
           const a = e.currentTarget
@@ -130,6 +143,9 @@ const KEYS: Array<[string, string]> = [
   ['R', 'Replay the last stamp, or the line or word you picked'],
   ['J  L', 'Back or forward 2 seconds'],
   ['Delete', 'Take the picked one\'s time away'],
+  ['A', 'Make the picked line or word an adlib (in brackets), or a lyric again'],
+  ['Ctrl + Z', 'Undo the last change'],
+  ['Ctrl + Y', 'Redo it (or Ctrl + Shift + Z)'],
   ['Esc', 'Pick nothing (Space then goes to the first untimed one)'],
 ]
 
@@ -208,17 +224,32 @@ export default function SyncedLyricsTool({
     setLastStamped(null)
     setStampFinished(false)
   }
-  const [lit, setLit] = useState({ line: -1, word: -1 })
+  // `bg`: a background line sung over the lit line (or still over the next
+  // one), lit beside it with a chip of its own.
+  const [lit, setLit] = useState({ line: -1, word: -1, bg: -1, bgWord: -1 })
   const [follow, setFollow] = useState(true)
   const [step, setStep] = useState(() => {
     const saved = ls.get<number>(STEP_KEY)
-    return saved && STEPS.includes(saved) ? saved : STEPS[1]
+    return saved && saved >= 0.001 && saved <= 10 ? saved : STEPS[1]
   })
   const [editing, setEditing] = useState<{ line: number; kind: 'time' | 'text' } | null>(null)
   const [showKeys, setShowKeys] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
   const [shifted, setShifted] = useState(0)
   const [duration, setDuration] = useState(0)
+  const [rawPass, setPass] = useState<SyncPass>('lead')
+  // Undo: every change goes through `change`, which keeps what came before.
+  // Nudges of one pick (and shifts of everything) in quick succession are one
+  // step, so a held arrow key undoes in one go.
+  const history = useRef<{ undo: Snapshot[]; redo: Snapshot[]; group: string | null; at: number }>({ undo: [], redo: [], group: null, at: 0 })
+  const lrcNow = useMemo(() => serializeSyncedLyrics(lines), [lines])
+  const expectedLrc = useRef(lrcNow)
+  // Lyrics replaced from outside (the parent loaded others) start a new history.
+  useEffect(() => {
+    if (lrcNow === expectedLrc.current) return
+    expectedLrc.current = lrcNow
+    history.current = { undo: [], redo: [], group: null, at: 0 }
+  }, [lrcNow])
 
   const listRef = useRef<HTMLDivElement>(null)
   const clockTextRef = useRef<HTMLSpanElement>(null)
@@ -229,6 +260,13 @@ export default function SyncedLyricsTool({
   linesRef.current = lines
   const modeRef = useRef(mode)
   modeRef.current = mode
+  const background = useMemo(() => backgroundLines(lines), [lines])
+  const backgroundRef = useRef(background)
+  backgroundRef.current = background
+  const adlibCount = useMemo(() => countAdlibs(lines), [lines])
+  // Adlibs (lines or words in brackets) are tapped in a pass of their own, in
+  // word mode: they're often sung over the lyrics being tapped word by word.
+  const syncPass: SyncPass | undefined = mode === 'words' && adlibCount > 0 ? rawPass : undefined
 
   // A pick that no longer fits (lines removed, mode changed) falls back.
   const sel = useMemo<SyncTarget | null>(() => {
@@ -239,18 +277,18 @@ export default function SyncedLyricsTool({
     return rawSel.word < wordsOf(l).length ? rawSel : null
   }, [rawSel, lines, mode])
   // What Space stamps: the pick, else the first line or word without a time.
-  const cursor = readOnly || stampFinished ? null : sel ?? firstTarget(lines, mode)
+  const cursor = readOnly || stampFinished ? null : sel ?? firstTarget(lines, mode, true, syncPass)
   const replayTarget = lastStamped ?? sel
   const replayStart = replayTarget ? targetStart(lines, replayTarget) : null
   const order = useMemo(() => outOfOrder(lines), [lines])
   const marks = useMemo(() => lines.map((_, i) => rowMarks(lines, i, order, original, mode)), [lines, order, original, mode])
-  const progress = syncProgress(lines, mode)
+  const progress = syncProgress(lines, mode, syncPass)
   const hasLines = lines.some((l) => !l.hidden)
 
   // Every frame the clock and the scrubber are written straight to the DOM;
   // a re-render only happens when the lit line or word changes.
   useEffect(() => {
-    if (!clock.ready) { setLit({ line: -1, word: -1 }); return }
+    if (!clock.ready) { setLit({ line: -1, word: -1, bg: -1, bgWord: -1 }); return }
     let raf = 0
     let lastDur = -1
     let lastText = ''
@@ -264,9 +302,13 @@ export default function SyncedLyricsTool({
       if (fillRef.current) fillRef.current.style.transform = `scaleX(${d ? Math.min(t / d, 1) : 0})`
       if (Math.round(d) !== lastDur) { lastDur = Math.round(d); setDuration(d) }
       const ls_ = linesRef.current
-      const line = lineAt(ls_, t)
-      const word = line >= 0 && modeRef.current === 'words' ? wordAt(ls_[line], t) : -1
-      setLit((p) => (p.line === line && p.word === word ? p : { line, word }))
+      const under = backgroundRef.current
+      const words = modeRef.current === 'words'
+      const line = lineAt(ls_, t, under)
+      const word = line >= 0 && words ? wordAt(ls_[line], t) : -1
+      const bg = line >= 0 ? backgroundAt(ls_, t, under, line) : -1
+      const bgWord = bg >= 0 && words ? wordAt(ls_[bg], t) : -1
+      setLit((p) => (p.line === line && p.word === word && p.bg === bg && p.bgWord === bgWord ? p : { line, word, bg, bgWord }))
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -309,17 +351,64 @@ export default function SyncedLyricsTool({
     if (listen) hear(t)
   }
 
+  const change = (next: SyncLine[], group?: string): void => {
+    const lrc = serializeSyncedLyrics(next)
+    if (lrc === lrcNow) return
+    const h = history.current
+    const now = Date.now()
+    if (!group || h.group !== group || now - h.at > GROUP_MS) {
+      h.undo.push({ lines, shifted, sel: rawSel })
+      if (h.undo.length > HISTORY_MAX) h.undo.shift()
+    }
+    h.group = group ?? null
+    h.at = now
+    h.redo = []
+    expectedLrc.current = lrc
+    onChange(next)
+  }
+  const undo = (redo: boolean): void => {
+    const h = history.current
+    const s = (redo ? h.redo : h.undo).pop()
+    if (!s) return
+    ;(redo ? h.undo : h.redo).push({ lines, shifted, sel: rawSel })
+    h.group = null
+    expectedLrc.current = serializeSyncedLyrics(s.lines)
+    onChange(s.lines)
+    setShifted(s.shifted)
+    setEditing(null)
+    // Back on what was picked then, so an undone stamp can be tapped again.
+    setSel(s.sel)
+  }
+
+  // An adlib written above the lyric it's sung over moves under that lyric
+  // once its time says so (placeAdlib). Said once, so rows jumping during a
+  // pass aren't a mystery.
+  const toldPlaced = useRef(false)
+  const stampAt = (t: SyncTarget, time: number): { lines: SyncLine[]; move: (k: number) => number } => {
+    const placed = placeAdlib(stampTarget(lines, t, time), t.line)
+    if (placed.move(t.line) !== t.line && !toldPlaced.current) {
+      toldPlaced.current = true
+      showAppToast('Moved the adlib under the line it\'s sung over.', { tone: 'info' })
+    }
+    return placed
+  }
   const stamp = (advance: boolean): void => {
     const t = advance ? cursor : sel
     if (!clock.ready || !t) return
-    onChange(stampTarget(lines, t, clock.now()))
-    flashOn(t)
-    setLastStamped(t)
+    const placed = stampAt(t, clock.now())
+    change(placed.lines)
+    const here = { ...t, line: placed.move(t.line) }
+    flashOn(here)
+    setLastStamped(here)
     if (advance) {
-      const next = stepTarget(lines, t, 1, mode)
+      // Stepped in the old order, so adlibs written above the one that moved
+      // aren't passed over.
+      const next = stepTarget(lines, t, 1, mode, syncPass)
       const finished = targetKey(next) === targetKey(t)
-      setRawSel(finished ? null : next)
+      setRawSel(finished ? null : { ...next, line: placed.move(next.line) })
       setStampFinished(finished)
+    } else if (here.line !== t.line) {
+      setRawSel(here)
     }
   }
 
@@ -333,21 +422,27 @@ export default function SyncedLyricsTool({
       lastStopToast.current = Date.now()
       showAppToast('That\'s as early as it goes: everything before it is up against the start of the song.', { tone: 'info' })
     }
-    if (r.lines !== lines) onChange(r.lines)
+    if (r.lines !== lines) change(r.lines, `nudge:${targetKey(sel)}`)
   }
-  const clear = (): void => { if (sel && editText) onChange(clearTarget(lines, sel)) }
-  const reset = (): void => { if (sel && original) onChange(resetTarget(lines, original, sel)) }
+  const clear = (): void => { if (sel && editText) change(clearTarget(lines, sel)) }
+  // On a picked word, just that word (or the brackets it's in); on a line, the whole line.
+  const toggleAdlib = (): void => {
+    if (!sel || !editText || !lines[sel.line]?.text) return
+    if (sel.word === null) change(setAdlib(lines, sel.line, !isAdlibLine(lines[sel.line])))
+    else change(setWordAdlib(lines, sel.line, sel.word, !adlibWords(lines[sel.line])[sel.word]))
+  }
+  const reset = (): void => { if (sel && original) change(resetTarget(lines, original, sel)) }
   const shiftEverything = (by: number): void => {
     const r = shiftAll(lines, by)
     if (!r.by) return
-    onChange(r.lines)
+    change(r.lines, 'shift')
     setShifted((s) => Math.round((s + r.by) * 100) / 100)
   }
   const chooseStep = (s: number): void => { setStep(s); ls.set(STEP_KEY, s) }
 
   /** Where the arrow keys start when nothing is picked: what's being sung. */
   const litTarget = (): SyncTarget | null => {
-    if (lit.line < 0) return cursor ?? firstTarget(lines, mode, false)
+    if (lit.line < 0) return cursor ?? firstTarget(lines, mode, false, syncPass)
     if (mode === 'lines') return { line: lit.line, word: null }
     return { line: lit.line, word: Math.max(lit.word, 0) }
   }
@@ -355,23 +450,25 @@ export default function SyncedLyricsTool({
   const commitTime = (line: number, draft: string): void => {
     setEditing(null)
     const t = { line, word: null }
-    if (!draft.trim()) { if (editText) onChange(clearTarget(lines, t)); return }
+    if (!draft.trim()) { if (editText) change(clearTarget(lines, t)); return }
     const at = parseStamp(draft)
     if (at === null) { showAppToast(`"${draft}" isn't a time. Type it like 1:23.45`, { tone: 'info' }); return }
-    onChange(stampTarget(lines, t, at))
+    const placed = stampAt(t, at)
+    change(placed.lines)
+    if (rawSel) setRawSel({ ...rawSel, line: placed.move(rawSel.line) })
   }
   const commitText = (line: number, draft: string): void => {
     setEditing(null)
-    onChange(setLineText(lines, line, draft))
+    change(setLineText(lines, line, draft))
   }
   const addLine = (): void => {
     const at = sel ? sel.line + 1 : lines.length
-    onChange(insertLine(lines, at))
+    change(insertLine(lines, at))
     setSel({ line: at, word: null })
     setEditing({ line: at, kind: 'text' })
   }
   const deleteLine = (i: number): void => {
-    onChange(removeLine(lines, i))
+    change(removeLine(lines, i))
     setSel((s) => (s && s.line > i ? { ...s, line: s.line - 1 } : s && s.line === i ? null : s))
   }
 
@@ -383,6 +480,14 @@ export default function SyncedLyricsTool({
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => {})
   keyHandler.current = (e: KeyboardEvent): void => {
     if (keyOwners[keyOwners.length - 1] !== me.current) return
+    // Undo and redo work with or without audio. In a text field, the field's own undo wins.
+    const k = e.key.toLowerCase()
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'z' || k === 'y') && !readOnly && !isTyping(e.target)) {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      undo(k === 'y' || e.shiftKey)
+      return
+    }
     if (!clock.ready || isTyping(e.target) || e.altKey || e.metaKey) return
     if (e.ctrlKey && e.key !== ' ') return
     if (readOnly && e.key !== ' ' && !/^[jl]$/i.test(e.key)) return
@@ -399,7 +504,7 @@ export default function SyncedLyricsTool({
         if (!hasLines) return
         claim()
         const from = sel ?? litTarget()
-        if (from) setSel(sel ? stepTarget(lines, sel, e.key === 'ArrowUp' ? -1 : 1, mode) : from)
+        if (from) setSel(sel ? stepTarget(lines, sel, e.key === 'ArrowUp' ? -1 : 1, mode, syncPass) : from)
         break
       }
       case 'ArrowLeft':
@@ -427,6 +532,11 @@ export default function SyncedLyricsTool({
         if (!sel || !editText) return
         claim()
         clear()
+        break
+      case 'a': case 'A':
+        if (!sel || !editText || !lines[sel.line]?.text) return
+        claim()
+        toggleAdlib()
         break
       case 'Escape':
         if (!sel && !lastStamped && !stampFinished) return
@@ -463,11 +573,14 @@ export default function SyncedLyricsTool({
 
   // The lit line can be one that was just removed, until the next frame.
   const litLine = lines[lit.line] && !lines[lit.line].hidden ? lit.line : -1
+  // A background line can stay lit past its own lead, while its words are sung.
+  const litBg = litLine >= 0 && background.has(lit.bg) && lines[lit.bg] && !lines[lit.bg].hidden ? lit.bg : -1
   const litStart = litLine >= 0 ? lineStart(lines[litLine]) : null
   const started = litLine >= 0
   const selStart = sel ? targetStart(lines, sel) : null
   const selFrom = sel && original ? targetStart(original, sel) : null
   const selMoved = !!sel && !!original && isMoved(lines, original, sel)
+  const selAdlib = !!sel && (sel.word === null ? isAdlibLine(lines[sel.line]) : !!adlibWords(lines[sel.line])[sel.word])
   const cursorLabel = cursor ? targetText(lines, cursor) : null
   const ticks = useMemo(() => {
     if (!duration) return []
@@ -502,6 +615,21 @@ export default function SyncedLyricsTool({
             {mode === 'words' ? <WholeWord size={13} /> : <AlignLeft size={13} />} {mode === 'words' ? 'Word timing' : 'Line timing'}
           </span>
         )}
+        {syncPass && (
+          <Segmented
+            label="Tap through"
+            options={[
+              { value: 'lead', label: <><AlignLeft size={12} /> Lyrics</>, title: 'Tap the lyrics, skipping everything in brackets' },
+              {
+                value: 'adlibs',
+                label: <><MicVocal size={12} /> Adlibs · {adlibCount}</>,
+                title: 'Tap only what\'s in brackets (adlib lines and words), as they come in',
+              },
+            ]}
+            value={syncPass}
+            onChange={(p) => { setPass(p); setSel(null) }}
+          />
+        )}
         {progress.total > 0 && (
           <span className="flex items-center gap-2 min-w-0" title={`${progress.done} of ${progress.total} ${mode === 'words' ? 'words' : 'lines'} have a time`}>
             <span className="w-16 h-1 rounded-full bg-surface-highest overflow-hidden">
@@ -511,7 +639,7 @@ export default function SyncedLyricsTool({
               />
             </span>
             <span className="text-[11px] tabular-nums text-text-muted whitespace-nowrap">
-              {progress.done}/{progress.total} {mode === 'words' ? 'words' : 'lines'}
+              {progress.done}/{progress.total} {mode === 'words' ? (syncPass === 'adlibs' ? 'adlib words' : 'words') : 'lines'}
             </span>
           </span>
         )}
@@ -564,7 +692,7 @@ export default function SyncedLyricsTool({
               <p className="text-sm text-text-muted">No lines yet.</p>
               <div className="flex flex-wrap justify-center gap-2">
                 {editText && plainLyrics.trim() && (
-                  <button onClick={() => onChange(linesFromPlain(plainLyrics))} className={SMALL_BTN}>
+                  <button onClick={() => change(linesFromPlain(plainLyrics))} className={SMALL_BTN}>
                     <AlignLeft size={13} /> Start from the plain lyrics
                   </button>
                 )}
@@ -574,7 +702,7 @@ export default function SyncedLyricsTool({
           )}
           {lines.map((l, i) => {
             if (l.hidden) return null
-            const now = i === litLine
+            const now = i === litLine || i === litBg
             const selCode = sel?.line === i ? sel.word ?? -1 : NONE
             const cursorCode = !sel && cursor?.line === i ? cursor.word ?? -1 : NONE
             return (
@@ -586,7 +714,9 @@ export default function SyncedLyricsTool({
                 now={now}
                 past={started && !now && (lineStart(l) ?? Infinity) < (litStart ?? -Infinity)}
                 started={started}
-                litWord={now ? lit.word : -1}
+                litWord={i === litLine ? lit.word : i === litBg ? lit.bgWord : -1}
+                under={background.has(i)}
+                pass={syncPass}
                 sel={selCode}
                 cursor={cursorCode}
                 flash={flash?.split('.')[0] === String(i) ? (flash.includes('.') ? Number(flash.split('.')[1]) : -1) : NONE}
@@ -625,6 +755,20 @@ export default function SyncedLyricsTool({
                   <span className="shrink-0 font-mono text-[11px] tabular-nums text-accent">{offsetText(selStart - selFrom)}</span>
                 )}
                 <span className="flex-1" />
+                {editText && !!lines[sel.line]?.text && (
+                  <button
+                    onClick={toggleAdlib}
+                    aria-pressed={selAdlib}
+                    title={selAdlib
+                      ? `Make it a lyric again: takes ${sel.word === null ? 'its' : 'the'} brackets away (A)`
+                      : sel.word === null
+                        ? 'Make it an adlib (A): puts it in brackets. Timed by the word over the line above, it plays under that line instead of taking its place'
+                        : 'Make this word an adlib (A): puts it in brackets, so it\'s tapped with the adlibs and shown dimmed'}
+                    className={`${MINI_BTN} ${selAdlib ? '!text-accent bg-accent/10' : ''}`}
+                  >
+                    <Parentheses size={12} /> Adlib
+                  </button>
+                )}
                 {editText && (
                   <button onClick={clear} disabled={selStart === null} title="Take its time away (Delete)" className={MINI_BTN}>
                     <Eraser size={12} /> Clear
@@ -670,6 +814,22 @@ export default function SyncedLyricsTool({
               value={step}
               onChange={chooseStep}
             />
+            <label className="inline-flex items-center gap-1 h-8 px-2 rounded-lg bg-surface-overlay text-xs text-text-muted" title="Custom nudge size in milliseconds">
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                step={10}
+                aria-label="Custom nudge size in milliseconds"
+                value={Math.round(step * 1000)}
+                onChange={(e) => {
+                  const ms = Number(e.target.value)
+                  if (Number.isFinite(ms) && ms >= 1 && ms <= 10000) chooseStep(ms / 1000)
+                }}
+                className="w-12 bg-transparent text-right tabular-nums text-text-primary outline-none"
+              />
+              ms
+            </label>
             <span className="flex-1" />
             <button onClick={() => stamp(false)} disabled={!clock.ready || !sel} title="Start it where the song is now (Enter)" className={SMALL_BTN}>
               <Crosshair size={13} /> To playhead
@@ -729,7 +889,10 @@ export default function SyncedLyricsTool({
               <button onClick={addLine} className="inline-flex items-center gap-1 text-[11px] font-semibold text-text-muted hover:text-accent transition-colors">
                 <Plus size={12} /> Add line{sel ? ' below' : ''}
               </button>
-              <span className="text-[11px] text-text-muted/70">Double-click a line to change its words, or its time to type one.</span>
+              <span className="text-[11px] text-text-muted/70">
+                Double-click a line to change its words, or its time to type one.
+                {mode === 'words' && <> Press <Kbd>A</Kbd> on a line sung over another, or on a word, to make it an adlib.</>}
+              </span>
             </>
           )}
           <span className="flex-1" />
@@ -741,6 +904,12 @@ export default function SyncedLyricsTool({
 }
 
 const NONE = -2
+
+/** A step back: the lines as they were, with the shift-all counter and the pick. */
+interface Snapshot { lines: SyncLine[]; shifted: number; sel: SyncTarget | null }
+const HISTORY_MAX = 300
+/** Changes of one kind (`change`'s group) this close together undo as one. */
+const GROUP_MS = 1200
 
 /** A line's number counting only the shown lines, from 1. */
 function visibleNumber(lines: SyncLine[], i: number): number {
@@ -794,7 +963,9 @@ interface RowActions {
   remove: (line: number) => void
 }
 
-const Row = memo(function Row({ line: l, index: i, words, now, past, started, litWord, sel, cursor, flash, marks, editing, editText, readOnly, canSeek, actions }: {
+const Row = memo(function Row({
+  line: l, index: i, words, now, past, started, litWord, under, pass, sel, cursor, flash, marks, editing, editText, readOnly, canSeek, actions,
+}: {
   line: SyncLine
   index: number
   words: boolean
@@ -802,6 +973,10 @@ const Row = memo(function Row({ line: l, index: i, words, now, past, started, li
   past: boolean
   started: boolean
   litWord: number
+  /** A background line: sung over the line above, shown tucked under it. */
+  under: boolean
+  /** The word-mode pass being tapped: words outside it are faded. */
+  pass: SyncPass | undefined
   /** NONE, -1 for the whole line, or a word index. Same for cursor and flash. */
   sel: number
   cursor: number
@@ -819,14 +994,19 @@ const Row = memo(function Row({ line: l, index: i, words, now, past, started, li
   const wordsOut = marks.wordsOut ? new Set(marks.wordsOut.split(',').map(Number)) : null
   const wordsMoved = marks.wordsMoved ? new Set(marks.wordsMoved.split(',').map(Number)) : null
   const ws = words ? wordsOf(l) : []
+  const adlib = words ? adlibWords(l) : []
+  const outOfPass = (j: number): boolean => !!pass && adlib[j] !== (pass === 'adlibs')
+  // Nothing in the row is in the pass: fade the row, not each word.
+  const faded = !!pass && ws.length > 0 && ws.every((_, j) => outOfPass(j))
   return (
     <div
       data-line={i}
       onClick={() => actions.pick({ line: i, word: null })}
       onDoubleClick={(e) => { if (editText && !(e.target as HTMLElement).closest('[data-chip]')) actions.editText(i) }}
-      className={`group relative flex items-baseline gap-3 px-3 py-1.5 rounded-lg cursor-pointer transition-colors duration-300 ${
+      title={under ? 'Adlib: sung over the line above, so it plays under that line' : undefined}
+      className={`group relative flex items-baseline gap-3 px-3 py-1.5 rounded-lg cursor-pointer transition-[background-color,opacity] duration-300 ${
         sel === -1 ? 'bg-accent/10 ring-1 ring-inset ring-accent/40' : cursor === -1 ? 'ring-1 ring-inset ring-accent/25' : 'hover:bg-surface-overlay/70'
-      } ${flash === -1 ? '!bg-accent/20' : ''}`}
+      } ${flash === -1 ? '!bg-accent/20' : ''} ${under ? 'ml-8 -mt-1' : ''} ${faded && sel === NONE ? 'opacity-45' : ''}`}
     >
       <span className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-accent transition-opacity duration-300 ${now ? 'opacity-100' : 'opacity-0'}`} />
       {editing === 'time' ? (
@@ -859,24 +1039,30 @@ const Row = memo(function Row({ line: l, index: i, words, now, past, started, li
           onCancel={actions.cancelEdit}
         />
       ) : (
-        <span className={`flex-1 min-w-0 text-[15px] font-medium leading-snug transition-colors duration-300 ${tone}`}>
+        <span className={`flex-1 min-w-0 ${under ? 'text-[13px]' : 'text-[15px]'} font-medium leading-snug transition-colors duration-300 ${tone}`}>
           {words && ws.length
             ? ws.map((w, j) => {
               const picked = sel === j
               const next = cursor === j
               const out = wordsOut?.has(j)
               const moved = wordsMoved?.has(j)
-              const sung = now && j <= litWord
+              // The word being sung is a solid chip, so it's easy to follow;
+              // the ones sung before it stay in the accent color.
+              const current = now && j === litWord
+              const sung = now && j < litWord
+              // Dimmed the way the players dim adlibs, and faded when out of the pass.
+              const dim = current ? 1 : (w.start === null ? 0.55 : 1) * (adlib[j] ? ADLIB_OPACITY : 1) * (!faded && outOfPass(j) ? 0.45 : 1)
               return (
                 <span key={j}>
                   <span
                     onClick={(e) => { e.stopPropagation(); actions.pick({ line: i, word: j }) }}
-                    title={w.start === null ? 'No time yet' : `${lrcStamp(w.start)}${w.estimated ? ' · estimated' : ''}${out ? ' · before a word above it' : ''}`}
-                    className={`rounded-sm px-px transition-colors duration-200 hover:bg-surface-raised ${
-                      sung ? 'text-accent' : now ? 'text-text-secondary' : ''
-                    } ${w.start === null ? 'opacity-55' : ''} ${
+                    title={`${adlib[j] ? 'Adlib · ' : ''}${w.start === null ? 'No time yet' : `${lrcStamp(w.start)}${w.estimated ? ' · estimated' : ''}${out ? ' · before a word above it' : ''}`}`}
+                    style={dim < 1 ? { opacity: dim } : undefined}
+                    className={`rounded-sm px-px transition-colors duration-100 ${
+                      current ? 'bg-accent text-white ring-2 ring-accent' : `hover:bg-surface-raised ${sung ? 'text-accent' : now ? 'text-text-secondary' : ''}`
+                    } ${
                       out ? ORDER_MARK : moved ? MOVED_MARK : w.estimated ? ESTIMATED_MARK : ''
-                    } ${picked ? 'bg-accent/20 ring-1 ring-accent/60 !text-text-primary !opacity-100' : next ? 'outline outline-1 outline-dashed outline-accent/50' : ''} ${
+                    } ${picked && current ? '!ring-white/80' : picked ? 'bg-accent/20 ring-1 ring-accent/60 !text-text-primary !opacity-100' : next ? 'outline outline-1 outline-dashed outline-accent/50' : ''} ${
                       flash === j ? '!bg-accent/30' : ''
                     }`}
                   >
@@ -886,7 +1072,11 @@ const Row = memo(function Row({ line: l, index: i, words, now, past, started, li
                 </span>
               )
             })
-            : <span className={l.estimated && l.text ? ESTIMATED_MARK : undefined}>{l.text || '♪'}</span>}
+            : <span className={l.estimated && l.text ? ESTIMATED_MARK : undefined}>
+              {l.text ? splitAdLibs(l.text).map((seg, k) => (
+                <span key={k} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
+              )) : '♪'}
+            </span>}
         </span>
       )}
       {editText && editing === null && (

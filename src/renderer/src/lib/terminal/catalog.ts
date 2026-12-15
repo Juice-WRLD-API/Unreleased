@@ -1,4 +1,7 @@
-import { adminCreateAlbum, adminDeleteAlbum, adminFetchAlbums, adminUpdateAlbum, albumTracks, fetchAlbums, fetchArtists, type AlbumWritePayload } from '../albumsApi'
+import {
+  adminCreateAlbum, adminDeleteAlbum, adminFetchAlbums, adminUpdateAlbum, albumTracks, duplicateAlbum, fetchAlbums, fetchArtists, makeAlbumDefault, setAlbumEditionOf,
+  type AlbumWritePayload, type GroupChange,
+} from '../albumsApi'
 import {
   adminCreateChannel, adminDeactivateChannel, adminListChannelMembers, adminSetChannelMember, adminUpdateChannel, fetchChannelList,
 } from '../channelApi'
@@ -15,6 +18,11 @@ const num = (v: string | undefined, name: string): number | undefined => {
 }
 // Drops the keys a command wasn't given, so a PATCH only carries what changed.
 const defined = <T extends Record<string, unknown>>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
+// Waits for an optimistic album group change and throws what the server said.
+const groupSaved = async (start: (failed: (prev: unknown, e: unknown) => void) => GroupChange): Promise<void> => {
+  let error: unknown
+  if (!(await start((_, e) => { error = e }).saved)) throw error
+}
 
 export const CATALOG_COMMANDS: TermCommand[] = [
   {
@@ -51,27 +59,28 @@ export const CATALOG_COMMANDS: TermCommand[] = [
   },
   {
     name: 'album', group: 'Admin',
-    usage: 'album [ls [--public]] · show <id> [--public] · new <title> --artist <id> --date YYYY-MM-DD [--type t] [--desc d] [--cover url] [--songs "path|path"] · edit <id> [same flags] · rm <id>',
-    description: 'Albums (and, with `album artists`, the artists they belong to). `show` prints a tracklist; --songs lists file paths in track order, separated by |',
-    covers: ['albumsApi.fetchAlbums', 'albumsApi.fetchArtists', 'albumsApi.adminFetchAlbums', 'albumsApi.adminCreateAlbum', 'albumsApi.adminUpdateAlbum', 'albumsApi.adminDeleteAlbum'],
-    complete: (before, partial) => (before.length === 0 ? ['ls', 'show', 'artists', 'new', 'edit', 'rm'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
+    usage: 'album [ls [--public]] · show <id> [--public] · new <title> --artist <id> --date YYYY-MM-DD [--type t] [--desc d] [--cover url] [--songs "path|path"] [--version-of <id|none>] · edit <id> [same flags] · dup <id> [same flags] · default <id> · rm <id>',
+    description: 'Albums (and, with `album artists`, the artists they belong to). `show` prints a tracklist; --songs lists file paths in track order, separated by |. --version-of files an album under another one, which is then the only one of the group listed (none makes it a default again); `default <id>` makes a version the default of its group. `dup` copies an album (tracklist, cover, details) as "<title> (Copy)", filed as a version of the original unless --version-of says otherwise; the flags replace what is copied',
+    covers: ['albumsApi.fetchAlbums', 'albumsApi.fetchArtists', 'albumsApi.adminFetchAlbums', 'albumsApi.adminCreateAlbum', 'albumsApi.adminUpdateAlbum', 'albumsApi.adminDeleteAlbum', 'albumsApi.setAlbumEditionOf', 'albumsApi.makeAlbumDefault', 'albumsApi.duplicateAlbum'],
+    complete: (before, partial) => (before.length === 0 ? ['ls', 'show', 'artists', 'new', 'edit', 'dup', 'default', 'rm'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
-      const { rest, bool, value } = parseArgs(args, ['title', 'artist', 'date', 'type', 'desc', 'cover', 'songs', 'plays'])
+      const { rest, bool, value } = parseArgs(args, ['title', 'artist', 'date', 'type', 'desc', 'cover', 'songs', 'plays', 'version-of'])
       const sub = (rest.shift() ?? 'ls').toLowerCase()
       const songs = value.has('songs') ? (value.get('songs') as string).split('|').map((p) => p.trim()).filter(Boolean).map((path, i) => ({ order: i + 1, path })) : undefined
       const fields = defined({
         title: value.get('title'), artist_id: num(value.get('artist'), 'artist'), release_date: value.get('date'), type: value.get('type'),
         description: value.get('desc'), cover_url: value.get('cover'), play_count: num(value.get('plays'), 'plays'), songs,
+        edition_of: value.has('version-of') ? (/^(none|off|-)$/i.test(value.get('version-of') ?? '') ? null : num(value.get('version-of'), 'version-of')) : undefined,
       }) as Partial<AlbumWritePayload>
       if (sub === 'ls') {
         const list = bool.has('public') ? await fetchAlbums() : await adminFetchAlbums()
         if (asJson(ctx, bool.has('json'), list)) return
-        ctx.print(list.length ? table(list.map((a) => [`#${a.id}`, a.title, a.artist?.name ?? '', a.release_date, `${a.songs?.length ?? 0} songs`])) : 'no albums', list.length ? 'plain' : 'dim')
+        ctx.print(list.length ? table(list.map((a) => [`#${a.id}`, a.title, a.artist?.name ?? '', a.release_date, `${a.songs?.length ?? 0} songs`, a.edition_of != null ? `version of #${a.edition_of}` : ''])) : 'no albums', list.length ? 'plain' : 'dim')
       } else if (sub === 'show') {
         const id = idArg(rest[0], 'album show <id> [--public]')
         const album = (bool.has('public') ? await fetchAlbums() : await adminFetchAlbums()).find((a) => a.id === id) ?? fail(`no album #${id}`)
         if (asJson(ctx, bool.has('json'), album)) return
-        ctx.print(`#${album.id} ${album.title} · ${[album.type, album.release_date].filter(Boolean).join(' · ')}`)
+        ctx.print(`#${album.id} ${album.title} · ${[album.type, album.release_date, album.edition_of != null ? `version of #${album.edition_of}` : ''].filter(Boolean).join(' · ')}`)
         const tracks = albumTracks(album)
         // Tracks are file paths; servers that resolve them send the song too.
         ctx.print(tracks.length
@@ -89,15 +98,36 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         ctx.print(`created album #${a.id} ${a.title}`, 'ok')
       } else if (sub === 'edit') {
         const id = idArg(rest[0], 'album edit <id> [--title t] [--date d] …')
-        if (Object.keys(fields).length === 0) fail('nothing to change - give --title, --artist, --date, --type, --desc, --cover, --plays or --songs')
-        const a = await adminUpdateAlbum(id, fields)
-        ctx.print(`updated album #${a.id} ${a.title}`, 'ok')
+        if (Object.keys(fields).length === 0) fail('nothing to change - give --title, --artist, --date, --type, --desc, --cover, --plays, --songs or --version-of')
+        const { edition_of, ...rest2 } = fields
+        if (Object.keys(rest2).length > 0) await adminUpdateAlbum(id, rest2)
+        // The group goes through the same path as the Albums page's menu, so
+        // lists in this window show it before the public list's cache expires.
+        if (edition_of !== undefined) {
+          const list = await adminFetchAlbums()
+          await groupSaved((failed) => setAlbumEditionOf(list, id, edition_of, failed))
+        }
+        ctx.print(`updated album #${id}`, 'ok')
+      } else if (sub === 'dup' || sub === 'duplicate' || sub === 'copy') {
+        const id = idArg(rest[0], 'album dup <id> [--title t] [--version-of <id|none>] …')
+        const list = await adminFetchAlbums()
+        const album = list.find((a) => a.id === id) ?? fail(`no album #${id}`)
+        const copy = await duplicateAlbum(album, list, fields)
+        ctx.print(`duplicated #${id} as album #${copy.id} ${copy.title}${copy.edition_of != null ? ` (version of #${copy.edition_of})` : ''}`, 'ok')
+      } else if (sub === 'default') {
+        // Pointing the group's default at this version swaps the two on the server.
+        const id = idArg(rest[0], 'album default <id>')
+        const list = await adminFetchAlbums()
+        const album = list.find((a) => a.id === id) ?? fail(`no album #${id}`)
+        if (album.edition_of == null) return ctx.print(`#${id} ${album.title} is already a default`, 'dim')
+        await groupSaved((failed) => makeAlbumDefault(list, id, failed))
+        ctx.print(`#${id} ${album.title} is now the default of its group`, 'ok')
       } else if (sub === 'rm') {
         const id = idArg(rest[0], 'album rm <id>')
         if (!confirmAction(ctx, `Delete album #${id}?`, bool.has('y'))) return
         await adminDeleteAlbum(id)
         ctx.print(`deleted album #${id}`, 'ok')
-      } else fail('usage: album [ls | show | artists | new | edit | rm]')
+      } else fail('usage: album [ls | show | artists | new | edit | dup | default | rm]')
     },
   },
   {

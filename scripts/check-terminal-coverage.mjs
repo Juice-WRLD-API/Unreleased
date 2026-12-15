@@ -31,11 +31,19 @@ const NOT_APPLICABLE = {
   'carLibrary.startCarLibrarySync': 'background scheduler that keeps the Android Auto copy current; `androidauto sync` runs the same sync on demand',
   'apiFilesShared.triggerDownload': 'native save wrapper; terminal get covers the download request',
   'lazyViews.LibraryTab': 'lazy import of the on-device library, not an API operation',
+  'requestLimiter.createRequestLimiter': 'no request: a queue that caps how many lookups run at once (its run helper shares a name with the upload modules\' run); callers make the requests',
+  'requestLimiter.songLookups': 'no request: the shared six-at-a-time queue for song lookups; getSongsByIds makes the requests',
+  'lazyViews.*': 'no request: the code-split page components (web only), matched by name; `open <view>` opens each one',
+  'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
+  'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
+  'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'wrldExpand.expandToWrld': 'animates navigation to WRLD from the player bar and makes no API request (open wrld)',
   // Live sockets: the terminal can't hold a streaming screen open as a command.
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
   // Same request as another function that is covered.
   'userApi.setPlaylistCoverBase64': 'same PATCH as uploadPlaylistCover (drag-drop path)',
+  'submitterStatsApi.useSubmitterStats': 'review cards pool their ids into getSubmitterStats (covered by submitter)',
+  'submitterStatsApi.refreshSubmitterStats': 'refetches through getSubmitterStats after a review (covered by submitter)',
   'juicewrldApi.fetchFileText': 'the terminal file tools (ignored module terminalFiles) read with it: nano',
   'eraCoverFiles.findEraCoverFile': 'looks up an era cover with the same /files/list-all/ walk the terminal file tools make (ls, find); the path goes into a proposal as image_url',
   // Whole modules (`module.*`).
@@ -47,12 +55,25 @@ const NOT_APPLICABLE = {
   'donorUploads.*': 'upload queue wrapper around donorFilesApi.uploadDonorFile (donor up)',
   'compUploads.*': 'upload queue wrapper around the comp proposal upload (comp new)',
   'donorPlayback.*': 'caches donorFilesApi.fetchDonorFileBlob for the player (donor get)',
+  'offlinePlayback.*': 'reads downloaded files back from IndexedDB for the player (offline add saves them)',
+  'offlineStore.*': 'IndexedDB/Cache Storage behind offline downloads; its one request saves a cover image during offline add',
+  'offlineDownloads.startOfflineDownloads': 'startup: reads the saved downloads back, then runs syncOfflinePlaylists (offline sync)',
   'desktopBridge.*': 'answers the desktop widgets with searchSongs, userApi.getFavorites/getPlaylist and /songs/?era=, all reachable (search, liked, playlist, find)',
   'donorImageCache.*': 'caches donorFilesApi.fetchDonorFileBlob (donor get)',
   'donorCoverArt.*': 'caches donorFilesApi.fetchDonorFileBlob (donor get)',
   'coverArtImages.*': 'caches coverArtApi.fetchCoverArtImage (coverart image)',
   'heardleMatchApi.*': 'live versus match runs over a websocket; the REST queue calls are covered by daily versus',
   'notificationSocket.*': 'live notification websocket, not a request/response call',
+  'radioChatSocket.*': 'live 999 FM chat websocket; `fmchat say` posts through it',
+  'versusSocket.*': 'live 1v1 match websocket for Wordle and HiLo; the queue is covered by `games versus` and the match plays on the Games page',
+  'partySocket.startPartySocket': 'app startup: rejoins the party this device was in',
+  'partySync.startPartySync': 'app startup: follows the party and sends what this player does; `party` covers the rest',
+  'partySocket.sendPartyState': 'sent by partySync whenever a controller plays, pauses or seeks; `party` drives the player, not the socket',
+  'partySocket.sendPartyQueue': 'sent by partySync whenever a controller’s up next changes; the queue commands drive the player, not the socket',
+  'devicesSocket.startDevicesSocket': 'opened by deviceSync in the main window (signed in as the device only when connect-devices is on); `devices` shows what it connects',
+  'devicesSocket.sendPresenceFrame': 'the main window\'s listening-now heartbeats over the devices socket; `listening` reads the same counts over HTTP',
+  'devicesSocket.sendDeviceFrame': 'sent by deviceSync whenever the player changes; the player commands drive the player, not the socket',
+  'deviceSync.startDeviceSync': 'app startup: connects this player with the account’s other devices',
   // Loaders and wrappers over endpoints that have their own command.
   'juicewrldApi.listFilesRecursive': 'wrapper over /files/browse (ls, tree, find)',
   'juicewrldApi.listSubtree': 'wrapper over /files/browse (ls, tree, find)',
@@ -63,10 +84,14 @@ const NOT_APPLICABLE = {
   'juicewrldApi.loadAllSongs': 'bulk /songs/ load behind song, find and lookup',
   'juicewrldApi.matchLocalSongCover': 'client-side cover matching',
   'appVersion.useCommitStatus': 'React hook over the /changelog data',
+  'commentsPanel.useCommentSummary': 'React hook over loadCommentSummary; comments post refreshes the same summary',
+  'serviceStatus.startOutageMonitor': 'starts the background monitor in the main window; its /health/ check is `downtime retry`',
+  'serviceStatus.noteApiResult': 'apiClient reports each request to the outage monitor; its /health/ check is `downtime retry`',
   'clientZip.*': 'client-side zipping behind get',
   'exactSeekAudio.*': 're-reads a stream URL the Synced lyrics tool already plays, to decode it for exact seeking (get downloads the same file)',
   'compactGroups.*': 'tracker compact-view loaders over /songs and /versions (versions all, find)',
   'newsNotifications.checkForNewPosts': 'background poll; the request is fetchNews (news)',
+  'lyricsJobWatch.*': 'background poll that notifies when a started job finishes; the request is getLyricsJob (lyricsgen show, lyricsgen wait)',
   'newsNotifications.mergeSubscriptionsFromProfile': 'applies the profile’s subscriptions locally (me, news subscribe)',
   'apiFilesShared.findSongByFilename': 'Files-tab lookup over /songs (find)',
   'donorPlaylistEntries.*': 'one-off move of old donor playlists, and keeping a re-tagged file’s playlist slots; the calls are getPlaylist/createPlaylist/addPlaylistEntry/reorderPlaylistItems (playlist)',
@@ -128,6 +153,14 @@ for (const f of libFiles) {
   for (const fn of functionsOf(read(join(LIB, f)))) fns.set(`${mod}.${fn.name}`, { mod, ...fn })
 }
 
+// Array / Map / Set / string / Promise method names. A lib function that
+// happens to share one is matched only where it's called bare.
+const BUILTIN_METHODS = new Set([
+  'push', 'pop', 'shift', 'unshift', 'get', 'set', 'has', 'add', 'delete', 'clear', 'map', 'filter', 'find',
+  'some', 'every', 'forEach', 'includes', 'join', 'slice', 'splice', 'sort', 'keys', 'values', 'entries',
+  'reduce', 'flat', 'flatMap', 'concat', 'indexOf', 'replace', 'split', 'trim', 'test', 'exec', 'then',
+  'catch', 'finally', 'at', 'fill', 'reverse',
+])
 const requests = new Set()
 for (const [key, fn] of fns) if (PRIMITIVES.test(fn.body.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, ''))) requests.add(key)
 // Follow calls to functions already known to request, within the same file or
@@ -138,7 +171,10 @@ for (let grew = true; grew;) {
     if (requests.has(key)) continue
     const calls = [...requests].some((r) => {
       const [, name] = r.split('.')
-      return name !== fn.name && new RegExp(`\\b${name}\\s*[(<]`).test(fn.body)
+      // A request function named like a built-in method (debugRecorder.push)
+      // only counts as a bare call, or every \`list.push(\` would match it.
+      const re = BUILTIN_METHODS.has(name) ? `(?<![.\\w])${name}\\s*[(<]` : `\\b${name}\\s*[(<]`
+      return name !== fn.name && new RegExp(re).test(fn.body)
     })
     if (calls) { requests.add(key); grew = true }
   }

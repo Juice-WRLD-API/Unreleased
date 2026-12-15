@@ -126,9 +126,9 @@ function CoverArtSubmitDialog({ initial, onClose }: { initial: CoverArtTarget; o
       minWidth={420} minHeight={420}
     >
       {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-      <div className="bg-surface w-full h-full overflow-y-auto">
+      <div className="bg-surface w-full h-full flex flex-col min-h-0">
         <div
-          className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface z-10"
+          className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0"
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
@@ -141,110 +141,112 @@ function CoverArtSubmitDialog({ initial, onClose }: { initial: CoverArtTarget; o
             </button>
           </div>
         </div>
+        <div className="flex-1 min-h-0 overflow-y-auto">
 
-        {!account ? (
-          <div className="px-5 py-8 flex flex-col items-center text-center gap-3">
-            <p className="text-text-secondary text-sm">Sign in to send in cover art.</p>
-            <button onClick={() => { setShowUserAuth(true); onClose() }}
-              className="px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold hover:opacity-90">
-              Log in
-            </button>
-          </div>
-        ) : target.songId == null ? (
-          <SongSearch onPick={setTarget} />
-        ) : (
-        <div className="px-5 py-4 space-y-3.5">
-          <p className="text-xs text-text-muted">
-            For <span className="text-text-secondary font-medium">{target.songName}</span>
-            {initial.songId == null && (
-              <button onClick={() => { setTarget(initial); setPicked(null); setError(null) }}
-                className="ml-2 text-accent hover:underline">Change</button>
-            )}
-          </p>
+          {!account ? (
+            <div className="px-5 py-8 flex flex-col items-center text-center gap-3">
+              <p className="text-text-secondary text-sm">Sign in to send in cover art.</p>
+              <button onClick={() => { setShowUserAuth(true); onClose() }}
+                className="px-4 py-2 rounded-xl bg-accent text-white text-sm font-semibold hover:opacity-90">
+                Log in
+              </button>
+            </div>
+          ) : target.songId == null ? (
+            <SongSearch onPick={setTarget} />
+          ) : (
+          <div className="px-5 py-4 space-y-3.5">
+            <p className="text-xs text-text-muted">
+              For <span className="text-text-secondary font-medium">{target.songName}</span>
+              {initial.songId == null && (
+                <button onClick={() => { setTarget(initial); setPicked(null); setError(null) }}
+                  className="ml-2 text-accent hover:underline">Change</button>
+              )}
+            </p>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="text-[11px] font-medium text-text-secondary mb-1.5">Now</p>
-              <div className="aspect-square rounded-xl overflow-hidden border border-[var(--border)] bg-surface-raised flex items-center justify-center">
-                {current
-                  ? <img src={current} alt="" className="w-full h-full object-cover" />
-                  : <ImageOff size={22} className="text-text-muted" />}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <p className="text-[11px] font-medium text-text-secondary mb-1.5">Now</p>
+                <div className="aspect-square rounded-xl overflow-hidden border border-[var(--border)] bg-surface-raised flex items-center justify-center">
+                  {current
+                    ? <img src={current} alt="" className="w-full h-full object-cover" />
+                    : <ImageOff size={22} className="text-text-muted" />}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-text-secondary mb-1.5">Yours</p>
+                <button
+                  onClick={() => inputRef.current?.click()}
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragOver(false); void pick(e.dataTransfer.files[0]) }}
+                  disabled={sending}
+                  title={picked ? 'Pick a different image' : 'Pick an image'}
+                  className={`w-full aspect-square rounded-xl overflow-hidden border flex items-center justify-center transition-colors ${
+                    dragOver ? 'border-accent bg-accent/10' : picked ? 'border-[var(--border)]' : 'border-dashed border-[var(--border)] bg-surface-raised hover:bg-surface-overlay'
+                  }`}
+                >
+                  {checking ? (
+                    <Loader2 size={20} className="animate-spin text-text-muted" />
+                  ) : picked ? (
+                    <img src={picked.url} alt="" className="w-full h-full object-cover" />
+                  ) : (
+                    <span className="flex flex-col items-center gap-1.5 px-3 text-text-muted text-xs">
+                      <ImagePlus size={20} />
+                      Pick or drop an image
+                    </span>
+                  )}
+                </button>
+                <input
+                  ref={inputRef}
+                  type="file"
+                  accept={COVER_ART_TYPES.join(',')}
+                  className="hidden"
+                  onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }}
+                />
+                {picked && (
+                  <p className="text-[10px] text-text-muted mt-1 truncate">
+                    {picked.width}×{picked.height} · {formatBytes(picked.file.size)}
+                  </p>
+                )}
               </div>
             </div>
+
             <div>
-              <p className="text-[11px] font-medium text-text-secondary mb-1.5">Yours</p>
-              <button
-                onClick={() => inputRef.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true) }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={(e) => { e.preventDefault(); setDragOver(false); void pick(e.dataTransfer.files[0]) }}
-                disabled={sending}
-                title={picked ? 'Pick a different image' : 'Pick an image'}
-                className={`w-full aspect-square rounded-xl overflow-hidden border flex items-center justify-center transition-colors ${
-                  dragOver ? 'border-accent bg-accent/10' : picked ? 'border-[var(--border)]' : 'border-dashed border-[var(--border)] bg-surface-raised hover:bg-surface-overlay'
-                }`}
-              >
-                {checking ? (
-                  <Loader2 size={20} className="animate-spin text-text-muted" />
-                ) : picked ? (
-                  <img src={picked.url} alt="" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="flex flex-col items-center gap-1.5 px-3 text-text-muted text-xs">
-                    <ImagePlus size={20} />
-                    Pick or drop an image
-                  </span>
-                )}
-              </button>
-              <input
-                ref={inputRef}
-                type="file"
-                accept={COVER_ART_TYPES.join(',')}
-                className="hidden"
-                onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = '' }}
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                rows={3}
+                maxLength={COVER_ART_MAX_NOTES}
+                placeholder="Where is the art from? Anything a reviewer should know (optional)"
+                className="w-full resize-none bg-surface border border-[var(--border)] rounded-lg px-3 py-2.5 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50 leading-relaxed"
               />
-              {picked && (
-                <p className="text-[10px] text-text-muted mt-1 truncate">
-                  {picked.width}×{picked.height} · {formatBytes(picked.file.size)}
-                </p>
-              )}
+              <span className="text-[10px] text-text-muted/60">{notes.length}/{COVER_ART_MAX_NOTES}</span>
             </div>
+
+            <p className="text-[11px] text-text-muted leading-relaxed">
+              JPEG, PNG or WebP, up to 20 MB, 300 to 6000 pixels on each side. A manager reviews it, and an
+              approved cover is added to the Community channel in Files. It doesn't replace the
+              song's cover. You can follow it in Settings → Account → My cover art.
+            </p>
+
+            {error && (
+              <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
+                <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
+              </div>
+            )}
+
+            <button
+              onClick={() => void submit()}
+              disabled={!picked || sending || checking}
+              className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
+            >
+              {sending
+                ? <><Loader2 size={14} className="animate-spin" /> Sending…</>
+                : <><Send size={14} /> Submit for review</>}
+            </button>
           </div>
-
-          <div>
-            <textarea
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              rows={3}
-              maxLength={COVER_ART_MAX_NOTES}
-              placeholder="Where is the art from? Anything a reviewer should know (optional)"
-              className="w-full resize-none bg-surface border border-[var(--border)] rounded-lg px-3 py-2.5 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50 leading-relaxed"
-            />
-            <span className="text-[10px] text-text-muted/60">{notes.length}/{COVER_ART_MAX_NOTES}</span>
-          </div>
-
-          <p className="text-[11px] text-text-muted leading-relaxed">
-            JPEG, PNG or WebP, up to 20 MB, 300 to 6000 pixels on each side. A manager reviews it, and an
-            approved cover is added to the Community channel in Files. It doesn't replace the
-            song's cover. You can follow it in Settings → Account → My cover art.
-          </p>
-
-          {error && (
-            <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-xs">
-              <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
-            </div>
           )}
-
-          <button
-            onClick={() => void submit()}
-            disabled={!picked || sending || checking}
-            className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold transition-opacity disabled:opacity-40 disabled:cursor-not-allowed hover:opacity-90"
-          >
-            {sending
-              ? <><Loader2 size={14} className="animate-spin" /> Sending…</>
-              : <><Send size={14} /> Submit for review</>}
-          </button>
         </div>
-        )}
       </div>
       )}
     </ModalOverlay>

@@ -1,8 +1,12 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
-import { setToken, getToken } from './lib/userApi'
+import { getSkin } from './lib/skins'
+import { useRadioChatStore } from './store/radioChatStore'
+import { setToken, getToken, trackIdToSongId } from './lib/userApi'
+import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, isStandalonePWA } from './lib/platform'
+import { startOfflineDownloads } from './lib/offlineDownloads'
 import { applySeo } from './lib/seo'
 import { orderedNavItems, isNavItemVisible } from './lib/navItems'
 import { hasChatAccess } from './lib/chatAccess'
@@ -12,7 +16,7 @@ import { ViewType } from './types'
 import { ADMIN_PATH_TABS } from './hooks/useAdminQueue'
 import { useAndroidBackButton } from './hooks/useAndroidBackButton'
 import ViewFade from './components/ViewFade'
-import { captureLeaving, dashboardSwap, reducedMotion } from './lib/dashboardSwap'
+import { captureLeaving, dashboardSwap, isWholePageSwap, reducedMotion } from './lib/dashboardSwap'
 
 // Minimum gap between window-focus-triggered refetches (playlists, news) -
 // alt-tabbing back and forth shouldn't refire a request on every focus event.
@@ -28,11 +32,11 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // + mini player) and pad their own ends for it (.pb-dock). Every other view
 // gets that room reserved on `main` instead, so its layout ends above the dock
 // exactly as it did when the dock took up space in the column.
-const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs']
+const MOBILE_SCROLL_UNDER: ViewType[] = ['home', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'settings', 'stats', 'docs', 'people', 'collabs', 'catalogue-stats', 'song-web', 'statistics']
 // Of those, the ones whose large title draws under the status bar: their own
 // nav bar pads itself by --top-inset (mobile/NavBar). Tracker and Files keep
 // the reserved strip - their search and tabs stay pinned at the top.
-const MOBILE_BLEED_TOP: ViewType[] = ['home', 'playlists', 'settings', 'stats', 'docs']
+const MOBILE_BLEED_TOP: ViewType[] = ['home', 'playlists', 'settings', 'stats', 'docs', 'people', 'collabs', 'catalogue-stats', 'song-web']
 
 const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 
@@ -43,7 +47,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/library') return 'library'
@@ -55,7 +59,7 @@ function getViewFromPath(pathname: string): ViewType {
   // applySeo also pins `/`'s metadata to the catalog entry regardless of
   // which view renders, so the root can never go noindex.
   if (pathname === '/') return isStandalonePWA() || !isMobileViewport() ? 'home' : 'api-tracker'
-  if (pathname === '/tracker') return 'api-tracker'
+  if (pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
   if (pathname.startsWith('/files')) return 'api-files'
   if (pathname === '/editor') return 'editor'
   if (pathname === '/contributor') return 'contributor'
@@ -67,7 +71,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/contributor-profile') return 'contributor-profile'
   if (pathname === '/albums-admin') return 'albums-admin'
   if (pathname === '/liked') return 'liked'
-  if (pathname === '/playlists') return 'playlists'
+  if (pathname === '/playlists' || pathname.startsWith('/playlists/join/')) return 'playlists'
   if (pathname === '/albums') return 'albums'
   if (pathname === '/docs') return 'docs'
   if (pathname === '/wrld') return 'wrld'
@@ -75,10 +79,24 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
   if (pathname === '/tierlist') return 'tierlist'
-  if (pathname === '/wrapped') return 'stats'
+  if (pathname === '/wrapped' || pathname === '/dna') return 'stats'
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
   if (pathname === '/thank-you') return 'thanks'
+  if (pathname === '/status') return 'status'
+  if (pathname === '/grails') return 'grails'
+  if (pathname === '/groupbuys') return 'groupbuys'
+  if (pathname === '/people' || pathname.startsWith('/people/')) return 'people'
+  if (pathname === '/collaborations') return 'collabs'
+  if (pathname === '/community-works') return 'community-works'
+  if (pathname === '/stats/catalogue') return 'catalogue-stats'
+  if (pathname === '/web') return 'song-web'
+  if (pathname === '/lore') return 'lore'
+  if (pathname === '/socials') return 'socials'
+  if (pathname === '/contribute' || pathname === '/community') return 'community'
+  if (pathname === '/charts') return 'charts'
+  if (pathname === '/snippets/footage') return 'footage'
+  if (pathname === '/snippets') return 'snippets'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
   if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
@@ -99,8 +117,15 @@ import RadioVotePopup from './components/RadioVotePopup'
 import LastfmScrobbler from './components/LastfmScrobbler'
 import NowPlayingSharer from './components/NowPlayingSharer'
 import NewsNotifier from './components/NewsNotifier'
+import SongCommentNotifier from './components/SongCommentNotifier'
+import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
+import SnippetViewerHost from './components/SnippetViewerHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
+import DevicesPanel from './components/DevicesPanel'
+import ServiceDownBanner from './components/ServiceDownBanner'
+import RatePrompt from './components/RatePrompt'
+import RunnerGame from './components/RunnerGame'
 import DebugRecordingPill from './components/DebugRecorder'
 import { useDebugLogViewer } from './lib/debugLog'
 import ChatNotificationBanner from './components/ChatNotificationBanner'
@@ -125,11 +150,19 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, AlbumsAdminView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, LibraryTab, preloadView,
 } from './lib/lazyViews'
 import { useChatBootstrap } from './hooks/useChatBootstrap'
+import { startLyricsJobWatch } from './lib/lyricsJobWatch'
+import { startOutageMonitor } from './lib/serviceStatus'
+import { startPartySocket } from './lib/partySocket'
+import { startPartySync } from './lib/partySync'
+import { startDeviceSync } from './lib/deviceSync'
+import { partyCodeFrom, takePartyInvite } from './lib/partyApi'
+import { closePartyDialog, openPartyDialog, usePartyStore } from './store/partyStore'
+import { takePlaylistInvite } from './lib/playlistInvitePending'
 
 // Overlays that only mount while open - fetched on first open rather than
 // shipped to every visitor in the startup bundle.
@@ -137,15 +170,20 @@ import { UserCardHost } from './components/chat/UserCard'
 const UserAuthModal = lazyOverlay(() => import('./components/UserAuthModal'))
 const DebugLogViewer = lazyView(() => import('./components/DebugLogViewer'))
 const RecognitionModal = lazyView(() => import('./components/RecognitionModal'))
+const PartyDialog = lazyView(() => import('./components/PartyDialog'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
+const FootageSubmitModal = lazyOverlay(() => import('./components/FootageSubmitModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
+const FmChatPopup = lazyOverlay(() => import('./components/FmChatPopup'))
 const GlobalSongInfoHost = lazyOverlay(async () => ({ default: (await import('./components/SongInfoModal')).GlobalSongInfoHost }))
+// The WRLD skin's visualizer behind every page - fetched once that skin is on.
+const WrldSkinBackdrop = lazyOverlay(() => import('./components/WrldSkinBackdrop'))
 
 
 
@@ -173,8 +211,9 @@ export default function App(): JSX.Element {
     return () => { document.removeEventListener('visibilitychange', onVisible); clearInterval(interval) }
   }, [libraryAutoRefresh, libraryFolders, loadLibrary, scanLibrary])
   const showRecognition = useStore((s) => s.showRecognition)
-  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, showNotifications, setShowNotifications, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId } = useStorePick(
-    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'showNotifications', 'setShowNotifications', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId')
+  const fmChatOpen = useRadioChatStore((s) => s.popupOpen)
+  const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, showNotifications, setShowNotifications, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId, flatNav } = useStorePick(
+    'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'showNotifications', 'setShowNotifications', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId', 'flatNav')
   // What renders behind WRLD - WRLD is a full-screen overlay on top of
   // wherever you were (Spotify-style "now playing" sheet), not a real nav
   // destination, so dragging it down should reveal that page like a curtain
@@ -193,6 +232,7 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
+  const wrldSkin = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -203,15 +243,17 @@ export default function App(): JSX.Element {
   const lastViewRef = useRef<ViewType>(activeView)
   const fromViewRef = useRef<ViewType | null>(null)
   const leavingRef = useRef<(() => void) | null>(null)
+  // This switch's swipe direction (dashboardSwap), for the incoming view's ViewFade.
+  const swapDirRef = useRef<0 | 1 | -1>(0)
   if (lastViewRef.current !== activeView) {
     const from = lastViewRef.current
     fromViewRef.current = from
     lastViewRef.current = activeView
-    const dir = isMobileViewport() ? 0 : dashboardSwap(from, activeView)
+    const dir = isMobileViewport() ? 0 : dashboardSwap(from, activeView, useStore.getState().navOrder)
+    swapDirRef.current = dir
     const box = viewBoxRef.current
     const page = box?.querySelector(`:scope [data-view="${from}"]`)?.firstElementChild
-    const wholePage = BROWSE_SWAP_VIEWS.includes(from) || BROWSE_SWAP_VIEWS.includes(activeView)
-    leavingRef.current = dir && box && page && !reducedMotion() ? captureLeaving(box, page, dir, wholePage) : null
+    leavingRef.current = dir && box && page && !reducedMotion() ? captureLeaving(box, page, dir, isWholePageSwap(from, activeView)) : null
   }
   useLayoutEffect(() => {
     const play = leavingRef.current
@@ -220,6 +262,7 @@ export default function App(): JSX.Element {
   }, [activeView])
   const isMobile = useIsMobile()
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
+  const partyOpen = usePartyStore((s) => s.dialogOpen)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
   const coverArtOpen = useStore((s) => s.coverArtModal !== null)
   useThemeEffects()
@@ -244,8 +287,20 @@ export default function App(): JSX.Element {
       // component's own popstate listener handles resyncing its embedded
       // panel instead.
       if (state && typeof state === 'object' && (state as { view?: string }).view === 'editor-profile') return
-      const view = getViewFromPath(window.location.pathname)
-      useStore.setState({ activeView: view })
+      // Listening parties are a pop-up: /party and invite links (/party/<code>)
+      // open it over Home. The code leaves the address bar at once, or Leave
+      // followed by a reload would rejoin.
+      const path = window.location.pathname
+      if (path === '/party' || path.startsWith('/party/')) {
+        openPartyDialog(partyCodeFrom(path))
+        window.history.replaceState(window.history.state, '', '/home')
+        useStore.setState({ activeView: 'home' })
+        return
+      }
+      const view = getViewFromPath(path)
+      // The song page reads its id from the store (see openSongPage).
+      if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
+      else useStore.setState({ activeView: view })
       // Playlists keeps its open playlist selected across tab switches (it
       // doesn't unmount cleanly otherwise), so a mount-time read of ?id=
       // alone can't catch a bare back/forward navigation while already on
@@ -291,6 +346,34 @@ export default function App(): JSX.Element {
   // the desktop app, including electron:dev (see lib/seo.ts).
   useEffect(() => { applySeo(activeView) }, [activeView])
 
+  // Lyrics jobs the user started notify them here when they finish.
+  useEffect(() => startLyricsJobWatch(), [])
+
+  // Watches for juicewrldapi.com going down (banner, Status page).
+  useEffect(() => startOutageMonitor(), [])
+
+  // Listening now: a heartbeat with the playing song every 30 s while the tab
+  // is visible. A song change is reported within seconds.
+  useEffect(() => {
+    const playingId = (): number | null => {
+      const s = useStore.getState()
+      return s.isPlaying && s.currentTrack ? trackIdToSongId(s.currentTrack.id) : null
+    }
+    const presence = startPresence(() => ({ songId: playingId(), view: useStore.getState().activeView }))
+    let last = playingId()
+    const unsub = useStore.subscribe(() => {
+      const id = playingId()
+      if (id !== last) { last = id; presence.nudge() }
+    })
+    return () => { unsub(); presence.stop() }
+  }, [])
+
+  // Listening parties: rejoin the one this browser was in, and keep the player in step.
+  useEffect(() => { startPartySocket(); return startPartySync() }, [])
+
+  // Show and control what the account's other devices play, and the other way round.
+  useEffect(() => startDeviceSync(), [])
+
   // Complete Discord OAuth redirect, then load the public account
   useEffect(() => {
     if (window.location.pathname === '/auth/discord/callback') {
@@ -298,8 +381,13 @@ export default function App(): JSX.Element {
       const code = params.get('code')
       const state = params.get('state')
       const finish = (): void => {
-        window.history.replaceState({}, '', '/tracker')
-        useStore.setState({ activeView: 'api-tracker' })
+        // A listening-party or collaborative-playlist invite opened signed out
+        // comes back to where it was.
+        const invite = takePartyInvite()
+        const playlistInvite = invite ? '' : takePlaylistInvite()
+        window.history.replaceState({}, '', invite ? '/home' : playlistInvite ? `/playlists/join/${playlistInvite}` : '/discography')
+        useStore.setState({ activeView: invite ? 'home' : playlistInvite ? 'playlists' : 'api-tracker' })
+        if (invite) openPartyDialog(invite)
       }
       if (code && state) {
         completeDiscordLogin(code, state).catch(() => undefined).finally(finish)
@@ -342,6 +430,11 @@ export default function App(): JSX.Element {
   // dedupes identical in-flight GETs.
   useEffect(() => runWhenIdle(() => { prefetchApiData() }), [prefetchApiData])
 
+  // Downloaded playlists (installed iOS app only): read back what's saved so
+  // the Player can play it, then bring the downloads up to date in the
+  // background. It defers its own network work behind startup.
+  useEffect(() => { startOfflineDownloads() }, [])
+
   // Warm the chunks for the nav destinations the user can actually reach, so
   // switching tabs doesn't wait on a download. Scheduled at a longer idle
   // timeout than the data prefetch above so it queues behind it - a chunk for
@@ -380,13 +473,41 @@ export default function App(): JSX.Element {
   useEffect(() => { useStore.getState()._flushReports() }, [])
 
   const scrollUnder = !isMobile && SCROLL_UNDER.includes(bgView)
+  // On WRLD a docked left/right sidebar floats over <main> instead of sitting
+  // beside it, so WRLD's scene runs behind it; --nav-side-l / --nav-side-r say
+  // how much it covers and WrldView insets its content by that. The view box
+  // is padded by the same amount, so the page kept mounted under WRLD keeps
+  // its width and doesn't reflow when WRLD opens or closes.
+  const wrldFullscreen = useStore((s) => s.wrldFullscreen)
+  // The flat menu (Settings → Navigation → Flat menu) floats over nothing:
+  // it docks to the window edge in flow and the page sits beside it.
+  const flatMenu = flatNav && navStyle !== 'pill'
+  const sideOverlay = !isMobile && !autoHideNav && navStyle !== 'pill' && !flatMenu
+    && (sidebarPosition === 'left' || sidebarPosition === 'right')
+    && activeView === 'wrld' && !wrldFullscreen
+  const navSideRef = useRef<HTMLDivElement>(null)
+  const navSideProp = sidebarPosition === 'right' ? '--nav-side-r' : '--nav-side-l'
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const el = navSideRef.current
+    if (!sideOverlay || !el) return
+    const publish = (): void => root.style.setProperty(navSideProp, `${el.offsetWidth}px`)
+    publish()
+    const ro = new ResizeObserver(publish)
+    ro.observe(el)
+    return () => { ro.disconnect(); root.style.removeProperty(navSideProp) }
+  }, [sideOverlay, navSideProp])
+
   return (
     <UserCardHost>
     <div className="app-shell flex flex-col overflow-hidden">
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
+      {/* WRLD skin: WRLD's visualizer over that. Stays mounted on WRLD, which
+          borrows its engine (lib/wrldSkinEngine) instead of building one. */}
+      {wrldSkin && !isMobile && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
       {/* Sidebar stays first in the DOM; reverse variants place it visually
           on the right/bottom without reordering focus/tab order. */}
-      <div className={`flex flex-1 overflow-hidden ${
+      <div className={`relative flex flex-1 overflow-hidden ${
         sidebarPosition === 'right' ? 'flex-row-reverse'
           : sidebarPosition === 'top' ? 'flex-col'
           : sidebarPosition === 'bottom' ? 'flex-col-reverse'
@@ -394,7 +515,10 @@ export default function App(): JSX.Element {
       }`}>
         {!isMobile && (autoHideNav || navStyle === 'pill')
           ? <AutoHideNav position={sidebarPosition} autoHide={autoHideNav && navStyle !== 'pill'} pill={navStyle === 'pill'}><Sidebar /></AutoHideNav>
-          : <Sidebar />}
+          // One wrapper either way (display: contents when docked), so
+          // switching to the overlay doesn't remount the sidebar. z-40: over
+          // WRLD's z-30 overlay inside <main>.
+          : <div ref={navSideRef} className={sideOverlay ? `absolute inset-y-0 ${sidebarPosition === 'right' ? 'right-0' : 'left-0'} z-40 flex` : 'contents'}><Sidebar /></div>}
         <main
           className="flex-1 overflow-hidden flex flex-col relative"
           // Reserve the phone status-bar inset by default; a mobile view that
@@ -429,7 +553,8 @@ export default function App(): JSX.Element {
             paddingBottom: isMobile && !MOBILE_SCROLL_UNDER.includes(bgView) ? 'var(--dock-h)' : undefined,
           }}
         >
-          <div className="flex-1 overflow-hidden flex relative">
+          <div className="flex-1 overflow-hidden flex relative"
+            style={sideOverlay ? { [sidebarPosition === 'right' ? 'paddingRight' : 'paddingLeft']: `var(${navSideProp}, 0px)` } : undefined}>
             {/* The view's own box. A view on SCROLL_UNDER runs under the
                 floating player and pads its scroller (.pb-player); any other
                 ends above it. */}
@@ -446,7 +571,7 @@ export default function App(): JSX.Element {
             {/* ViewFade: each view fades/lifts in as it comes on screen. */}
             {HOLD_UNDER_TERMINAL.map((v) => (bgView === v || heldView === v) && (
               <ViewFade key={v} view={v} active={bgView === v}
-                swap={!isMobile && v === bgView ? dashboardSwap(fromViewRef.current, v) : 0} wholePageSwap>
+                swap={!isMobile && v === bgView ? swapDirRef.current : 0} wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
                 {v === 'editor' ? <EditorPage />
                   : v === 'contributor' ? <ContributorPage />
                   : v === 'albums-admin' ? <AlbumsAdminView />
@@ -456,8 +581,8 @@ export default function App(): JSX.Element {
               </ViewFade>
             ))}
             {!HOLD_UNDER_TERMINAL.includes(bgView) && (
-            <ViewFade key={bgView} view={bgView} active swap={isMobile ? 0 : dashboardSwap(fromViewRef.current, bgView)}
-              wholePageSwap={BROWSE_SWAP_VIEWS.some(v => v === bgView || v === fromViewRef.current)}>
+            <ViewFade key={bgView} view={bgView} active swap={isMobile ? 0 : swapDirRef.current}
+              wholePageSwap={isWholePageSwap(fromViewRef.current, bgView)}>
               {bgView === 'home' ? <HomeView />
               : bgView === 'api-tracker' ? <ApiTrackerView />
               : bgView === 'api-files' ? <ApiFilesView />
@@ -475,10 +600,29 @@ export default function App(): JSX.Element {
               : bgView === 'heardle' ? <HeardleView />
               : bgView === 'wordle' ? <WordleView />
               : bgView === 'tierlist' ? <TierlistView />
+              : bgView === 'games' ? <GamesHomeView />
+              : bgView === 'hilo' ? <CatalogueGameView game="hilo" />
+              : bgView === 'leakedfirst' ? <CatalogueGameView game="leaks" />
+              : bgView === 'beatcredit' ? <CatalogueGameView game="beats" />
+              : bgView === 'buyin' ? <CatalogueGameView game="buyin" />
               : bgView === 'stats' ? <StatsView />
               : bgView === 'statistics' ? <StatisticsView />
               : bgView === 'download' ? <DownloadAppView />
               : bgView === 'thanks' ? <ThankYouView />
+              : bgView === 'status' ? <StatusView />
+              : bgView === 'groupbuys' ? <GroupBuysView />
+              : bgView === 'people' ? <PeopleView />
+              : bgView === 'collabs' ? <CollaborationsView />
+              : bgView === 'community-works' ? <CommunityWorksView />
+              : bgView === 'catalogue-stats' ? <CatalogueStatsView />
+              : bgView === 'song-web' ? <SongWebView />
+              : bgView === 'grails' ? <GrailsView />
+              : bgView === 'lore' ? <LoreView />
+              : bgView === 'socials' ? <SocialsView />
+              : bgView === 'community' ? <CommunityView />
+              : bgView === 'charts' ? <ChartsView />
+              : bgView === 'snippets' ? <SnippetsView mode="snippets" />
+              : bgView === 'footage' ? <SnippetsView mode="footage" />
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}
@@ -545,8 +689,15 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LastfmScrobbler /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NowPlayingSharer /></ErrorBoundary>
       <ErrorBoundary fallback={null}><NewsNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><SongCommentNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><DevicesPanel /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><RunnerGame /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DebugRecordingPill /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ChatNotificationBanner /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BottomNav /></ErrorBoundary>
@@ -576,6 +727,17 @@ export default function App(): JSX.Element {
           <NotificationCenter />
         </ErrorBoundary>
       )}
+      {/* WRLD has the same chat in its FM panel, so the pop-up waits there. */}
+      {fmChatOpen && activeView !== 'wrld' && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useRadioChatStore.getState().setPopupOpen(false)}>
+          <FmChatPopup />
+        </ErrorBoundary>
+      )}
+      {partyOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={closePartyDialog}>
+          <Suspense fallback={null}><PartyDialog /></Suspense>
+        </ErrorBoundary>
+      )}
       {showUserAuth && (
         <ErrorBoundary variant="overlay" onDismiss={() => setShowUserAuth(false)}>
           <UserAuthModal onClose={() => setShowUserAuth(false)} />
@@ -593,6 +755,7 @@ export default function App(): JSX.Element {
         <ErrorBoundary variant="overlay" onDismiss={() => useStore.getState().closeCoverArtSubmit()}>
           <CoverArtSubmitModal />
           <CommunityEditSubmitModal />
+          <FootageSubmitModal />
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}

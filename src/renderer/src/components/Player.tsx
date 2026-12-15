@@ -6,6 +6,7 @@ import {
   Pause,
   SkipBack,
   SkipForward,
+  FastForward,
   Shuffle,
   Repeat,
   Repeat1,
@@ -27,14 +28,16 @@ import ContextMenu from './ContextMenu'
 import { eventToCombo, resolveAction, registerHotkeyDispatch } from '../lib/hotkeys'
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
-import { getSongById, smallCoverUrl, fullCoverUrl, fileStem } from '../lib/juicewrldApi'
-import { trackIdToSongId, showStaffProfile, staffProfileView } from '../lib/userApi'
+import { useHostSound } from '../lib/partyEq'
+import { getSongById, fullCoverUrl, smallCoverUrl, fileStem, apiFileIdToRef } from '../lib/juicewrldApi'
+import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { toFileUrl } from '../lib/fileTypes'
 import { IS_IOS, IS_MOBILE } from '../lib/platform'
 import { iosEqKey, iosEqSettings, renderIosEq, type IosEqSettings } from '../lib/iosEqRender'
 import { FullTrack, Track } from '../types'
+import { openSongPage } from '../lib/songPage'
 import { lazyOverlay } from '../lib/lazyView'
 import EqualizerPanel from './EqualizerPanel'
 import { Sheet } from './mobile/Sheet'
@@ -46,10 +49,17 @@ import {
 import { LibraryTrack } from '../types'
 import { clickable } from '../lib/a11y'
 import { cachedDonorUrl, donorFileIdFromTrackId, ensureDonorUrl, isDonorStreamUrl } from '../lib/donorPlayback'
+import { cachedOfflineUrl, ensureOfflineUrl, getOfflineBlob, isOfflineTrack, markOfflineBroken } from '../lib/offlinePlayback'
 import { isSessionEditPlaceholder } from '../lib/sessionEditLinksMirror'
-import { SessionEditNotFoundError, peekSessionEditFile } from '../lib/sessionEditsApi'
+import { automatically, notePlayerSeek } from '../lib/playerIntent'
+import { remotePlayer, takeResumeHere, useRemotePlayback } from '../lib/remotePlayback'
+import { SessionEditNotFoundError, peekSessionEditFile, sessionEditSongForFile } from '../lib/sessionEditsApi'
 import { showPlaybackNotice } from '../lib/playbackNotice'
 import { showQueueEndedToast } from '../lib/queueEndedToast'
+import PartyBarButton from './PartyBarButton'
+import DevicesBarButton, { ElsewhereButton, ElsewhereLine } from './DevicesBarButton'
+import CommentsBarButton from './CommentsBarButton'
+import WaveformSeek from './WaveformSeek'
 import PlaybackNotice from './PlaybackNotice'
 import { ensureDonorCover } from '../lib/donorCoverArt'
 import { readArt } from '../lib/localLibrary'
@@ -58,21 +68,55 @@ import { expandToWrld as runWrldExpand, isExpandingToWrld } from '../lib/wrldExp
 import { runLog } from '../lib/runLog'
 import { CoverFade, LikePop, SwapIcon, TrackSwap } from './PlayerMotion'
 import { PopLayer } from './PopLayer'
+import { useLiquidLens } from '../hooks/useLiquidLens'
+
+const PLAYER_LENS = { bezel: 18, strength: 14, coreBlur: 16 }
 
 // Only opened from the "more" button / right-click, so it loads on first use
 // instead of riding in the startup bundle with the player itself.
 const SongContextMenu = lazyOverlay(() => import('./SongContextMenu'))
 
-// Donor cloud files can't be streamed by URL (the route needs the auth header),
-// so their `donor://` marker resolves to a fetched blob URL - or '' while that
-// fetch is still pending. Callers that can wait use ensureDonorUrl first.
-function resolvePlaybackUrl(track: { id: string; streamUrl?: string; path: string }): string {
+type PlayableTrack = { id: string; streamUrl?: string; path: string }
+
+// The song's own file, as it plays without the iOS EQ. A downloaded track
+// (offlinePlayback) plays its saved copy, online or not. Donor cloud files
+// can't be streamed by URL (the route needs the auth header), so their
+// `donor://` marker resolves to a fetched blob URL. Both read as '' while
+// that blob is still being read - callers that can wait use
+// ensurePlaybackUrl first.
+function plainPlaybackUrl(track: PlayableTrack): string {
+  // Native downloads (OfflinePlugin) play from their file on the device.
   const offline = useStore.getState().offlineTracks[track.id]
   if (offline?.localPath) return toFileUrl(offline.localPath)
+  if (isOfflineTrack(track.id)) return cachedOfflineUrl(track.id) ?? ''
   if (isDonorStreamUrl(track.streamUrl)) return cachedDonorUrl(track.streamUrl) ?? ''
-  if (track.streamUrl && iosEqCurrent?.streamUrl === track.streamUrl) return iosEqCurrent.blobUrl ?? track.streamUrl
-  if (iosPrefetch?.blobUrl && iosPrefetch.streamUrl === track.streamUrl) return iosPrefetch.blobUrl
   return track.streamUrl ?? toFileUrl(track.path)
+}
+
+function resolvePlaybackUrl(track: PlayableTrack): string {
+  if (track.streamUrl && iosEqCurrent?.streamUrl === track.streamUrl) return iosEqCurrent.blobUrl ?? plainPlaybackUrl(track)
+  if (iosPrefetch?.blobUrl && iosPrefetch.streamUrl === track.streamUrl) return iosPrefetch.blobUrl
+  return plainPlaybackUrl(track)
+}
+
+/** True while the track's file still has to be read or fetched before it can
+ *  load (resolvePlaybackUrl gives '' for it). */
+function playbackPending(track: PlayableTrack): boolean {
+  return resolvePlaybackUrl(track) === ''
+    && (isOfflineTrack(track.id) || isDonorStreamUrl(track.streamUrl))
+}
+
+/** Reads or fetches what playbackPending is waiting on. A saved file that
+ *  won't read back falls through to the track's usual source. */
+function ensurePlaybackUrl(track: PlayableTrack): Promise<string> {
+  const viaSource = (): Promise<string> => isDonorStreamUrl(track.streamUrl)
+    ? ensureDonorUrl(track.streamUrl)
+    : Promise.resolve(track.streamUrl ?? toFileUrl(track.path))
+  if (!isOfflineTrack(track.id)) return viaSource()
+  return ensureOfflineUrl(track.id).catch((err) => {
+    runLog('playback', `saved copy of ${track.id} unreadable (${String(err)}) - using its usual source`)
+    return viaSource()
+  })
 }
 
 // ── iOS next-song prefetch ───────────────────────────────────────────────────
@@ -106,7 +150,9 @@ function currentIosEq(): IosEqSettings | null {
   return iosEqSettings(useStore.getState())
 }
 
-function startIosPrefetch(streamUrl: string): void {
+// `loadSource` reads the file from somewhere other than the network (a
+// downloaded track's saved copy).
+function startIosPrefetch(streamUrl: string, loadSource?: () => Promise<Blob | null>): void {
   if (iosPrefetch?.streamUrl === streamUrl) return
   // The entry being replaced is usually the song that's playing right now (it
   // was reached through this prefetch). Dropping it revokes the blob URL the
@@ -126,12 +172,19 @@ function startIosPrefetch(streamUrl: string): void {
   iosPrefetch = entry
   void (async () => {
     try {
-      const res = await fetch(streamUrl, { signal: entry.ctrl.signal })
-      if (!res.ok || Number(res.headers.get('Content-Length') ?? 0) > IOS_PREFETCH_MAX_BYTES) {
-        entry.ctrl.abort()
-        return
+      let blob: Blob
+      if (loadSource) {
+        const saved = await loadSource()
+        if (!saved || saved.size > IOS_PREFETCH_MAX_BYTES) return
+        blob = saved
+      } else {
+        const res = await fetch(streamUrl, { signal: entry.ctrl.signal })
+        if (!res.ok || Number(res.headers.get('Content-Length') ?? 0) > IOS_PREFETCH_MAX_BYTES) {
+          entry.ctrl.abort()
+          return
+        }
+        blob = await res.blob()
       }
-      const blob = await res.blob()
       if (iosPrefetch !== entry) return
       entry.source = blob
       let playable: Blob | null = null
@@ -180,7 +233,8 @@ function dropIosEqCurrent(): void {
 // Brings what `streamUrl` resolves to in line with the EQ settings. Resolves
 // true when resolvePlaybackUrl now answers differently for it, i.e. the
 // element playing it should be swapped over.
-async function syncIosEq(streamUrl: string): Promise<boolean> {
+async function syncIosEq(track: PlayableTrack & { streamUrl: string }): Promise<boolean> {
+  const { streamUrl } = track
   const job = ++iosEqJob
   const eq = currentIosEq()
   const key = iosEqKey(eq)
@@ -196,6 +250,9 @@ async function syncIosEq(streamUrl: string): Promise<boolean> {
   if (!eq) { setIosEqCurrent({ streamUrl, source, blobUrl: null, eqKey: key }); return true }
   let blobUrl: string | null = null
   try {
+    // A downloaded song renders from its saved copy - no network needed.
+    if (!source && isOfflineTrack(track.id)) source = await getOfflineBlob(track.id).catch(() => null)
+    if (source && source.size > IOS_PREFETCH_MAX_BYTES) throw new Error('file too large to render')
     if (!source) {
       const res = await fetch(streamUrl)
       if (!res.ok || Number(res.headers.get('Content-Length') ?? 0) > IOS_PREFETCH_MAX_BYTES) throw new Error(`HTTP ${res.status}`)
@@ -208,9 +265,9 @@ async function syncIosEq(streamUrl: string): Promise<boolean> {
     if (job !== iosEqJob) return false
     runLog('playback', `iOS EQ render failed: ${String(err)}`)
   }
-  const was = resolvePlaybackUrl({ id: '', path: '', streamUrl })
+  const was = resolvePlaybackUrl(track)
   setIosEqCurrent({ streamUrl, source, blobUrl, eqKey: key })
-  return resolvePlaybackUrl({ id: '', path: '', streamUrl }) !== was
+  return resolvePlaybackUrl(track) !== was
 }
 
 // A session whose file wasn't known when its Track was built shows the file's
@@ -328,8 +385,9 @@ const HANDOFF_PRELOAD_S = 30
 let _seek: ((t: number) => void) | null = null
 let _getAudioDuration: (() => number) | null = null
 let _getAudioCurrentTime: (() => number) | null = null
+let _getAudioTrackId: (() => string | null) | null = null
 let _transport: { next: () => void; previous: () => void } | null = null
-export function seekAudio(t: number): void { _seek?.(t) }
+export function seekAudio(t: number): void { _seek?.(t); notePlayerSeek() }
 // Views with their own transport buttons (WRLD) route through here so they share
 // the Player's restart, crossfade and repeat-one handling instead of calling the
 // queue directly.
@@ -343,6 +401,9 @@ export const usePlayerLoading = create<{ on: boolean }>(() => ({ on: false }))
 // the native 'timeupdate' event, ~4x/sec) - used to drive smooth per-frame
 // synced-lyrics highlighting instead of choppy ~250ms jumps.
 export function getAudioCurrentTime(): number { return _getAudioCurrentTime?.() ?? 0 }
+// Which track those times belong to. Right after a skip the store is already
+// on the next song while the element still holds the last one.
+export function getAudioTrackId(): string | null { return _getAudioTrackId?.() ?? null }
 
 // Cache of the API-derived lyrics for tracker songs, keyed by numeric song
 // id. The metadata-load effect runs on every track change; without this,
@@ -521,6 +582,8 @@ export default function Player(): JSX.Element {
   // iOS ignores element volume and suspends RAF while locked, so its two-slot
   // fade cannot provide a reliable background transition.
   const crossfadeEnabled = requestedCrossfade && !IS_IOS
+  const waveformSeekOn = useStore((s) => s.waveformSeek)
+  const seekCommentsOn = useStore((s) => s.seekBarComments)
   // The bar grows into WRLD (lib/wrldExpand.ts).
   const expandToWrld = useCallback(() => runWrldExpand(() => setActiveView('wrld'), useStore.getState().activeView), [setActiveView])
 
@@ -531,6 +594,12 @@ export default function Player(): JSX.Element {
   const contextMenuBtnRef = useRef<HTMLButtonElement>(null)
   const currentSongId = currentTrack ? trackIdToSongId(currentTrack.id) : null
   const { radioMode, radioNext } = useStorePick('radioMode', 'radioNext')
+  // The queue is still checking which version of this song to play (see
+  // versionSwapPending) - nothing loads until it answers.
+  const versionHeld = useStore(s => s.versionSwapPending != null && s.versionSwapPending === s.currentTrack?.id)
+  // Another of the account's devices makes the sound: the store shows its
+  // song, the controls go to it, and both slots here stay empty.
+  const remoteOn = useRemotePlayback((s) => s.on)
   const { radioFmActive, radioFmNowPlaying, radioFmMatchedSong } = useStorePick('radioFmActive', 'radioFmNowPlaying', 'radioFmMatchedSong')
   const { eqEnabled, eqGains, eqBalance, eqMono, eqBoost, skipSilence } = useStorePick('eqEnabled', 'eqGains', 'eqBalance', 'eqMono', 'eqBoost', 'skipSilence')
   const { reverbEnabled, reverbMix, reverbDecay, pitchShift, audioFx } = useStorePick('reverbEnabled', 'reverbMix', 'reverbDecay', 'pitchShift', 'audioFx')
@@ -640,6 +709,11 @@ export default function Player(): JSX.Element {
   // URL-scoped handoff marker. A boolean can go stale when a crossfade target
   // has the same track id and therefore does not trigger the load effect.
   const skipNextLoadUrl = useRef<string | null>(null)
+  // Track id the active slot was last loaded for (null while held).
+  const loadedTrackId = useRef<string | null>(null)
+  // The next song, put on the element as the last one ended. The load effect
+  // that would say so can wait until a locked phone is opened.
+  const handedTrackId = useRef<string | null>(null)
 
   // Pause-fade ramp ("smooth fade when pausing" setting)
   const pauseFadeRaf = useRef<number | null>(null)
@@ -685,7 +759,7 @@ export default function Player(): JSX.Element {
   const isAudioLoading = (): boolean => {
     const s = useStore.getState()
     const a = getActive()
-    if (!a || !s.isPlaying || !s.currentTrack || s.radioFmActive) return false
+    if (!a || !s.isPlaying || !s.currentTrack || s.radioFmActive || remotePlayer()) return false
     return a.paused || a.seeking || a.readyState < HTMLMediaElement.HAVE_FUTURE_DATA
   }
   const syncAudioLoading = (): void => {
@@ -703,7 +777,7 @@ export default function Player(): JSX.Element {
   const onSlotLoadingEvent = (e: React.SyntheticEvent<HTMLAudioElement>): void => {
     if (e.currentTarget === getActive()) syncAudioLoading()
   }
-  useEffect(() => { syncAudioLoading() }, [isPlaying, currentTrack?.id, radioFmActive])
+  useEffect(() => { syncAudioLoading() }, [isPlaying, currentTrack?.id, radioFmActive, remoteOn])
   useEffect(() => () => { if (loadingTimer.current) clearTimeout(loadingTimer.current) }, [])
 
   // Tracks each slot's in-flight play() promise. With preload="none" the
@@ -717,6 +791,7 @@ export default function Player(): JSX.Element {
   const pendingPlays = useRef(new WeakMap<HTMLAudioElement, Promise<unknown>>()).current
 
   const playSlot = (audio: HTMLAudioElement, onRejected: (err: unknown) => void = console.error): void => {
+    if (remotePlayer()) return
     // The first one builds the effects graph on desktop; it must exist before
     // play() so the element never starts out unrouted.
     resumeEffectsContext()
@@ -814,7 +889,7 @@ export default function Player(): JSX.Element {
   // the song actually playing should never be starved for one that's just
   // getting a head start.
   useEffect(() => {
-    if (!crossfadeEnabled || radioMode || !isPlaying || queue.length === 0 || cfActive.current || !currentTrackReady) return
+    if (!crossfadeEnabled || radioMode || !isPlaying || queue.length === 0 || cfActive.current || !currentTrackReady || remotePlayer()) return
     let nextIdx: number
     if (repeat === 'one') nextIdx = queueIndex
     else {
@@ -826,10 +901,10 @@ export default function Player(): JSX.Element {
     }
     const nextTrackData = queue[nextIdx]
     if (!nextTrackData) return
-    if (isDonorStreamUrl(nextTrackData.streamUrl) && !cachedDonorUrl(nextTrackData.streamUrl)) {
-      // Not fetched yet: fetch, then load it into the spare slot if it's still
-      // the upcoming track.
-      void ensureDonorUrl(nextTrackData.streamUrl).then((u) => {
+    if (playbackPending(nextTrackData)) {
+      // Not fetched (or read from the device) yet: get it, then load it into
+      // the spare slot if it's still the upcoming track.
+      void ensurePlaybackUrl(nextTrackData).then((u) => {
         const s = useStore.getState()
         const spare = getNext()
         if (!spare || s.queue[nextIdx]?.id !== nextTrackData.id || s.currentTrack?.id === nextTrackData.id) return
@@ -896,8 +971,10 @@ export default function Player(): JSX.Element {
     const next = upcomingTrack()
     const spare = getNext()
     if (!next || !spare || next.id === useStore.getState().currentTrack?.id) return
-    // Empty for a donor file not downloaded yet - that one starts as usual.
+    // Empty for a donor file not downloaded yet, or a saved file not read
+    // yet: start reading it, and the next tick loads it.
     const url = resolvePlaybackUrl(next)
+    if (!url && playbackPending(next)) { void ensurePlaybackUrl(next).catch(() => {}); return }
     if (!url || spare.getAttribute('src') === url) return
     // preload="none" would leave it waiting for play() like the active slot
     // (see pendingPlays); this one has to load while it waits.
@@ -910,10 +987,18 @@ export default function Player(): JSX.Element {
   // the spare slot (see iosPrefetch).
   const prefetchNextForIos = (): void => {
     const next = upcomingTrack()
-    const { currentTrack, offlineTracks } = useStore.getState()
+    const { currentTrack: current, offlineTracks } = useStore.getState()
     const url = next?.streamUrl
-    if (!next || !url || next.id === currentTrack?.id || url === currentTrack?.streamUrl) return
+    if (!next || !url || next.id === current?.id || url === current?.streamUrl) return
     if (offlineTracks[next.id]?.localPath) return
+    if (isOfflineTrack(next.id)) {
+      // Saved on the device: have its blob URL ready for the swap at the end
+      // of this song (onAudioEnded can't wait for a read). With the EQ on,
+      // render it from the saved copy too, as a streamed song would be.
+      void ensureOfflineUrl(next.id).catch(() => {})
+      if (currentIosEq() && /^https?:/.test(url)) startIosPrefetch(url, () => getOfflineBlob(next.id))
+      return
+    }
     if (isDonorStreamUrl(url)) { void ensureDonorUrl(url).catch(() => {}); return }
     if (/^https?:/.test(url)) startIosPrefetch(url)
   }
@@ -929,6 +1014,7 @@ export default function Player(): JSX.Element {
       || spare.error || spare.readyState < HTMLMediaElement.HAVE_METADATA) return
     activeSlot.current = activeSlot.current === 'A' ? 'B' : 'A'
     skipNextLoadUrl.current = url
+    handedTrackId.current = next.id
     spare.volume = volumeRef.current
     applyRate(spare)
     playSlot(spare, (err) => {
@@ -956,7 +1042,14 @@ export default function Player(): JSX.Element {
   // majority of listeners never touch the EQ - no reason to make them pay for
   // it. Desktop registers them here and routes them on the first play (see
   // resumeEffectsContext).
-  const effectsInUse = eqEnabled || eqBalance !== 0 || eqMono || eqBoost !== 1 || reverbEnabled || skipSilence || fxInUse(audioFx, eqEnabled)
+  // In a listening party the host's EQ, boost and effects stand in for this
+  // listener's own (lib/partyEq.ts); balance, mono and reverb stay theirs.
+  const hostSound = useHostSound()
+  const soundEq = hostSound ? hostSound.eqEnabled : eqEnabled
+  const soundGains = hostSound ? hostSound.gains : eqGains
+  const soundBoost = hostSound ? hostSound.boost : eqBoost
+  const soundFx = hostSound ? hostSound.fx : audioFx
+  const effectsInUse = soundEq || eqBalance !== 0 || eqMono || soundBoost !== 1 || reverbEnabled || skipSilence || fxInUse(soundFx, soundEq)
   useEffect(() => {
     if (effectsInUse) setEffectsChainWanted(true)
     attachAudioElement(slotA.current)
@@ -966,20 +1059,22 @@ export default function Player(): JSX.Element {
   // Push effect settings into the chain whenever they change.
   useEffect(() => {
     applyAudioEffects({
-      eqEnabled,
-      gains: eqGains,
+      eqEnabled: soundEq,
+      gains: soundGains,
       balance: eqBalance,
       mono: eqMono,
       reverbMix: reverbEnabled ? reverbMix : 0,
       reverbDecay,
-      boost: eqBoost,
-      fx: audioFx,
+      boost: soundBoost,
+      fx: soundFx,
     })
-  }, [eqEnabled, eqGains, eqBalance, eqMono, eqBoost, reverbEnabled, reverbMix, reverbDecay, audioFx])
+  }, [soundEq, soundGains, eqBalance, eqMono, soundBoost, reverbEnabled, reverbMix, reverbDecay, soundFx])
 
   // Expose seek and duration to other components
   useEffect(() => {
     _seek = (t) => {
+      const remote = remotePlayer()
+      if (remote) { remote.seek(t); return }
       const audio = getActive()
       if (!audio) return
       cancelCF()
@@ -992,9 +1087,10 @@ export default function Player(): JSX.Element {
       setCurrentTime(target)
       if (audio.duration) setProgress(target / audio.duration)
     }
-    _getAudioDuration = () => getActive()?.duration ?? 0
-    _getAudioCurrentTime = () => resumeTrackId.current ? useStore.getState().currentTime : getActive()?.currentTime ?? 0
-    return () => { _seek = null; _getAudioDuration = null; _getAudioCurrentTime = null }
+    _getAudioDuration = () => remotePlayer()?.duration() ?? getActive()?.duration ?? 0
+    _getAudioCurrentTime = () => remotePlayer()?.position() ?? (resumeTrackId.current ? useStore.getState().currentTime : getActive()?.currentTime ?? 0)
+    _getAudioTrackId = () => remotePlayer() ? useStore.getState().currentTrack?.id ?? null : handedTrackId.current ?? loadedTrackId.current
+    return () => { _seek = null; _getAudioDuration = null; _getAudioCurrentTime = null; _getAudioTrackId = null }
   }, []) // stable - only depends on refs
 
   // Load full metadata when track changes or currentTrackFull is cleared
@@ -1069,7 +1165,31 @@ export default function Player(): JSX.Element {
     // track resolves to can't change under it mid-play.
     if (iosPrefetch && (iosPrefetch.streamUrl !== currentTrack?.streamUrl || !iosPrefetch.blobUrl)) dropIosPrefetch()
     if (iosEqCurrent && iosEqCurrent.streamUrl !== currentTrack?.streamUrl) dropIosEqCurrent()
+    handedTrackId.current = null
+    if (remoteOn) {
+      // Nothing is loaded while another device plays, so nothing here can
+      // start, end or count as a listen.
+      loadedTrackId.current = null
+      skipNextLoadUrl.current = null
+      resumeTrackId.current = null
+      setCurrentTrackReady(false)
+      cancelCF()
+      cancelPauseFade()
+      for (const slot of [slotA.current, slotB.current]) {
+        if (!slot) continue
+        slot.removeAttribute('src')
+        slot.load()
+      }
+      return
+    }
     if (!audio || !currentTrack) return
+    // Playback moved here from another device: pick up where it was.
+    if (takeResumeHere(currentTrack.id) && loadedTrackId.current !== currentTrack.id && useStore.getState().currentTime > 0) {
+      resumeTrackId.current = currentTrack.id
+    }
+    // Already loaded (a crossfade started it, or the hold began after it
+    // loaded): a version hold starting or ending must not reload or stop it.
+    if (loadedTrackId.current === currentTrack.id) return
     const fileUrl = resolvePlaybackUrl(currentTrack)
     fillSessionArtist(currentTrack.id, currentTrack.streamUrl)
 
@@ -1078,6 +1198,7 @@ export default function Player(): JSX.Element {
       // on active slot, and it was the preload target this same track just
       // finished loading as.
       skipNextLoadUrl.current = null
+      loadedTrackId.current = currentTrack.id
       audio.volume = volumeRef.current
       // This slot was loaded by the crossfade preload, which never ran the
       // rate setup below - apply it now or the faded-in track plays at 1x.
@@ -1089,7 +1210,35 @@ export default function Player(): JSX.Element {
     // a later, genuinely different source change.
     skipNextLoadUrl.current = null
 
-    if (isDonorStreamUrl(currentTrack.streamUrl) && !cachedDonorUrl(currentTrack.streamUrl)) {
+    if (versionHeld) {
+      // Stop the previous song and wait: the store either swaps in the
+      // preferred version (a new id, loaded below) or clears the hold.
+      loadedTrackId.current = null
+      setCurrentTrackReady(false)
+      cancelCF()
+      cancelPauseFade()
+      audio.removeAttribute('src')
+      audio.load()
+      return
+    }
+    // Offline, with downloads in the queue: a song that needs the network
+    // can't play, so move on to the next one that's saved, the way a
+    // downloads-only player would. (With nothing downloaded, the usual
+    // offline handling stops playback instead.)
+    if (isPlaying && navigator.onLine === false && !isOfflineTrack(currentTrack.id)
+      && (isDonorStreamUrl(currentTrack.streamUrl) || /^https?:/.test(currentTrack.streamUrl ?? ''))
+      && useStore.getState().queue.some((t) => isOfflineTrack(t.id))) {
+      runLog('playback', `offline: skipping "${currentTrack.title}" (${currentTrack.id}), not downloaded`)
+      loadedTrackId.current = null
+      automatically('failed', () => { if (!nextTrack()) setIsPlaying(false) })
+      return
+    }
+    loadedTrackId.current = currentTrack.id
+
+    // Donor cloud files can't be streamed by URL (the route needs the auth
+    // header), and a downloaded track's saved copy has to be read from the
+    // device first - get the blob, then load it once it's ready.
+    if (playbackPending(currentTrack)) {
       const trackId = currentTrack.id
       const { streamUrl, title } = currentTrack
       setCurrentTrackReady(false)
@@ -1098,7 +1247,7 @@ export default function Player(): JSX.Element {
       // Stop the previous track while the file downloads.
       audio.removeAttribute('src')
       audio.load()
-      ensureDonorUrl(currentTrack.streamUrl).then((url) => {
+      ensurePlaybackUrl(currentTrack).then((url) => {
         const s = useStore.getState()
         const a = getActive()
         if (!a || s.currentTrack?.id !== trackId) return
@@ -1124,7 +1273,7 @@ export default function Player(): JSX.Element {
         // unplayable song. Offline, every later fetch fails the same way, so
         // stop there instead of burning through the queue.
         if (!s.isPlaying) return
-        if (!notFound && navigator.onLine === false) { setIsPlaying(false); return }
+        if (!notFound && navigator.onLine === false) { automatically('failed', () => setIsPlaying(false)); return }
         skipUnplayableTrack(
           notFound ? 'no session edit was found for them' : "their files couldn't be loaded",
           `${notFound ? 'session edit not found' : 'donor/session-edit load failed'} for ${streamUrl}: ${String(err)}`,
@@ -1156,7 +1305,7 @@ export default function Player(): JSX.Element {
     audio.volume = volumeRef.current
     applyRate(audio)
     if (isPlaying) playSlot(audio)
-  }, [currentTrack?.id])
+  }, [currentTrack?.id, versionHeld, remoteOn])
 
   // Rotate suggested covers (when the setting is on and the song has no cover
   // the user set). Keyed on the track id rather than the play-credit threshold
@@ -1165,14 +1314,15 @@ export default function Player(): JSX.Element {
   // Released songs are excluded: they already have real official artwork, so
   // "suggestions" there would just be fan-made covers overriding it.
   useEffect(() => {
-    if (currentSongId == null || currentTrack?.genre === 'released') return
+    // The device that plays picks; two would rotate it twice.
+    if (currentSongId == null || currentTrack?.genre === 'released' || remotePlayer()) return
     useStore.getState()._maybeRotateCover(currentSongId)
   }, [currentSongId, currentTrack?.genre])
 
   // Play / pause
   useEffect(() => {
     const audio = getActive()
-    if (!audio) return
+    if (!audio || remoteOn) return
     cancelPauseFade()
     // Only ramp when the window is actually visible. A play/pause fired while
     // hidden (mini player, tray, another tab in front) can't animate - RAF is
@@ -1263,7 +1413,7 @@ export default function Player(): JSX.Element {
         if (slotB.current) pauseSlot(slotB.current)
       }
     }
-  }, [isPlaying])
+  }, [isPlaying, remoteOn])
 
   // ── Stream recovery ────────────────────────────────────────────────────────
   // Mobile networks drop connections mid-song constantly - a wifi/cellular
@@ -1392,7 +1542,7 @@ export default function Player(): JSX.Element {
   const recoverPlayback = (reason: string): void => {
     const audio = getActive()
     const track = useStore.getState().currentTrack
-    if (!audio || !track || !useStore.getState().isPlaying) return
+    if (!audio || !track || !useStore.getState().isPlaying || remotePlayer()) return
     // A crossfade deliberately drives one slot to silence - never reload
     // through one. (A pending seek is filtered by the caller, not here: a
     // stream that dies mid-seek leaves `seeking` stuck true, and that case
@@ -1433,7 +1583,7 @@ export default function Player(): JSX.Element {
           // can tap is far better than a play button that lies.
           runLog('playback', `gave up on "${track.title}" (${trackId}) after ${RECOVERY_WINDOW_MS / 60000} minutes (${reason}), ${result.detail}`)
           showAppToast(`Couldn't play "${track.title}" (${result.reason})`)
-          setIsPlaying(false)
+          automatically('failed', () => setIsPlaying(false))
           return
         }
         // The server answers fine, so it's this file that won't play through
@@ -1466,7 +1616,7 @@ export default function Player(): JSX.Element {
   const swapActiveSource = (url: string): void => {
     const a = getActive()
     const trackId = useStore.getState().currentTrack?.id
-    if (!a || !trackId || cfActive.current || sameMediaSrc(a.src, url)) return
+    if (!a || !trackId || cfActive.current || remotePlayer() || sameMediaSrc(a.src, url)) return
     recoveryResumeAt.current = a.currentTime
     clearRecoveryTimer()
     const generation = ++recoveryGeneration.current
@@ -1506,8 +1656,8 @@ export default function Player(): JSX.Element {
     let timer: number | null = null
     const run = (): void => {
       timer = null
-      if (document.visibilityState !== 'visible') return
-      void syncIosEq(streamUrl).then((changed) => {
+      if (document.visibilityState !== 'visible' || remotePlayer()) return
+      void syncIosEq({ id: trackId, path: currentTrack?.path ?? '', streamUrl }).then((changed) => {
         const track = useStore.getState().currentTrack
         if (!changed || !track || track.id !== trackId) return
         const url = resolvePlaybackUrl(track)
@@ -1524,7 +1674,7 @@ export default function Player(): JSX.Element {
       if (timer != null) clearTimeout(timer)
       document.removeEventListener('visibilitychange', schedule)
     }
-  }, [currentTrack?.id, currentTrack?.streamUrl, iosEqSig, radioFmActive])
+  }, [currentTrack?.id, currentTrack?.streamUrl, iosEqSig, radioFmActive, remoteOn])
 
   // A source the browser can't play at all - a 404, a codec it doesn't
   // support - will never come back on retry, and stopping dead in the middle
@@ -1537,12 +1687,12 @@ export default function Player(): JSX.Element {
       const count = consecutiveSkips.current + 1
       runLog('playback', `stopping after ${count} unplayable songs in a row, the last ${label}: ${detail}`)
       showAppToast(`Stopped: ${count} songs in a row couldn't be played (${reason})`)
-      setIsPlaying(false)
+      automatically('failed', () => setIsPlaying(false))
       return
     }
     consecutiveSkips.current++
     runLog('playback', `skipping ${label}, ${consecutiveSkips.current} in a row: ${detail}`)
-    if (!nextTrack()) setIsPlaying(false)
+    automatically('failed', () => { if (!nextTrack()) setIsPlaying(false) })
   }
 
   // Data still arriving means the element is buffering, not dead. On a slow
@@ -1558,7 +1708,7 @@ export default function Player(): JSX.Element {
     // The inactive slot gets its src blanked by cancelCF(), which fires an
     // error of its own, and a preload dying is harmless either way.
     const err = audio.error
-    if (!err || err.code === MediaError.MEDIA_ERR_ABORTED) return
+    if (!err || err.code === MediaError.MEDIA_ERR_ABORTED || remotePlayer()) return
     // A failed recovery load may never produce loadedmetadata, so its
     // timeupdate quarantine must be released by the terminal error instead.
     if (recoveryLoading.current?.audio === audio) recoveryLoading.current = null
@@ -1582,6 +1732,23 @@ export default function Player(): JSX.Element {
       audio.volume = volumeRef.current
       applyRate(audio)
       if (playing) playSlot(audio)
+      return
+    }
+    // A downloaded track's saved copy wouldn't play: fall back to its usual
+    // source rather than judging the song by a bad file on this device.
+    if (track && src.startsWith('blob:') && isOfflineTrack(track.id) && src === cachedOfflineUrl(track.id)) {
+      runLog('playback', `saved copy of "${track.title}" (${track.id}) won't play: ${describeMediaError(err)} - using its usual source`)
+      markOfflineBroken(track.id)
+      void ensurePlaybackUrl(track).then((url) => {
+        if (remotePlayer() || getActive() !== audio || useStore.getState().currentTrack?.id !== track.id) return
+        audio.src = url
+        audio.load()
+        audio.volume = volumeRef.current
+        applyRate(audio)
+        if (useStore.getState().isPlaying) playSlot(audio)
+      }).catch(() => {
+        if (useStore.getState().isPlaying && useStore.getState().currentTrack?.id === track.id) skipUnplayableTrack("their files couldn't be loaded", `saved copy and source both failed for ${track.id}`)
+      })
       return
     }
     if (!playing) return
@@ -1614,7 +1781,7 @@ export default function Player(): JSX.Element {
   // watchdog below was built for), but if it happens again straight away the
   // OS means it - stop fighting and let the UI say so.
   const handleAudioPause = (audio: HTMLAudioElement): void => {
-    if (audio !== getActive()) return
+    if (audio !== getActive() || remotePlayer()) return
     if (!useStore.getState().isPlaying) return   // our own pause; already in sync
     if (audio.ended || audio.error) return       // handled by ended/error paths
     if (cfActive.current || pauseFadeRaf.current != null) return
@@ -1650,7 +1817,7 @@ export default function Player(): JSX.Element {
   // "paused" while the song plays on makes onAudioEnded ignore the end of
   // that song, so the queue just stops there.
   const handleAudioPlaying = (audio: HTMLAudioElement): void => {
-    if (audio !== getActive() || audio.paused) return
+    if (audio !== getActive() || audio.paused || remotePlayer()) return
     if (useStore.getState().isPlaying) return
     // Our own play() still settling (its pause is queued behind it), a
     // crossfade, or a pause ramp still fading out - all expected.
@@ -1686,7 +1853,10 @@ export default function Player(): JSX.Element {
     }
 
     const check = (): void => {
-      if (!isPlaying) return
+      if (!isPlaying || remotePlayer()) return
+      // Held for a version check: the slot is empty on purpose.
+      const st = useStore.getState()
+      if (st.versionSwapPending != null && st.versionSwapPending === st.currentTrack?.id) return
       // A reload is already queued - let it land before judging anything.
       if (recoveryTimer.current != null) return
       // The audio graph can be suspended by the OS (screen off / Android doze)
@@ -1997,18 +2167,29 @@ export default function Player(): JSX.Element {
     if (creditedTrackId.current === track.id) return
     if (position < Math.min(PLAYCOUNT_THRESHOLD_SECONDS, dur / 2)) return
     const songId = trackIdToSongId(track.id)
-    // Local files and raw file-browser entries have no song id to count against.
-    if (songId == null) return
     creditedTrackId.current = track.id
-    useStore.getState().bumpSongPlaycount(songId)
-    // Same moment, but kept separate: bumpSongPlaycount only receives the id,
-    // and Home needs the whole Track to render (and replay) a row offline.
-    rememberRecentTrack(track)
+    if (songId != null) {
+      useStore.getState().bumpSongPlaycount(songId)
+      // Same moment, but kept separate: bumpSongPlaycount only receives the id,
+      // and Home needs the whole Track to render (and replay) a row offline.
+      rememberRecentTrack(track)
+      return
+    }
+    // A file has no song id of its own, but a session edit stands for its
+    // session song, so playing it from Files, Community works or a playlist
+    // counts for that song. Local files and other archive files don't count.
+    const ref = apiFileIdToRef(track.id)
+    if (!ref) return
+    void sessionEditSongForFile(ref.path, ref.channel ?? '').then((sessionId) => {
+      if (sessionId == null) return
+      useStore.getState().bumpSongPlaycount(sessionId)
+      rememberRecentTrack(track)
+    }, () => {})
   }
 
   const handleTimeUpdate = (e: React.SyntheticEvent<HTMLAudioElement>): void => {
     const audio = e.currentTarget
-    if (audio !== getActive()) return  // ignore pre-loading slot's events
+    if (audio !== getActive() || remotePlayer()) return  // ignore pre-loading slot's events
     // The media load algorithm resets currentTime to zero and emits timeupdate
     // before loadedmetadata. That is transport noise, not a user seek or real
     // playback progress, so keep both the UI and recovery intent unchanged.
@@ -2111,7 +2292,8 @@ export default function Player(): JSX.Element {
 
         // A donor file that hasn't finished downloading can't be faded into;
         // skipping the crossfade falls back to a normal advance at track end.
-        const nextReady = !isDonorStreamUrl(nextTrackData?.streamUrl) || !!cachedDonorUrl(nextTrackData.streamUrl)
+        // Same for a saved file not read from the device yet.
+        const nextReady = !!nextTrackData && !playbackPending(nextTrackData)
         if (na && nextTrackData && nextReady) {
           const url = resolvePlaybackUrl(nextTrackData)
           // Never manufacture silence while a remote target is still cold.
@@ -2175,12 +2357,10 @@ export default function Player(): JSX.Element {
     }
   }
 
-  const handleEnded = (e: React.SyntheticEvent<HTMLAudioElement>): void => onAudioEnded(e.currentTarget)
-
   // Split out from the React event handler so the background watchdog below
   // can invoke the exact same advance-to-next-track logic directly on the
   // audio element, for when the real 'ended' event never reaches JS at all.
-  const onAudioEnded = (audio: HTMLAudioElement): void => {
+  const advanceAfterEnd = (audio: HTMLAudioElement): void => {
     // Read playback state fresh from the store: the background watchdog calls
     // this from an effect keyed only on isPlaying, so the closure's
     // repeat/queue/currentTrack can be stale (e.g. repeat toggled mid-song)
@@ -2263,6 +2443,7 @@ export default function Player(): JSX.Element {
       const a = getActive()
       recoveryResumeAt.current = 0
       if (a) { try { seekSlot(a, 0) } catch {}; a.volume = volumeRef.current; playSlot(a) }
+      notePlayerSeek()
       return
     }
     const prevId = currentTrack?.id
@@ -2277,6 +2458,7 @@ export default function Player(): JSX.Element {
       const a = getActive()
       recoveryResumeAt.current = 0
       if (a) { try { seekSlot(a, 0) } catch {}; a.volume = volumeRef.current; playSlot(a) }
+      notePlayerSeek()
       return
     }
     if (IS_IOS) {
@@ -2295,12 +2477,16 @@ export default function Player(): JSX.Element {
       audio.volume = volumeRef.current
       applyRate(audio)
       playSlot(audio)
+      handedTrackId.current = next.id
     } else {
       handOffToSpare(next)
     }
   }
+  const onAudioEnded = (audio: HTMLAudioElement): void => automatically('ended', () => advanceAfterEnd(audio))
+  const handleEnded = (e: React.SyntheticEvent<HTMLAudioElement>): void => onAudioEnded(e.currentTarget)
 
   const restartCurrentTrack = (shouldPlay = isPlaying): void => {
+    if (remotePlayer()) { seekAudio(0); return }
     const audio = getActive()
     cancelCF()
     recoveryResumeAt.current = 0
@@ -2311,9 +2497,12 @@ export default function Player(): JSX.Element {
     }
     setCurrentTime(0)
     setProgress(0)
+    notePlayerSeek()
   }
 
   const handlePrev = (): void => {
+    const remote = remotePlayer()
+    if (remote) { remote.skip('previous'); return }
     const audio = getActive()
     // Restart if more than 3s in, otherwise go back a song, looped or not.
     // Restarting lands back under 3s, so a second press (or one just after a
@@ -2342,6 +2531,8 @@ export default function Player(): JSX.Element {
   }
 
   const handleNext = (): void => {
+    const remote = remotePlayer()
+    if (remote) { remote.skip('next'); return }
     cancelCF()
     // Skipping off a looped song moves on to the next one, like Spotify: the
     // loop belonged to that song, so repeat-one drops to repeat-all (nextTrack
@@ -2433,7 +2624,7 @@ export default function Player(): JSX.Element {
     'view-wrld':      expandToWrld,
     'view-admin':     () => {
       // Admin tools live in the editor profile page's Admin tab now.
-      if (showStaffProfile(account) && (account?.is_administrator || account?.is_editor || account?.is_manager)) useStore.getState().openProfile()
+      if (showStaffProfile(account) && isTrusted(account)) useStore.getState().openProfile()
     },
     'open-settings':    () => useStore.getState().setShowSettings(true),
     'open-diagnostics': () => useStore.getState().setShowDiagnostics(true),
@@ -2445,6 +2636,12 @@ export default function Player(): JSX.Element {
     'focus-search':     () => {
       // The open view gets first claim (e.g. a playlist's collapsed track search).
       if (!window.dispatchEvent(new Event('app:focus-search', { cancelable: true }))) return
+      // Home has no song search of its own: Ctrl+F goes to the Tracker's,
+      // which focuses its search box on mount.
+      if (useStore.getState().activeView === 'home') {
+        useStore.getState().setActiveView('api-tracker')
+        return
+      }
       const input = document.querySelector<HTMLInputElement>('input[placeholder*="Search" i]')
       input?.focus()
       input?.select()
@@ -2500,7 +2697,7 @@ export default function Player(): JSX.Element {
     // yet) - that's still truthy, so a bare `if (audio?.duration)` let it
     // through and multiplied it into the seek target below.
     const dur = audio && isFinite(audio.duration) ? audio.duration : (currentTrack?.duration || 0)
-    if (dur > 0) setCurrentTime(val * dur)
+    if (dur > 0 && !remotePlayer()) setCurrentTime(val * dur)
   }
 
   // Commits on mouse-up, touch-end, AND key-up: keyboard seeking (arrow keys
@@ -2509,6 +2706,12 @@ export default function Player(): JSX.Element {
   // cleared - the bar froze at the phantom position while audio played on.
   const handleSeekCommit = (): void => {
     if (seekDrag === null) return
+    const remote = remotePlayer()
+    if (remote) {
+      remote.seek(seekDrag * (remote.duration() || currentTrack?.duration || 0))
+      setSeekDrag(null)
+      return
+    }
     const audio = getActive()
     const dur = audio && isFinite(audio.duration) ? audio.duration : (currentTrack?.duration || 0)
     if (audio && dur > 0) {
@@ -2520,6 +2723,7 @@ export default function Player(): JSX.Element {
       applyRate(audio)
       setCurrentTime(time)
       setProgress(seekDrag)
+      notePlayerSeek()
     }
     setSeekDrag(null)
   }
@@ -2554,8 +2758,8 @@ export default function Player(): JSX.Element {
     const btn = taken?.isConnected ? taken : eqBtnRef.current
     if (btn?.isConnected) {
       const r = btn.getBoundingClientRect()
-      // Panel is 340px wide, centred on the button, clamped inside the window.
-      const right = Math.min(Math.max(8, window.innerWidth - r.right - 170), Math.max(8, window.innerWidth - 348))
+      // Panel is 380px wide, centred on the button, clamped inside the window.
+      const right = Math.min(Math.max(8, window.innerWidth - r.right - 190), Math.max(8, window.innerWidth - 388))
       if (r.top > window.innerHeight / 2) setEqPos({ bottom: window.innerHeight - r.top + 8, right })
       else setEqPos({ top: r.bottom + 8, right })
     } else {
@@ -2569,9 +2773,26 @@ export default function Player(): JSX.Element {
   // (Play/pause on Space is handled by the unified hotkey system above - the
   // 'play-pause' action defaults to Space and is rebindable in Settings.)
 
-  // Cover art error state - reset when track changes
+  // Cover art error state - reset when the track or its cover changes (an
+  // offline copy can give way to the API's, or the other way round)
+  const coverArt = currentTrackFull?.albumArt ?? currentTrack?.imageUrl
   const [coverArtError, setCoverArtError] = useState(false)
-  useEffect(() => { setCoverArtError(false) }, [currentTrack?.id])
+  useEffect(() => { setCoverArtError(false) }, [currentTrack?.id, coverArt])
+  // Warm the next and previous songs' covers (the small copy CoverFade tries
+  // first), so skipping either way finds the art in the cache.
+  const coverWarm = useRef<HTMLImageElement[]>([])
+  const nextCover = queue[queueIndex + 1]?.imageUrl
+  const prevCover = queueIndex > 0 ? queue[queueIndex - 1]?.imageUrl : undefined
+  useEffect(() => {
+    coverWarm.current = [nextCover, prevCover].flatMap((u) => {
+      const url = smallCoverUrl(u)
+      if (!url) return []
+      const img = new Image()
+      img.decoding = 'async'
+      img.src = url
+      return [img]
+    })
+  }, [nextCover, prevCover])
   // What the title/artist blocks animate on: the song (or the 999FM now-
   // playing line), with its queue position telling next from previous.
   const swapKey = radioFmActive ? `fm:${radioFmNowPlaying?.title ?? ''}:${radioFmNowPlaying?.artist ?? ''}` : (currentTrack?.id ?? '')
@@ -2616,6 +2837,8 @@ export default function Player(): JSX.Element {
   // reads as height 0).
   const dockRef = useRef<HTMLDivElement>(null)
   const barShown = activeView !== 'wrld'
+  // Rows scroll under the bar in most views, so its rim bends them.
+  useLiquidLens(dockRef, 'lens-player', PLAYER_LENS)
   useLayoutEffect(() => {
     const root = document.documentElement
     const el = dockRef.current
@@ -2698,9 +2921,9 @@ export default function Player(): JSX.Element {
           <div className="fixed inset-0 z-40" onClick={() => setShowEqPanel(false)} />
           <PopLayer
             onMouseDown={(e) => e.stopPropagation()}
-            className="fixed z-50 bg-surface-highest border border-[var(--border)] rounded-xl shadow-2xl overflow-y-auto slim-scroll animate-menu-pop"
-            // Cap below the title bar so a full panel scrolls internally
-            // instead of growing under the window controls. Grows out of the
+            className="fixed z-50 flex flex-col bg-surface-highest border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden animate-menu-pop"
+            // Cap below the title bar; the panel keeps its header and tabs
+            // and scrolls its body instead of growing under the window controls. Grows out of the
             // corner nearest the EQ button.
             style={{
               bottom: eqPos.bottom, top: eqPos.top, right: eqPos.right,
@@ -2739,11 +2962,11 @@ export default function Player(): JSX.Element {
               radioFmMatchedSong?.imageUrl
                 ? <CoverFade src={radioFmMatchedSong.imageUrl} />
                 : <div className="w-full h-full bg-gradient-to-br from-red-900/70 to-black flex items-center justify-center"><Radio size={16} className="text-red-400 opacity-80" /></div>
-            ) : (!coverArtError && (currentTrackFull?.albumArt ?? currentTrack?.imageUrl)) ? (
+            ) : (!coverArtError && coverArt) ? (
               // Crossfades per cover - the old art fades straight out, so it
               // never stays painted next to the new title while the new one
               // loads.
-              <CoverFade src={smallCoverUrl(currentTrackFull?.albumArt ?? currentTrack?.imageUrl) ?? ''} onError={() => setCoverArtError(true)} />
+              <CoverFade src={coverArt ?? ''} onError={() => setCoverArtError(true)} />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-text-muted">
                 <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
@@ -2761,13 +2984,16 @@ export default function Player(): JSX.Element {
                 ? radioFmNowPlaying.title
                 : (currentTrack?.title || 'Not Playing')}
             </p>
-            {(radioFmActive ? radioFmNowPlaying?.artist : currentTrack?.artist) && (
-              <p className="text-footnote text-text-secondary truncate">
-                {radioFmActive ? radioFmNowPlaying?.artist : currentTrack?.artist}
-              </p>
-            )}
+            <ElsewhereLine>
+              {(radioFmActive ? radioFmNowPlaying?.artist : currentTrack?.artist) && (
+                <p className="text-footnote text-text-secondary truncate">
+                  {radioFmActive ? radioFmNowPlaying?.artist : currentTrack?.artist}
+                </p>
+              )}
+            </ElsewhereLine>
           </TrackSwap>
           <div className="flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
+            <ElsewhereButton />
             <button
               onClick={() => setIsPlaying(!isPlaying)}
               disabled={!currentTrack || radioFmActive}
@@ -2788,7 +3014,7 @@ export default function Player(): JSX.Element {
               aria-label="Next"
               className="w-11 h-11 rounded-full flex items-center justify-center text-text-primary active:bg-[var(--fill)] transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
             >
-              <SkipForward size={24} fill="currentColor" strokeWidth={0} />
+              <FastForward size={26} fill="currentColor" strokeWidth={0} />
             </button>
           </div>
         </div>
@@ -2852,23 +3078,24 @@ export default function Player(): JSX.Element {
           renders Player inside <main>), with views scrolling under it. The
           glass is a ::before layer: SongContextMenu's panels can be fixed
           without a portal, and backdrop-filter on the bar itself would pin
-          them to it. Expanding (the chevron or the cover) grows the bar into
-          WRLD, see expandToWrld. */}
+          them to it. Expanding (the chevron) grows the bar into WRLD, see
+          expandToWrld; the cover opens the Now Playing panel (999 FM has none,
+          so there it still opens WRLD). */}
       {barShown && (
-      <div ref={dockRef} className={`app-player hidden md:flex glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
+      <div ref={dockRef} className={`app-player player-dock hidden md:grid grid-cols-[minmax(13rem,1fr)_minmax(14rem,1.4fr)_minmax(max-content,1fr)] glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
         {/* Track info */}
-        <div className="flex items-center gap-3 w-72 min-w-[8rem] basis-[28%]">
+        <div className="bar-song flex items-center gap-3 min-w-0">
           <button
             className="w-14 h-14 rounded-[10px] bg-surface-overlay shrink-0 overflow-hidden hover:ring-2 ring-accent transition-all"
-            onClick={expandToWrld}
-            title={radioFmActive ? '999FM' : 'Open WRLD'}
+            onClick={radioFmActive ? expandToWrld : () => setShowNowPlaying(!showNowPlaying)}
+            title={radioFmActive ? '999FM' : 'Now Playing'}
           >
             {radioFmActive ? (
               radioFmMatchedSong?.imageUrl
                 ? <CoverFade src={radioFmMatchedSong.imageUrl} />
                 : <div className="w-full h-full bg-gradient-to-br from-red-900/70 to-black flex items-center justify-center"><Radio size={22} className="text-red-400 opacity-80" /></div>
-            ) : (!coverArtError && (currentTrackFull?.albumArt ?? currentTrack?.imageUrl)) ? (
-              <CoverFade src={smallCoverUrl(currentTrackFull?.albumArt ?? currentTrack?.imageUrl) ?? ''} alt="Album art" onError={() => setCoverArtError(true)} />
+            ) : (!coverArtError && coverArt) ? (
+              <CoverFade src={coverArt ?? ''} alt="Album art" onError={() => setCoverArtError(true)} />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-text-muted">
                 <svg viewBox="0 0 24 24" fill="currentColor" className="w-6 h-6">
@@ -2887,12 +3114,14 @@ export default function Player(): JSX.Element {
               >
                 {radioFmActive && radioFmNowPlaying
                   ? radioFmNowPlaying.title
-                  : (currentTrack?.title || 'Not playing')}
+                  : currentSongId != null && currentTrack
+                    ? <button onClick={() => openSongPage(currentSongId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button>
+                    : (currentTrack?.title || 'Not playing')}
               </p>
               <div className="flex items-center gap-0 shrink-0">
                 {currentSongId != null && (
                   <button
-                    className={`p-1 rounded transition-colors ${currentTrack && likedTrackIds.includes(currentTrack.id) ? 'text-accent' : 'text-text-muted hover:text-accent'}`}
+                    className={`bar-song-action p-1 rounded ${currentTrack && likedTrackIds.includes(currentTrack.id) ? 'is-held text-accent' : 'text-text-muted hover:text-accent'}`}
                     onClick={() => currentTrack && toggleLike(currentTrack.id)}
                     title="Like"
                   >
@@ -2905,7 +3134,7 @@ export default function Player(): JSX.Element {
                 <div className="relative">
                   <button
                     ref={contextMenuBtnRef}
-                    className="p-1 rounded text-text-muted hover:text-text-primary transition-colors"
+                    className={`bar-song-action p-1 rounded text-text-muted hover:text-text-primary ${showContextMenu ? 'is-held' : ''}`}
                     onClick={() => { setCtxMenuPos(null); setShowContextMenu((v) => !v) }}
                     title="More options"
                     disabled={!currentTrack && !radioFmActive}
@@ -2965,16 +3194,20 @@ export default function Player(): JSX.Element {
         {/* Center: controls + progress */}
         {/* The seek row is 20px tall for grabbing but its line is 4px, so
             -mb-2 drops the dead space under it: the buttons' top and the
-            line's bottom then sit the same distance from the bar's edges. */}
-        <div className="flex-1 flex flex-col items-center gap-1.5">
-          <div className="flex items-center gap-5">
-            {!radioFmActive && <button onClick={toggleShuffle} title={shuffleTitle}
-              className={`transition-colors ${shuffle ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
-              <Shuffle size={18} />
+            line's bottom then sit the same distance from the bar's edges.
+            The waveform's bars fill the whole 20px, so it keeps its bottom;
+            its comment lane (empty space above the bars) takes the gap under
+            the buttons instead. */}
+        <div className="min-w-0 flex flex-col items-center gap-1.5">
+          <div className="flex items-center gap-3">
+            {!radioFmActive && <button onClick={toggleShuffle}
+              className={`bar-tool ${shuffle ? 'is-on' : ''}`}
+              title={shuffleTitle} aria-pressed={shuffle}>
+              <Shuffle size={17} />
             </button>}
 
-            <button onClick={handlePrev} disabled={radioFmActive} title="Previous" className="text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-              <SkipBack size={20} fill="currentColor" />
+            <button onClick={handlePrev} disabled={radioFmActive} className="bar-tool is-strong" title="Previous">
+              <SkipBack size={19} fill="currentColor" />
             </button>
 
             <button
@@ -2990,24 +3223,27 @@ export default function Player(): JSX.Element {
               </SwapIcon>
             </button>
 
-            <button onClick={handleNext} disabled={radioFmActive} title="Next" className="text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-              <SkipForward size={20} fill="currentColor" />
+            <button onClick={handleNext} disabled={radioFmActive} className="bar-tool is-strong" title="Next">
+              <SkipForward size={19} fill="currentColor" />
             </button>
 
-            {!radioFmActive && <button onClick={toggleRepeat} title={repeatTitle}
-              className={`transition-colors ${repeat !== 'none' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
-              {repeat === 'one' ? <Repeat1 size={18} /> : <Repeat size={18} />}
+            {!radioFmActive && <button onClick={toggleRepeat}
+              className={`bar-tool ${repeat !== 'none' ? 'is-on' : ''}`}
+              title={repeatTitle} aria-pressed={repeat !== 'none'}>
+              {repeat === 'one' ? <Repeat1 size={17} /> : <Repeat size={17} />}
             </button>}
           </div>
 
           {/* Progress bar */}
-          <div className="flex items-center gap-2 w-full max-w-xl -mb-2">
+          <div className={`flex items-center gap-2 w-full max-w-xl ${waveformSeekOn && !radioFmActive ? (seekCommentsOn ? '-mt-1.5' : '') : '-mb-2'}`}>
             <span className="text-text-muted text-xs w-10 text-right tabular-nums">
               {radioFmActive
                 ? <FmElapsedTime />
                 : <ElapsedTime />}
             </span>
-            <div className="flex-1 progress-track relative">
+            {/* A waveform with the song's timed comments when that's on;
+                the plain range otherwise (and for FM, local and donor files). */}
+            <WaveformSeek seekDrag={seekDrag} radioFmActive={radioFmActive}>
               <SeekRange
                 seekDrag={seekDrag} radioFmActive={radioFmActive}
                 onMouseDown={radioFmActive ? undefined : handleSeekMouseDown}
@@ -3023,7 +3259,7 @@ export default function Player(): JSX.Element {
                 disabled={!currentTrack}
               />
               <span className={`player-loading player-loading--range ${audioLoading ? 'on' : ''}`} />
-            </div>
+            </WaveformSeek>
             <span className="text-text-muted text-xs w-10 tabular-nums">
               {radioFmActive ? formatDuration(Math.floor(fmDurationMs / 1000)) : formatDuration(duration)}
             </span>
@@ -3031,7 +3267,19 @@ export default function Player(): JSX.Element {
         </div>
 
         {/* Right: equalizer + queue + NP + volume */}
-        <div className="flex items-center gap-2 xl:gap-3 shrink-0 justify-end">
+        {/* Grouped as WRLD's dock is, by thin rules: the party and comments;
+            the equalizer and queue; Now Playing; volume.
+            A group with nothing in it for this song takes its rule with it
+            (.bar-rule in index.css). */}
+        <div className="bar-tools flex items-center justify-end">
+          <DevicesBarButton />
+
+          <PartyBarButton />
+
+          <CommentsBarButton />
+
+          <span className="bar-rule" aria-hidden />
+
           {/* Equalizer (EQ, balance, mono, skip silence, playback speed).
               Stays visible during FM - the effects chain applies to the live
               stream too; only the speed row hides inside the panel. */}
@@ -3039,31 +3287,42 @@ export default function Player(): JSX.Element {
             ref={eqBtnRef}
             onClick={toggleEqPanel}
             title="Equalizer"
-            className={`transition-colors ${eqActive ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`bar-tool ${eqActive ? 'is-on' : ''}`}
           >
             <SlidersHorizontal size={16} />
           </button>
 
           {!radioFmActive && <button onClick={() => setShowQueue(!showQueue)}
-            className={`relative transition-colors ${showQueue ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`bar-tool ${showQueue ? 'is-on' : ''}`}
             title="Queue">
             <ListOrdered size={16} />
             {queue.length > queueIndex + 1 && (
-              <span className="absolute -top-1.5 -right-1.5 text-[9px] font-bold bg-accent text-black rounded-full w-3.5 h-3.5 flex items-center justify-center leading-none">
+              <span className="bar-badge">
                 {Math.min(queue.length - queueIndex - 1, 99)}
               </span>
             )}
           </button>}
 
+          <span className="bar-rule" aria-hidden />
+
           {!radioFmActive && <button onClick={() => setShowNowPlaying(!showNowPlaying)}
-            className={`transition-colors ${showNowPlaying ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`bar-tool ${showNowPlaying ? 'is-on' : ''}`}
             title="Now Playing">
             <Maximize2 size={16} />
           </button>}
 
-          {/* Volume: mute + slider + output picker */}
-          <div className="flex items-center gap-1.5">
-            <button onClick={toggleMute} className="text-text-secondary hover:text-text-primary transition-colors" title={volume === 0 ? 'Unmute' : 'Mute'}>
+          <span className="bar-rule" aria-hidden />
+
+          {/* Volume: mute + slider. Right-clicking mute picks the output
+              device (only offered when there's more than one). */}
+          <div className="flex items-center gap-1">
+            <button
+              ref={outputBtnRef}
+              onClick={() => { setShowOutputPicker(false); toggleMute() }}
+              onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+              className="bar-tool"
+              title={outputDevices.length > 1 ? `${isMuted ? 'Unmute' : 'Mute'} · right-click for audio output` : isMuted ? 'Unmute' : 'Mute'}
+            >
               {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
 
@@ -3077,24 +3336,13 @@ export default function Player(): JSX.Element {
                 onChange={handleVolumeChange} className="w-full block"
                 style={{ '--val': `${volume * 100}%` } as React.CSSProperties} />
             </div>
-
-            {outputDevices.length > 1 && (
-              <button
-                ref={outputBtnRef}
-                onClick={openOutputPicker}
-                title="Audio output"
-                className={`transition-colors ${audioOutput ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`}
-              >
-                <Volume2 size={14} />
-              </button>
-            )}
           </div>
 
           <button
             onClick={expandToWrld}
             title="Open WRLD"
             aria-label="Open WRLD"
-            className="text-text-secondary hover:text-text-primary transition-colors"
+            className="bar-tool"
           >
             <ChevronUp size={18} />
           </button>

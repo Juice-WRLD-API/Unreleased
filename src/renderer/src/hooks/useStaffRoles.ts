@@ -21,11 +21,10 @@ export interface StaffRoles {
 // canReviewStaff pattern isn't hand-rolled in EditorProfileView.desktop.tsx,
 // EditorProfileView.mobile.tsx, and AdminPage.desktop.tsx/.mobile.tsx.
 //
-// canReviewReports intentionally reads the raw account flags (not scoped to
-// activeChannel) - it mirrors EditorProfileView's original
-// `!!(account?.is_editor || account?.is_administrator)`, which was never
-// channel-scoped to begin with. Don't "fix" that here; it's a preserved
-// behavior, not an oversight.
+// canReviewReports is song report review, which the server gives trusted
+// accounts (managers of the primary channel) and admins - not channel-scoped
+// to activeChannel. isEditor/isContributor now mean "can propose" (the roles
+// are retired); review rights are isManager/canReviewStaff.
 export function useStaffRoles(
   account: AccountUser | null,
   activeChannel: string | null | undefined,
@@ -36,7 +35,7 @@ export function useStaffRoles(
   const isEditor = isChannelEditor(account, activeChannel, isPrimary)
   const isManager = isChannelManager(account, activeChannel, isPrimary)
   const isAdmin = !!account?.is_administrator
-  const canReviewReports = !!(account?.is_editor || account?.is_administrator)
+  const canReviewReports = isChannelManager(account, channels.find((c) => c.is_primary)?.slug, true)
   const canReviewStaff = isAdmin || isManager
   const canReviewProposals = canReviewStaff && !(isAdmin && !account?.otp_enabled)
 

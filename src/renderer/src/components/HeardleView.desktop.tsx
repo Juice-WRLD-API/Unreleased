@@ -27,7 +27,7 @@ import {
   submitResult, flushResults, startTodayPuzzle, absoluteClipUrl,
 } from '../lib/heardleApi'
 import type { LeaderboardBoard, LeaderboardEntry, PuzzleResponse } from '../lib/heardleApi'
-import HeardleVersusPanel from './HeardleVersusPanel'
+import VersusPicker from './VersusPicker'
 import { GameSwitcher, GameBackdrop, Field, Segmented, numberInput } from './gameShell'
 import {
   type Mode, MODES, formatSeconds, formatCountdown, secLabel, formatClock,
@@ -39,6 +39,7 @@ import { useHeardleStats } from '../hooks/useHeardleStats'
 import { useHeardleLeaderboard } from '../hooks/useHeardleLeaderboard'
 import { useHeardleSettingsPanel } from '../hooks/useHeardleSettingsPanel'
 import { useEscapeToClose } from '../hooks/useEscapeToClose'
+import { glassToolButton } from './glassControls'
 
 // ─── Settings panel ───────────────────────────────────────────────────────────
 //
@@ -60,9 +61,9 @@ function SettingsPanel({ settings, onChange, eras, mode, onClose }: {
   useEscapeToClose(onClose)
 
   return (
-    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
+        className="modal-frost w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 mb-1">
@@ -214,9 +215,9 @@ function StatsPanel({ initialMode, onClose }: { initialMode: DailyMode; onClose:
   const { tab, setTab, stats, max, winRate } = useHeardleStats(initialMode)
   useEscapeToClose(onClose)
   return (
-    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
-        className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
+        className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 mb-4">
@@ -312,9 +313,9 @@ function LeaderboardPanel({ initialMode, signedIn, onClose }: {
   )
 
   return (
-    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <MotionOverlay className="fixed inset-0 z-[200] flex items-center justify-center glass-scrim p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
+        className="modal-frost w-full max-w-md max-h-[85vh] overflow-y-auto rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2 mb-4">
@@ -711,7 +712,7 @@ export default function HeardleView(): JSX.Element {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
       {/* crossOrigin is load-bearing: the silence analyser routes this element
           through a MediaElementSource, which emits pure silence for media
@@ -740,7 +741,7 @@ export default function HeardleView(): JSX.Element {
         <button
           onClick={() => setActiveView(previousView && previousView !== 'heardle' ? previousView : 'wrld')}
           title="Back"
-          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
         >
           <ChevronLeft size={22} />
         </button>
@@ -752,21 +753,21 @@ export default function HeardleView(): JSX.Element {
         <button
           onClick={() => setShowSettings(true)}
           title="Game settings"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <SlidersHorizontal size={20} />
         </button>
         <button
           onClick={() => setShowLeaderboard(true)}
           title="Leaderboard"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <Trophy size={20} />
         </button>
         <button
           onClick={() => setShowStats(true)}
           title="Statistics"
-          className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)]/60 text-text-muted hover:text-text-primary hover:border-accent/40 transition-colors"
+          className={glassToolButton(false)}
         >
           <BarChart3 size={20} />
         </button>
@@ -775,8 +776,9 @@ export default function HeardleView(): JSX.Element {
       {/* z-10: the backdrop layers above are absolutely positioned, so content
           has to be positioned too or they paint over it. */}
       <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-10">
+        {/* Outside the game column: eight games are wider than max-w-xl. */}
+        <GameSwitcher current="heardle" />
         <div className="mx-auto w-full max-w-xl">
-          <GameSwitcher current="heardle" />
 
           {/* Hero */}
           <div className="text-center mb-6">
@@ -839,7 +841,7 @@ export default function HeardleView(): JSX.Element {
           </div>
 
           {mode === 'versus' ? (
-            <HeardleVersusPanel embedded onClose={() => setMode('daily')} />
+            <VersusPicker initial="heardle" onClose={() => setMode('daily')} />
           ) : poolLoading ? (
             <div className="flex flex-col items-center gap-3 py-24 text-text-muted">
               <Loader2 size={20} className="animate-spin" />
@@ -887,7 +889,7 @@ export default function HeardleView(): JSX.Element {
           ) : (
             <>
               {/* Play card */}
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)]/60 p-4 sm:p-5 space-y-4">
+              <div className="glass-pane rounded-2xl p-4 sm:p-5 space-y-4">
                 <SlotRow ladder={ladder} guesses={guesses} status={status} showEraHint={rules.eraHint} />
 
                 <Waveform
@@ -958,7 +960,7 @@ export default function HeardleView(): JSX.Element {
                         onFocus={() => setDropdownOpen(true)}
                         onKeyDown={handleKeyDown}
                         placeholder="guess the track…"
-                        className="w-full h-12 pl-9 pr-3 rounded-xl bg-[var(--surface-overlay)]/50 border border-[var(--border)] text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent/50"
+                        className="w-full h-12 pl-9 pr-3 glass-field rounded-xl text-sm text-text-primary placeholder:text-text-muted"
                       />
                       {dropdownOpen && suggestions.length > 0 && (
                         <div className="absolute bottom-full mb-1 left-0 right-0 max-h-64 overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] shadow-xl z-20">
@@ -1027,11 +1029,11 @@ export default function HeardleView(): JSX.Element {
               )}
 
               {finished && answer && (
-                <div className="mt-4 rounded-2xl border border-[var(--border)] bg-[var(--surface-raised)] p-4">
+                <div className="glass-pane mt-4 rounded-2xl p-4">
                   <div className="flex gap-4">
                     {/* Art stays hidden until the round is over - era covers are
                         shared, so showing one early would narrow the field. */}
-                    <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface-overlay)] overflow-hidden flex items-center justify-center">
+                    <div className="w-20 h-20 sm:w-24 sm:h-24 shrink-0 rounded-xl bg-[var(--fill)] overflow-hidden flex items-center justify-center">
                       {revealCoverUrl(answer)
                         ? <img src={smallCoverUrl(revealCoverUrl(answer))} alt="" className="w-full h-full object-cover" />
                         : <Music2 size={28} className="text-text-muted" />}

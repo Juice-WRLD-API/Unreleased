@@ -1,4 +1,4 @@
-import { Disc3, ListMusic, Gamepad2, Newspaper, Radio, Music2, Heart, Album, MessagesSquare, Wrench, CalendarDays } from 'lucide-react'
+import { Disc3, ListMusic, Gamepad2, Newspaper, Radio, Music2, Heart, Album, MessagesSquare, Wrench, CalendarDays, Trophy, Clapperboard } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 // The Home dashboard's sections - each independently shown/hidden from
@@ -24,6 +24,8 @@ export const HOME_SECTIONS: HomeSectionDef[] = [
   { id: 'radio', label: '999 FM', icon: <Radio size={18} /> },
   { id: 'listening', label: 'Your listening', icon: <Music2 size={18} /> },
   { id: 'liked', label: 'Liked songs shortcut', icon: <Heart size={18} /> },
+  { id: 'grails', label: 'Most-wanted grails', icon: <Trophy size={18} /> },
+  { id: 'snippets', label: 'Newest snippets', icon: <Clapperboard size={18} /> },
   { id: 'tools', label: 'Tools', icon: <Wrench size={18} /> },
 ]
 

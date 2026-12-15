@@ -1,9 +1,9 @@
 import { useWrldExpandIn } from '../lib/wrldExpand'
 import { setTermFullscreen } from '../lib/terminal/fullscreenStore'
 import { SwapIcon } from './PlayerMotion'
-import { useEffect, useLayoutEffect, useRef, useState, memo, useCallback } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { Music, Radio, Search, SkipForward, ThumbsUp, ThumbsDown, X, ChevronDown, ChevronLeft, Play, Pause, SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume2, VolumeX, MoreHorizontal, Info, Heart, ListMusic, GripVertical, Trash2, Download, History, SlidersHorizontal, RefreshCw, TextQuote, Loader2, Settings2 } from 'lucide-react'
+import { Music, Radio, Search, X, ChevronDown, ChevronLeft, Play, Pause, SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume2, VolumeX, MoreHorizontal, Info, Heart, ListMusic, GripVertical, Trash2, Download, History, SlidersHorizontal, RefreshCw, TextQuote, Loader2, Settings2 } from 'lucide-react'
 import { lazyOverlay } from '../lib/lazyView'
 import { ModalOverlay, LockToggle } from './Modal'
 import CoverEditor from './CoverEditor'
@@ -12,12 +12,12 @@ import { useShallow } from 'zustand/react/shallow'
 import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { setEqAnchor } from '../lib/eqAnchor'
+import { DevicesPlainButton } from './DevicesBarButton'
 import { seekAudio, getAudioDuration, getAudioCurrentTime, runPlayerCommand } from './Player'
 import { buildImageUrl, apiFetch, getSongsByIds, songToTrack, playlistCoverUrl, smallCoverUrl, fullCoverUrl, resolveSessionEditSource, loadAllSongs, resolvePrefCoverUrl } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import * as albumsApi from '../lib/albumsApi'
 import type { Album as WrldAlbum } from '../lib/albumsApi'
-import { getActiveRadioClient } from '../lib/radioSocketService'
 import { EFFECTS_SUPPORTED, fxInUse } from '../lib/audioEffects'
 import { getVersionGroup } from '../lib/versionsApi'
 import { useVersionPrefToggles } from '../hooks/useVersionPrefToggles'
@@ -32,15 +32,22 @@ import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { FallbackImg, ProgressiveCover } from './ProgressiveCover'
 import SongContextMenu from './SongContextMenu'
 import ContextMenu from './ContextMenu'
+import RadioChatPanel from './RadioChatPanel'
+import RadioFmControls from './RadioFmControls'
+import WrldFmWidget from './WrldFmWidget'
+import WrldPartyWidget from './WrldPartyWidget'
+import WrldCommentsWidget from './WrldCommentsWidget'
 import { getSkin } from '../lib/skins'
 import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
 import LyricStageView from './LyricStageView'
+import { playingSeconds } from '../desktop/playClock'
+import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
 import LyricsControls from './LyricsControls'
 import { useVizStore } from '../store/vizStore'
 import {
   useWrldArt, useArtTextContrast, useWrldLyricsSource, useWrldNowPlaying,
-  usePlayVersion, useRadioSuggest, useRadioVoteCountdown,
+  usePlayVersion,
 } from '../hooks/useWrldCore'
 
 // Pulls in html-to-image for the export - only worth downloading once opened.
@@ -53,6 +60,10 @@ type PanelView = 'queue' | 'lyrics' | 'radio'
 const PANEL_EXIT_MS = 360
 const VIEW_EXIT_MS = 220
 const SPLIT_GLIDE_MS = 650
+// The album index WRLD last built. WRLD remounts on every visit; starting from
+// the last one (and the last album list) means the refresh on mount finds
+// nothing new and doesn't re-render the whole page.
+let albumSongIndexMemo: Map<string, JWApiSong> | null = null
 
 // One view in the desktop side panel (lyrics, queue, FM radio). Its entrance
 // plays only when it replaces another view in an already-open panel - when the
@@ -86,8 +97,6 @@ export default function WrldView(): JSX.Element {
   const {
     currentTrack, currentTrackFull, account, theme,
     radioFmActive, setRadioFmActive, radioFmIsLive, radioFmNowPlaying,
-    radioFmVote, radioFmUpNext, radioFmQueuePreview,
-    radioFmVoteDismissed, setRadioFmVoteDismissed,
     radioFmMatchedSong,
     playlists,
     playTrack,
@@ -108,11 +117,6 @@ export default function WrldView(): JSX.Element {
     setRadioFmActive: s.setRadioFmActive,
     radioFmIsLive: s.radioFmIsLive,
     radioFmNowPlaying: s.radioFmNowPlaying,
-    radioFmVote: s.radioFmVote,
-    radioFmUpNext: s.radioFmUpNext,
-    radioFmQueuePreview: s.radioFmQueuePreview,
-    radioFmVoteDismissed: s.radioFmVoteDismissed,
-    setRadioFmVoteDismissed: s.setRadioFmVoteDismissed,
     radioFmMatchedSong: s.radioFmMatchedSong,
     playlists: s.playlists,
     playTrack: s.playTrack,
@@ -213,7 +217,7 @@ export default function WrldView(): JSX.Element {
   const [queueEverOpened, setQueueEverOpened] = useState(showQueue)
   useEffect(() => { if (showQueue) setQueueEverOpened(true) }, [showQueue])
 
-  const [fmTab, setFmTab] = useState<'radio' | 'lyrics'>('radio')
+  const [fmTab, setFmTab] = useState<'radio' | 'chat' | 'lyrics'>('radio')
   // Fullscreen renders the page through a portal (covers the sidebar/other
   // chrome) AND requests real OS/browser-level fullscreen - the portal alone
   // only fills the app window, not the actual screen.
@@ -274,14 +278,6 @@ export default function WrldView(): JSX.Element {
   const wrldWidgets = useVizStore(s => s.wrldWidgets)
   const hideForViz = wrldWidgets ? { display: 'none' } : undefined
 
-  const {
-    suggestQuery, setSuggestQuery, suggestResults, suggestLoading,
-    proposed, proposeError, handlePropose, dismissProposed,
-  } = useRadioSuggest('Tune in to 999 FM first - proposals only count from listeners')
-  const [voteError, setVoteError] = useState(false)
-  const { myVote, setMyVote, localSecondsLeft } = useRadioVoteCountdown(
-    radioFmVote?.active, radioFmVote?.seconds_left, () => setVoteError(false),
-  )
   const textIsDark = useArtTextContrast(artSrc, artError, isDarkSkin, radioFmActive, useThemeBackground ? !isDarkSkin : null)
 
   // ── Albums state ─────────────────────────────────────────────────────────────
@@ -289,15 +285,15 @@ export default function WrldView(): JSX.Element {
   // path→song lookup built from the whole catalog resolves each track's
   // name/art/id for display and playback - same ?all=true fetch the
   // versions table uses, and it shares that fetch's cache.
-  const [wrldAlbums, setWrldAlbums] = useState<WrldAlbum[]>([])
-  const [albumSongIndex, setAlbumSongIndex] = useState<Map<string, JWApiSong>>(new Map())
+  const [wrldAlbums, setWrldAlbums] = useState<WrldAlbum[]>(() => albumsApi.lastFetchedAlbums() ?? [])
+  const [albumSongIndex, setAlbumSongIndex] = useState<Map<string, JWApiSong>>(() => albumSongIndexMemo ?? new Map())
   const [selectedAlbumId, setSelectedAlbumId] = useState<number | null>(null)
   const [playingAlbumSongPath, setPlayingAlbumSongPath] = useState<string | null>(null)
 
   useEffect(() => {
     albumsApi.fetchAlbums().then(setWrldAlbums).catch(() => {})
     loadAllSongs()
-      .then(list => setAlbumSongIndex(new Map(list.filter(s => s.path).map(s => [s.path as string, s]))))
+      .then(list => setAlbumSongIndex(albumSongIndexMemo = albumsApi.indexSongsByPath(list)))
       .catch(() => {})
   }, [])
 
@@ -421,7 +417,7 @@ export default function WrldView(): JSX.Element {
   // column is fully closed no view counts as shown, so reopening straight to
   // the queue doesn't play the lyrics' exit on the way in.
   const panelView: PanelView | null = !showLyricsColumn ? null
-    : radioFmActive ? (fmTab === 'radio' ? 'radio' : 'lyrics')
+    : radioFmActive ? (fmTab === 'lyrics' ? 'lyrics' : 'radio')
     : showQueue ? 'queue' : 'lyrics'
   const panelPresence = usePresence(showLyricsColumn, PANEL_EXIT_MS)
   const lastPanelView = useRef<PanelView>('lyrics')
@@ -501,25 +497,6 @@ export default function WrldView(): JSX.Element {
     { value: 'playlists', label: 'Playlists' },
   ]
 
-  // Time the warning out like the propose error below it. The rising-edge reset
-  // above only fires when a brand new ballot arrives, which can be a long way
-  // off - long enough for "tune in to 999 FM" to still be sitting there after
-  // the listener has done exactly that.
-  useEffect(() => {
-    if (!voteError) return
-    const t = setTimeout(() => setVoteError(false), 4000)
-    return () => clearTimeout(t)
-  }, [voteError])
-
-  // Highlight a choice only once the socket accepted it - the server discards
-  // votes from a connection it hasn't seen listening:true on, which otherwise
-  // looks identical to a counted vote.
-  const castFmVote = useCallback((value: 'yes' | 'no'): void => {
-    const sent = getActiveRadioClient()?.castVote(value) ?? false
-    setMyVote(sent ? value : null)
-    setVoteError(!sent)
-  }, [setMyVote])
-
   const fmLabel    = radioFmActive
     ? (radioFmIsLive ? '999 FM · LIVE' : '999 FM · OFF')
     : radioFmIsLive === false ? '999 FM · OFF' : '999 FM'
@@ -570,142 +547,7 @@ export default function WrldView(): JSX.Element {
     </div>
   )
 
-  const FmRadioPanel = () => (
-    <div className="flex-1 overflow-y-auto pb-8 px-4 md:px-6 flex flex-col gap-4 md:gap-5" style={{ scrollbarWidth: 'none' }}>
-      {/* Vote */}
-      {radioFmVote?.active && !radioFmVoteDismissed ? (
-        <div className="bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-col gap-3">
-          <div className="flex items-center justify-between">
-            <p className="text-white/50 text-[11px] font-semibold uppercase tracking-widest">
-              {radioFmVote.kind === 'skip' ? 'Vote to Skip' : 'Vote to Queue'}
-            </p>
-            <div className="flex items-center gap-2">
-              {localSecondsLeft != null && (
-                <span className={`text-xs tabular-nums font-mono transition-colors ${localSecondsLeft <= 5 ? 'text-red-400/70' : 'text-white/30'}`}>
-                  {localSecondsLeft}s
-                </span>
-              )}
-              <button onClick={() => setRadioFmVoteDismissed(true)} className="text-white/20 hover:text-white/60 transition-colors">
-                <X size={13} />
-              </button>
-            </div>
-          </div>
-          {radioFmVote.track && <p className="text-white/80 text-sm font-medium">{radioFmVote.track}</p>}
-          <p className="text-white/30 text-xs">
-            {radioFmVote.yes ?? 0} yes · {radioFmVote.no ?? 0} no
-            {radioFmVote.votes_needed != null && <span> · need {radioFmVote.votes_needed}</span>}
-          </p>
-          {voteError && (
-            <p className="text-red-400/80 text-xs">Vote didn't send - tune in to 999 FM and try again.</p>
-          )}
-          <div className="flex gap-2">
-            <button
-              onClick={() => castFmVote('yes')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-medium transition-all ${
-                myVote === 'yes'
-                  ? 'bg-green-600/40 text-green-300 ring-1 ring-green-500/50'
-                  : 'bg-green-600/15 hover:bg-green-600/30 text-green-400'
-              }`}>
-              <ThumbsUp size={13} /> Yes
-            </button>
-            <button
-              onClick={() => castFmVote('no')}
-              className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-medium transition-all ${
-                myVote === 'no'
-                  ? 'bg-red-600/40 text-red-300 ring-1 ring-red-500/50'
-                  : 'bg-red-900/15 hover:bg-red-900/30 text-red-400'
-              }`}>
-              <ThumbsDown size={13} /> No
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button onClick={() => {
-          setRadioFmVoteDismissed(false)
-          setVoteError(!(getActiveRadioClient()?.proposeSkip() ?? false))
-        }}
-          className="flex items-center gap-2 text-sm text-white/30 hover:text-white/65 transition-colors self-start">
-          <SkipForward size={14} /> Vote to skip
-        </button>
-      )}
-      {voteError && !radioFmVote?.active && (
-        <p className="text-red-400/80 text-xs">Tune in to 999 FM to start a vote.</p>
-      )}
-
-      {/* Suggest */}
-      <div className="flex flex-col gap-2">
-        <p className="text-white/40 text-[11px] font-semibold uppercase tracking-widest">Suggest next song</p>
-        {proposed ? (
-          <div className="flex items-center justify-between bg-green-900/20 border border-green-500/20 rounded-xl px-3 py-2">
-            <div className="flex items-center gap-2 text-green-400 text-sm">
-              <span className="w-1.5 h-1.5 rounded-full bg-green-400 shrink-0 animate-pulse" />
-              Proposed: <span className="text-green-300 font-medium">{proposed}</span>
-            </div>
-            <button onClick={dismissProposed} title="Dismiss"
-              className="text-green-500/50 hover:text-green-400 transition-colors ml-2 shrink-0">
-              <X size={13} />
-            </button>
-          </div>
-        ) : (
-          <>
-            {proposeError && (
-              <p className="text-red-400/80 text-xs pl-1">{proposeError}</p>
-            )}
-            <div className="relative">
-              <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-white/25 pointer-events-none" />
-              <input
-                type="text" value={suggestQuery}
-                onChange={(e) => setSuggestQuery(e.target.value)}
-                placeholder="Search songs…"
-                className="w-full bg-white/5 text-white/80 text-sm rounded-xl py-2 pl-8 pr-3 border border-white/10 focus:outline-none focus:border-white/25 transition-colors"
-                style={{ colorScheme: 'dark' }}
-              />
-            </div>
-            {suggestLoading && <p className="text-white/25 text-xs pl-1">Searching…</p>}
-            {suggestResults.length > 0 && (
-              <div className="flex flex-col -mx-1">
-                {suggestResults.map(track => (
-                  <button key={track.id} onClick={() => handlePropose(track)}
-                    className="text-left px-3 py-2 rounded-xl hover:bg-white/10 transition-colors group">
-                    <p className="text-white/70 text-sm truncate group-hover:text-white/90 transition-colors" title={track.title}>
-                      {track.title}
-                    </p>
-                    <p className="text-white/35 text-xs truncate">{track.artist || track.era}</p>
-                  </button>
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Up next */}
-      {radioFmUpNext && (
-        <div className="flex flex-col gap-2">
-          <p className="text-white/40 text-[11px] font-semibold uppercase tracking-widest">Up next</p>
-          <div className="bg-white/5 border border-white/10 rounded-xl px-4 py-3">
-            <p className="text-white/80 text-sm font-medium truncate" title={radioFmUpNext.title}>{radioFmUpNext.title}</p>
-            {radioFmUpNext.artist && <p className="text-white/40 text-xs mt-0.5">{radioFmUpNext.artist}</p>}
-          </div>
-        </div>
-      )}
-
-      {/* Queue preview */}
-      {radioFmQueuePreview.length > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className="text-white/40 text-[11px] font-semibold uppercase tracking-widest">Coming up</p>
-          <div className="flex flex-col">
-            {radioFmQueuePreview.map((title, i) => (
-              <div key={i} className="flex items-center gap-3 px-1 py-1.5 rounded-lg">
-                <span className="text-white/20 text-xs w-4 text-right shrink-0">{i + 1}</span>
-                <p className="text-white/50 text-sm truncate" title={title}>{title}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
+  const FmRadioPanel = () => <RadioFmControls />
 
   // LyricsPanel is now a module-level component (see below WrldView) - call via JSX.
 
@@ -713,7 +555,7 @@ export default function WrldView(): JSX.Element {
 
   const AlbumsGrid = () => (
     <div className="grid grid-cols-2 gap-2.5 pb-2">
-      {wrldAlbums.map(album => {
+      {albumsApi.defaultAlbums(wrldAlbums).map(album => {
         const firstPath = [...album.songs].sort((a, b) => a.order - b.order)[0]?.path
         const coverUrl = albumCoverUrl(album, firstPath)
         return (
@@ -839,8 +681,16 @@ export default function WrldView(): JSX.Element {
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
+  // On the app, the WRLD skin's backdrop shows through WRLD's page in the tab.
+  // Here the page left for WRLD stays mounted under it (App's bgView), so WRLD
+  // keeps its own background and the borrowed engine draws inside it, as in
+  // fullscreen (WrldVisualizer).
+  const seeThrough = false
+
   const inner = (
-    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden">
+    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
+      // A docked side sidebar floats over WRLD (App.tsx sideOverlay).
+      style={{ '--wrld-left': fullscreen ? '0px' : 'var(--nav-side-l, 0px)', '--wrld-right': fullscreen ? '0px' : 'var(--nav-side-r, 0px)' } as React.CSSProperties}>
 
       <>
           {/* Background - the cover's blurred art, or (artwork colors off / Settings ▸ Appearance)
@@ -859,7 +709,7 @@ export default function WrldView(): JSX.Element {
               needs something solid behind it here, because unlike mobile this
               page renders over a still-mounted bgView (App.tsx), so the page
               you came from bled through those corners. */}
-          <div className="absolute inset-0 overflow-hidden bg-black">
+          {!seeThrough && <div className="absolute inset-0 overflow-hidden bg-black">
             {useThemeBackground ? (
               <div
                 className="absolute inset-0 bg-surface"
@@ -882,7 +732,7 @@ export default function WrldView(): JSX.Element {
             {!useThemeBackground && (
               <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-transparent to-black/20 dark:from-black/40 dark:via-transparent dark:to-black/70" />
             )}
-          </div>
+          </div>}
 
           <WrldVisualizer
               rootRef={pageRef}
@@ -900,6 +750,9 @@ export default function WrldView(): JSX.Element {
             />
 
           {wrldWidgets && <WrldWidgets />}
+          {wrldWidgets && <WrldFmWidget />}
+          <WrldPartyWidget />
+          <WrldCommentsWidget />
 
           {/* Mobile layout */}
           <div className="md:hidden relative z-10 flex flex-col h-full min-h-0" style={hideForViz}>
@@ -953,12 +806,12 @@ export default function WrldView(): JSX.Element {
             {/* Tab bar (FM mode) or divider line */}
             {showLyricsColumn && (radioFmActive ? (
               <div className="flex items-center gap-1 px-4 pb-2 shrink-0 border-b border-white/5">
-                {(['radio', 'lyrics'] as const).map(tab => (
+                {(['radio', 'chat', 'lyrics'] as const).map(tab => (
                   <button key={tab} onClick={() => setFmTab(tab)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors capitalize ${
                       fmTab === tab ? 'bg-white/10 text-white/90' : 'text-white/35 hover:text-white/65 hover:bg-white/5'
                     }`}>
-                    {tab === 'radio' ? 'Radio' : 'Lyrics'}
+                    {tab === 'radio' ? 'Radio' : tab === 'chat' ? 'Chat' : 'Lyrics'}
                   </button>
                 ))}
               </div>
@@ -971,7 +824,9 @@ export default function WrldView(): JSX.Element {
               <div key={radioFmActive ? fmTab : 'lyrics'} className="flex-1 min-h-0 flex flex-col animate-wrld-view-in">
                 {radioFmActive && fmTab === 'radio'
                   ? FmRadioPanel()
-                  : <LyricsPanel rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} artUrl={artSrc} />}
+                  : radioFmActive && fmTab === 'chat'
+                  ? <RadioChatPanel />
+                  : <LyricsPanel rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} textIsDark={textIsDark} artUrl={artSrc} />}
               </div>
             )}
 
@@ -1045,6 +900,7 @@ export default function WrldView(): JSX.Element {
                 >
                   <SlidersHorizontal size={16} />
                 </button>
+                <DevicesPlainButton size={16} color={txtTer} />
                 <button
                   onClick={toggleMute}
                   title={volume === 0 ? 'Unmute' : 'Mute'}
@@ -1103,7 +959,7 @@ export default function WrldView(): JSX.Element {
           </div>
 
           {/* Desktop layout */}
-          <div className="hidden md:flex relative z-10 flex-1 h-full overflow-hidden" style={hideForViz}>
+          <div className="hidden md:flex relative z-10 flex-1 h-full overflow-hidden" style={{ marginLeft: 'var(--wrld-left)', marginRight: 'var(--wrld-right)', ...hideForViz }}>
 
             {/* Left column - Apple Music style. A true 50/50 split with the
                 lyrics column, not a narrow fixed-width sidebar next to a huge
@@ -1262,9 +1118,12 @@ export default function WrldView(): JSX.Element {
                   >
                     <SlidersHorizontal size={14} />
                   </button>
+                  <DevicesPlainButton size={14} color={txtTer} />
                   <button
-                    onClick={toggleMute}
-                    title={volume === 0 ? 'Unmute' : 'Mute'}
+                    ref={outputBtnRef}
+                    onClick={() => { setShowOutputPicker(false); toggleMute() }}
+                    onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+                    title={outputDevices.length > 1 ? `${volume === 0 ? 'Unmute' : 'Mute'} · right-click for audio output` : volume === 0 ? 'Unmute' : 'Mute'}
                     className="shrink-0 transition-opacity hover:opacity-70"
                     style={{ color: txtTer }}
                   >
@@ -1300,17 +1159,6 @@ export default function WrldView(): JSX.Element {
                       {Math.round(volume * 100)}%
                     </span>
                   </div>
-                  {outputDevices.length > 1 && (
-                    <button
-                      ref={outputBtnRef}
-                      onClick={openOutputPicker}
-                      title="Audio output"
-                      className="shrink-0 transition-opacity hover:opacity-70"
-                      style={{ color: audioOutput ? 'var(--accent)' : txtTer }}
-                    >
-                      <Volume2 size={14} />
-                    </button>
-                  )}
                 </div>
               </div>
 
@@ -1415,13 +1263,26 @@ export default function WrldView(): JSX.Element {
                 // help button off the window edge.
                 <WrldPanelLayer exiting={radioPresence.exiting} animateIn={viewCrossfade} className="absolute inset-0 flex justify-center px-6 xl:px-10 pt-24 pb-7">
                   <div className="w-full max-w-[360px] h-full flex flex-col">
-                    {FmRadioPanel()}
+                    {/* Radio and Chat share this layer; Lyrics is its own. */}
+                    <div className="flex items-center gap-1 pb-4 shrink-0">
+                      {(['radio', 'chat'] as const).map(tab => (
+                        <button key={tab} onClick={() => setFmTab(tab)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                            fmTab === tab ? 'bg-white/10 text-white/90' : 'text-white/35 hover:text-white/65 hover:bg-white/5'
+                          }`}>
+                          {tab === 'radio' ? 'Radio' : 'Chat'}
+                        </button>
+                      ))}
+                    </div>
+                    <div key={fmTab} className="flex-1 min-h-0 flex flex-col animate-wrld-view-in">
+                      {fmTab === 'chat' ? <RadioChatPanel /> : FmRadioPanel()}
+                    </div>
                   </div>
                 </WrldPanelLayer>
               )}
               {lyricsPresence.mounted && (
                 <WrldPanelLayer exiting={lyricsPresence.exiting} animateIn={viewCrossfade} className="absolute inset-0 flex flex-col">
-                  <LyricsPanel padded rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} artUrl={artSrc} />
+                  <LyricsPanel padded rawLyrics={rawLyrics} isSynced={isSynced} syncedLines={syncedLines} radioFmActive={radioFmActive} currentTrack={currentTrack} isEditor={isEditor} txtPri={txtPri} txtSec={txtSec} txtTer={txtTer} txtFaint={txtFaint} textIsDark={textIsDark} artUrl={artSrc} />
                 </WrldPanelLayer>
               )}
             </div>
@@ -1556,9 +1417,9 @@ export default function WrldView(): JSX.Element {
           minWidth={340} minHeight={360}
         >
           {({ onHandleMouseDown, locked, toggleLock, canLock }) => (
-            <div className="bg-surface w-full h-full overflow-y-auto">
+            <div className="bg-surface w-full h-full flex flex-col min-h-0">
               <div
-                className={`flex items-center justify-between px-5 py-4 border-b border-[var(--border)] sticky top-0 bg-surface ${canLock ? 'cursor-grab active:cursor-grabbing' : ''}`}
+                className={`flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0 ${canLock ? 'cursor-grab active:cursor-grabbing' : ''}`}
                 onMouseDown={onHandleMouseDown}
               >
                 <h2 className="text-text-primary text-sm font-semibold">Change cover</h2>
@@ -1569,20 +1430,22 @@ export default function WrldView(): JSX.Element {
                   </button>
                 </div>
               </div>
-              <div className="px-5 py-4">
-                {coverPickerSong ? (
-                  <CoverEditor
-                    songId={coverPickerSong.id}
-                    apiTitle={coverPickerSong.name}
-                    ownImageRaw={coverPickerSong.image_url}
-                    altTitles={(coverPickerSong.track_titles ?? []).filter(t => t && t !== coverPickerSong.name)}
-                    onPicked={() => setShowCoverPicker(false)}
-                  />
-                ) : (
-                  <div className="flex items-center justify-center gap-2 text-text-muted text-xs py-6">
-                    <Loader2 size={13} className="animate-spin" /> Loading…
-                  </div>
-                )}
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="px-5 py-4">
+                  {coverPickerSong ? (
+                    <CoverEditor
+                      songId={coverPickerSong.id}
+                      apiTitle={coverPickerSong.name}
+                      ownImageRaw={coverPickerSong.image_url}
+                      altTitles={(coverPickerSong.track_titles ?? []).filter(t => t && t !== coverPickerSong.name)}
+                      onPicked={() => setShowCoverPicker(false)}
+                    />
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 text-text-muted text-xs py-6">
+                      <Loader2 size={13} className="animate-spin" /> Loading…
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -2085,6 +1948,16 @@ const ProgressBar = memo(function ProgressBar({ txtPri, txtTer, trackBg }: { txt
   // Buffer the scrub position visually while dragging - only call seekAudio
   // on release, since seeking on every mousemove makes playback glitch/stutter.
   const [dragPct, setDragPct] = useState<number | null>(null)
+  // The right-hand time flips between time left and the song's length; the choice sticks.
+  const [showLeft, setShowLeft] = useState(() => {
+    try { return localStorage.getItem('wrldTimeLeft') !== '0' } catch { return true }
+  })
+  const toggleTimeEnd = useCallback(() => {
+    setShowLeft((v) => {
+      try { localStorage.setItem('wrldTimeLeft', v ? '0' : '1') } catch { /* private mode */ }
+      return !v
+    })
+  }, [])
 
   const pctFromClientX = useCallback((clientX: number): number | null => {
     const bar = barRef.current
@@ -2159,7 +2032,13 @@ const ProgressBar = memo(function ProgressBar({ txtPri, txtTer, trackBg }: { txt
       </div>
       <div className="flex justify-between">
         <span className="text-[10px] tabular-nums" style={{ color: txtTer }}>{formatDuration(displayTime)}</span>
-        <span className="text-[10px] tabular-nums" style={{ color: txtTer }}>{duration > 0 ? `-${formatDuration(remaining)}` : '--:--'}</span>
+        <button
+          type="button"
+          onClick={toggleTimeEnd}
+          title={showLeft ? 'Show song length' : 'Show time left'}
+          className="text-[10px] tabular-nums rounded px-1 -mx-1 transition-opacity hover:opacity-70 active:opacity-50"
+          style={{ color: txtTer }}
+        >{duration > 0 ? (showLeft ? `-${formatDuration(remaining)}` : formatDuration(duration)) : '--:--'}</button>
       </div>
     </div>
   )
@@ -2178,14 +2057,52 @@ interface LyricsPanelProps {
   currentTrack: Track | null
   isEditor: boolean | null | undefined
   txtPri: string; txtSec: string; txtTer: string; txtFaint: string
+  /** The tab's text is dark (light art or a light skin). Picks the halo color. */
+  textIsDark: boolean
   /** The cover shown, for the iJWA lyric styles' colors. */
   artUrl?: string | null
+}
+
+/** Whether a hex or rgb() color is dark; null for anything else (a CSS variable). */
+function cssColorIsDark(value: string): boolean | null {
+  const v = value.trim()
+  let r: number, g: number, b: number
+  const rgb = v.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i)
+  if (rgb) { r = +rgb[1]; g = +rgb[2]; b = +rgb[3] }
+  else {
+    const hex = v.match(/^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i)?.[1]
+    if (!hex) return null
+    const full = hex.length === 3 ? hex.replace(/./g, '$&$&') : hex
+    r = parseInt(full.slice(0, 2), 16); g = parseInt(full.slice(2, 4), 16); b = parseInt(full.slice(4, 6), 16)
+  }
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 128
+}
+
+/**
+ * Text shadows that keep lyric lines readable over whatever WRLD draws behind
+ * them. The tab's text color is picked from the cover, but the visualizer can
+ * put a bright shape (a sun, a flash) right behind the column, and a faded
+ * white line on a pale background disappears. A tight halo in the opposite
+ * tone outlines the glyphs without darkening the panel as a box would; on a
+ * background that already contrasts it doesn't show.
+ *
+ * The halo sits inside the line's own opacity, so the dimmer lines get a
+ * dimmer halo too: it is stacked to near-solid so it still carries at 0.25.
+ */
+function lyricHalo(textDark: boolean): { active: string; inactive: string } {
+  const h = textDark ? '255,255,255' : '0,0,0'
+  return {
+    active: textDark
+      ? `0 0 2px rgba(${h},0.45), 0 1px 6px rgba(${h},0.35)`
+      : `0 0 2px rgba(${h},0.35), 0 1px 6px rgba(${h},0.3), 0 0 30px rgba(255,255,255,0.12)`,
+    inactive: `0 0 1px rgba(${h},0.9), 0 0 3px rgba(${h},0.8), 0 1px 10px rgba(${h},0.6)`,
+  }
 }
 
 const LyricsPanel = memo(function LyricsPanel({
   rawLyrics, isSynced, syncedLines, padded,
   radioFmActive, currentTrack, isEditor,
-  txtPri, txtSec, txtTer, artUrl,
+  txtPri, txtSec, txtTer, textIsDark, artUrl,
 }: LyricsPanelProps) {
   // Settings > Desktop > Lyric style: 'classic' is this list, anything else an iJWA style.
   const lyricLook = useStore(s => s.desktop.lyrics.look)
@@ -2198,6 +2115,11 @@ const LyricsPanel = memo(function LyricsPanel({
   // null = auto, i.e. the art-derived text colors this tab already picks.
   const activeColor   = lyricsColorActive ?? txtPri
   const inactiveColor = lyricsColorInactive ?? txtSec
+  // A picked color decides its own halo; the auto colors follow the tab's.
+  const halo = useMemo(
+    () => lyricHalo(lyricsColorInactive ? (cssColorIsDark(lyricsColorInactive) ?? textIsDark) : textIsDark),
+    [lyricsColorInactive, textIsDark],
+  )
 
   // Driven by requestAnimationFrame against the LIVE audio.currentTime rather
   // than the Zustand-stored value (which only updates on the native
@@ -2211,7 +2133,7 @@ const LyricsPanel = memo(function LyricsPanel({
   // the top, then glide back down" flash on every fullscreen toggle.
   const [currentLineIdx, setCurrentLineIdx] = useState(() =>
     isSynced && syncedLines.length > 0
-      ? getCurrentLineIndex(syncedLines, getAudioCurrentTime() - lyricsOffset)
+      ? getCurrentLineIndex(syncedLines, playingSeconds() - lyricsOffset)
       : -1
   )
   const lineIdxRef = useRef(currentLineIdx)
@@ -2231,7 +2153,7 @@ const LyricsPanel = memo(function LyricsPanel({
     if (!inSight) return
     let raf = 0
     const tick = (): void => {
-      const idx = getCurrentLineIndex(syncedLines, getAudioCurrentTime() - lyricsOffset)
+      const idx = getCurrentLineIndex(syncedLines, playingSeconds() - lyricsOffset)
       if (idx !== lineIdxRef.current) {
         lineIdxRef.current = idx
         setCurrentLineIdx(idx)
@@ -2410,6 +2332,8 @@ const LyricsPanel = memo(function LyricsPanel({
           <div style={{ height: vpHalf }} />
           {syncedLines.map((line, i) => {
             if (!line.text) return <div key={i} className="h-3" />
+            // Shown under the line it's sung over.
+            if (line.background) return null
             const isActive = i === currentLineIdx
             const dist     = Math.abs(i - currentLineIdx)
             // The active line grows via `transform: scale()`, not a literal
@@ -2456,17 +2380,19 @@ const LyricsPanel = memo(function LyricsPanel({
                   fontWeight: isActive ? 800 : 500,
                   lineHeight: 1.25,
                   color:      isActive ? activeColor : inactiveColor,
-                  opacity:    isActive ? 1 : dist === 1 ? 0.55 : dist === 2 ? 0.35 : 0.2,
+                  opacity:    isActive ? 1 : dist === 1 ? 0.6 : dist === 2 ? 0.42 : 0.28,
                   // Every line except the one playing - played and upcoming
                   // alike - so the active line is the only sharp thing on
                   // screen.
                   filter:     (!isActive && lyricsBlur) ? `blur(${(0.6 * lyricsBlurAmount).toFixed(2)}px)` : 'none',
                   transform:  `scale(${scale})`,
                   transition: 'opacity 0.4s cubic-bezier(0.4,0,0.2,1), color 0.4s cubic-bezier(0.4,0,0.2,1), transform 0.4s cubic-bezier(0.4,0,0.2,1), filter 0.4s cubic-bezier(0.4,0,0.2,1)',
-                  textShadow: isActive ? '0 0 30px rgba(255,255,255,0.12)' : 'none',
+                  textShadow: isActive ? halo.active : halo.inactive,
                 }}
               >
-                {splitAdLibs(line.text).map((seg, si) => (
+                {line.words ? (
+                  <WordLyricLine words={line.words} active={isActive} getTime={playingSeconds} offset={lyricsOffset} />
+                ) : splitAdLibs(line.text).map((seg, si) => (
                   <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
                     {splitColorWords(seg.text).map((cseg, ci) => (
                       cseg.color
@@ -2475,6 +2401,14 @@ const LyricsPanel = memo(function LyricsPanel({
                     ))}
                   </span>
                 ))}
+                <BackingLyricLines
+                  lines={syncedLines}
+                  backing={line.backing}
+                  active={isActive}
+                  getTime={playingSeconds}
+                  offset={lyricsOffset}
+                  onSeek={(t) => seekAudio(Math.max(0, t + lyricsOffset))}
+                />
               </div>
             )
           })}

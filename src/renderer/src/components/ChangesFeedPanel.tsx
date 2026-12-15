@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useState, useMemo } from 'react'
 import {
   RefreshCw, AlertCircle, Folder, ChevronRight, Activity,
   Plus, Upload, Pencil, Repeat, ArrowRightLeft, Trash2, FolderPlus, FileEdit,
@@ -8,8 +8,10 @@ import {
   fetchTrackerChangesPage, fetchCompChangesPage,
   type TrackerChange, type CompChange,
 } from '../lib/changesApi'
-import { errorMessage } from '../lib/format'
+import { useCachedFeed, type FeedCache } from '../hooks/useCachedFeed'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
+import { GlassSegmented } from './GlassSegmented'
+import { glassPillButton, glassToolButton } from './glassControls'
 
 type FeedTab = 'tracker' | 'comp'
 type ChangeRow = (TrackerChange | CompChange) & { timestamp: string | null }
@@ -98,7 +100,7 @@ const ACTION_ICONS: Record<string, typeof Plus> = {
 // Icon-chip that anchors each row - the colored circle is the primary "what
 // kind of change" cue, since a wall of same-shaped rows is hard to scan.
 function ActionIcon({ action }: { action: string }): JSX.Element {
-  const cls = ACTION_STYLES[action] || 'bg-[var(--surface-overlay)] text-text-secondary border-[var(--border)]'
+  const cls = ACTION_STYLES[action] || 'bg-[var(--fill)] text-text-secondary border-[var(--glass-rim)]'
   const Icon = ACTION_ICONS[action] || FileEdit
   return (
     <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center border ${cls}`}>
@@ -108,7 +110,7 @@ function ActionIcon({ action }: { action: string }): JSX.Element {
 }
 
 function ActionBadge({ action }: { action: string }): JSX.Element {
-  const cls = ACTION_STYLES[action] || 'bg-[var(--surface-overlay)] text-text-secondary border-[var(--border)]'
+  const cls = ACTION_STYLES[action] || 'bg-[var(--fill)] text-text-secondary border-[var(--glass-rim)]'
   return (
     <span className={`inline-block shrink-0 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border ${cls}`}>
       {ACTION_LABELS[action] ?? action}
@@ -120,7 +122,7 @@ function CompRow({ item, onOpen }: { item: CompChange; onOpen: (i: CompChange) =
   return (
     <button
       onClick={() => onOpen(item)}
-      className="w-full text-left flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 transition-all duration-200 p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+      className="glass-pane glass-press w-full text-left flex items-center gap-3 rounded-2xl p-3 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
     >
       <ActionIcon action={item.action} />
       <div className="min-w-0 flex-1">
@@ -151,8 +153,8 @@ function TrackerRow({ item, onOpen }: { item: TrackerChange; onOpen: (i: Tracker
   return (
     <button
       onClick={() => clickable && onOpen(item)}
-      className={`w-full text-left flex items-center gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] p-3 transition-all duration-200 ${
-        clickable ? 'hover:border-accent/40 hover:shadow-lg hover:shadow-black/5 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50' : 'cursor-default'
+      className={`glass-pane w-full text-left flex items-center gap-3 rounded-2xl p-3 ${
+        clickable ? 'glass-press cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50' : 'cursor-default'
       }`}
     >
       <ActionIcon action={item.action} />
@@ -164,7 +166,7 @@ function TrackerRow({ item, onOpen }: { item: TrackerChange; onOpen: (i: Tracker
         {item.fields.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-1">
             {item.fields.slice(0, 6).map((f) => (
-              <span key={f} className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-overlay)] text-text-muted">{f}</span>
+              <span key={f} className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--fill)] text-text-muted">{f}</span>
             ))}
             {item.fields.length > 6 && <span className="text-[10px] text-text-muted self-center">+{item.fields.length - 6}</span>}
           </div>
@@ -180,75 +182,23 @@ function TrackerRow({ item, onOpen }: { item: TrackerChange; onOpen: (i: Tracker
   )
 }
 
+// Kept across visits (News and Contribute both show this feed), so coming back
+// shows the last rows at once and refreshes them quietly (useCachedFeed).
+const feedCache: FeedCache<TrackerChange | CompChange> = new Map()
+let lastFeedTab: FeedTab = 'tracker'
+
 export default function ChangesFeedPanel(): JSX.Element {
   const { setActiveView, setApiFilesPath, setInfoSongId } = useStorePick('setActiveView', 'setApiFilesPath', 'setInfoSongId')
-  const [tab, setTab] = useState<FeedTab>('tracker')
-  const [tracker, setTracker] = useState<TrackerChange[]>([])
-  const [comp, setComp] = useState<CompChange[]>([])
-  const [next, setNext] = useState<Record<FeedTab, number | null>>({ tracker: null, comp: null })
-  const [loading, setLoading] = useState(true)
-  const [loadingMore, setLoadingMore] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  // Bumped on every fresh load so a page that lands after a refresh or a tab
-  // switch is dropped instead of appended to the new list.
-  const gen = useRef(0)
-
-  const load = useCallback(async (which: FeedTab) => {
-    const g = ++gen.current
-    setLoading(true)
-    setLoadingMore(false)
-    setError(null)
-    try {
-      if (which === 'tracker') {
-        const page = await fetchTrackerChangesPage(0)
-        if (g !== gen.current) return
-        setTracker(page.results)
-        setNext((n) => ({ ...n, tracker: page.nextOffset }))
-      } else {
-        const page = await fetchCompChangesPage(0)
-        if (g !== gen.current) return
-        setComp(page.results)
-        setNext((n) => ({ ...n, comp: page.nextOffset }))
-      }
-    } catch (err) {
-      if (g === gen.current) setError(errorMessage(err, 'Failed to load changes'))
-    } finally {
-      if (g === gen.current) setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => { load(tab) }, [tab, load])
-
-  const loadMore = useCallback(async () => {
-    const offset = next[tab]
-    if (offset == null || loading || loadingMore) return
-    const g = gen.current
-    setLoadingMore(true)
-    try {
-      // Rows can shift down between pages when new edits land, so drop any
-      // id we already show rather than rendering it twice.
-      const appendNew = <T extends { id: string }>(prev: T[], rows: T[]): T[] => {
-        const seen = new Set(prev.map((r) => r.id))
-        return [...prev, ...rows.filter((r) => !seen.has(r.id))]
-      }
-      if (tab === 'tracker') {
-        const page = await fetchTrackerChangesPage(offset)
-        if (g !== gen.current) return
-        setTracker((prev) => appendNew(prev, page.results))
-        setNext((n) => ({ ...n, tracker: page.results.length ? page.nextOffset : null }))
-      } else {
-        const page = await fetchCompChangesPage(offset)
-        if (g !== gen.current) return
-        setComp((prev) => appendNew(prev, page.results))
-        setNext((n) => ({ ...n, comp: page.results.length ? page.nextOffset : null }))
-      }
-    } catch {
-      // Leave what's shown; stop paging so the sentinel doesn't retry in a loop.
-      if (g === gen.current) setNext((n) => ({ ...n, [tab]: null }))
-    } finally {
-      if (g === gen.current) setLoadingMore(false)
-    }
-  }, [next, tab, loading, loadingMore])
+  const [tab, setTabState] = useState<FeedTab>(lastFeedTab)
+  const setTab = (t: FeedTab): void => { lastFeedTab = t; setTabState(t) }
+  const feed = useCachedFeed<TrackerChange | CompChange>(feedCache, tab, async (offset) => {
+    const page = tab === 'tracker' ? await fetchTrackerChangesPage(offset ?? 0) : await fetchCompChangesPage(offset ?? 0)
+    return { results: page.results, next: page.nextOffset }
+  })
+  const { loading, refreshing, more: loadingMore, reload, loadMore } = feed
+  const error = feed.error === null ? null : feed.error || 'Failed to load changes'
+  const tracker = tab === 'tracker' ? feed.rows as TrackerChange[] : []
+  const comp = tab === 'comp' ? feed.rows as CompChange[] : []
 
   const openComp = (item: CompChange): void => {
     setApiFilesPath(item.folder || '')
@@ -266,35 +216,27 @@ export default function ChangesFeedPanel(): JSX.Element {
   return (
     <div className="max-w-4xl mx-auto">
       <div className="flex items-center gap-2 mb-4">
-        <div className="flex gap-0.5 rounded-lg bg-[var(--surface-raised)] border border-[var(--border)] p-0.5">
-          {(['tracker', 'comp'] as const).map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              aria-pressed={tab === t}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 ${
-                tab === t ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary'
-              }`}
-            >
-              {t === 'tracker' ? 'Tracker edits' : 'Comp files'}
-            </button>
-          ))}
-        </div>
+        <GlassSegmented
+          ariaLabel="Feed"
+          value={tab}
+          onChange={setTab}
+          options={[{ value: 'tracker', label: 'Song edits' }, { value: 'comp', label: 'Comp files' }]}
+        />
         <button
-          onClick={() => load(tab)}
-          disabled={loading}
+          onClick={reload}
+          disabled={loading || refreshing}
           title="Refresh"
           aria-label="Refresh feed"
-          className="ml-auto p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          className={`ml-auto ${glassToolButton(false)}`}
         >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+          <RefreshCw size={15} className={loading || refreshing ? 'animate-spin' : ''} />
         </button>
       </div>
 
       {loading ? (
         <div className="space-y-2">
           {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="h-16 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] animate-pulse" />
+            <div key={i} className="glass-pane h-16 rounded-2xl animate-pulse" />
           ))}
         </div>
       ) : error ? (
@@ -302,20 +244,20 @@ export default function ChangesFeedPanel(): JSX.Element {
           <AlertCircle size={26} className="text-red-400 mb-3" />
           <p className="text-sm text-text-secondary mb-4">{error}</p>
           <button
-            onClick={() => load(tab)}
-            className="px-4 py-2 rounded-lg text-sm font-medium bg-[var(--surface-raised)] border border-[var(--border)] text-text-primary hover:border-accent/40 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            onClick={reload}
+            className={glassPillButton(false)}
           >
             Try again
           </button>
         </div>
       ) : empty ? (
         <div className="flex flex-col items-center justify-center text-center py-24 px-6">
-          <div className="w-16 h-16 rounded-2xl bg-[var(--surface-raised)] border border-[var(--border)] flex items-center justify-center mb-4">
+          <div className="glass-pane w-16 h-16 rounded-2xl flex items-center justify-center mb-4">
             <Activity size={28} className="text-text-muted" />
           </div>
           <h2 className="text-text-primary font-semibold mb-1">No changes yet</h2>
           <p className="text-sm text-text-muted max-w-sm">
-            {tab === 'tracker' ? 'Tracker edits' : 'Comp file uploads'} will show up here as soon as someone makes one.
+            {tab === 'tracker' ? 'Song edits' : 'Comp file uploads'} will show up here as soon as someone makes one.
           </p>
         </div>
       ) : (
@@ -337,7 +279,7 @@ export default function ChangesFeedPanel(): JSX.Element {
                   </div>
                 </div>
               ))}
-          <LoadMoreSentinel hasMore={next[tab] != null} loading={loadingMore} onVisible={loadMore} />
+          <LoadMoreSentinel hasMore={feed.hasMore} loading={loadingMore || refreshing} onVisible={loadMore} />
         </div>
       )}
     </div>

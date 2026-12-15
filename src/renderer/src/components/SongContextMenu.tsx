@@ -4,7 +4,7 @@ import { reportSaveError } from '../lib/fileSave'
 import { useEffect, useState } from 'react'
 import type { ComponentProps } from 'react'
 import {
-  Info, ListPlus, ListEnd, Plus, Folder, Pencil, Download, PackageOpen, Check, Loader2, CheckSquare2, Heart, Trash2, ListMusic, Flag, FileAudio2, Share2, X, Link2, Layers, MicVocal, HardDrive, Sparkles, Ellipsis, ImagePlus,
+  Info, ListPlus, ListEnd, Plus, Folder, Pencil, Download, PackageOpen, Check, Loader2, CheckSquare2, Heart, Trash2, ListMusic, Flag, FileAudio2, Share2, X, Link2, Layers, MicVocal, HardDrive, Sparkles, Ellipsis, ImagePlus, Trophy, Star, AudioWaveform, ArrowUpRight,
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -23,6 +23,9 @@ import { addSongsInBackground, addTracksInBackground } from '../lib/optimisticPl
 import { isPrivateEntry, playlistTrackIds, trackToPlaylistEntry } from '../lib/playlistItems'
 import { downloadFileSmart } from '../lib/cdn'
 import { showAppToast } from '../lib/appToast'
+import { isGrailable, useGrail } from './GrailButton'
+import { RatePanel } from './StarRating'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -30,6 +33,7 @@ const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
 // lucide's `fill` is a prop, not a class, so the filled variant needs to be a
 // component of its own to fit an item's `icon` slot.
 const HeartFilled = (p: ComponentProps<typeof Heart>): JSX.Element => <Heart {...p} fill="currentColor" />
+const TrophyFilled = (p: ComponentProps<typeof Trophy>): JSX.Element => <Trophy {...p} fill="currentColor" />
 
 // The one context menu used everywhere a song can be right-clicked (Tracker,
 // Liked Songs, Playlists, the bottom Player bar, WRLD). Built around `Track`
@@ -262,6 +266,8 @@ export default function SongContextMenu({
   // (e.g. shared-playlist placeholder rows) - treat both as invalid.
   const hasValidSong = songId != null && songId > 0
   const isUnplayable = track.genre === 'unsurfaced' || (track.genre === 'recording_session' && !track.path)
+  // Grails: unsurfaced catalogue songs only (lib/grailsApi.ts).
+  const grail = useGrail(hasValidSong && isGrailable(track.genre) ? songId : null)
   // A local library file with no matching API song - it already lives on
   // disk (so "Download" is meaningless). It can join a synced playlist (as an
   // entry only this device can play) or one of the device-local playlists.
@@ -347,7 +353,8 @@ export default function SongContextMenu({
         label: p.name,
         icon: ListMusic,
         checked: contained.has(p.id) || doneId === p.id,
-        disabled: entryIsPrivate && p.is_public && !contained.has(p.id),
+        // Someone else's collaborative playlist can't hold them either.
+        disabled: entryIsPrivate && (p.is_public || p.is_owner === false) && !contained.has(p.id),
         keepOpen: true,
         onSelect: () => addTo(p.id),
       }))
@@ -423,7 +430,8 @@ export default function SongContextMenu({
       items={[
         onPlay && canQueue && { icon: ListEnd, label: 'Play', onSelect: onPlay },
         onPlayNext && canQueue && { icon: ListEnd, label: 'Play next', onSelect: onPlayNext },
-        hasValidSong && { icon: Info, label: 'Song info', onSelect: onInfo },
+        hasValidSong && SONG_INFO_ENABLED && { icon: Info, label: 'Song info', onSelect: onInfo },
+        hasValidSong && { icon: ArrowUpRight, label: 'Song page', onSelect: () => { if (songId != null) openSongPage(songId) } },
         onSelect && { icon: CheckSquare2, label: 'Select', onSelect },
         onAddToQueue && canQueue && { icon: ListPlus, label: 'Add to queue', onSelect: onAddToQueue },
         canAddToPlaylist && {
@@ -440,7 +448,20 @@ export default function SongContextMenu({
         onShowInFiles && !!track.path && { icon: Folder, label: 'Show in Files', onSelect: onShowInFiles },
         canEdit && hasValidSong && { icon: Pencil, label: 'Edit', onSelect: () => useStore.getState().openSongEditor(songId as number) },
         onEditLocalTags && { icon: Pencil, label: 'Edit tags', onSelect: onEditLocalTags },
+        !canEdit && !account && hasValidSong && { icon: Pencil, label: 'Sign in to suggest an edit', onSelect: () => setShowUserAuth(true) },
         onToggleLike && { icon: liked ? HeartFilled : Heart, label: liked ? 'Unlike' : 'Like', active: liked, onSelect: onToggleLike },
+        hasValidSong && isGrailable(track.genre) && {
+          icon: grail.grailed ? TrophyFilled : Trophy,
+          label: grail.grailed ? 'Remove grail' : 'Grail it',
+          active: grail.grailed,
+          onSelect: grail.toggle,
+        },
+        // Opens the stars in place (docs/31-ratings-and-reviews.md).
+        hasValidSong && {
+          icon: Star,
+          label: 'Rate…',
+          panel: ({ close }) => <RatePanel songId={songId as number} base={song} onDone={close} />,
+        },
         versionsEnabled && !disableChangeVersion && hasValidSong && {
           icon: Layers,
           label: 'Change version',

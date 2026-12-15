@@ -3,15 +3,18 @@ import { createPortal } from 'react-dom'
 import {
   Music, Radio, Search, SkipForward, ThumbsUp, ThumbsDown, X, ChevronDown, Play, Pause,
   SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume, Volume2, VolumeX,
-  MoreHorizontal, Heart, ListMusic, Trash2, History, SlidersHorizontal,
-  Layers, Loader2, RefreshCw, Settings2, AlignLeft, AlignCenter, MicVocal,
+  MoreHorizontal, Heart, ListMusic, MonitorSpeaker, Trash2, History, SlidersHorizontal,
+  Layers, Loader2, RefreshCw, Settings2, AlignLeft, AlignCenter, MicVocal, MessageCircle, MessageSquareText,
 } from 'lucide-react'
+import { toggleDevicesPanel } from '../store/devicesStore'
+import { useDevicesAvailable, useElsewhereName } from './DevicesBarButton'
 import { lazyOverlay } from '../lib/lazyView'
 import { useStore, useStorePick } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { seekAudio, getAudioDuration, getAudioCurrentTime, runPlayerCommand, usePlayerLoading } from './Player'
+import { BackingLyricLines } from './WordLyricLine'
 import { apiFetch, getSongsByIds, fullCoverUrl, smallCoverUrl } from '../lib/juicewrldApi'
 import { getActiveRadioClient } from '../lib/radioSocketService'
 import { EFFECTS_SUPPORTED, fxInUse } from '../lib/audioEffects'
@@ -26,9 +29,13 @@ import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { FallbackImg, ProgressiveCover } from './ProgressiveCover'
 import { LikePop, SwapIcon, TrackSwap } from './PlayerMotion'
 import SongContextMenu from './SongContextMenu'
+import RadioChatPanel from './RadioChatPanel'
 import { getSkin } from '../lib/skins'
 import { IS_IOS } from '../lib/platform'
 import { Sheet, SheetItem, SheetDivider } from './mobile/Sheet'
+import SongComments from './SongComments'
+import { SeekCommentMarkers } from './WaveformSeek'
+import { clearCommentFocus, closeComments, useCommentsPanel } from '../lib/commentsPanel'
 import { useDragReorder } from './mobile/useDragReorder'
 import { useLongPress } from './mobile/useLongPress'
 import { useBackToClose } from '../hooks/useBackToClose'
@@ -72,6 +79,8 @@ const LYRICS_SLIDE_OUT_MS = 300
    ══════════════════════════════════════════════════════════════════════════════ */
 
 export default function WrldView(): JSX.Element {
+  const devicesAvailable = useDevicesAvailable()
+  const elsewhere = useElsewhereName()
   const {
     currentTrack, currentTrackFull, account, theme, previousView, setActiveView,
     radioFmActive, setRadioFmActive, radioFmIsLive, radioFmNowPlaying,
@@ -111,7 +120,19 @@ export default function WrldView(): JSX.Element {
   // "is this a dark look" - Ocean, Mocha, etc. need the dark treatment too.
   const isDarkSkin = getSkin(theme).dark
 
-  const [sheet, setSheet] = useState<'radio' | 'versions' | null>(null)
+  const [sheet, setSheet] = useState<'radio' | 'versions' | 'comments' | null>(null)
+  // Song comments in a sheet: from the Comments chip, or a reply notice
+  // (openComments in lib/commentsPanel brings phones here).
+  const commentsWanted = useCommentsPanel((s) => s.open)
+  const commentFocus = useCommentsPanel((s) => s.focus)
+  const commentSongId = !radioFmActive && currentTrack ? userApi.trackIdToSongId(currentTrack.id) : null
+  useEffect(() => {
+    if (commentsWanted && commentSongId != null) setSheet('comments')
+  }, [commentsWanted, commentSongId])
+  const closeCommentsSheet = (): void => { setSheet(null); closeComments() }
+  // Which tab of the 999 FM sheet is showing. The Chat chip opens it straight on chat.
+  const [fmSheetTab, setFmSheetTab] = useState<'radio' | 'chat'>('radio')
+  const openFmSheet = (tab: 'radio' | 'chat'): void => { setFmSheetTab(tab); setSheet('radio') }
   const [lyricsOpen, setLyricsOpen] = useState(false)
   // Keep the queue sheet mounted after its first open instead of unmounting
   // it on close - same reasoning as the app-wide QueuePanel in App.tsx:
@@ -448,7 +469,7 @@ export default function WrldView(): JSX.Element {
                   style={{ background: glass, color: txtPri }}
                 ><SkipForward size={16} /> Vote to skip</button>
                 <button
-                  onClick={() => setSheet('radio')}
+                  onClick={() => openFmSheet('radio')}
                   className="flex-1 h-11 rounded-full text-sm font-semibold flex items-center justify-center gap-2 active:scale-[0.97] transition-transform"
                   style={{ background: glass, color: txtPri }}
                 ><Search size={16} /> Suggest</button>
@@ -503,6 +524,9 @@ export default function WrldView(): JSX.Element {
               shows in red. Each keeps its name as its accessible label. */}
           <div className="flex items-stretch justify-evenly">
             <ActionChip icon={MicVocal} label="Lyrics" onClick={() => setLyricsOpen(true)} light={textIsDark} />
+            {commentSongId != null && (
+              <ActionChip icon={MessageSquareText} label="Comments" onClick={() => setSheet('comments')} light={textIsDark} />
+            )}
             {!radioFmActive && songVersions.length > 0 && (
               <ActionChip icon={Layers} label="Versions" onClick={() => setSheet('versions')} light={textIsDark} />
             )}
@@ -516,8 +540,14 @@ export default function WrldView(): JSX.Element {
               light={textIsDark}
             />
             <ActionChip icon={SlidersHorizontal} label="EQ" onClick={toggleEqPanel} active={eqFxActive} light={textIsDark} />
+            {devicesAvailable && !radioFmActive && (
+              <ActionChip icon={MonitorSpeaker} label={elsewhere ? `Playing on ${elsewhere}` : 'Your devices'} onClick={() => toggleDevicesPanel()} active={!!elsewhere} light={textIsDark} />
+            )}
+            {radioFmActive && (
+              <ActionChip icon={MessageCircle} label="999 FM chat" onClick={() => openFmSheet('chat')} light={textIsDark} />
+            )}
             {radioFmActive
-              ? <ActionChip icon={ListMusic} label="Radio" onClick={() => setSheet('radio')} light={textIsDark} />
+              ? <ActionChip icon={ListMusic} label="Radio" onClick={() => openFmSheet('radio')} light={textIsDark} />
               : <ActionChip icon={ListMusic} label="Queue" onClick={() => setShowQueue(true)} light={textIsDark} />}
           </div>
         </div>
@@ -546,7 +576,36 @@ export default function WrldView(): JSX.Element {
 
       {/* ── 999 FM panel ─────────────────────────────────────────────────── */}
       {sheet === 'radio' && (
-        <Sheet onClose={() => setSheet(null)} title="999 FM">
+        <Sheet
+          onClose={() => setSheet(null)}
+          title="999 FM"
+          header={
+            <div role="tablist" className="mx-5 mt-2 mb-1 flex p-0.5 rounded-full bg-[var(--fill)]">
+              {(['radio', 'chat'] as const).map(tab => (
+                <button
+                  key={tab}
+                  role="tab"
+                  aria-selected={fmSheetTab === tab}
+                  onClick={() => setFmSheetTab(tab)}
+                  className={`flex-1 h-8 rounded-full text-[13px] font-semibold transition-colors ${fmSheetTab === tab ? 'bg-[var(--fill-strong)] text-text-primary' : 'text-text-muted'}`}
+                >
+                  {tab === 'radio' ? 'Radio' : 'Chat'}
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {/* Both tabs share one height so the sheet doesn't jump between them. */}
+          {fmSheetTab === 'chat' ? (
+            // RadioChatPanel is styled for a dark backdrop (white text), so it sits on a dark card
+            // here rather than the skin-coloured glass, which can be light.
+            <div className="h-[58svh] flex flex-col px-5 pb-1">
+              <div className="flex-1 min-h-0 flex flex-col rounded-2xl bg-black/60 pt-3">
+                <RadioChatPanel />
+              </div>
+            </div>
+          ) : (
+          <div className="h-[58svh] overflow-y-auto overscroll-contain">
           <div className="px-5 pb-2 flex flex-col gap-4">
             {/* Suggest */}
             <div className="flex flex-col gap-2">
@@ -624,10 +683,27 @@ export default function WrldView(): JSX.Element {
             label="Vote to skip this song"
             onClick={() => { setVoteDismissed(false); getActiveRadioClient()?.proposeSkip(); setSheet(null) }}
           />
+          </div>
+          )}
         </Sheet>
       )}
 
       {/* ── Other versions ───────────────────────────────────────────────── */}
+      {sheet === 'comments' && commentSongId != null && (
+        <Sheet onClose={closeCommentsSheet} title="Comments">
+          <div className="px-5 pb-4">
+            <SongComments
+              key={commentSongId}
+              songId={commentSongId}
+              allowTime
+              focusCommentId={commentFocus && commentFocus.songId === commentSongId ? commentFocus.commentId : null}
+              onFocused={clearCommentFocus}
+              onLeave={closeCommentsSheet}
+            />
+          </div>
+        </Sheet>
+      )}
+
       {sheet === 'versions' && (
         <Sheet onClose={() => setSheet(null)} title="Other versions">
           {songVersions.map((v, i) => (
@@ -1627,6 +1703,7 @@ const ProgressBar = memo(function ProgressBar({ txtPri, txtSec, trackBg }: { txt
           document.addEventListener('touchcancel', onCancel)
         }}
       >
+        <SeekCommentMarkers className="absolute inset-x-0 -top-1.5 h-2.5" />
         {/* Apple Music's scrubber: no thumb at rest, just a thin line that
             swells under the finger (scaleY, so nothing reflows) and brightens
             from its resting dim. */}
@@ -2031,8 +2108,8 @@ const LyricsPanel = memo(function LyricsPanel({
   const viewportRef = useRef<HTMLDivElement>(null)
   const linesRef    = useRef<HTMLDivElement>(null)
   const activeRef   = useRef<HTMLDivElement>(null)
-  const { lyricsScale, lyricsAlign, lyricsBlur, lyricsBlurAmount, lyricsColorActive, lyricsColorInactive } = useStorePick(
-    'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'lyricsBlurAmount', 'lyricsColorActive', 'lyricsColorInactive')
+  const { lyricsScale, lyricsAlign, lyricsBlur, lyricsBlurAmount, lyricsColorActive, lyricsColorInactive, lyricsOffset } = useStorePick(
+    'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'lyricsBlurAmount', 'lyricsColorActive', 'lyricsColorInactive', 'lyricsOffset')
 
   const currentLineIdx = useActiveSyncedLine(isSynced, syncedLines)
 
@@ -2182,6 +2259,8 @@ const LyricsPanel = memo(function LyricsPanel({
           <div style={{ height: vpHalf }} />
           {syncedLines.map((line, i) => {
             if (!line.text) return <div key={i} className="h-3" />
+            // Shown under the line it's sung over.
+            if (line.background) return null
             const isActive = i === currentLineIdx
             const isPast   = i < currentLineIdx
             const dist     = Math.abs(i - currentLineIdx)
@@ -2238,6 +2317,14 @@ const LyricsPanel = memo(function LyricsPanel({
                     ))}
                   </span>
                 ))}
+                <BackingLyricLines
+                  lines={syncedLines}
+                  backing={line.backing}
+                  active={isActive}
+                  getTime={getAudioCurrentTime}
+                  offset={lyricsOffset}
+                  onSeek={(t) => { if (!longPressFiredRef.current) seekAudio(t) }}
+                />
               </div>
             )
           })}

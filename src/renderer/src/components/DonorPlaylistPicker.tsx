@@ -18,13 +18,16 @@ export default function DonorPlaylistPicker({ fileId }: { fileId: string }): JSX
       {playlists.length === 0 && <p className="text-text-muted text-[11px] px-1 pb-1">No playlists yet.</p>}
       {playlists.map((p) => {
         const has = inList(p.id)
-        const blocked = p.is_public && !has
+        // Your own files only play for you, so they can't go in a public
+        // playlist or one someone else owns.
+        const notOwned = p.is_owner === false
+        const blocked = (p.is_public || notOwned) && !has
         return (
           <button
             key={p.id}
             onClick={() => toggle(p.id)}
             disabled={blocked}
-            title={blocked ? "Public playlists can't hold your own files" : undefined}
+            title={blocked ? (notOwned ? "Only the owner can add their own files to a collaborative playlist" : "Public playlists can't hold your own files") : undefined}
             className="w-full flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-text-primary hover:bg-[var(--surface-overlay)] disabled:opacity-40 disabled:hover:bg-transparent"
           >
             <span className="truncate">{p.name}</span>

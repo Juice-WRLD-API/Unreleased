@@ -1,4 +1,4 @@
-import { SearchCode, SquareTerminal, HardDrive, ListMusic, Heart, BookOpen, Newspaper, Gamepad2, BarChart3, Shield, House, User, Download, Upload, Info, Settings, Bell } from 'lucide-react'
+import { BarChart3, Bell, Disc3, Download, Gamepad2, HardDrive, Home, House, Info, Library, ListMusic, LogOut, MessagesSquare, Newspaper, SearchCode, Settings, Shield, SquareTerminal, Upload, User, AtSign, AudioWaveform, BookOpenText, ChartColumn, ChartPie, Contact, AudioLines, Handshake, Waypoints, TrendingUp, Clapperboard, Image as ImageIcon, HandCoins, Trophy, Users, UsersRound } from 'lucide-react'
 import type { ReactNode } from 'react'
 import logo from '../assets/logo.png'
 import type { ViewType } from '../types'
@@ -39,7 +39,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   // The landing page on both shells, so it's pinned rather than optional -
   // hiding it would leave the app with no way back to where it opened.
   { view: 'home', label: 'Home', icon: <House size={18} />, alwaysVisible: true },
-  { view: 'api-tracker', label: 'Tracker', icon: <SearchCode size={18} /> },
+  { view: 'api-tracker', label: 'Discography', icon: <SearchCode size={18} /> },
   { view: 'api-files', label: 'Files', icon: <HardDrive size={18} /> },
   ...(localLibraryAvailable() ? [{ view: 'library' as const, label: 'Library', icon: <ListMusic size={18} /> }] : []),
   // `view` stays 'heardle' - it's the persisted id (and the /heardle route);
@@ -55,19 +55,152 @@ export const NAV_ITEMS: NavItemDef[] = [
   // enabled this and it still isn't in the bar." Once shown, these behave
   // like any other optional tab - a direct bar slot, subject to the cap.)
   { view: 'stats', label: 'Wrapped', icon: <BarChart3 size={18} />, defaultHidden: true },
+  { view: 'charts', label: 'Charts', icon: <TrendingUp size={18} />, defaultHidden: true },
   { view: 'news', label: 'News', icon: <Newspaper size={18} />, defaultHidden: true },
   // Extras - off by default, addable from Settings → Appearance → Menu items.
-  { view: 'liked', label: 'Liked Songs', icon: <Heart size={18} />, defaultHidden: true },
-  { view: 'docs', label: 'API Docs', icon: <BookOpen size={18} />, defaultHidden: true },
-  // The staff page (the sidebar's profile entry, see openProfile). Off by
-  // default, addable from Settings → Menu items; desktop only (mobile's bottom
-  // bar already carries the profile button).
-  { view: 'editor-profile', label: 'Staff', icon: <Shield size={18} />, defaultHidden: true, staffProfile: true },
+  { view: 'grails', label: 'Grails', icon: <Trophy size={18} />, defaultHidden: true },
+  { view: 'groupbuys', label: 'Group buys', icon: <HandCoins size={18} />, defaultHidden: true },
+  { view: 'lore', label: 'Juice Lore', icon: <BookOpenText size={18} />, defaultHidden: true },
+  { view: 'socials', label: 'Official socials', icon: <AtSign size={18} />, defaultHidden: true },
+  { view: 'people', label: 'People', icon: <Contact size={18} />, defaultHidden: true },
+  { view: 'collabs', label: 'Collaborations', icon: <Handshake size={18} />, defaultHidden: true },
+  { view: 'community-works', label: 'Community works', icon: <AudioLines size={18} />, defaultHidden: true },
+  { view: 'catalogue-stats', label: 'Catalogue stats', icon: <ChartPie size={18} />, defaultHidden: true },
+  { view: 'statistics', label: 'Statistics', icon: <ChartColumn size={18} />, defaultHidden: true },
+  // The map needs room and a pointer: kept out of the phone nav
+  // (MOBILE_HIDDEN_VIEWS), and a phone opening /web gets a note (SongWebView).
+  { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
+  { view: 'community', label: 'Contribute', icon: <Users size={18} />, defaultHidden: true },
+  { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
+  // My proposals (the sidebar's profile entry, see openProfile), with the
+  // review queues for trusted accounts. Off by default, addable from Settings →
+  // Menu items; desktop only (mobile's bottom bar already carries the profile button).
+  { view: 'editor-profile', label: 'My proposals', icon: <Shield size={18} />, defaultHidden: true, staffProfile: true },
   // Off by default, addable from Settings → Menu items.
   { view: 'terminal', label: 'Terminal', icon: <SquareTerminal size={18} />, defaultHidden: true },
 ]
 
 export const DEFAULT_NAV_ORDER: ViewType[] = NAV_ITEMS.map((i) => i.view)
+
+// ─── Side menu sections ──────────────────────────────────────────────────────
+// The docked side menu (left/right, not the pill) shows every page, sorted
+// into fixed sections, some pages folded into an expandable group. Its order
+// is fixed; people can only hide rows (sideNavHidden in the store, separate
+// from navVisibility, which still drives the top/bottom bar, the pill and the
+// phone tab bar). A page added to NAV_ITEMS without a spot below lands in
+// More, so nothing goes missing.
+export type NavSectionId = 'main' | 'archive' | 'listen' | 'community' | 'more'
+// A group id shares sideNavHidden and the `nav` command's names with the
+// views, so it must never equal a view id ('community' is a page).
+export type NavGroupId = 'discography' | 'community-group' | 'me'
+
+export interface NavGroupDef {
+  id: NavGroupId
+  label: string
+  icon: ReactNode
+  /** A page the group hangs off: its row opens that page, and a chevron beside
+   *  it folds the group's other pages out. Hiding the page leaves the rest as a
+   *  plain group; hidden[group.id] isn't used for such a group. */
+  page?: ViewType
+}
+
+export const NAV_GROUPS: NavGroupDef[] = [
+  { id: 'discography', label: 'Discography', icon: <Disc3 size={18} />, page: 'api-tracker' },
+  { id: 'community-group', label: 'Community', icon: <UsersRound size={18} /> },
+  { id: 'me', label: 'Me', icon: <User size={18} /> },
+]
+
+const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
+  { id: 'main', label: null, rows: ['wrld', 'home'] },
+  { id: 'archive', label: 'Archive', rows: ['discography', 'api-files'] },
+  { id: 'listen', label: 'Listen', rows: ['playlists'] },
+  { id: 'community', label: 'Social', rows: ['community-group'] },
+  { id: 'more', label: 'More', rows: ['me'] },
+]
+
+const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
+  discography: ['charts', 'community-works', 'snippets', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
+  'community-group': ['community', 'grails', 'groupbuys', 'news', 'statistics'],
+  me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
+}
+
+const groupById = new Map(NAV_GROUPS.map((g) => [g.id, g]))
+const isGroupId = (id: string): id is NavGroupId => groupById.has(id as NavGroupId)
+
+export type SideNavRow =
+  | { kind: 'item'; item: NavItemDef }
+  | { kind: 'group'; group: NavGroupDef; items: NavItemDef[]; page?: NavItemDef }
+
+export interface SideNavSection { id: NavSectionId; label: string | null; rows: SideNavRow[] }
+
+export interface SideNavOpts { includeStaff: boolean; includeStaffProfile: boolean; isElectron: boolean }
+
+/** Every side menu row this session can have, hidden or not, in order. A group
+ *  with no pages here is dropped. */
+export function sideNavLayout(opts: SideNavOpts): SideNavSection[] {
+  const byView = new Map(NAV_ITEMS.map((i) => [i.view, i]))
+  const eligible = (i: NavItemDef | undefined): i is NavItemDef =>
+    !!i && (!i.electronOnly || opts.isElectron) && (opts.includeStaff || !i.staffOnly) && (opts.includeStaffProfile || !i.staffProfile)
+  const placed = new Set<ViewType>()
+  const sections = NAV_SECTIONS.map((s): SideNavSection => ({
+    id: s.id,
+    label: s.label,
+    rows: s.rows.flatMap((id): SideNavRow[] => {
+      if (isGroupId(id)) {
+        const group = groupById.get(id)!
+        const head = group.page ? byView.get(group.page) : undefined
+        const page = eligible(head) ? head : undefined
+        const items = GROUP_PAGES[id].map((v) => byView.get(v)).filter(eligible)
+        if (page) placed.add(page.view)
+        items.forEach((i) => placed.add(i.view))
+        if (!items.length) return page ? [{ kind: 'item', item: page }] : []
+        return [{ kind: 'group', group, items, ...(page ? { page } : {}) }]
+      }
+      const item = byView.get(id)
+      if (!eligible(item)) return []
+      placed.add(item.view)
+      return [{ kind: 'item', item }]
+    }),
+  }))
+  const more = sections.find((s) => s.id === 'more')!
+  for (const item of NAV_ITEMS) if (!placed.has(item.view) && eligible(item)) more.rows.push({ kind: 'item', item })
+  return sections.filter((s) => s.rows.length > 0)
+}
+
+/** The side menu as shown: hidden rows (and hidden groups) left out, and a
+ *  group down to one page shown as that page alone. */
+export function sideNavSections(opts: SideNavOpts, hidden: Record<string, boolean>): SideNavSection[] {
+  const shown = (i: NavItemDef): boolean => !!i.alwaysVisible || !hidden[i.view]
+  return sideNavLayout(opts).map((s): SideNavSection => ({
+    ...s,
+    rows: s.rows.flatMap((r): SideNavRow[] => {
+      if (r.kind === 'item') return shown(r.item) ? [r] : []
+      if (r.page) {
+        const items = r.items.filter(shown)
+        if (shown(r.page)) return items.length ? [{ ...r, items }] : [{ kind: 'item', item: r.page }]
+        if (items.length === 0) return []
+        if (items.length === 1) return [{ kind: 'item', item: items[0] }]
+        return [{ kind: 'group', group: r.group, items }]
+      }
+      if (hidden[r.group.id]) return []
+      const items = r.items.filter(shown)
+      if (items.length === 0) return []
+      if (items.length === 1) return [{ kind: 'item', item: items[0] }]
+      return [{ ...r, items }]
+    }),
+  })).filter((s) => s.rows.length > 0)
+}
+
+/** Every page a row stands for: a group's head page first, then its pages. */
+export function rowPages(r: SideNavRow): NavItemDef[] {
+  if (r.kind === 'item') return [r.item]
+  return r.page ? [r.page, ...r.items] : r.items
+}
+
+/** True when the menu is the docked side menu, the layout that shows sections. */
+export function isSideNavLayout(navStyle: string, sidebarPosition: string): boolean {
+  return navStyle !== 'pill' && (sidebarPosition === 'left' || sidebarPosition === 'right')
+}
 
 // Views that live inside another tab rather than owning one. The Games tab is
 // entered as 'heardle' but holds a view per game, so the menu has to highlight
@@ -76,6 +209,11 @@ export const DEFAULT_NAV_ORDER: ViewType[] = NAV_ITEMS.map((i) => i.view)
 const TAB_OF: Partial<Record<ViewType, ViewType>> = {
   wordle: 'heardle',
   tierlist: 'heardle',
+  games: 'heardle',
+  hilo: 'heardle',
+  leakedfirst: 'heardle',
+  beatcredit: 'heardle',
+  buyin: 'heardle',
   // openProfile lands contributor-only accounts here instead.
   'contributor-profile': 'editor-profile',
 }
@@ -90,7 +228,7 @@ const LS_LAST_GAME = 'unreleased:games:last'
 /** The view a tab click actually lands on. Games reopens on the game last
  *  played: with a round in progress in one of them, coming back to the tab and
  *  landing on the other reads as having lost it. */
-const GAME_VIEWS: ViewType[] = ['heardle', 'wordle', 'tierlist']
+const GAME_VIEWS: ViewType[] = ['heardle', 'wordle', 'tierlist', 'games', 'hilo', 'leakedfirst', 'beatcredit', 'buyin']
 
 export function tabEntryView(view: ViewType): ViewType {
   if (view !== 'heardle') return view
@@ -174,7 +312,7 @@ export function isNavItemVisible(item: NavItemDef, visibility: Record<string, bo
 // the Sidebar owns their behavior and renders each by id. `login` and the
 // collapse toggle are deliberately NOT here: they stay pinned so the user can
 // never hide the only ways to sign in or re-expand a collapsed menu.
-export type NavControlId = 'profile' | 'uploads' | 'notifications' | 'diagnostics' | 'download' | 'settings'
+export type NavControlId = 'profile' | 'uploads' | 'fmchat' | 'notifications' | 'diagnostics' | 'download' | 'settings'
 
 export interface NavControlDef {
   id: NavControlId
@@ -186,6 +324,7 @@ export interface NavControlDef {
 export const NAV_CONTROLS: NavControlDef[] = [
   { id: 'profile', label: 'Profile', icon: <User size={18} /> },
   { id: 'uploads', label: 'Transfers', icon: <Upload size={18} /> },
+  { id: 'fmchat', label: '999 FM chat', icon: <MessagesSquare size={18} /> },
   { id: 'notifications', label: 'Notifications', icon: <Bell size={18} /> },
   { id: 'diagnostics', label: 'Diagnostics', icon: <Info size={18} /> },
   { id: 'download', label: 'Download app', icon: <Download size={18} /> },
@@ -230,6 +369,7 @@ export function isNavControlAvailable(id: NavControlId, ctx: NavControlCtx): boo
     case 'download': return !ctx.isElectron
     case 'diagnostics': return ctx.developerMode
     case 'uploads': return ctx.hasUploads
+    case 'fmchat': return true
     case 'notifications': return true
     case 'settings': return true
   }

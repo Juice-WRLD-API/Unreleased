@@ -112,12 +112,3 @@ export function listeningPlaysCoverageStart(events: ListeningPlayEvent[]): numbe
   }
   return oldest
 }
-
-/** Whether the log actually reaches back far enough to answer a window of
- *  `days`. `days <= 0` means "all time", which the aggregate counters always
- *  cover. */
-export function coversPeriod(events: ListeningPlayEvent[], days: number): boolean {
-  if (days <= 0) return true
-  const start = listeningPlaysCoverageStart(events)
-  return start !== null && start <= Date.now() - days * 86400000
-}

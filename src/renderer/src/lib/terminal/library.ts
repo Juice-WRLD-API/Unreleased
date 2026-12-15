@@ -1,7 +1,8 @@
+import { isReleasedPath, loadMusicVideoIndex, videosFor, VIDEO_KIND_LABEL } from '../musicVideos'
 import { useStore } from '../../store/useStore'
 import {
-  addPlaylistEntry, addToPlaylist, createPlaylist, deletePlaylist, getPlaylist, removeFromPlaylist, removePlaylistEntry, trackIdToSongId,
-  type PlaylistEntryInput, type PlaylistItemEntry, type PlaylistSummary,
+  addPlaylistEntry, addSongsToPlaylist, addToPlaylist, createPlaylist, deletePlaylist, getPlaylist, removeFromPlaylist, removePlaylistEntry, trackIdToSongId,
+  ownsPlaylist, type PlaylistEntryInput, type PlaylistItemEntry, type PlaylistSummary,
 } from '../userApi'
 import { isPrivateEntry, itemSource, playlistItemsToTracks, playlistSongIds, trackToPlaylistEntry } from '../playlistItems'
 import { listDonorFiles } from '../donorFilesApi'
@@ -104,7 +105,7 @@ function matchesEntry(item: PlaylistItemEntry, entry: PlaylistEntryInput): boole
 
 const SUBS = ['play', 'shuffle', 'show', 'create', 'delete', 'add', 'remove', 'open', ...PLAYLIST_EDIT_SUBS]
 // Subcommands whose first argument is a playlist (add/remove take it before `--`).
-const PLAYLIST_SUBS = new Set(['play', 'shuffle', 'show', 'ls', 'open', 'delete', 'rm', 'add', 'remove', 'rename', 'describe', 'public', 'private', 'move', 'cover'])
+const PLAYLIST_SUBS = new Set(['play', 'shuffle', 'show', 'ls', 'open', 'delete', 'rm', 'add', 'remove', 'rename', 'describe', 'public', 'private', 'move', 'cover', 'collab', 'invite', 'leave'])
 
 // Playlist titles for Tab. Like `shuffle <era>`, a title with spaces completes
 // one word at a time: only the words past what is already typed come back.
@@ -183,7 +184,16 @@ export const LIBRARY_COMMANDS: TermCommand[] = [
     run: async (args, ctx) => {
       if (!args.trim()) fail('usage: song <title | N>')
       const picked = await songFromArg(args.trim())
-      ctx.print(describeSong(await getSongById(picked.id, ctx.signal)))
+      const song = await getSongById(picked.id, ctx.signal)
+      ctx.print(describeSong(song))
+      // Its official videos, as Song info lists them.
+      if (song.category === 'released' && isReleasedPath(song.path)) {
+        const videos = videosFor(await loadMusicVideoIndex().catch(() => new Map()), song.name, 'all')
+        if (videos.length) {
+          const lines = videos.map((v) => `  ${v.path}  (${VIDEO_KIND_LABEL[v.kind].toLowerCase()}${v.date ? `, ${v.date}` : ''})`)
+          ctx.print([`Music video${videos.length > 1 ? 's' : ''}:`, ...lines, `  musicvideo ${song.name} shows how WRLD lines one up`].join('\n'))
+        }
+      }
     },
   },
   {
@@ -194,19 +204,22 @@ export const LIBRARY_COMMANDS: TermCommand[] = [
       if (args.trim()) { await playlistCommand().run(args, ctx); return }
       const list = await myPlaylists()
       if (list.length === 0) { ctx.print('no playlists yet (playlist create <name>)', 'dim'); return }
-      ctx.print(list.map((p, i) => `${String(i + 1).padStart(3)}  ${p.name}  (${p.track_count} track${p.track_count === 1 ? '' : 's'}${p.is_public ? ', public' : ''})`).join('\n'))
+      ctx.print(list.map((p, i) => `${String(i + 1).padStart(3)}  ${p.name}  (${p.track_count} track${p.track_count === 1 ? '' : 's'}${p.is_public ? ', public' : ''}${!ownsPlaylist(p) ? `, by ${p.owner?.display_name ?? 'someone else'}` : p.collaborative ? ', shared' : ''})`).join('\n'))
     },
   },
   {
     name: 'playlist', aliases: ['pl'], group: 'Library',
-    usage: 'playlist <play|shuffle|show|open> <name|N>  ·  show <name|N> -- <filter>  ·  create <name>  ·  delete <name|N> [-y]  ·  add|remove <name|N> -- <song | file <path> | myfile <name> | local <name>>  ·  remove <name|N> -- at <N>  ·  rename|describe <name|N> -- <text>  ·  public|private <name|N>  ·  move <name|N> -- <from> <to>  ·  cover <name|N|id:N> [-- show|set|rm]  ·  view <id>',
+    usage: 'playlist <play|shuffle|show|open> <name|N>  ·  show <name|N> -- <filter>  ·  create <name>  ·  delete <name|N> [-y]  ·  add|remove <name|N> -- <song | file <path> | myfile <name> | local <name>>  ·  remove <name|N> -- at <N>  ·  rename|describe <name|N> -- <text>  ·  public|private <name|N>  ·  move <name|N> -- <from> <to>  ·  cover <name|N|id:N> [-- show|set|rm]  ·  view <id>  ·  invite <name|N> [-- on|off|reset]  ·  collab <name|N> [-- remove <person>]  ·  join <invite link>  ·  leave <name|N> [-y]',
     covers: [
       'userApi.getPlaylists', 'userApi.createPlaylist', 'userApi.deletePlaylist', 'userApi.addToPlaylist', 'userApi.addSongsToPlaylist', 'userApi.removeFromPlaylist', 'userApi.getPlaylist',
       'userApi.addPlaylistEntry', 'userApi.removePlaylistEntry', 'userApi.reorderPlaylistItems',
       'userApi.renamePlaylist', 'userApi.updatePlaylist', 'userApi.uploadPlaylistCover', 'userApi.removePlaylistCover',
       'userApi.getPlaylistCover', 'userApi.getPublicPlaylist', 'userApi.getPublicPlaylistCover',
+      'userApi.getPlaylistCollaborators', 'userApi.enablePlaylistInvite', 'userApi.disablePlaylistInvite',
+      'userApi.removePlaylistCollaborator', 'userApi.leavePlaylist', 'userApi.getPlaylistInvite', 'userApi.joinPlaylist',
+      'userApi.deleteOrLeavePlaylist',
     ],
-    description: 'Play, inspect and edit your playlists. <name> can be a few letters of the title, <N> or #N a number from playlists, <song> a title or a number from find. Playlists can also hold files: file <path> from the Files tab\'s current comp, myfile <name> from your uploads, local <name> from this device\'s library (the last two only in private playlists)',
+    description: 'Play, inspect and edit your playlists. <name> can be a few letters of the title, <N> or #N a number from playlists, <song> a title or a number from find. Several find numbers separated by commas (1,2,3) add those songs in one request. Playlists can also hold files: file <path> from the Files tab\'s current comp, myfile <name> from your uploads, local <name> from this device\'s library (the last two only in private playlists you own). Collaborative playlists: invite turns on a link that lets others add, remove and reorder songs, collab lists who is in (and removes someone), join takes an invite link, leave drops one you were invited to',
     complete: completePlaylistNames,
     run: async (args, ctx) => {
       const [sub = '', ...restWords] = args.trim().split(/\s+/)
@@ -256,6 +269,7 @@ export const LIBRARY_COMMANDS: TermCommand[] = [
         case 'delete': case 'rm': {
           const { text, yes } = takeYes(rest)
           const pl = await playlistFromArg(text)
+          if (!ownsPlaylist(pl)) fail(`"${pl.name}" belongs to ${pl.owner?.display_name ?? 'someone else'}: leave it instead (playlist leave ${pl.name})`)
           if (!confirmAction(ctx, `Delete the playlist "${pl.name}"? This can't be undone.`, yes)) return
           await deletePlaylist(pl.id)
           await st().refreshPlaylists()
@@ -281,6 +295,7 @@ export const LIBRARY_COMMANDS: TermCommand[] = [
           const { entry, label } = await entryFromArg(target)
           if (isAdd) {
             if (isPrivateEntry(entry) && pl.is_public) fail(`"${pl.name}" is public, and your own and local files can only go in private playlists (playlist private ${pl.name})`)
+            if (isPrivateEntry(entry) && !ownsPlaylist(pl)) fail(`only ${pl.owner?.display_name ?? 'the owner'} can add their own or local files to "${pl.name}"`)
             if ('song_id' in entry) await addToPlaylist(pl.id, entry.song_id)
             else await addPlaylistEntry(pl.id, entry)
           } else if ('song_id' in entry) {
@@ -299,24 +314,31 @@ export const LIBRARY_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'liked', group: 'Library', usage: 'liked [play]', description: 'List your liked songs, or play them all',
+    name: 'liked', group: 'Library', usage: 'liked [play] [search words]', description: 'List your liked songs, or play them all; words narrow the list like the Liked Songs search',
     complete: (before, partial) => (before.length === 0 ? ['play'].filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
       const ids = st().likedTrackIds
       const songIds = ids.map(trackIdToSongId).filter((n): n is number => n != null)
-      const other = ids.length - songIds.length
       // Liked comp files, rebuilt with their comp like the Liked Songs page does.
-      const files = ids.map((id) => { const ref = apiFileIdToRef(id); return ref ? apiFileRefToTrack(ref) : null }).filter((t): t is Track => t != null)
-      const play = args.trim().toLowerCase() === 'play'
+      const allFiles = ids.map((id) => { const ref = apiFileIdToRef(id); return ref ? apiFileRefToTrack(ref) : null }).filter((t): t is Track => t != null)
+      const words = args.trim().toLowerCase().split(/\s+/).filter(Boolean)
+      const play = words[0] === 'play'
+      if (play) words.shift()
+      const matches = (text: string): boolean => { const hay = text.toLowerCase(); return words.every((w) => hay.includes(w)) }
+      const files = allFiles.filter((t) => matches(`${t.title} ${t.artist ?? ''} ${t.album ?? ''}`))
+      const other = words.length ? 0 : ids.length - songIds.length
       if (songIds.length === 0 && !(play && files.length)) { ctx.print(other ? `${other} liked file${other === 1 ? '' : 's'} (no library songs)` : 'no liked songs yet', 'dim'); return }
       const byId = songIds.length ? songsById(await loadAllSongs()) : new Map<number, JWApiSong>()
       const songs = songIds.map((id) => byId.get(id)).filter((s): s is JWApiSong => !!s)
+        .filter((s) => !words.length || matches(`${displaySongName(s)} ${s.era?.name ?? ''}`))
+      if (words.length && songs.length === 0 && files.length === 0) { ctx.print(`no liked songs match "${words.join(' ')}"`, 'dim'); return }
       if (play) {
         st().playCollection([...songs.map(songToTrack), ...files], null, null)
         ctx.print(`▶ ${songs.length + files.length} liked track${songs.length + files.length === 1 ? '' : 's'}`, 'ok')
         return
       }
-      ctx.print(`${pageRows(songs.length, (i) => `${String(i + 1).padStart(3)}  ${displaySongName(songs[i])}`, 80)}${other ? `\n  + ${other} liked file${other === 1 ? '' : 's'}` : ''}`)
+      const fileLines = words.length ? files.map((t) => `\n  file  ${t.title}`).join('') : ''
+      ctx.print(`${songs.length ? pageRows(songs.length, (i) => `${String(i + 1).padStart(3)}  ${displaySongName(songs[i])}`, 80) : ''}${fileLines}${other ? `\n  + ${other} liked file${other === 1 ? '' : 's'}` : ''}`.replace(/^\n/, ''))
     },
   },
   {

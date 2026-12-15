@@ -16,7 +16,7 @@ export default function ThemeListCard({ room, messageId }: { room?: RoomRef; mes
           <li key={s.id}>
             <button
               onClick={() => setTheme(s.id)}
-              className="w-full flex items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs text-text-secondary hover:bg-surface-overlay hover:text-text-primary transition-colors"
+              className="w-full flex items-center gap-2 rounded-lg px-1.5 py-1 text-left text-xs text-text-secondary hover:bg-[var(--fill)] hover:text-text-primary transition-colors"
             >
               <span className="w-3.5 shrink-0">{s.id === current && <Check size={13} className="text-accent" />}</span>
               {s.name}

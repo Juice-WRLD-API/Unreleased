@@ -177,14 +177,29 @@ export function prepareFileIndex(raw: JWApiFileEntry[]): FileIndex {
 /** The channel's whole file tree, prepared for searching. Null while the
  *  server is still building its index (or the call fails) - callers fall back
  *  to the plain server search. */
+// The server builds a channel's index in the background after a restart and
+// answers `building` until it is ready, so the first load waits for it.
+const INDEX_BUILD_POLL_MS = 3000
+const INDEX_BUILD_POLLS = 20
+
+async function fetchBuiltIndex(channel: string): Promise<JWApiFileEntry[] | null> {
+  const url = apiUrl('/files/list-all/', { channel: channel || undefined })
+  for (let poll = 0; ; poll++) {
+    // Straight through apiRequest, not apiFetch: the response is ~9 MB of JSON,
+    // far past what the offline cache stores, and stringifying it just to
+    // find that out costs a noticeable stall.
+    const data = await apiRequest<{ items?: JWApiFileEntry[]; building?: boolean }>(url, { cache: 'no-cache' })
+    if (!data.building || data.items?.length) return data.items ?? []
+    if (poll >= INDEX_BUILD_POLLS) return null
+    await new Promise((resolve) => setTimeout(resolve, INDEX_BUILD_POLL_MS))
+  }
+}
+
 export function loadFileIndex(channel: string): Promise<FileIndex | null> {
   const hit = indexes.get(channel)
   if (hit && Date.now() - hit.at < INDEX_TTL_MS) return hit.index
-  // Straight through apiRequest, not apiFetch: the response is ~9 MB of JSON,
-  // far past what the offline cache stores, and stringifying it just to
-  // find that out costs a noticeable stall.
-  const index = apiRequest<{ items?: JWApiFileEntry[]; building?: boolean }>(apiUrl('/files/list-all/', { channel: channel || undefined }), { cache: 'no-cache' })
-    .then((data) => (data.building && !data.items?.length ? null : prepareFileIndex(data.items ?? [])))
+  const index = fetchBuiltIndex(channel)
+    .then((items) => (items ? prepareFileIndex(items) : null))
     .catch(() => null)
   index.then((r) => { if (r) readyIndexes.set(channel, r); else indexes.delete(channel) })
   indexes.set(channel, { at: Date.now(), index })

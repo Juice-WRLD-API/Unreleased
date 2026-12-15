@@ -6,6 +6,9 @@ import {
   type CoverArtStatus, type CoverArtSubmission,
 } from '../coverArtApi'
 import { dropCoverArtImage } from '../coverArtImages'
+import { deleteArtistCover, getArtistFolder, uploadArtistCover } from '../artistCoversApi'
+import { searchCoverImages } from '../coverSuggestions'
+import { coverSearchQueries } from '../juicewrldApi'
 import { formatBytes } from '../format'
 import { pickLocalFile, saveBlob } from './pick'
 import { completeSongs, songFromArg } from './player'
@@ -39,7 +42,7 @@ const listRows = (list: CoverArtSubmission[], submitter: boolean): string => tab
 
 const detail = (s: CoverArtSubmission): string => [
   `#${s.id} · ${s.status} · ${s.song_name || 'deleted song'}${s.song_public_id != null ? ` (#${s.song_public_id})` : ''}`,
-  `by ${s.submitter_username || 'deleted account'}, ${relativeTime(s.created_at)}${s.reviewer_username ? ` · reviewed by ${s.reviewer_username}${s.reviewed_at ? ` ${relativeTime(s.reviewed_at)}` : ''}` : ''}`,
+  `by ${s.submitter_username || 'deleted account'}${s.submitter_is_trusted ? ' (trusted)' : ''}, ${relativeTime(s.created_at)}${s.reviewer_username ? ` · reviewed by ${s.reviewer_username}${s.reviewed_at ? ` ${relativeTime(s.reviewed_at)}` : ''}` : ''}`,
   `${s.width}×${s.height} · ${formatBytes(s.size)} · ${s.mime}`,
   ...(s.notes ? [`notes: ${oneLine(s.notes, 300)}`] : []),
   ...(s.review_notes ? [`review: ${oneLine(s.review_notes, 300)}`] : []),
@@ -136,4 +139,89 @@ const coverArtCommand: TermCommand = {
   },
 }
 
-export const COVER_ART_COMMANDS: TermCommand[] = [coverArtCommand]
+// The Personalize panel's "Found in API files" covers for a song, and picking
+// one as its personal cover. --all looks in every comp for this run; without it
+// the "Covers from every comp" setting (set all-comp-covers) decides.
+const COVERS_USAGE = 'covers <song> [--all] [--use n] [--clear]'
+const coversCommand: TermCommand = {
+  name: 'covers', group: 'Content',
+  usage: COVERS_USAGE,
+  description: 'Covers found in Files for a song (the Personalize panel\'s list). --use n makes one its personal cover, --clear removes it, --all searches every comp',
+  covers: ['coverSuggestions.searchCoverImages'],
+  complete: (before, partial) => completeSongs(before, partial),
+  run: async (args, ctx) => {
+    const { rest, bool, value } = parseArgs(args, ['use'])
+    if (rest.length === 0) fail(`usage: ${COVERS_USAGE}`)
+    const song = await songFromArg(rest.join(' '))
+    const st = useStore.getState()
+    if (bool.has('clear')) {
+      st.setSongCover(song.id, null)
+      ctx.print(`personal cover cleared for ${song.name}`, 'ok')
+      return
+    }
+    const allComps = bool.has('all') || st.coversFromAllComps
+    const hits = await searchCoverImages(coverSearchQueries(song.name, (song.track_titles ?? []).filter(Boolean)), allComps)
+    const use = value.get('use')
+    if (use !== undefined) {
+      const n = Number(use)
+      const hit = (Number.isInteger(n) && n >= 1 ? hits[n - 1] : undefined)
+        ?? fail(hits.length ? `pick a number from 1 to ${hits.length}` : `no covers found for ${song.name}`)
+      st.setSongCover(song.id, hit.url)
+      ctx.print(`${song.name} now uses ${hit.channel ? `${hit.channel}:` : ''}${hit.path}`, 'ok')
+      return
+    }
+    if (asJson(ctx, bool.has('json'), hits)) return
+    if (hits.length === 0) {
+      ctx.print(`no covers found for ${song.name}${allComps ? '' : ' (try --all for every comp)'}`, 'dim')
+      return
+    }
+    const compName = (slug?: string): string => slug ? (st.channels.find((c) => c.slug === slug)?.name ?? slug) : 'main'
+    ctx.print(`${table(hits.map((h, i) => [`${i + 1}`, compName(h.channel), h.path]))}\ncovers ${rest.join(' ')} --use <n> sets one`)
+  },
+}
+
+// Artists' own folder, Cover Arts/<folder>/ in the community channel (Settings
+// → Account → Your uploads → Artist folder). Uploads go in at once, no review.
+const ARTIST_USAGE = 'artistfolder [ls] · upload [--name n] · rm <file name> [-y]'
+const artistFolderCommand: TermCommand = {
+  name: 'artistfolder', group: 'Content',
+  usage: ARTIST_USAGE,
+  description: 'Your artist folder in Files (artists only): list it, upload a cover straight into it (opens a file picker), or remove one',
+  covers: ['artistCoversApi.getArtistFolder', 'artistCoversApi.uploadArtistCover', 'artistCoversApi.deleteArtistCover'],
+  complete: async (before, partial) => {
+    const p = partial.toLowerCase()
+    if (before.length === 0) return ['ls', 'upload', 'rm'].filter((v) => v.startsWith(p))
+    if (before[0] === 'rm' && before.length === 1) {
+      const folder = await getArtistFolder().catch(() => null)
+      return (folder?.files ?? []).map((f) => f.name).filter((n) => n.toLowerCase().startsWith(p))
+    }
+    return []
+  },
+  run: async (args, ctx) => {
+    signedIn()
+    const { rest, bool, value } = parseArgs(args, ['name'])
+    const sub = (rest.shift() ?? 'ls').toLowerCase()
+    if (sub === 'upload') {
+      if (!useStore.getState().account?.is_artist) fail('only artists have a folder (an administrator gives the role: usermod <user> --artist on)')
+      const file = await pickLocalFile(COVER_ART_TYPES.join(','))
+      const checked = await checkCoverArtFile(file)
+      if (typeof checked === 'string') fail(checked)
+      ctx.print(`uploading ${file.name} (${formatBytes(file.size)})…`, 'dim')
+      const added = await uploadArtistCover(file, value.get('name'))
+      ctx.print(`added ${added.channel}:${added.path}`, 'ok')
+    } else if (sub === 'ls' || sub === 'list') {
+      const folder = await getArtistFolder()
+      if (asJson(ctx, bool.has('json'), folder)) return
+      if (folder.files.length === 0) { ctx.print(`${folder.path} is empty · artistfolder upload adds a cover`, 'dim'); return }
+      ctx.print(`${table(folder.files.map((f) => [f.name, formatBytes(f.size), relativeTime(f.updated_at)]))}
+${folder.channel}:${folder.path} · ${folder.files.length}/${folder.max_files}`)
+    } else if (sub === 'rm' || sub === 'remove' || sub === 'delete') {
+      const name = rest.join(' ').trim() || fail('usage: artistfolder rm <file name>')
+      if (!confirmAction(ctx, `Remove ${name} from your folder? It goes to the comp archive.`, bool.has('y'))) return
+      await deleteArtistCover(name)
+      ctx.print(`removed ${name}`, 'ok')
+    } else fail(`usage: ${ARTIST_USAGE}`)
+  },
+}
+
+export const COVER_ART_COMMANDS: TermCommand[] = [coverArtCommand, coversCommand, artistFolderCommand]

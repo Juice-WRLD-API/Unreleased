@@ -104,16 +104,42 @@ function emitVersionFile() {
   }
 }
 
+// Emits `precache.json`: every file this build put under assets/. The service
+// worker downloads the lot when the app has offline downloads (see sw.js), so
+// the installed app can open any view with no network - lazily loaded views
+// are otherwise only cached once they've been visited.
+function emitPrecacheList() {
+  return {
+    name: 'emit-precache-list',
+    apply: 'build' as const,
+    // After Vite's own HTML plugin, which drops empty entry chunks (the WRLD
+    // host page has no script of its own) from the bundle.
+    enforce: 'post' as const,
+    generateBundle(
+      this: { emitFile: (f: { type: 'asset'; fileName: string; source: string }) => void },
+      _options: unknown,
+      bundle: Record<string, unknown>,
+    ) {
+      const files = Object.keys(bundle).filter((f) => f.startsWith('assets/')).sort()
+      this.emitFile({ type: 'asset', fileName: 'precache.json', source: JSON.stringify({ commit: commitHash(), files }) })
+    },
+  }
+}
+
 // index.html carries web's production CSP (script-src pinned to hashes).
 // Capacitor's Android WebView injects its native bridge into index.html as an
 // inline <script>, which that policy blocks - every plugin call would then fail
-// silently. Strip the meta tag in every mode on this branch; index.html itself
-// stays identical to web's so later web -> android ports apply cleanly.
+// silently. Strip the policy in every mode on this branch; index.html itself
+// stays identical to web's so later web -> android ports apply cleanly. Web
+// writes the policy from an inline script (so it can add the API servers set
+// in Settings -> Developer); that script does nothing else, so it goes whole.
 function stripCsp() {
   return {
     name: 'strip-csp',
     transformIndexHtml(html: string) {
-      return html.replace(/<meta http-equiv="Content-Security-Policy"[\s\S]*?"\s*\/>\s*/, '')
+      return html
+        .replace(/<script>\(function\(\)\{var c='',h='',f='',seen=\{\};[\s\S]*?Content-Security-Policy[\s\S]*?<\/script>\s*/, '')
+        .replace(/<meta http-equiv="Content-Security-Policy"[\s\S]*?"\s*\/>\s*/, '')
     },
   }
 }
@@ -132,10 +158,12 @@ function iconChunk(id: string): string | undefined {
 }
 
 export default defineConfig({
-  plugins: [react(), stripCsp(), emitVersionFile()],
+  plugins: [react(), stripCsp(), emitVersionFile(), emitPrecacheList()],
   root: resolve(__dirname, 'src/renderer'),
   envDir: resolve(__dirname, '.'),
   base: './',
+  // The visualizer's worker (lib/viz/worker.ts) is a module, like the pages.
+  worker: { format: 'es' },
   define: {
     __APP_VERSION__: JSON.stringify(appVersion),
     __COMMIT_HASH__: JSON.stringify(commitHash()),

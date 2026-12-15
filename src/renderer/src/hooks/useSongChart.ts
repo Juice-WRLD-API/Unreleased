@@ -4,7 +4,7 @@ import { fetchSongChart, type ChartRange, type ChartSort, type SongChart, type C
 import { resolveStatsSongs, statsSongToTrack, type StatsSong } from '../lib/statsCatalog'
 import type { Track } from '../types'
 
-// The "Most played songs" chart on the Statistics tab: one range/sort/era
+// The "Most played songs" chart on the Statistics page: one range/sort/era
 // combination at a time from /plays/top-songs/. A server without that
 // endpoint gets `legacy`: /plays/stats/'s all-time top 50, plays only.
 

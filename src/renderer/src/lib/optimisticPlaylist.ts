@@ -34,7 +34,9 @@ export async function addSongsInBackground(playlistId: number, songIds: number[]
 export async function addEntriesInBackground(playlistId: number, entries: PlaylistEntryInput[]): Promise<PlaylistEntryInput[]> {
   const playlist = useStore.getState().playlists.find(p => p.id === playlistId)
   const name = playlist?.name ?? 'playlist'
-  const blocked = playlist?.is_public ? entries.filter(isPrivateEntry) : []
+  // Nor in someone else's collaborative playlist: they'd only play for you.
+  const notOwned = playlist?.is_owner === false
+  const blocked = playlist?.is_public || notOwned ? entries.filter(isPrivateEntry) : []
   const toSend = blocked.length ? entries.filter(e => !isPrivateEntry(e)) : entries
   const failed: PlaylistEntryInput[] = [...blocked]
   for (const entry of toSend) {
@@ -42,7 +44,9 @@ export async function addEntriesInBackground(playlistId: number, entries: Playli
   }
   void useStore.getState().refreshPlaylists()
   if (blocked.length) {
-    showAppToast(`"${name}" is public, so your own and local files can't go in it`)
+    showAppToast(notOwned
+      ? `Only the owner of "${name}" can add their own or local files to it`
+      : `"${name}" is public, so your own and local files can't go in it`)
   } else if (failed.length) {
     showAppToast(failed.length === entries.length
       ? `Couldn't add to "${name}"`

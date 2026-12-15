@@ -774,8 +774,8 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, 
   }, [onCancel, onConfirm])
   return createPortal(
     <MotionOverlay className="fixed inset-0 z-[160] flex items-center justify-center p-4" onClick={onCancel}>
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
-      <div onClick={(e) => e.stopPropagation()} className="relative w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface shadow-2xl p-5">
+      <div className="absolute inset-0 glass-scrim" />
+      <div onClick={(e) => e.stopPropagation()} className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface shadow-2xl p-5">
         <h3 className="text-base font-bold text-text-primary">{title}</h3>
         <div className="mt-1.5 text-sm text-text-secondary leading-relaxed">{body}</div>
         <div className="mt-5 flex justify-end gap-2">

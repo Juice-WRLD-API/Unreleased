@@ -28,7 +28,7 @@ import {
   submitResult, flushResults, startTodayPuzzle, absoluteClipUrl,
 } from '../lib/heardleApi'
 import type { LeaderboardBoard, LeaderboardEntry, PuzzleResponse } from '../lib/heardleApi'
-import HeardleVersusPanel from './HeardleVersusPanel'
+import VersusPicker from './VersusPicker'
 import {
   type Mode, MODES, formatSeconds, formatCountdown, secLabel, formatClock,
   Waveform, SlotRow, GuessRow, lastUsedBucket,
@@ -647,7 +647,7 @@ export default function HeardleView(): JSX.Element {
 
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-[var(--surface)]">
+    <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
       {/* crossOrigin is load-bearing: the silence analyser routes this element
           through a MediaElementSource, which emits pure silence for media
@@ -773,7 +773,7 @@ export default function HeardleView(): JSX.Element {
           </div>
 
           {mode === 'versus' ? (
-            <HeardleVersusPanel embedded onClose={() => setMode('daily')} />
+            <VersusPicker initial="heardle" onClose={() => setMode('daily')} />
           ) : poolLoading ? (
             <div className="flex flex-col items-center gap-3 py-24 text-text-muted">
               <Loader2 size={20} className="animate-spin" />

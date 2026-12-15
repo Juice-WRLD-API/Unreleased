@@ -25,7 +25,7 @@ export default function NowPlayingHistoryCard({ room, messageId, items, total, c
             <li
               key={`${p.song}-${p.played_at}-${i}`}
               {...clickable(() => useStore.getState().setInfoSongId(p.song))}
-              className="flex items-baseline gap-2 text-xs cursor-pointer rounded hover:bg-surface-overlay px-1 -mx-1"
+              className="flex items-baseline gap-2 text-xs cursor-pointer rounded hover:bg-[var(--fill)] px-1 -mx-1"
             >
               <span className="w-4 shrink-0 text-right text-text-muted tabular-nums">{i + 1}</span>
               <span className="min-w-0 flex-1 truncate text-text-primary">{p.name}</span>

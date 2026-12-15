@@ -18,16 +18,20 @@
 //      not something to unify here.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import * as userApi from '../lib/userApi'
+import { getSecurityFlagCount } from '../lib/ipBlocklistApi'
 import { CONTRIBUTOR_ENABLED } from '../lib/userApi'
 import type { AdminUser, EditorApplication, ProposalStatus, SongEditProposal } from '../lib/userApi'
 import * as reportsApi from '../lib/reportsApi'
 import type { FeedbackRow, SongReportRow, SongReportStatus } from '../lib/reportsApi'
 import { adminCoverArtCounts } from '../lib/coverArtApi'
 import { adminCommunityEditCounts } from '../lib/communityEditsApi'
+import { adminFootageCounts } from '../lib/footageSubmissionsApi'
+import { getLoreSuggestionCounts } from '../lib/loreApi'
+import { getFootageProposals } from '../lib/wrldFootageApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -39,6 +43,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   proposals: '/admin',
   'cover-art': '/cover-art',
   'community-edits': '/community-edits',
+  'lore-suggestions': '/lore-suggestions',
   'comp-proposals': '/comp-files',
   'comp-replace': '/comp-replace',
   applications: '/applications',
@@ -52,6 +57,15 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   beta: '/beta',
   lyrics: '/lyrics-gen',
   thanks: '/admin-thanks',
+  'wrld-footage': '/admin-wrld-footage',
+  'footage-proposals': '/footage-clips',
+  'group-buys': '/admin-group-buys',
+  'ip-blocklist': '/admin-ip-blocklist',
+  'song-links': '/admin-song-links',
+  'person-fixes': '/admin-person-fixes',
+  'api-keys': '/admin-api-keys',
+  'snippet-fixes': '/admin-snippet-fixes',
+  'footage-submissions': '/admin-footage-submissions',
   logs: '/logs',
 }
 
@@ -66,7 +80,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'logs'
   badge?: number
 }
 
@@ -126,6 +140,55 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       .catch(() => { if (!stale) setPendingCommunityEdits(null) })
     return () => { stale = true }
   }, [canReviewCoverArt, communityEditCountKey])
+
+  // New footage people sent in (videos for Files), the same reviewers again.
+  const [pendingFootageSubmissions, setPendingFootageSubmissions] = useState<number | null>(null)
+  const [footageSubmissionCountKey, setFootageSubmissionCountKey] = useState(0)
+  useEffect(() => {
+    if (!canLoad || !canReviewCoverArt) { setPendingFootageSubmissions(null); return }
+    let stale = false
+    adminFootageCounts()
+      .then((c) => { if (!stale) setPendingFootageSubmissions(c.pending) })
+      .catch(() => { if (!stale) setPendingFootageSubmissions(null) })
+    return () => { stale = true }
+  }, [canLoad, canReviewCoverArt, footageSubmissionCountKey])
+
+  // WRLD footage clips people suggested, reviewed by the same trusted accounts.
+  const [pendingFootage, setPendingFootage] = useState<number | null>(null)
+  const [footageCountKey, setFootageCountKey] = useState(0)
+  useEffect(() => {
+    if (!canLoad || !canReviewCoverArt) { setPendingFootage(null); return }
+    let stale = false
+    getFootageProposals({ queue: true, limit: 1 })
+      .then((page) => { if (!stale) setPendingFootage(page.count) })
+      .catch(() => { if (!stale) setPendingFootage(null) })
+    return () => { stale = true }
+  }, [canLoad, canReviewCoverArt, footageCountKey])
+
+  // Lore suggestions are reviewed by administrators only (the API needs
+  // the same rights as editing Lore).
+  const [pendingLore, setPendingLore] = useState<number | null>(null)
+  const [loreCountKey, setLoreCountKey] = useState(0)
+  useEffect(() => {
+    if (!isFullAdmin) { setPendingLore(null); return }
+    let stale = false
+    getLoreSuggestionCounts()
+      .then((c) => { if (!stale) setPendingLore(c.pending) })
+      .catch(() => { if (!stale) setPendingLore(null) })
+    return () => { stale = true }
+  }, [isFullAdmin, loreCountKey])
+
+  // Open security flags, for the IP blocklist tab's badge. The tab reports the
+  // count itself while it is open (setOpenSecurityFlags).
+  const [openSecurityFlags, setOpenSecurityFlags] = useState<number | null>(null)
+  useEffect(() => {
+    if (!isFullAdmin) { setOpenSecurityFlags(null); return }
+    let stale = false
+    getSecurityFlagCount()
+      .then((c) => { if (!stale) setOpenSecurityFlags(c.open) })
+      .catch(() => { if (!stale) setOpenSecurityFlags(null) })
+    return () => { stale = true }
+  }, [isFullAdmin])
 
   const [tab, setTab] = useState<AdminTab>(initialTab)
   const [loading, setLoading] = useState(false)
@@ -227,10 +290,19 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     ...(canReviewCoverArt ? [
       { id: 'cover-art' as const, label: 'Cover art', iconKey: 'cover-art' as const, badge: pendingCoverArt || undefined },
       { id: 'community-edits' as const, label: 'Remixes & edits', iconKey: 'community-edits' as const, badge: pendingCommunityEdits || undefined },
+      { id: 'footage-submissions' as const, label: 'New footage', iconKey: 'footage-submissions' as const, badge: pendingFootageSubmissions || undefined },
+      { id: 'group-buys' as const, label: 'Group buys', iconKey: 'group-buys' as const },
+      { id: 'footage-proposals' as const, label: 'Footage clips', iconKey: 'footage-proposals' as const, badge: pendingFootage || undefined },
+      { id: 'song-links' as const, label: 'Song links', iconKey: 'song-links' as const },
+      { id: 'person-fixes' as const, label: 'People fixes', iconKey: 'person-fixes' as const },
+      { id: 'snippet-fixes' as const, label: 'Snippet fixes', iconKey: 'snippet-fixes' as const },
     ] : []),
     ...(CONTRIBUTOR_ENABLED ? [
       { id: 'comp-proposals' as const, label: 'Comp files', iconKey: 'comp-proposals' as const },
       { id: 'comp-replace' as const, label: 'Replace comp', iconKey: 'comp-replace' as const },
+    ] : []),
+    ...(isFullAdmin ? [
+      { id: 'lore-suggestions' as const, label: 'Lore suggestions', iconKey: 'lore-suggestions' as const, badge: pendingLore || undefined },
     ] : []),
     { id: 'applications', label: 'Applications', iconKey: 'applications', badge: pendingApps || undefined },
     { id: 'reports',      label: 'Reports',      iconKey: 'reports',      badge: pendingReports || undefined },
@@ -244,6 +316,9 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     { id: 'beta',         label: 'Beta',         iconKey: 'beta' },
     { id: 'lyrics',       label: 'Lyrics',       iconKey: 'lyrics' },
     { id: 'thanks',       label: 'Thank you',    iconKey: 'thanks' },
+    { id: 'wrld-footage', label: 'WRLD footage', iconKey: 'wrld-footage' },
+    { id: 'ip-blocklist', label: 'IP blocklist', iconKey: 'ip-blocklist', badge: openSecurityFlags || undefined },
+    { id: 'api-keys',     label: 'API keys',     iconKey: 'api-keys' },
     { id: 'logs',         label: 'Logs',         iconKey: 'logs' },
   ]
   const nav = isFullAdmin ? fullNav : fullNav.filter(n => managerNavIds.includes(n.id))
@@ -276,6 +351,13 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     refreshCoverArtCount: () => setCoverArtCountKey(k => k + 1),
     pendingCommunityEdits,
     refreshCommunityEditCount: () => setCommunityEditCountKey(k => k + 1),
+    pendingFootageSubmissions,
+    refreshFootageSubmissionCount: () => setFootageSubmissionCountKey(k => k + 1),
+    openSecurityFlags, setOpenSecurityFlags,
+    pendingLore,
+    refreshLoreCount: () => setLoreCountKey(k => k + 1),
+    pendingFootage,
+    refreshFootageCount: () => setFootageCountKey(k => k + 1),
     fullNav, nav,
   }
 }

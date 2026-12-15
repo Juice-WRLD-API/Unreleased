@@ -4,8 +4,9 @@ import { searchLyrics } from './lyricSearch'
 
 const PAGE = 50
 
-/** The Lyrics tab's search: all matches computed locally from the cached catalogue,
- *  shown a page at a time. `fuzzy` defaults on. */
+/** Lyric search for the Discography's search box: all matches computed locally
+ *  from the cached catalogue, shown a page at a time. An empty query does
+ *  nothing (no catalogue load). `fuzzy` defaults on. */
 export function useLyricSearch(query: string, fuzzy = true): {
   results: JWApiSong[]; all: JWApiSong[]; count: number; hasMore: boolean; loading: boolean; error: string | null; loadMore: () => void
 } {

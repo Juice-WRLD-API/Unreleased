@@ -5,10 +5,11 @@ import {
   COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_STATUSES, DuplicateEditError,
   adminCommunityEditCounts, adminListCommunityEdits, adminReverseCommunityEdit, adminReviewCommunityEdit,
   checkCommunityEditFile, checkCommunityEditHash, communityEditKindLabel, fetchCommunityEditAudio, getMyCommunityEdit,
-  listMyCommunityEdits, sha256OfFile, submitCommunityEdit, withdrawCommunityEdit,
+  listMyCommunityEdits, listPublicCommunityEdits, sha256OfFile, submitCommunityEdit, withdrawCommunityEdit,
   type CommunityEdit, type CommunityEditKind, type CommunityEditMatch, type CommunityEditStatus,
 } from '../communityEditsApi'
-import { formatBytes } from '../format'
+import { formatBytes, formatDuration } from '../format'
+import { loadCommunityWorks, workMatches, WORK_SOURCE_LABELS, type CommunityWork, type WorkSource } from '../communityWorks'
 import { pickLocalFile, saveBlob } from './pick'
 import { completeSongs, songFromArg } from './player'
 import { asJson, confirmAction, fail, idArg, oneLine, parseArgs, table, type TermCommand, type TermCtx } from './types'
@@ -183,4 +184,57 @@ const remixCommand: TermCommand = {
   },
 }
 
-export const COMMUNITY_EDIT_COMMANDS: TermCommand[] = [remixCommand]
+const WORK_SOURCES: Record<string, WorkSource> = { session: 'session', sessions: 'session', archive: 'archive', remixes: 'archive', community: 'community', fans: 'community' }
+const WORKS_USAGE = 'works [session|archive|community] [<search>] [--play] [--limit <n>] [--json]  ·  works approved [<search>] [--song <song>] [--json]  ·  open community-works'
+
+function workLine(w: CommunityWork, n: number): string {
+  const from = w.song ? ` · from ${w.song.name}` : ''
+  const by = w.maker ? ` · by ${w.maker.name}` : ''
+  const len = w.duration ? ` · ${formatDuration(w.duration)}` : ''
+  return `${String(n).padStart(4)}  ${w.title}  [${w.kind}]${from}${by}${len}`
+}
+
+const worksCommand: TermCommand = {
+  name: 'works', aliases: ['community-works'], group: 'Content',
+  usage: WORKS_USAGE,
+  description: 'Community works: session edits, the archive\'s remixes and edits, and approved fan uploads, with the song each comes from. --play queues what matched. "works approved" lists fan uploads straight from the server; "open community-works" is the page',
+  covers: ['communityWorks.loadCommunityWorks', 'communityEditsApi.listPublicCommunityEdits'],
+  complete: (before, partial) => {
+    const p = partial.toLowerCase()
+    if (before.length === 0) return ['session', 'archive', 'community', 'approved'].filter((v) => v.startsWith(p))
+    if (before[before.length - 1] === '--song') return completeSongs([], partial)
+    return []
+  },
+  run: async (args, ctx) => {
+    const { rest, bool, value } = parseArgs(args, ['limit', 'song', 'offset'])
+    const limit = numberFlag(value.get('limit'), 'limit')
+    if (rest[0]?.toLowerCase() === 'approved') {
+      rest.shift()
+      const song = value.has('song') ? await songFromArg(value.get('song')!) : null
+      const page = await listPublicCommunityEdits({ q: rest.join(' '), song: song?.id, limit, offset: numberFlag(value.get('offset'), 'offset'), signal: ctx.signal })
+      if (asJson(ctx, bool.has('json'), page)) return
+      if (page.results.length === 0) { ctx.print('no approved fan uploads match', 'dim'); return }
+      ctx.print(`${listRows(page.results, false)}\n${page.offset + 1}–${page.offset + page.results.length} of ${page.count}`)
+      return
+    }
+    const source = rest[0] ? WORK_SOURCES[rest[0].toLowerCase()] : undefined
+    if (source) rest.shift()
+    const needle = rest.join(' ').trim()
+    const data = await loadCommunityWorks()
+    const rows = data.works.filter((w) => (!source || w.source === source) && workMatches(w, needle))
+    if (bool.has('play')) {
+      if (rows.length === 0) fail('nothing to play')
+      useStore.getState().playTrack(rows[0].track, rows.map((w) => w.track))
+      ctx.print(`playing ${rows[0].title} (${rows.length} queued)`, 'ok')
+      return
+    }
+    const shown = rows.slice(0, limit ?? 50)
+    if (asJson(ctx, bool.has('json'), { failed: data.failed, count: rows.length, results: shown.map(({ track: _t, ...w }) => w) })) return
+    if (data.failed.length) ctx.print(`couldn't load ${data.failed.map((s) => WORK_SOURCE_LABELS[s].toLowerCase()).join(', ')}`, 'error')
+    if (rows.length === 0) { ctx.print(needle ? 'nothing matches' : 'nothing here yet', 'dim'); return }
+    ctx.print(shown.map((w, i) => workLine(w, i + 1)).join('\n'))
+    ctx.print(`${shown.length} of ${rows.length}${rows.length > shown.length ? ' · --limit <n> for more' : ''} · --play to queue them · open community-works`, 'dim')
+  },
+}
+
+export const COMMUNITY_EDIT_COMMANDS: TermCommand[] = [remixCommand, worksCommand]

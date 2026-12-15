@@ -37,7 +37,7 @@ export default function AppToastHost(): JSX.Element {
               {t.action.label}
             </button>
           )}
-          <button onClick={() => dismissAppToast(t.id)} title="Dismiss" className="p-1 rounded-md text-text-muted hover:text-text-primary">
+          <button onClick={() => { dismissAppToast(t.id); t.onDismiss?.() }} title="Dismiss" className="p-1 rounded-md text-text-muted hover:text-text-primary">
             <X size={13} />
           </button>
         </div>

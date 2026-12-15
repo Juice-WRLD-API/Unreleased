@@ -52,11 +52,17 @@ function Progressive({ src: rawSrc, alt = '', className = '', onError, lazy = fa
     // swapping src directly blanks the element while the new one loads.
     const img = new Image()
     let cancelled = false
-    img.onload = () => {
+    const swap = (): void => {
       fullyLoadedSrcs.add(src)
       markImageLoaded(src)
       if (!cancelled) setFullLoaded(true)
     }
+    // Decoded before the swap, off the main thread. Swapping on load alone
+    // left the decode to the paint - with decoding="sync", since the copy now
+    // counts as seen - so a 1024px cover decoded mid-frame a moment after every
+    // skip (a visible hitch in WRLD).
+    img.decoding = 'async'
+    img.onload = () => { if (!cancelled) img.decode().then(swap, swap) }
     // A failed full load is not an error state: the placeholder is a perfectly
     // good cover, so leave it up and let the caller's onError stay unfired.
     img.src = src
@@ -86,7 +92,14 @@ function Progressive({ src: rawSrc, alt = '', className = '', onError, lazy = fa
  *  1024px cap (fullCoverUrl) like every other full-size cover, since a custom
  *  cover's original can be a 20MB+ PNG - falling back to that whenever
  *  `small=1` flaked turned a ~5KB request into the whole file. */
-export function FallbackImg({ sources, alt = '', className, style, onError, lazy = false, onLoad }: {
+const COVER_RETRY_MS = 2500
+
+function retryCoverUrl(url: string): string {
+  if (!/^https?:/i.test(url)) return url
+  return `${url}${url.includes('?') ? '&' : '?'}retry=1`
+}
+
+export function FallbackImg({ sources, alt = '', className, style, onError, lazy = false, onLoad, stallMs }: {
   sources: (string | null | undefined)[]
   alt?: string
   className?: string
@@ -94,10 +107,33 @@ export function FallbackImg({ sources, alt = '', className, style, onError, lazy
   onError?: ReactEventHandler<HTMLImageElement>
   lazy?: boolean
   onLoad?: () => void
+  /** Move on to the next source when this one hasn't loaded by then. A request
+   *  the API never answers fires neither load nor error, and a cover waiting
+   *  on it stays blank for the whole song. Leave unset for lazy images. */
+  stallMs?: number
 }): JSX.Element | null {
   const [failed, setFailed] = useState<string[]>([])
-  const remaining = [...new Set(sources.map(fullCoverUrl).filter((s): s is string => !!s && !failed.includes(s)))]
+  const [loaded, setLoaded] = useState<string | null>(null)
+  // A busy server turns a cover away (503) when too many are being resized at
+  // once, so the last source gets one more try a moment later.
+  const [retried, setRetried] = useState(false)
+  const sourceKey = sources.join('\n')
+  useEffect(() => { setRetried(false) }, [sourceKey])
+  const remaining = [...new Set(sources.map(fullCoverUrl).filter((s): s is string => !!s)
+    .map((s) => (retried ? retryCoverUrl(s) : s)).filter((s) => !failed.includes(s)))]
   const showing = remaining[0]
+  const hasNext = remaining.length > 1
+  const canRetry = !retried && sources.some((s) => !!s && /^https?:/i.test(s))
+  useEffect(() => {
+    if (!stallMs || !showing || !hasNext || loaded === showing) return
+    const t = setTimeout(() => setFailed((f) => (f.includes(showing) ? f : [...f, showing])), stallMs)
+    return () => clearTimeout(t)
+  }, [stallMs, showing, hasNext, loaded])
+  useEffect(() => {
+    if (showing || !canRetry) return
+    const t = setTimeout(() => { setRetried(true); setFailed([]) }, COVER_RETRY_MS)
+    return () => clearTimeout(t)
+  }, [showing, canRetry])
   if (!showing) return null
   return (
     <img
@@ -106,9 +142,9 @@ export function FallbackImg({ sources, alt = '', className, style, onError, lazy
       className={className}
       style={style}
       {...(lazy ? imageLoadAttrs(showing, true) : { decoding: imageLoadAttrs(showing, false).decoding })}
-      onLoad={() => { markImageLoaded(showing); onLoad?.() }}
+      onLoad={() => { markImageLoaded(showing); setLoaded(showing); onLoad?.() }}
       onError={(e: SyntheticEvent<HTMLImageElement>) => {
-        if (remaining.length <= 1) onError?.(e)
+        if (remaining.length <= 1 && !canRetry) onError?.(e)
         setFailed((f) => [...f, showing])
       }}
     />
