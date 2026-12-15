@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.190** · updated 2026-12-14. Bump the version and date whenever you
+**Version 1.191** · updated 2026-12-15. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -544,7 +544,7 @@ code for several devices against a fake server; run it after any change
 here (`DEVICE_SRC` for the `web` checkout). `web` differs in three places: no
 pop-outs, `runPlayerCommand` comes from `Player`, and phones get the panel as
 a sheet (mini player, WRLD's row of buttons, Home → Tools). The native mobile
-builds don't have it.
+builds got it with the 2026-12-15 relay, untested on a device.
 
 **Collaborative playlists.** Spotify-style: the owner turns on an invite
 link (`/playlists/join/<token>` on `shareOrigin()`), whoever opens it while
@@ -1203,6 +1203,17 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-15: Web's `index.html` now writes its CSP from an inline script
+  (so it can add the Developer API servers) instead of a `<meta>` tag. The
+  android/ios `stripCsp` in `vite.config.ts` only removed the meta tag, so
+  after a port the policy would come back at runtime and block Capacitor's
+  injected bridge (every plugin call fails silently). `stripCsp` now drops
+  that script too. After porting `index.html` to a native branch, build and
+  check `dist/index.html` has no `Content-Security-Policy`. Also: web's
+  IndexedDB offline downloads turn themselves on in any installed iOS app,
+  so `offlineSupported` returns false under `IS_NATIVE_APP` on those
+  branches; keep that gate when porting `lib/offlineDownloads.ts`.
 
 - 2026-12-14: `UserProfile.verify_otp` took the time from `datetime.now()`
   while pyotp's `now()` (and the login-guard tests, which patch
