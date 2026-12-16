@@ -20,6 +20,7 @@ import { SongLinksCard } from './SongExtras'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import CreditNames from './CreditNames'
+import { AnnotatedLyrics } from './LyricAnnotations'
 import { showAppToast } from '../lib/appToast'
 
 // The song's facts, shared by Song info (SongInfoModal) and the song page
@@ -359,29 +360,14 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
 }
 
 // Lines the song page shows before "Show all lyrics".
-const FOLDED_LINES = 12
-
-/** `fold` (the song page) shows the first lines with a button for the rest,
- *  so a long song doesn't push everything under it far down the page. */
+/** The lyrics, with people's notes on their lines. `fold` (the song page)
+ *  shows the first lines with a button for the rest, so a long song doesn't
+ *  push everything under it far down the page. */
 export function SongLyrics({ song, fold = false }: { song: JWApiSong; fold?: boolean }): JSX.Element | null {
-  const [open, setOpen] = useState(false)
-  useEffect(() => { setOpen(false) }, [song.id])
-  if (!song.lyrics) return null
-  const lines = song.lyrics.split('\n')
-  const folded = fold && !open && lines.length > FOLDED_LINES + 3
+  if (!song.lyrics?.trim() && !song.synced_lyrics?.trim()) return null
   return (
     <Section icon={Quote} label="Lyrics">
-      <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
-        {folded ? lines.slice(0, FOLDED_LINES).join('\n') : song.lyrics}
-      </pre>
-      {fold && lines.length > FOLDED_LINES + 3 && (
-        <button
-          onClick={() => setOpen((o) => !o)}
-          className="mt-2 text-accent text-xs font-medium hover:opacity-80 transition-opacity"
-        >
-          {open ? 'Show less' : `Show all lyrics (${lines.length} lines)`}
-        </button>
-      )}
+      <AnnotatedLyrics key={song.id} songId={song.id} lyrics={song.lyrics} syncedLyrics={song.synced_lyrics} fold={fold} />
     </Section>
   )
 }

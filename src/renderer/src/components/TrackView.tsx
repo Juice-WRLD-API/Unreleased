@@ -133,8 +133,8 @@ export default function TrackView(): JSX.Element {
       <div className="flex-1 min-h-0 overflow-y-auto relative isolate pb-player">
         {/* The cover's colors washed over the page top, as on an album's page. */}
         {coverUrl && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
-            <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+          <div className="cover-wash pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
+            <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
           </div>
         )}
         <div className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1200px] mx-auto">

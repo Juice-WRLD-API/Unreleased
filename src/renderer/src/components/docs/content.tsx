@@ -6185,12 +6185,14 @@ Content-Type: application/json
         </div>
       </Section>
 
-      <Section title="Community Edits (remixes and stem edits)">
+      <Section title="Community Edits (remixes, session edits and stem edits)">
         <div className="space-y-3">
           <p className="text-sm text-text-secondary leading-relaxed">
-            Anyone with an account can send in a remix or stem edit. A manager or administrator reviews it, and
+            Anyone with an account can send in a remix, session edit or stem edit. A manager or administrator reviews it, and
             approving it files it in the <Code>community</Code> channel at{' '}
-            <Code>{'Remixes & Edits/Community-Made/<uuid>/<title>.<ext>'}</Code>. Before an upload is stored it is
+            <Code>{'<Type>/<Era>/<title> by <name>.<ext>'}</Code> (type folders <Code>Remixes</Code>, <Code>Session Edits</Code>,
+            <Code>Stem Edits</Code>, <Code>Other Edits</Code>; the era of the song it was made from, else <Code>Unknown Era</Code>).
+            Before an upload is stored it is
             compared with the audio already here, and one that is too similar gets a 409 naming what it matched.
           </p>
           <Table
@@ -6218,7 +6220,7 @@ notes=Made from the session stems   (optional)`}</Pre>
             rows={[
               [<Code>file</Code>, 'MP3, M4A, FLAC, WAV, Ogg, Opus or AIFF, at most 95 MB, 10 seconds to 20 minutes. The container has to match the extension. Stored as sent, not re-encoded'],
               [<Code>title</Code>, 'Required, at most 200 characters'],
-              [<Code>kind</Code>, <><Code>remix</Code> (default), <Code>stem_edit</Code> or <Code>other</Code></>],
+              [<Code>kind</Code>, <><Code>remix</Code> (default), <Code>session_edit</Code> (the song made longer from its own session), <Code>stem_edit</Code> (a new song from the stems of one or more sessions) or <Code>other</Code></>],
               [<Code>song</Code>, <>Optional internal song id it was made from (<Code>song.id</Code>, not <Code>public_id</Code>)</>],
               [<Code>notes</Code>, 'Optional, at most 1000 characters'],
             ]}

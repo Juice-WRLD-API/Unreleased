@@ -1107,6 +1107,10 @@ let _loadAccountInFlight: Promise<void> | null = null
 // the same missing songs � two streams writing the same file � and re-announce
 // downloads the user already saw ("my playlists redownload on their own").
 let _offlineSyncInFlight = false
+// Downloaded playlists the server answered 404 for: deleted, or another
+// account's. The downloads stay, but asking again on every window focus only
+// repeats the 404. Forgotten on sign-out, so another account gets its own try.
+const _offlineGone = new Set<string>()
 // Serializes offline writers per playlist key. Without this, a manual download,
 // a background resync, and autoDownloadIfOffline can interleave for the same
 // playlist; whichever finishes last saves its (possibly stale) song list, and
@@ -3814,7 +3818,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       const keys = Object.keys(get().offlinePlaylists)
       for (const key of keys) {
         const match = key.match(/^api-(\d+)$/)
-        if (!match) continue
+        if (!match || _offlineGone.has(key)) continue
         // Removed from offline while this sync was walking earlier keys �
         // syncing it anyway would re-download and re-register it.
         if (!get().offlinePlaylists[key]) continue
@@ -4051,6 +4055,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
 }))
 
 userApi.onPlaylistGone((id) => {
+  _offlineGone.add(`api-${id}`)
   const { playlists } = useStore.getState()
   if (playlists.some(p => p.id === id)) useStore.setState({ playlists: playlists.filter(p => p.id !== id) })
 })
@@ -4058,6 +4063,7 @@ userApi.onPlaylistGone((id) => {
 // Notification-socket tickets wait for a confirmed account, not just a stored token.
 useStore.subscribe((s, prev) => {
   if (s.account !== prev.account) setNotificationsSignedIn(!!s.account)
+  if (prev.account && s.account?.id !== prev.account.id) _offlineGone.clear()
 })
 
 // Dev-only console handle for driving store state while debugging (e.g.

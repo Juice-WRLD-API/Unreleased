@@ -4436,6 +4436,9 @@ app.whenReady().then(() => {
         })
       }
 
+      // A saved cover's URL names the cover it was made from (`v`, see
+      // lib/playingCover.ts), so the picture behind one never changes.
+      const keep = mime.startsWith('image/') && new URL(request.url).searchParams.has('v')
       const stream = fs.createReadStream(filePath)
       return new Response(/** @type {BodyInit} */ (/** @type {unknown} */ (webStreamFromNode(stream))), {
         status: 200,
@@ -4443,6 +4446,7 @@ app.whenReady().then(() => {
           'Content-Type': mime,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(size),
+          ...(keep ? { 'Cache-Control': 'max-age=31536000, immutable' } : {}),
           ...corsHeaders,
         },
       })
@@ -4488,6 +4492,22 @@ app.whenReady().then(() => {
       }
       headers['Cache-Control'] = [`public, max-age=${IMAGE_CACHE_MAX_AGE}`]
       callback({ responseHeaders: headers })
+    }
+  )
+
+  // Covers are loaded two ways: plain <img>s, and crossOrigin ones whose
+  // pixels get sampled for palettes. Only the second kind sends Origin, and the
+  // API answers `Vary: Origin`, so each kind missed the other's cached copy and
+  // went back to the server (a 304 per cover, several per skip). Without the
+  // header both use one copy; the API answers `Access-Control-Allow-Origin: *`
+  // then, which is what the sampling needs. This has to change the request: by
+  // the time onHeadersReceived could drop Vary, the cache has its own copy.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: ['https://juicewrldapi.com/*'], types: ['image'] },
+    (details, callback) => {
+      const headers = details.requestHeaders
+      for (const k of Object.keys(headers)) if (k.toLowerCase() === 'origin') delete headers[k]
+      callback({ requestHeaders: headers })
     }
   )
 

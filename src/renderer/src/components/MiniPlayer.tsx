@@ -27,6 +27,7 @@ import { formatDuration } from '../lib/format'
 import { parseLrc, getCurrentLineIndex, isLrcFormat, splitAdLibs, ADLIB_OPACITY } from '../lib/lyrics'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { ProgressiveCover } from './ProgressiveCover'
+import { playingCover } from '../lib/playingCover'
 import AmbientBackdrop from './AmbientBackdrop'
 import ErrorBoundary from './ErrorBoundary'
 import WaveformSeek from './WaveformSeek'
@@ -490,9 +491,10 @@ export default function MiniPlayer(): JSX.Element {
   // ── Display values ────────────────────────────────────────────────────────
   const title = fm ? (radioFmNowPlaying?.title || '999 FM') : (currentTrack?.title || 'Nothing playing')
   const artist = fm ? (radioFmNowPlaying?.artist ?? '') : (currentTrack?.artist ?? '')
+  const offlineTracks = useStore((s) => s.offlineTracks)
   const artSrc = fm
     ? (radioFmMatchedSong?.imageUrl ?? null)
-    : (currentTrackFull?.albumArt ?? currentTrack?.imageUrl ?? null)
+    : playingCover(currentTrackFull, currentTrack, offlineTracks)
   const [artError, setArtError] = useState(false)
   useEffect(() => { setArtError(false) }, [artSrc])
 

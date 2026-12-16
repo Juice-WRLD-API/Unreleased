@@ -31,6 +31,7 @@ function mount(initialProps) {
     if (name === '../lib/juicewrldApi') return {
       smallCoverUrl: (url) => variant(url, 128),
       sizedCoverUrl: variant,
+      coverCrossOrigin: () => undefined,
       fullCoverUrl: (url) => variant(url, 1024),
     }
     if (name === '../lib/loadedImages') return loadedImages.exports

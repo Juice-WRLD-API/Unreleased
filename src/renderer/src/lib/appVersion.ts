@@ -43,6 +43,8 @@ const CACHE_MS = 5 * 60 * 1000
 // dev server, Electron, offline, or a host that answers unknown paths with
 // index.html - in which case the caller falls back to GitHub alone.
 async function fetchDeployedCommit(signal?: AbortSignal): Promise<string | null> {
+  // The desktop app is opened from disk: there is no site behind it to ask.
+  if (window.location.protocol === 'file:') return null
   try {
     const res = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store', signal })
     if (!res.ok) return null

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useStore, useStorePick } from '../store/useStore'
 import { buildImageUrl, smallCoverUrl } from './juicewrldApi'
+import { playingCover } from './playingCover'
 import { getFont } from './fonts'
 import { useCustomFonts } from '../hooks/useCustomFonts'
 import { getSkin, SKIN_OPTIONAL_VAR_KEYS, type Skin } from './skins'
@@ -282,7 +283,7 @@ export function useThemeEffects(): void {
   // repaints the skin a lot sooner after a track change.
   const songArt = useStore((s) =>
     skin.dynamic
-      ? smallCoverUrl(buildImageUrl(s.currentTrackFull?.albumArt ?? s.currentTrack?.imageUrl ?? null)) ?? null
+      ? smallCoverUrl(buildImageUrl(playingCover(s.currentTrackFull, s.currentTrack, s.offlineTracks))) ?? null
       : null,
   )
 

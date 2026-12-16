@@ -29,7 +29,8 @@ import { eventToCombo, resolveAction, getAction, effectiveGlobalBinding, comboTo
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
 import { useHostSound } from '../lib/partyEq'
-import { apiFetch, fullCoverUrl, smallCoverUrl, JWApiSong, fileStem, apiFileIdToRef } from '../lib/juicewrldApi'
+import { coverCrossOrigin, forgetSongById, fullCoverUrl, getSongById, smallCoverUrl, fileStem, apiFileIdToRef } from '../lib/juicewrldApi'
+import { offlineCoverUrl, playingCover } from '../lib/playingCover'
 import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
@@ -258,7 +259,7 @@ export function getAudioTrackId(): string | null { return _getAudioTrackId?.() ?
 // within a bounded time instead of staying stale for the rest of the session.
 const LYRICS_CACHE_TTL_MS = 2 * 60 * 1000
 const lyricsCache = new Map<number, { lyrics: string | null; syncedLyrics: string | null; ts: number }>()
-export function invalidateLyricsCache(songId: number): void { lyricsCache.delete(songId) }
+export function invalidateLyricsCache(songId: number): void { lyricsCache.delete(songId); forgetSongById(songId) }
 
 // `audio.src` reads back the browser-normalized URL, so a raw string with
 // spaces or non-ASCII characters never compares equal to what was assigned.
@@ -822,10 +823,7 @@ export default function Player(): JSX.Element {
     // A downloaded song's cover is saved to disk alongside its audio - use that
     // copy so the (possibly personalized) art shows with no network, as long
     // as it was saved from the cover this track currently resolves to.
-    const offlineCover = useStore.getState().offlineTracks[currentTrack.id]
-    const localArt = offlineCover?.localImagePath && offlineCover.coverSourceUrl === currentTrack.imageUrl
-      ? toFileUrl(offlineCover.localImagePath)
-      : null
+    const localArt = offlineCoverUrl(currentTrack, useStore.getState().offlineTracks)
     const synthetic: FullTrack = {
       ...currentTrack,
       albumArt: localArt ?? currentTrack.imageUrl ?? null,
@@ -866,7 +864,7 @@ export default function Player(): JSX.Element {
           // otherwise.
           setCurrentTrackFull({ ...synthetic, lyricsPending: true })
         }
-        apiFetch<JWApiSong>(`/songs/${songId}/`)
+        getSongById(songId)
           .then((song) => {
             const syncedLyrics = song.synced_lyrics || null
             const lyrics = song.lyrics || null
@@ -1746,7 +1744,8 @@ export default function Player(): JSX.Element {
     // Only pass HTTP URLs to MediaMetadata — data URIs crash Windows media transport
     // The browser fetches artwork itself, so a raw /files/download/ cover would
     // pull the whole original (often several MB) - cap it like every other cover.
-    const artSrc = rawArt?.startsWith('http') ? fullCoverUrl(rawArt) : undefined
+    // A downloaded song's cover is a local file, so it shows the API's instead.
+    const artSrc = fullCoverUrl([rawArt, radioFmActive ? null : currentTrack?.imageUrl].find((u) => u?.startsWith('http')))
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
       artist,
@@ -2591,20 +2590,22 @@ export default function Player(): JSX.Element {
 
   // Cover art error state — reset when the track or its cover changes (an
   // offline copy can give way to the API's, or the other way round)
-  const coverArt = currentTrackFull?.albumArt ?? currentTrack?.imageUrl
+  const offlineTracks = useStore((s) => s.offlineTracks)
+  const coverArt = playingCover(currentTrackFull, currentTrack, offlineTracks)
   const [coverArtError, setCoverArtError] = useState(false)
   useEffect(() => { setCoverArtError(false) }, [currentTrack?.id, coverArt])
   // Warm the next and previous songs' covers (the small copy CoverFade tries
   // first), so skipping either way finds the art in the cache.
   const coverWarm = useRef<HTMLImageElement[]>([])
-  const nextCover = queue[queueIndex + 1]?.imageUrl
-  const prevCover = queueIndex > 0 ? queue[queueIndex - 1]?.imageUrl : undefined
+  const nextCover = playingCover(null, queue[queueIndex + 1], offlineTracks)
+  const prevCover = playingCover(null, queueIndex > 0 ? queue[queueIndex - 1] : null, offlineTracks)
   useEffect(() => {
     coverWarm.current = [nextCover, prevCover].flatMap((u) => {
       const url = smallCoverUrl(u)
       if (!url) return []
       const img = new Image()
       img.decoding = 'async'
+      img.crossOrigin = coverCrossOrigin(url) ?? null
       img.src = url
       return [img]
     })

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.191** · updated 2026-12-15. Bump the version and date whenever you
+**Version 1.196** · updated 2026-12-16. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -31,7 +31,7 @@ checkout as a sibling.
 | `music-player-ios/` | iOS build (Capacitor, needs macOS + Xcode to build) | `ios` |
 | `music-player-beta/` | Beta-only features held back from stable (Session Maker) | `beta` line; check `git branch --show-current` |
 | `unreleased-cli/` | The site terminal as a command-line shell (npm + Ubuntu PPA) | `Juice-WRLD-API/unreleased-cli` |
-| `jwa-mcp/` | MCP server exposing the API as ~29 tools (stdio + HTTP) | `Juice-WRLD-API/jwa-mcp` |
+| `jwa-mcp/` | MCP server exposing the API as 37 tools (21 read-only; write and admin off by default) (stdio + HTTP) | `Juice-WRLD-API/jwa-mcp` |
 | `jwa-cdn-node/` | Desktop node for the distributed P2P CDN (Python, WebRTC). Has its own `AGENTS.md`, read it | `Juice-WRLD-API/jwa-cdn-node` |
 | `jwa-whisper/` | "WRLD Sync": generates synced lyrics with local Whisper | `Juice-WRLD-API/juicewrldapi-whisper` |
 | `support-bot/` | The Discord support bot (`run_bot.py`) plus the Django service that answers for it on a local model server, with help search and bug/suggestion tickets. Reaches the API only over HTTP, never the backend's database. Has its own `AGENTS.md` | `saint/support-bot` on git.tiddiebar.org |
@@ -105,7 +105,7 @@ docs and the server disagree, the backend code in `backend/` wins.
   `403 Forbidden` on plain reads such as `/songs/{id}/`. curl and browsers are fine.
 - **`next`/`previous` links come back as `http://`**, not https. Rebuild them
   from your own base, or follow only the `page` number.
-- **`/eras/` is paginated** (`{count, next, previous, results}`, 34 eras, 20 per
+- **`/eras/` is paginated** (`{count, next, previous, results}`, 22 eras on 2026-12-16, 20 per
   page).
 - **`/songs/?ids=` filters by `public_id`** and returns the normal JSON page. It
   is not CSV, takes no internal ids and has no 250 cap. There is no way to
@@ -360,6 +360,10 @@ public list has it. Edit album (same menus, administrators) opens the
 Albums admin editor on that album through `requestAlbumEdit` (taken once
 on mount), and its Back returns to the album page. Saves and deletes from
 the editor are laid over the public lists too, until the cache catches up.
+An album group shares one `play_count`: each row keeps its own share and
+every read adds up the group (backend `juicewrld/album_plays.py`), a PATCH of
+`play_count` sets the group total, and `/plays/stats/` lists defaults only.
+Send `play_count` only when the editor changed it.
 
 **Files inside Tracker.** The Tracker `files` tab embeds `ApiFilesView`.
 Folder changes there must not call `history.pushState`; `useApiFilesBrowse`'s
@@ -380,7 +384,11 @@ only tags `mp3`, `m4a`, `flac`, `opus`, `wav`, `aiff` and `aif`.
 **Community edits.** Home → Tools → Submit a remix or edit
 (`CommunityEditSubmitModal`, `lib/communityEditsApi.ts`, terminal `remix`,
 backend `docs/23-community-edits.md`). Approving files it in the `community` channel
-(never primary) at `Remixes & Edits/Community-Made/<uuid>/<title>.<ext>`. The dialog sends the
+(never primary) at `<Type>/<Era>/<title> by <name>.<ext>` (`KIND_FOLDERS` in the backend's
+`community_edits.py`: Remixes, Session Edits, Stem Edits, Other Edits; the era of the picked song,
+else `Unknown Era`; ` (2)` when the name is taken). Edits approved before 2026-12-16 stay under
+`Remixes & Edits/Community-Made/<uuid>/`. Kinds: `remix`, `session_edit` (the song made longer from
+its own session), `stem_edit` (a new song from the stems of one or more sessions), `other`. The dialog sends the
 file's SHA-256 to `check/` before uploading, and the server fingerprints the
 upload and answers 409 with a `match` (`target` file, song or pending) when
 it is too similar. Against other edits and every audio file in Files except
@@ -783,6 +791,28 @@ its search (`TrackerBeats`, `lib/beatIndex.ts`). To run a search from
 anywhere, call `openTrackerSearch` (`lib/trackerNav.ts`), which also works
 from Song info's pop-out. Terminal: `tracker <query>` (not `search`, a chat
 slash command), `beats [query]`.
+
+**Lyric annotations.** Notes on one to four lyric lines (backend
+`library/annotations.py`, `docs/32-lyric-annotations.md`; client
+`lib/annotationsApi.ts`, `lib/annotationAnchors.ts`, state
+`hooks/useSongAnnotations.ts`, UI `components/LyricAnnotations.tsx`, admin tab
+`annotations` "Lyric notes"; terminal `annotations`, `annotate`,
+`annotation`). A note is tied to its lines' text, not their index:
+`placeAnnotations` finds `anchor_text` in the lines `lyricLinesOf` gives
+(synced line texts, else the plain lines), nearest `anchor_index` when it
+repeats, and a note whose text is gone is "detached" (listed, not marked).
+Index lines with `lyricLinesOf` everywhere, including when writing a note, or
+`anchor_index` drifts. Marks show in `LyricsDisplay` (not compact, not over
+999 FM) and in `AnnotatedLyrics`, which is what `SongLyrics` in
+`SongDetails.tsx` draws, so the song page shows the synced lines when there
+are any. WRLD's classic lyric lists (app, web desktop and web phones) show no
+marks, only a note button on the line being sung (`SungLineNote` with
+`usePlacedAnnotations` / `notesOnLine`); the iJWA lyric styles stay clean. In `LyricsDisplay` the
+underline goes on a span around the words, never on the line's box, or it
+runs on under the background lines inside it; a note on a background line
+gets its mark through `BackingLyricLines`' `extra`. Untrusted authors' notes,
+and their edits to reviewed notes, wait for review and count toward the
+open-editing pending cap and submitter stats. Votes are optimistic.
 
 **Song page extras.** Five blocks on the track page and Song info (backend
 `juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
@@ -1203,6 +1233,35 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-16: A backend test made its Community channel with `root_dirname='community'`,
+  but channel folders must match `^comp[A-Za-z0-9_]*$` (`juicewrld/channels.py`), so
+  `channel_root` quietly fell back to the primary channel's folder and the test checked
+  nothing about where the file went (it failed once paths stopped being unique). Give
+  test channels a `comp…` folder name (`comp_community`).
+
+- 2026-12-16: Days of rollout shipped with "Django tests not run" because the
+  backend checkout has no settings or venv. They do run on this machine: copy
+  the tracked and new files to a scratch folder, make a venv there (Python 3.14
+  works; leave out psycopg2, whisper and stable-ts), and write a small
+  `juicewrldapi/settings.py` in the copy: in-memory SQLite, locmem cache,
+  in-memory channel layer, `ADMIN_ENABLED`, every app including `similarity`
+  and `expansion`, and `accounts.auth_tokens.TokenAuthentication` as the
+  default (check `accounts.E001` refuses DRF's own). Then `check`,
+  `makemigrations <app> --check --dry-run` and `test` all work. Never copy a
+  server's settings file for this: it holds secrets.
+
+- 2026-12-16: One skip sent about ten cover requests. The API answers images
+  with `Vary: Origin`, and only `crossOrigin` loads (palette and contrast
+  sampling) send an Origin, so each kind of load missed the other's cached
+  copy and cost a 304. Covers now take `crossOrigin={coverCrossOrigin(src)}`,
+  and `main.js` drops Origin from image requests; editing response headers in
+  `onHeadersReceived` doesn't work for this, the disk cache keeps the original
+  ones. Get the playing song's cover from `playingCover`
+  (`lib/playingCover.ts`), never `currentTrackFull?.albumArt ??
+  currentTrack?.imageUrl`: the first is empty for a moment on every song
+  change, which loaded the API's cover before a downloaded song's own copy.
+  `web` still pays the 304s: the Origin part there needs the backend.
 
 - 2026-12-15: Web's `index.html` now writes its CSP from an inline script
   (so it can add the Developer API servers) instead of a `<meta>` tag. The

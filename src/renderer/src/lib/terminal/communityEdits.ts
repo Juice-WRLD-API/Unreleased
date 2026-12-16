@@ -20,7 +20,7 @@ import { asJson, confirmAction, fail, idArg, oneLine, parseArgs, table, type Ter
 // already has is named with --open to go there. queue/counts/approve/reject/
 // reverse are for managers of the primary channel and admins.
 const SUBS = ['ls', 'show', 'submit', 'check', 'withdraw', 'audio', 'open', 'queue', 'counts', 'approve', 'reject', 'reverse']
-const USAGE = 'remix [ls [status]] · show <id> · submit [--title t] [--kind remix|stem_edit|other] [--song s] [--note n] [--open] · check [--open] · withdraw <id> · audio <id> · open <id> · queue [status] · counts · approve <id> [note] · reject <id> [note] · reverse <id>   (--limit n --offset n)'
+const USAGE = 'remix [ls [status]] · show <id> · submit [--title t] [--kind remix|session_edit|stem_edit|other] [--song s] [--note n] [--open] · check [--open] · withdraw <id> · audio <id> · open <id> · queue [status] · counts · approve <id> [note] · reject <id> [note] · reverse <id>   (--limit n --offset n)'
 
 const signedIn = (): void => { if (!useStore.getState().account) fail('sign in first (login)') }
 
@@ -33,7 +33,7 @@ function statusArg(word: string | undefined, fallback: CommunityEditStatus | und
 function kindArg(word: string | undefined): CommunityEditKind {
   if (!word) return 'remix'
   const w = word.toLowerCase().replace('-', '_')
-  return COMMUNITY_EDIT_KINDS.find((k) => k.id.startsWith(w))?.id ?? fail('--kind must be remix, stem_edit or other')
+  return COMMUNITY_EDIT_KINDS.find((k) => k.id.startsWith(w))?.id ?? fail('--kind must be remix, session_edit, stem_edit or other')
 }
 
 function numberFlag(value: string | undefined, name: string): number | undefined {
@@ -177,7 +177,7 @@ const remixCommand: TermCommand = {
       ctx.print(`edit #${id} ${e.status}: ${e.title}${e.comp_path ? ` · filed at ${e.comp_channel ?? '?'}:${e.comp_path}` : ''}`, 'ok')
     } else if (sub === 'reverse') {
       const id = idArg(rest[0], 'remix reverse <id>')
-      if (!confirmAction(ctx, `Take back edit #${id}? It is taken out of Files (Remixes & Edits/Community-Made).`, bool.has('y'))) return
+      if (!confirmAction(ctx, `Take back edit #${id}? It is taken out of Files (Community channel).`, bool.has('y'))) return
       const e = await adminReverseCommunityEdit(id)
       ctx.print(`edit #${id} reversed: ${e.title}`, 'ok')
     } else fail(`usage: ${USAGE}`)

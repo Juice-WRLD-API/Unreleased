@@ -9,6 +9,7 @@ import type { Track, FullTrack } from '../types'
 import type { RadioTrack, RadioVote } from '../lib/radioLive'
 import { buildImageUrl, getSongById, songToTrack, smallCoverUrl } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
+import { playingCover } from '../lib/playingCover'
 import * as userApi from '../lib/userApi'
 import { getActiveRadioClient } from '../lib/radioSocketService'
 import { searchRadioLibrary } from '../lib/radioLibrary'
@@ -38,9 +39,10 @@ export function useWrldArt(
   currentTrackFull: FullTrack | null,
   currentTrack: Track | null,
 ): { artSrc: string | null; artError: boolean; setArtError: (v: boolean) => void; coverSongId: number | null } {
+  const offlineTracks = useStore((s) => s.offlineTracks)
   const artSrc = radioFmActive
     ? (radioFmMatchedSong?.imageUrl ?? buildImageUrl(radioFmNowPlaying?.image_url) ?? null)
-    : (buildImageUrl(currentTrackFull?.albumArt ?? currentTrack?.imageUrl ?? null) ?? null)
+    : (buildImageUrl(playingCover(currentTrackFull, currentTrack, offlineTracks)) ?? null)
 
   const [artError, setArtError] = useState(false)
   useEffect(() => { setArtError(false) }, [artSrc])

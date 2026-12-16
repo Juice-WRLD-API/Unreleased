@@ -396,9 +396,15 @@ const SONG_BY_ID_TTL_MS = 60_000
 const songByIdCache = new Map<number, { promise: Promise<JWApiSong>; ts: number }>()
 
 export function getSongById(id: number, signal?: AbortSignal): Promise<JWApiSong> {
-  // A cancellable lookup skips the shared cache: aborting it must not fail the
-  // same promise for another caller.
-  if (signal) return apiFetch<JWApiSong>(`/songs/${id}/`, {}, signal)
+  // A cancelled caller stops waiting; the request itself runs on, since
+  // another caller may be waiting on the same one.
+  return untilAborted(sharedSongById(id), signal)
+}
+
+/** Drops the held copy after an edit, so the next lookup asks the server. */
+export function forgetSongById(id: number): void { songByIdCache.delete(id) }
+
+function sharedSongById(id: number): Promise<JWApiSong> {
   const now = Date.now()
   const cached = songByIdCache.get(id)
   if (cached && now - cached.ts < SONG_BY_ID_TTL_MS) return cached.promise
@@ -661,6 +667,16 @@ export function fullCoverUrl(url: string | null | undefined): string | undefined
   } catch {
     return url
   }
+}
+
+/** `crossOrigin` for an <img> showing a cover. The palette and contrast
+ *  samplers have to load covers with it (or the canvas can't be read), and the
+ *  browser holds the two kinds of load apart, so a cover drawn without it was
+ *  fetched a second time for sampling. Only for URLs known to send CORS
+ *  headers: the API's file routes and covers saved on disk. The site's own
+ *  /assets/ images don't, and would fail to load. */
+export function coverCrossOrigin(url: string | null | undefined): 'anonymous' | undefined {
+  return url && (url.startsWith('local-media:') || /\/files\/(?:cover-art|download|image-thumbnail)\//.test(url)) ? 'anonymous' : undefined
 }
 
 /** True when `url` has a cheaper degraded variant worth loading first - the

@@ -4,6 +4,7 @@ import { VISUALIZERS, needsWebGL, type Visualizer } from '../lib/viz'
 import { getAnalysisTap } from '../lib/audioEffects'
 import { acquireWrldEngine, ownsWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
 import { smallCoverUrl } from '../lib/juicewrldApi'
+import { playingCover } from '../lib/playingCover'
 import { ERA_PALETTES } from '../lib/eraPalettes'
 import { eraAssetPath } from '../desktop/artColors'
 import { useStore } from '../store/useStore'
@@ -37,7 +38,7 @@ export default function WrldSkinBackdrop(): JSX.Element {
   const isPlaying = useStore((s) => s.isPlaying || s.radioFmActive)
   const art = useStore((s) => (s.radioFmActive
     ? s.radioFmMatchedSong?.imageUrl
-    : (s.currentTrackFull?.albumArt ?? s.currentTrack?.imageUrl)) || null)
+    : playingCover(s.currentTrackFull, s.currentTrack, s.offlineTracks)) || null)
   const { activeMode, vizQuality, vizUseArtwork, vizBoost } = useVizStore(useShallow((s) => ({
     activeMode: s.activeMode,
     vizQuality: s.vizQuality,

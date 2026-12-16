@@ -605,7 +605,7 @@ export default function HomeView(): JSX.Element {
                     <ShortcutCard
                       icon={<FileAudio size={18} className="text-accent" />}
                       title="Submit a remix or edit"
-                      subtitle="Share your remix or stem edit in Files"
+                      subtitle="Share your remix, session edit or stem edit in Files"
                       onClick={() => useStore.getState().openCommunityEditSubmit()}
                     />
                     <ShortcutCard

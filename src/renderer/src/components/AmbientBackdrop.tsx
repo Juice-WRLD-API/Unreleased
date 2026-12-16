@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStorePick } from '../store/useStore'
 import { smallCoverUrl, fullCoverUrl } from '../lib/juicewrldApi'
+import { playingCover } from '../lib/playingCover'
 import { FallbackImg } from './ProgressiveCover'
 
 const FADE_MS = 900
@@ -18,11 +19,11 @@ type Layer = { id: number; src: string; shown: boolean }
 // are dropped when that fade ends. Blurred this far, the small cover is all
 // it needs.
 export default function AmbientBackdrop(): JSX.Element {
-  const { currentTrack, currentTrackFull, radioFmActive, radioFmMatchedSong } =
-    useStorePick('currentTrack', 'currentTrackFull', 'radioFmActive', 'radioFmMatchedSong')
+  const { currentTrack, currentTrackFull, offlineTracks, radioFmActive, radioFmMatchedSong } =
+    useStorePick('currentTrack', 'currentTrackFull', 'offlineTracks', 'radioFmActive', 'radioFmMatchedSong')
   const art = (radioFmActive
     ? radioFmMatchedSong?.imageUrl
-    : (currentTrackFull?.albumArt ?? currentTrack?.imageUrl)) || null
+    : playingCover(currentTrackFull, currentTrack, offlineTracks)) || null
 
   const [layers, setLayers] = useState<Layer[]>([])
   const nextId = useRef(0)
