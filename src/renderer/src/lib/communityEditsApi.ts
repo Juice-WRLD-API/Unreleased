@@ -1,7 +1,7 @@
 // Community remixes and edits (backend docs/23-community-edits.md). Anyone
 // signed in can send one in; managers of the primary channel and admins
 // approve it into the community channel in Files, at
-// Remixes & Edits/Community-Made/<uuid>/<title>.<ext>.
+// <Type>/<Era>/<title> by <name>.<ext>.
 //
 // The server turns away a file that is too much like one it already has (409)
 // and says which one, so the app can send the user there instead.
@@ -14,11 +14,13 @@ const ADMIN_BASE = routeUrl('/accounts/admin/community-edits')
 
 export type CommunityEditStatus = 'pending' | 'approved' | 'rejected' | 'reversed'
 export const COMMUNITY_EDIT_STATUSES: CommunityEditStatus[] = ['pending', 'approved', 'rejected', 'reversed']
-export type CommunityEditKind = 'remix' | 'stem_edit' | 'other'
-export const COMMUNITY_EDIT_KINDS: { id: CommunityEditKind; label: string }[] = [
-  { id: 'remix', label: 'Remix' },
-  { id: 'stem_edit', label: 'Stem edit' },
-  { id: 'other', label: 'Other edit' },
+export type CommunityEditKind = 'remix' | 'session_edit' | 'stem_edit' | 'other'
+/** `hint` is the one line the submit dialog shows under the picked kind. */
+export const COMMUNITY_EDIT_KINDS: { id: CommunityEditKind; label: string; hint: string }[] = [
+  { id: 'remix', label: 'Remix', hint: "Juice's vocals over a new beat or production." },
+  { id: 'session_edit', label: 'Session edit', hint: 'The song made longer from its own session.' },
+  { id: 'stem_edit', label: 'Stem edit', hint: 'A new song put together from the stems of one or more sessions.' },
+  { id: 'other', label: 'Other edit', hint: 'Anything else: slowed, sped up, mashups, fixes.' },
 ]
 
 export interface CommunityEdit {

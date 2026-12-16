@@ -26,8 +26,8 @@ const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
 
 // Admin → Remixes & edits: what people sent in (GET admin/community-edits/).
 // Reviewers are managers of the primary channel and administrators. Approving
-// adds the file to the community channel in Files under
-// Remixes & Edits/Community-Made/, and Reverse
+// adds the file to the community channel in Files at
+// <Type>/<Era>/<title> by <name>.<ext>, and Reverse
 // takes that upload back. Duplicates never get here: the server turns them
 // away on submit. `onCountsChanged` refreshes the nav badge after a review.
 export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged: () => void }): JSX.Element {
@@ -110,7 +110,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   }
 
   const reverse = async (edit: CommunityEdit): Promise<void> => {
-    if (!confirm('Take back this approval? The file is taken out of Files (Remixes & Edits/Community-Made).')) return
+    if (!confirm('Take back this approval? The file is taken out of Files (Community channel).')) return
     setActionId(edit.id)
     try {
       applyUpdate(await adminReverseCommunityEdit(edit.id))
@@ -126,7 +126,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
     <QueuePage
       scrollRef={pageRef}
       title="Remixes & edits"
-      description="Remixes, stems and edits people sent in. Approving files them in the Community channel under Remixes & Edits/Community-Made."
+      description="Remixes, stems and edits people sent in. Approving files them in the Community channel by type and era, as “title by name”."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
         <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
@@ -197,7 +197,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
                   busy={actionId === s.id}
                   onReject={() => void review(s, 'reject')}
                   onApprove={() => void review(s, 'approve')}
-                  approveTitle="Adds it to the Community channel in Files, under Remixes & Edits/Community-Made."
+                  approveTitle="Adds it to the Community channel in Files, under its type and era."
                 />
               ) : (
                 <div className="flex items-center gap-3">

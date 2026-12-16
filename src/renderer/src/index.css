@@ -1115,6 +1115,18 @@ input[type='range']:active::-moz-range-thumb {
   }
 }
 
+/* The cover tint washed over the top of an album or song page. It fades out
+   at the sides as well as the bottom: a hard edge where the view starts showed
+   as a darker frame around the docked sidebar's rounded corners. */
+.cover-wash {
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent),
+    linear-gradient(to right, transparent, #000 160px, #000 calc(100% - 160px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000, transparent),
+    linear-gradient(to right, transparent, #000 160px, #000 calc(100% - 160px), transparent);
+  mask-composite: intersect;
+}
+
 /* ─── Glass chrome ────────────────────────────────────────────────────────────
    The iOS 26 / Apple Music look, on every skin and at every width (phones
    included, since 2026-11-13): chrome floats as rounded panes

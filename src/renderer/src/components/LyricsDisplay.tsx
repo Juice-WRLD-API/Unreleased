@@ -8,6 +8,10 @@ import { isDonorStreamUrl } from '../lib/donorPlayback'
 import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
 import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
+import { AnnotationMarker, AnnotationPopover, annotatedLineStyle } from './LyricAnnotations'
+import { useSongAnnotations } from '../hooks/useSongAnnotations'
+import { lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
+import type { LyricAnnotation } from '../lib/annotationsApi'
 
 interface LyricsDisplayProps {
   /** Playback-clock source for synced-line highlighting. Defaults to the live
@@ -56,6 +60,29 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
     if (rawLyrics && isSynced) return parseLrc(rawLyrics)
     return []
   }, [rawLyrics, isSynced])
+
+  // Lyric annotations (docs/32-lyric-annotations.md) on the playing song's
+  // lines. Not over 999 FM's lyrics or in the mini player.
+  const annotationSongId = !override && !compact && currentTrackFull ? trackIdToSongId(currentTrackFull.id) : null
+  const { notes: annotations } = useSongAnnotations(annotationSongId)
+  const placed = useMemo(
+    () => (annotations.length ? placeAnnotations(lyricLinesOf(lyrics, syncedLyrics), annotations) : null),
+    [annotations, lyrics, syncedLyrics],
+  )
+  const [openNotes, setOpenNotes] = useState<{ ids: number[]; rect: DOMRect } | null>(null)
+  useEffect(() => { setOpenNotes(null) }, [annotationSongId])
+  const popNotes = openNotes
+    ? openNotes.ids.map((id) => annotations.find((n) => n.id === id)).filter((n): n is LyricAnnotation => !!n)
+    : []
+  const notesPopover = popNotes.length > 0 && openNotes
+    ? <AnnotationPopover notes={popNotes} anchor={openNotes.rect} onClose={() => setOpenNotes(null)} />
+    : null
+  const marker = (i: number, size: number): JSX.Element | null => {
+    const starting = placed?.byStart.get(i)
+    return starting
+      ? <AnnotationMarker notes={starting} size={size} onOpen={(rect) => setOpenNotes({ ids: starting.map((n) => n.id), rect })} />
+      : null
+  }
 
   // Driven by requestAnimationFrame against the LIVE audio.currentTime rather
   // than the Zustand-stored value (which only updates on the native
@@ -191,17 +218,22 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
               className="lyric-line leading-snug cursor-pointer font-bold"
               style={lineStyle}
             >
-              {line.words ? (
-                <WordLyricLine words={line.words} active={isActive} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} />
-              ) : splitAdLibs(line.text).map((seg, si) => (
-                <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
-                  {splitColorWords(seg.text).map((cseg, ci) => (
-                    cseg.color
-                      ? <span key={ci} style={{ color: cseg.color }}>{cseg.text}</span>
-                      : cseg.text
-                  ))}
-                </span>
-              ))}
+              {/* The underline goes on the words alone: on the line's own box it
+                  would run on under the background lines below. */}
+              <span style={annotatedLineStyle(placed?.byLine.get(i))}>
+                {line.words ? (
+                  <WordLyricLine words={line.words} active={isActive} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} />
+                ) : splitAdLibs(line.text).map((seg, si) => (
+                  <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
+                    {splitColorWords(seg.text).map((cseg, ci) => (
+                      cseg.color
+                        ? <span key={ci} style={{ color: cseg.color }}>{cseg.text}</span>
+                        : cseg.text
+                    ))}
+                  </span>
+                ))}
+              </span>
+              {marker(i, Math.round(14 * lyricsScale))}
               <BackingLyricLines
                 lines={syncedLines}
                 backing={line.backing}
@@ -209,12 +241,14 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
                 getTime={getTime ?? getAudioCurrentTime}
                 offset={lyricsOffset}
                 onSeek={onSeek ?? seekAudio}
+                extra={(b) => marker(b, Math.round(11 * lyricsScale))}
               />
             </div>
           )
         })}
         <div className="h-32" />
         {downloadMenu}
+        {notesPopover}
       </div>
     )
   }
@@ -235,10 +269,24 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
           textAlign: lyricsAlign,
         }}
       >
-        {splitAdLibs(rawLyrics).map((seg, si) => (
+        {placed && placed.byLine.size > 0 ? (
+          // Line by line, so annotated lines can be marked.
+          rawLyrics.split(/\r?\n/).map((line, li, all) => (
+            <span key={li}>
+              <span style={annotatedLineStyle(placed.byLine.get(li))}>
+                {splitAdLibs(line).map((seg, si) => (
+                  <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
+                ))}
+              </span>
+              {marker(li, Math.round(12 * lyricsScale))}
+              {li < all.length - 1 ? '\n' : null}
+            </span>
+          ))
+        ) : splitAdLibs(rawLyrics).map((seg, si) => (
           <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
         ))}
       </pre>
+      {notesPopover}
     </div>
   )
 })

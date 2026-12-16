@@ -37,6 +37,7 @@ import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
+import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
 import PersonSuggestionsTab from './PersonSuggestionsTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
@@ -131,7 +132,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -192,7 +193,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'snippet-fixes' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'annotations' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'snippet-fixes' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -360,6 +361,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('song-links') && canReviewCoverArt && (
           <div className={tab === 'song-links' ? 'h-full' : 'hidden'}>
             <SongLinksAdminTab />
+          </div>
+        )}
+        {visited.has('annotations') && canReviewCoverArt && (
+          <div className={tab === 'annotations' ? 'h-full' : 'hidden'}>
+            <LyricAnnotationsAdminTab />
           </div>
         )}
         {visited.has('person-fixes') && canReviewCoverArt && (

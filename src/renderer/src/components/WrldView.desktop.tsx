@@ -8,6 +8,8 @@ import { lazyOverlay } from '../lib/lazyView'
 import { ModalOverlay, LockToggle } from './Modal'
 import CoverEditor from './CoverEditor'
 import { useStore, useStorePick } from '../store/useStore'
+import { SungLineNote } from './LyricAnnotations'
+import { notesOnLine, usePlacedAnnotations } from '../hooks/useSongAnnotations'
 import { useShallow } from 'zustand/react/shallow'
 import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
@@ -2137,6 +2139,12 @@ const LyricsPanel = memo(function LyricsPanel({
       : -1
   )
   const lineIdxRef = useRef(currentLineIdx)
+
+  // Lyric notes (docs/32-lyric-annotations.md): a button on the sung line only.
+  // Not over 999 FM's lyrics, which aren't the playing song's.
+  const noteSongId = !radioFmActive && currentTrack && isSynced ? userApi.trackIdToSongId(currentTrack.id) : null
+  const lineTexts = useMemo(() => syncedLines.map((l) => l.text), [syncedLines])
+  const placedNotes = usePlacedAnnotations(noteSongId, lineTexts)
   // Half the list's height, measured below. 0 while the list isn't on screen: an iJWA style is
   // drawing instead, or WRLD's layout is hidden (the Widgets layout, or the phone layout on a
   // wide window), and then nothing follows the song here.
@@ -2401,6 +2409,9 @@ const LyricsPanel = memo(function LyricsPanel({
                     ))}
                   </span>
                 ))}
+                {placedNotes && (
+                  <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />
+                )}
                 <BackingLyricLines
                   lines={syncedLines}
                   backing={line.backing}

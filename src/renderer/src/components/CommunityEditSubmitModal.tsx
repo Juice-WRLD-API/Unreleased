@@ -265,6 +265,9 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
                         </button>
                       ))}
                     </div>
+                    <p className="-mt-1 px-1 text-[11px] text-text-muted">
+                      {COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.hint}
+                    </p>
                     <SongPicker value={song} onChange={setSong} />
                     <div>
                       <textarea
@@ -283,7 +286,7 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
                 <p className="text-[11px] text-text-muted leading-relaxed">
                   MP3, M4A, FLAC, WAV, Ogg, Opus or AIFF, up to 95 MB, 10 seconds to 20 minutes. Files that sound too
                   much like one we have are turned away. A manager reviews it before it shows up in Files, in the
-                  Community channel under Remixes &amp; Edits → Community-Made.
+                  Community channel under its type and era, named “title by you”.
                 </p>
 
                 {error && (

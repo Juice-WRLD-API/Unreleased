@@ -488,8 +488,8 @@ export default function AlbumsView(): JSX.Element {
         {/* Artwork tint behind the header, the way Apple Music washes the
             page top in the cover's colors. */}
         {album && coverOf(album) && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
-            <img src={coverOf(album)} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+          <div className="cover-wash pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
+            <img src={coverOf(album)} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
           </div>
         )}
         <div ref={contentRef} className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1400px] mx-auto">

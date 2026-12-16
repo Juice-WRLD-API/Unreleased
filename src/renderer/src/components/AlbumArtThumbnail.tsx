@@ -1,7 +1,7 @@
 import { Music2 } from 'lucide-react'
 import { useState } from 'react'
 import { Track } from '../types'
-import { fullCoverUrl, smallCoverUrl, sizedCoverUrl } from '../lib/juicewrldApi'
+import { coverCrossOrigin, fullCoverUrl, smallCoverUrl, sizedCoverUrl } from '../lib/juicewrldApi'
 import { imageLoadAttrs, markImageLoaded } from '../lib/loadedImages'
 
 interface Props {
@@ -58,6 +58,7 @@ function Thumbnail({ track, size = 40, className = '', fill = false, eager = fal
       <img
         // Each fallback gets a fresh image element and loading lifecycle.
         key={src}
+        crossOrigin={coverCrossOrigin(src)}
         // Row thumbnails draw at 56px or less, so the API's degraded 128px
         // cover is more than enough resolution even on a 2x display - and it's
         // ~300x smaller than the original, which is what makes a long list of

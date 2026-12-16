@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, memo, useCallback, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useMemo, memo, useCallback, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Music, Radio, Search, SkipForward, ThumbsUp, ThumbsDown, X, ChevronDown, Play, Pause,
@@ -10,6 +10,8 @@ import { toggleDevicesPanel } from '../store/devicesStore'
 import { useDevicesAvailable, useElsewhereName } from './DevicesBarButton'
 import { lazyOverlay } from '../lib/lazyView'
 import { useStore, useStorePick } from '../store/useStore'
+import { SungLineNote } from './LyricAnnotations'
+import { notesOnLine, usePlacedAnnotations } from '../hooks/useSongAnnotations'
 import { useShallow } from 'zustand/react/shallow'
 import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
@@ -2113,6 +2115,12 @@ const LyricsPanel = memo(function LyricsPanel({
 
   const currentLineIdx = useActiveSyncedLine(isSynced, syncedLines)
 
+  // Lyric notes (docs/32-lyric-annotations.md): a button on the sung line only.
+  // Not over 999 FM's lyrics, which aren't the playing song's.
+  const noteSongId = !radioFmActive && currentTrack && isSynced ? userApi.trackIdToSongId(currentTrack.id) : null
+  const lineTexts = useMemo(() => syncedLines.map((l) => l.text), [syncedLines])
+  const placedNotes = usePlacedAnnotations(noteSongId, lineTexts)
+
   // Center the active line by translating the whole lyric column rather than
   // using native `scrollIntoView({behavior:'smooth'})`. Native smooth-scroll
   // steps in discrete chunks and visibly fights the active line's font-size
@@ -2317,6 +2325,9 @@ const LyricsPanel = memo(function LyricsPanel({
                     ))}
                   </span>
                 ))}
+                {placedNotes && (
+                  <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />
+                )}
                 <BackingLyricLines
                   lines={syncedLines}
                   backing={line.backing}

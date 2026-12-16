@@ -1,5 +1,5 @@
 import { CSSProperties, ReactEventHandler, SyntheticEvent, useEffect, useState } from 'react'
-import { fullCoverUrl, hasSmallCoverVariant, smallCoverUrl } from '../lib/juicewrldApi'
+import { coverCrossOrigin, fullCoverUrl, hasSmallCoverVariant, smallCoverUrl } from '../lib/juicewrldApi'
 import { imageLoadAttrs, markImageLoaded } from '../lib/loadedImages'
 
 interface Props {
@@ -62,6 +62,7 @@ function Progressive({ src: rawSrc, alt = '', className = '', onError, lazy = fa
     // counts as seen - so a 1024px cover decoded mid-frame a moment after every
     // skip (a visible hitch in WRLD).
     img.decoding = 'async'
+    img.crossOrigin = coverCrossOrigin(src) ?? null
     img.onload = () => { if (!cancelled) img.decode().then(swap, swap) }
     // A failed full load is not an error state: the placeholder is a perfectly
     // good cover, so leave it up and let the caller's onError stay unfired.
@@ -137,6 +138,7 @@ export function FallbackImg({ sources, alt = '', className, style, onError, lazy
   if (!showing) return null
   return (
     <img
+      crossOrigin={coverCrossOrigin(showing)}
       src={showing}
       alt={alt}
       className={className}

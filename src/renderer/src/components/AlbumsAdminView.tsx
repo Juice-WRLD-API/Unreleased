@@ -1,14 +1,14 @@
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
 import {
   Plus, Trash2, Save, Check, X, Search, Loader2, ChevronLeft, ChevronUp, ChevronDown,
-  Music, Shield, AlertCircle, FolderSearch, Play, Copy,
+  Music, Shield, AlertCircle, FolderSearch, Play, Copy, Shuffle,
 } from 'lucide-react'
-import { apiFetch, buildImageUrl, loadAllSongs, songToTrack, toSiteRelativeImageUrl } from '../lib/juicewrldApi'
+import { apiFetch, buildImageUrl, loadAllSongs, parseDuration, songToTrack, toSiteRelativeImageUrl } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import * as albumsApi from '../lib/albumsApi'
 import type { Album, Artist, AlbumSongEntry } from '../lib/albumsApi'
 import { useStorePick } from '../store/useStore'
-import { errorMessage } from '../lib/format'
+import { errorMessage, formatDuration } from '../lib/format'
 import ThemedSelect from './ThemedSelect'
 import ThemedDatePicker from './ThemedDatePicker'
 import FilePickerModal from './FilePickerModal'
@@ -42,6 +42,14 @@ function trackLabel(path: string, song: JWApiSong | undefined): string {
 function adminCoverUrl(coverUrl: string | undefined, songs: AlbumSongEntry[], pathIndex: Map<string, JWApiSong>): string | undefined {
   const lead = [...songs].sort((a, b) => a.order - b.order)[0]?.path
   return buildImageUrl(coverUrl) ?? buildImageUrl(lead ? pathIndex.get(lead)?.image_url : undefined)
+}
+
+/** An album page text turned into a field: no box until hover or focus. */
+const FIELD = 'rounded-md -mx-1.5 px-1.5 bg-transparent outline-none border-0 transition-colors hover:bg-[var(--fill)] focus:bg-[var(--fill)] focus-visible:ring-1 focus-visible:ring-accent/40'
+
+function longDate(iso: string): string {
+  const d = new Date(`${iso.slice(0, 10)}T00:00:00`)
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
 // ── Song search autocomplete ───────────────────────────────────────────────
@@ -88,12 +96,12 @@ function SongSearch({ onPick, onClose }: { onPick: (s: JWApiSong) => void; onClo
       </div>
 
       {results.length > 0 && (
-        <div className="rounded-xl overflow-hidden bg-[var(--fill)]">
-          {results.map((s, i) => (
+        <div className="rounded-xl overflow-hidden bg-[var(--fill)] p-1">
+          {results.map((s) => (
             <button
               key={s.id}
               onClick={() => { onPick(s); onClose() }}
-              className={`w-full text-left px-4 py-2.5 hover:bg-[var(--fill)] transition-colors flex items-center gap-3`}
+              className="w-full text-left px-3 py-2 rounded-lg hover:bg-[var(--fill-strong)] transition-colors flex items-center gap-3"
             >
               <div className="w-7 h-7 rounded-md bg-[var(--fill)] flex items-center justify-center shrink-0 overflow-hidden">
                 {buildImageUrl(s.image_url)
@@ -230,8 +238,10 @@ function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a:
 
 // ── Album detail / edit view ───────────────────────────────────────────────────
 
-function AlbumDetail({ album, artists, pathIndex, onBack, backLabel = 'Albums', onSaved, onDeleted, onDuplicate }: {
+function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel = 'Albums', onSaved, onDeleted, onDuplicate }: {
   album: Album
+  /** Albums in this one's version group, itself included. They share plays. */
+  groupSize: number
   artists: Artist[]
   pathIndex: Map<string, JWApiSong>
   onBack: () => void
@@ -280,7 +290,7 @@ function AlbumDetail({ album, artists, pathIndex, onBack, backLabel = 'Albums', 
 
   // Plays the tracklist as it stands on screen, unsaved edits included. Tracks
   // whose path no catalogue song has are skipped.
-  const { playTrack, playCollection, currentTrack } = useStorePick('playTrack', 'playCollection', 'currentTrack')
+  const { playTrack, playCollection, shufflePlay, currentTrack, isPlaying } = useStorePick('playTrack', 'playCollection', 'shufflePlay', 'currentTrack', 'isPlaying')
   const rowTracks = useMemo(() => songs.map(s => {
     const song = pathIndex.get(s.path)
     return song ? songToTrack(song) : null
@@ -316,7 +326,9 @@ function AlbumDetail({ album, artists, pathIndex, onBack, backLabel = 'Albums', 
         artist_id: Number(artistId),
         release_date: releaseDate,
         description,
-        play_count: Number(playCount) || 0,
+        // The group's count (every version reads the same one). Sent only when
+        // edited, so plays that came in while the editor was open aren't undone.
+        ...(playCount !== String(album.play_count ?? 0) ? { play_count: Number(playCount) || 0 } : {}),
         cover_url: cover.trim(),
         songs: songs.map((s, i) => ({ order: i + 1, path: s.path })),
       })
@@ -352,177 +364,231 @@ function AlbumDetail({ album, artists, pathIndex, onBack, backLabel = 'Albums', 
     }
   }
 
-  return (
-    <div className="flex-1 flex flex-col overflow-hidden animate-fade-in">
-      <div className="flex items-center gap-2 px-5 md:px-8 pt-6 pb-3 shrink-0">
-        <button onClick={onBack} className="flex items-center gap-1.5 text-sm text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors">
-          <ChevronLeft size={16} /> {backLabel}
-        </button>
-        <div className="flex-1" />
-        <button
-          onClick={remove}
-          disabled={deleting}
-          className="h-9 px-4 rounded-full bg-red-500/10 text-red-400 hover:bg-red-500/20 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-40"
-        >
-          {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-          Delete
-        </button>
-        <button
-          onClick={duplicate}
-          disabled={duplicating || dirty}
-          title={dirty ? 'Save or undo your changes first' : 'Make a copy, filed as a version of this album'}
-          className="h-9 px-4 rounded-full bg-[var(--fill)] text-[var(--text-primary)] hover:bg-[var(--fill-strong)] text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-40"
-        >
-          {duplicating ? <Loader2 size={13} className="animate-spin" /> : <Copy size={13} />}
-          Duplicate
-        </button>
-        <button
-          onClick={save}
-          disabled={busy || !dirty || !title.trim() || !artistId || !releaseDate}
-          className={`flex items-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold transition-colors disabled:opacity-40 ${
-            dirty ? 'bg-[var(--accent)] text-white hover:opacity-90' : 'bg-[var(--fill)] text-[var(--text-muted)]'
-          }`}
-        >
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
-          Save
-        </button>
-      </div>
+  const totalSeconds = songs.reduce((n, s) => n + parseDuration(pathIndex.get(s.path)?.length), 0)
+  const minutes = Math.round(totalSeconds / 60)
+  const missing = pathIndex.size > 0 ? songs.length - playable.length : 0
+  const canSave = dirty && !busy && !!title.trim() && !!artistId && !!releaseDate
+  const playButton = 'flex items-center justify-center gap-2 h-9 px-6 rounded-lg text-[13px] font-semibold transition-[opacity,background-color] disabled:opacity-40'
+  const roundButton = 'w-9 h-9 rounded-full bg-surface-raised flex items-center justify-center hover:bg-surface-overlay transition-colors disabled:opacity-40'
 
-      <div className="flex-1 overflow-y-auto">
-        <div className="flex flex-col md:flex-row gap-6 md:gap-8 px-5 md:px-8 pt-4 pb-6">
-          <div className="shrink-0 w-40 md:w-52 aspect-square rounded-2xl overflow-hidden shadow-2xl ring-1 ring-black/10 dark:ring-white/10 self-center md:self-start bg-[var(--fill)]">
-            {coverUrl && !imgError ? (
-              <img src={coverUrl} alt={title} className="w-full h-full object-cover" onError={() => setImgError(true)} />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center">
-                <Music size={40} className="text-[var(--text-muted)] opacity-30" />
-              </div>
-            )}
+  // Laid out like the album page (AlbumsView), with its text turned into
+  // fields that only show a fill on hover or focus.
+  return (
+    <div className="flex-1 min-w-0 min-h-0 flex flex-col animate-fade-in">
+      <div className="flex-1 min-h-0 overflow-y-auto relative isolate pb-player">
+        {coverUrl && !imgError && (
+          <div className="cover-wash pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
+            <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
+          </div>
+        )}
+        <div className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1400px] mx-auto">
+          <div className="flex items-center gap-3 mb-3">
+            <button
+              onClick={onBack}
+              className="relative z-10 flex items-center gap-0.5 -ml-1.5 px-1 py-1 rounded-lg text-accent text-[15px] hover:opacity-80 transition-opacity"
+            >
+              <ChevronLeft size={20} />
+              <span>{backLabel}</span>
+            </button>
+            <span className="flex-1" />
+            {dirty && <span className="text-text-muted text-[12px]">Unsaved changes</span>}
           </div>
 
-          <div className="flex-1 min-w-0 flex flex-col gap-3 glass-pane rounded-2xl p-4">
-            <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Title</span>
-              <input value={title} onChange={e => setTitle(e.target.value)}
-                className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-lg font-bold text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
-            </label>
-            <div className="grid grid-cols-2 gap-3">
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Artist</span>
-                <ThemedSelect value={String(artistId)} onChange={setArtistId}
-                  options={artists.map(a => ({ value: String(a.id), label: a.name }))}
-                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
-              </label>
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Type</span>
-                <input value={type} onChange={e => setType(e.target.value)} placeholder="Album / EP / Single"
-                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
-              </label>
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Release date</span>
-                <ThemedDatePicker value={releaseDate} onChange={setReleaseDate}
-                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
-              </label>
-              <label className="block">
-                <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Play count</span>
-                <input type="number" value={playCount} onChange={e => setPlayCount(e.target.value)}
-                  className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] tabular-nums outline-none focus:ring-1 focus:ring-accent/40" />
-              </label>
-            </div>
-            <label className="block">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Description</span>
-              <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Optional"
-                className="w-full rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] resize-none outline-none focus:ring-1 focus:ring-accent/40" />
-            </label>
-            <div className="block">
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--text-muted)] mb-1 block">Cover</span>
-              <div className="flex items-center gap-2">
-                <input value={cover} onChange={e => setCover(e.target.value)} placeholder="Empty uses the first track's art · https://… or Compilation/…/cover.png"
-                  className="flex-1 min-w-0 rounded-xl bg-[var(--fill)] px-3.5 py-2 text-sm text-[var(--text-primary)] outline-none focus:ring-1 focus:ring-accent/40" />
-                <button onClick={() => setPickingCover(true)}
-                  className="shrink-0 flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--fill)] text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--fill-strong)] transition-colors">
-                  <FolderSearch size={13} /> Browse
+          <header className="flex flex-col items-center text-center md:flex-row md:items-end md:text-left gap-5 md:gap-8">
+            <div className="group relative w-[min(68vw,280px)] md:w-[270px] shrink-0">
+              <div className="relative aspect-square overflow-hidden bg-surface-raised flex items-center justify-center rounded-xl shadow-[0_12px_40px_rgba(0,0,0,0.28)] ring-1 ring-[var(--border)]">
+                {coverUrl && !imgError
+                  ? <img src={coverUrl} alt={title} className="w-full h-full object-cover" onError={() => setImgError(true)} />
+                  : <Music size={28} className="text-text-muted" />}
+              </div>
+              <span className="pointer-events-none absolute inset-0 rounded-xl bg-gradient-to-t from-black/55 via-black/0 to-black/0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300" />
+              <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300">
+                <button
+                  onClick={() => setPickingCover(true)}
+                  className="h-8 px-3.5 rounded-full bg-black/45 backdrop-blur-md text-white text-[12px] font-semibold flex items-center gap-1.5 hover:bg-accent transition-colors"
+                >
+                  <FolderSearch size={13} /> Change cover
                 </button>
                 {cover && (
-                  <button onClick={() => setCover('')} title="Use the first track's art"
-                    className="shrink-0 w-8 h-8 rounded-full text-[var(--text-muted)] hover:text-red-400 hover:bg-red-400/10 flex items-center justify-center transition-colors">
+                  <button
+                    onClick={() => setCover('')}
+                    title="Use the first track's art"
+                    aria-label="Use the first track's art"
+                    className="w-8 h-8 rounded-full bg-black/45 backdrop-blur-md text-white flex items-center justify-center hover:bg-red-500/80 transition-colors"
+                  >
                     <X size={13} />
                   </button>
                 )}
               </div>
             </div>
-            {error && <p className="text-xs text-red-400 flex items-center gap-1.5"><AlertCircle size={12} />{error}</p>}
-          </div>
-        </div>
 
-        {/* Track list */}
-        <div className="px-5 md:px-8 pb-10">
-          <div className="flex items-center gap-3 px-1 pb-3">
-            <button
-              onClick={() => playCollection(playable)}
-              disabled={playable.length === 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-40"
-            >
-              <Play size={14} fill="currentColor" /> Play
-            </button>
-            <span className="text-xs text-[var(--text-muted)]">
-              {songs.length} {songs.length === 1 ? 'track' : 'tracks'}
-              {playable.length < songs.length && pathIndex.size > 0 ? ` · ${songs.length - playable.length} not in the catalogue` : ''}
-            </span>
-          </div>
-          <div className="glass-pane rounded-2xl p-2">
-          <div className="flex items-center gap-4 px-3 pt-1.5 pb-2 mb-1 border-b border-[var(--border)]">
-            <span className="w-6 text-right text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">#</span>
-            <span className="flex-1 text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Title</span>
-            <span className="w-16" />
-          </div>
+            <div className="min-w-0 flex-1 w-full md:pb-1">
+              <input
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                placeholder="Album title"
+                aria-label="Title"
+                className={`${FIELD} block w-full text-center md:text-left text-text-primary text-[22px] md:text-[28px] font-bold leading-tight placeholder:text-text-muted`}
+              />
+              <div className="flex justify-center md:justify-start mt-0.5">
+                <ThemedSelect
+                  value={String(artistId)}
+                  onChange={setArtistId}
+                  placeholder="Artist"
+                  title="Artist"
+                  options={artists.map(a => ({ value: String(a.id), label: a.name }))}
+                  className={`${FIELD} max-w-full text-accent text-[19px] md:text-[22px] font-medium leading-tight`}
+                />
+              </div>
+              <div className="flex items-center justify-center md:justify-start gap-1 mt-2 text-text-muted text-[11px] font-semibold tracking-wide">
+                <input
+                  value={type}
+                  onChange={e => setType(e.target.value)}
+                  placeholder="TYPE"
+                  aria-label="Type"
+                  title="Album, EP, Mixtape…"
+                  size={Math.max(type.length, 4)}
+                  className={`${FIELD} uppercase placeholder:text-text-muted`}
+                />
+                <span aria-hidden>·</span>
+                <ThemedDatePicker
+                  value={releaseDate}
+                  onChange={setReleaseDate}
+                  placeholder="Release date"
+                  title="Release date"
+                  clearable={false}
+                  className={`${FIELD} uppercase`}
+                />
+              </div>
+              <textarea
+                value={description}
+                onChange={e => setDescription(e.target.value)}
+                placeholder="Add a description"
+                aria-label="Description"
+                rows={1}
+                className={`${FIELD} block w-full max-w-2xl mt-3 text-center md:text-left text-text-secondary text-[13px] leading-relaxed resize-none [field-sizing:content] placeholder:text-text-muted`}
+              />
+              <div className="flex flex-wrap items-center gap-2.5 mt-5 justify-center md:justify-start">
+                <button onClick={() => playCollection(playable)} disabled={playable.length === 0} className={`${playButton} bg-accent text-white hover:opacity-90`}>
+                  <Play size={14} fill="currentColor" /> Play
+                </button>
+                <button onClick={() => void shufflePlay(playable)} disabled={playable.length === 0} className={`${playButton} bg-accent text-white hover:opacity-90`}>
+                  <Shuffle size={14} /> Shuffle
+                </button>
+                <span className="hidden md:block flex-1" />
+                <button onClick={remove} disabled={deleting} title="Delete album" aria-label="Delete album" className={`${roundButton} text-red-400`}>
+                  {deleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+                </button>
+                <button
+                  onClick={duplicate}
+                  disabled={duplicating || dirty}
+                  title={dirty ? 'Save or undo your changes first' : 'Make a copy, filed as a version of this album'}
+                  aria-label="Duplicate album"
+                  className={`${roundButton} text-accent`}
+                >
+                  {duplicating ? <Loader2 size={15} className="animate-spin" /> : <Copy size={15} />}
+                </button>
+                <button
+                  onClick={save}
+                  disabled={!canSave}
+                  className={`${playButton} ${dirty ? 'bg-accent text-white hover:opacity-90' : 'bg-surface-raised text-text-muted'}`}
+                >
+                  {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save
+                </button>
+              </div>
+              {error && <p className="mt-3 text-[13px] text-red-400 flex items-center justify-center md:justify-start gap-1.5"><AlertCircle size={13} />{error}</p>}
+            </div>
+          </header>
 
-          <div className="flex flex-col">
+          <ol className="mt-7 md:mt-8 -mx-2 md:mx-0">
             {songs.map((s, i) => {
+              const song = pathIndex.get(s.path)
               const track = rowTracks[i]
               const active = !!track && currentTrack?.id === track.id
+              const seconds = parseDuration(song?.length)
               return (
-              <div key={`${s.path}-${i}`} className="group/row flex items-center gap-4 px-3 py-2 rounded-xl hover:bg-[var(--fill)] transition-colors">
-                <button
-                  onClick={() => playFrom(i)}
-                  disabled={!track}
-                  title={track ? 'Play from here' : undefined}
-                  className="flex-1 min-w-0 flex items-center gap-4 text-left disabled:cursor-default"
-                >
-                  <span className="w-6 shrink-0 flex items-center justify-end text-sm tabular-nums">
-                    {active
-                      ? <Play size={12} className="text-[var(--accent)]" fill="currentColor" />
-                      : <>
-                          <span className={`text-[var(--text-muted)] ${track ? 'group-hover/row:hidden' : ''}`}>{i + 1}</span>
-                          {track && <Play size={12} className="text-[var(--text-primary)] hidden group-hover/row:block" fill="currentColor" />}
-                        </>}
-                  </span>
-                  <div className="flex-1 min-w-0">
-                    <p className={`text-sm truncate ${active ? 'text-[var(--accent)] font-semibold' : 'text-[var(--text-primary)]'}`}>{trackLabel(s.path, pathIndex.get(s.path))}</p>
-                    {!pathIndex.get(s.path) && <p className="text-[10px] text-[var(--text-muted)] truncate font-mono">{s.path}</p>}
+                <li key={`${s.path}-${i}`}>
+                  <div
+                    role="button"
+                    tabIndex={track ? 0 : -1}
+                    aria-disabled={!track}
+                    onClick={() => playFrom(i)}
+                    onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); playFrom(i) } }}
+                    title={track ? undefined : s.path}
+                    className={`group flex items-center gap-3 h-11 px-2 md:px-3 md:rounded-md select-none cursor-default ${i % 2 === 0 ? 'md:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)]' : ''} hover:bg-[var(--fill)] transition-colors`}
+                  >
+                    <span className="w-6 shrink-0 flex items-center justify-center text-[13px] tabular-nums">
+                      {active ? (
+                        <span className={`flex items-end gap-[2px] h-3 text-accent ${isPlaying ? 'album-eq-playing' : ''}`} aria-label="Now playing">
+                          <span className="album-eq-bar" /><span className="album-eq-bar" /><span className="album-eq-bar" />
+                        </span>
+                      ) : (
+                        <>
+                          <span className={`text-text-muted ${track ? 'group-hover:hidden' : ''}`}>{i + 1}</span>
+                          {track && <Play size={12} className="hidden group-hover:block text-text-primary" fill="currentColor" />}
+                        </>
+                      )}
+                    </span>
+                    <span className={`flex-1 min-w-0 h-full flex flex-col justify-center border-b border-[var(--border)] md:border-0 ${track ? '' : 'opacity-45'}`}>
+                      <span className={`truncate text-[13px] ${active ? 'text-accent font-medium' : 'text-text-primary'}`}>{trackLabel(s.path, song)}</span>
+                      {!song && pathIndex.size > 0 && <span className="truncate text-[10px] text-text-muted font-mono">{s.path}</span>}
+                    </span>
+                    <span className="flex items-center shrink-0 opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity" onClick={e => e.stopPropagation()}>
+                      <button onClick={() => moveSong(i, -1)} disabled={i === 0} aria-label="Move up" className="w-7 h-7 rounded-full text-accent flex items-center justify-center hover:bg-surface-highest disabled:opacity-30"><ChevronUp size={15} /></button>
+                      <button onClick={() => moveSong(i, 1)} disabled={i === songs.length - 1} aria-label="Move down" className="w-7 h-7 rounded-full text-accent flex items-center justify-center hover:bg-surface-highest disabled:opacity-30"><ChevronDown size={15} /></button>
+                      <button onClick={() => removeSong(i)} aria-label="Remove from album" className="w-7 h-7 rounded-full text-text-muted flex items-center justify-center hover:text-red-400 hover:bg-red-400/10"><X size={14} /></button>
+                    </span>
+                    <span className="w-12 shrink-0 text-right text-text-muted text-[13px] tabular-nums">{seconds ? formatDuration(seconds) : ''}</span>
                   </div>
-                </button>
-                <div className="flex items-center gap-0.5 shrink-0 opacity-0 group-hover/row:opacity-100 transition-opacity">
-                  <button onClick={() => moveSong(i, -1)} disabled={i === 0} className="w-7 h-7 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center disabled:opacity-30"><ChevronUp size={13} /></button>
-                  <button onClick={() => moveSong(i, 1)} disabled={i === songs.length - 1} className="w-7 h-7 rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)] flex items-center justify-center disabled:opacity-30"><ChevronDown size={13} /></button>
-                  <button onClick={() => removeSong(i)} className="w-7 h-7 rounded-full text-[var(--text-muted)] hover:text-red-400 hover:bg-red-400/10 flex items-center justify-center"><X size={13} /></button>
-                </div>
-              </div>
+                </li>
               )
             })}
-          </div>
+            <li>
+              {addingSong ? (
+                <div className="px-2 md:px-0 pt-2">
+                  <SongSearch onPick={addSong} onClose={() => setAddingSong(false)} />
+                </div>
+              ) : (
+                <button
+                  onClick={() => setAddingSong(true)}
+                  className="w-full flex items-center gap-3 h-11 px-2 md:px-3 md:rounded-md text-accent text-[13px] hover:bg-[var(--fill)] transition-colors"
+                >
+                  <span className="w-6 shrink-0 flex items-center justify-center"><Plus size={15} /></span>
+                  Add song
+                </button>
+              )}
+            </li>
+          </ol>
 
-          {addingSong ? (
-            <div className="mt-2 px-1 pb-1">
-              <SongSearch onPick={addSong} onClose={() => setAddingSong(false)} />
+          <footer className="mt-5 text-text-muted text-[13px] leading-relaxed">
+            {releaseDate && <p>{longDate(releaseDate)}</p>}
+            <p>
+              {songs.length} {songs.length === 1 ? 'song' : 'songs'}
+              {minutes > 0 && `, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}
+              {missing > 0 && ` · ${missing} not in the catalogue`}
+            </p>
+            <div className="flex items-center gap-1 mt-3">
+              <span className="w-16 shrink-0">Plays</span>
+              <input
+                type="number"
+                value={playCount}
+                onChange={e => setPlayCount(e.target.value)}
+                aria-label="Play count"
+                className={`${FIELD} w-32 text-text-primary tabular-nums`}
+              />
+              {groupSize > 1 && <span className="ml-2">Shared by all {groupSize} versions</span>}
             </div>
-          ) : (
-            <button onClick={() => setAddingSong(true)}
-              className="mt-1 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-[var(--text-muted)] hover:text-[var(--accent)] hover:bg-[var(--fill)] transition-colors">
-              <Plus size={14} /> Add song
-            </button>
-          )}
-          </div>
+            <div className="flex items-center gap-1 mt-1">
+              <span className="w-16 shrink-0">Cover</span>
+              <input
+                value={cover}
+                onChange={e => setCover(e.target.value)}
+                placeholder="First track's art · https://… or Compilation/…/cover.png"
+                aria-label="Cover"
+                className={`${FIELD} flex-1 min-w-0 max-w-xl text-text-primary placeholder:text-text-muted`}
+              />
+            </div>
+          </footer>
         </div>
       </div>
 
@@ -605,8 +671,12 @@ export default function AlbumsAdminView(): JSX.Element {
         artists={artists}
         pathIndex={pathIndex}
         onBack={() => (fromAlbumsPage != null ? backToAlbumsPage(selectedAlbum.id) : setSelectedId(null))}
+        groupSize={albums.filter(a => albumsApi.albumGroupId(a) === albumsApi.albumGroupId(selectedAlbum)).length}
         backLabel={fromAlbumsPage != null ? 'Back' : undefined}
-        onSaved={updated => setAlbums(prev => prev.map(a => a.id === updated.id ? updated : a))}
+        onSaved={updated => setAlbums(prev => prev.map(a => a.id === updated.id
+          ? updated
+          // Versions share one play count, so the others follow the saved one.
+          : albumsApi.albumGroupId(a) === albumsApi.albumGroupId(updated) ? { ...a, play_count: updated.play_count } : a))}
         onDeleted={() => { if (fromAlbumsPage != null) { backToAlbumsPage(null); return } reload(); setSelectedId(null) }}
         onDuplicate={async () => {
           const copy = await albumsApi.duplicateAlbum(selectedAlbum, albums)
@@ -633,7 +703,7 @@ export default function AlbumsAdminView(): JSX.Element {
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto px-5 md:px-8 pt-3 pb-6">
+      <div className="flex-1 overflow-y-auto px-5 md:px-8 pt-3 pb-player">
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 md:gap-6">
           {albums.map(album => (
               <AlbumCard

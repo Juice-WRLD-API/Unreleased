@@ -3,7 +3,7 @@ import { useResizablePanel } from '../hooks/useResizablePanel'
 import { X, Music, ChevronUp, ChevronDown, MessageCircle } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import LyricsDisplay from './LyricsDisplay'
-import { smallCoverUrl } from '../lib/juicewrldApi'
+import { coverCrossOrigin, smallCoverUrl } from '../lib/juicewrldApi'
 import { ProgressiveCover } from './ProgressiveCover'
 import { useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { trackIdToSongId } from '../lib/userApi'
@@ -122,7 +122,7 @@ export default function NowPlaying(): JSX.Element {
                 <div className={`px-6 shrink-0 ${artCollapsed ? 'pt-2 pb-3' : 'py-3'}`}>
                   {artCollapsed && (
                     <div className="flex gap-3 items-center mb-3">
-                      {artSrc && <img src={smallCoverUrl(artSrc)} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />}
+                      {artSrc && <img crossOrigin={coverCrossOrigin(artSrc)} src={smallCoverUrl(artSrc)} alt="" className="w-12 h-12 rounded-lg object-cover shrink-0" />}
                       <div className="min-w-0">
                         <p className="text-text-primary font-bold text-base truncate" title={currentTrack.title}>{songId != null ? <button onClick={() => openSongPage(songId)} className="block max-w-full truncate text-left hover:underline" title="Open song page">{currentTrack.title}</button> : currentTrack.title}</p>
                         <p className="text-text-muted text-xs truncate">{currentTrack.artist}</p>

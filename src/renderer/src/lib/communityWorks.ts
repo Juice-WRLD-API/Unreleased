@@ -77,6 +77,7 @@ const ARCHIVE_ROOT = 'Remixes & Edits'
 
 export const COMMUNITY_KIND_LABELS: Record<CommunityEditKind | 'studio_edit' | 'remaster', string> = {
   remix: 'Remix',
+  session_edit: 'Session edit',
   stem_edit: 'Stem edit',
   studio_edit: 'Studio edit',
   remaster: 'Fan remaster',

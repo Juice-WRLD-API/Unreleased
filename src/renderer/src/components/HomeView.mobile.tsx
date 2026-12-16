@@ -475,7 +475,7 @@ export default function HomeViewMobile(): JSX.Element {
                   icon={FileAudio}
                   iconColor={PURPLE}
                   label="Submit a remix or edit"
-                  sub="Share your remix or stem edit in Files"
+                  sub="Share your remix, session edit or stem edit in Files"
                   onClick={() => useStore.getState().openCommunityEditSubmit()}
                 />
                 <GroupedRow
