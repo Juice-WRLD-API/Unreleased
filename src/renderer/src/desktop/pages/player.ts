@@ -12,7 +12,7 @@ import { LyricStage, type StageSong } from '../lyrics/stage'
 import { lyricFontFor } from '../lyrics/looks'
 import { clockTime } from '../lyrics/scene'
 import { DEFAULT_LIGHT, hsbToRgb, type HSB } from '../light/engine'
-import { Live, page, seeThrough, dragToMove, menuOnRightClick, frosted, justDragged, escapeText, clockText, type DesktopTrack } from './page'
+import { Live, page, seeThrough, dragToMove, menuOnRightClick, frosted, justDragged, escapeText, clockText, type DesktopTrack, type LyricNoteSpot } from './page'
 import { icons } from './icons'
 import { onHoverEdge, onHoverMove } from '../hoverMove'
 
@@ -21,7 +21,7 @@ const live = new Live()
 document.body.innerHTML = `<div id="player" data-clear>
   <div id="carousel" data-clear><div id="aura" class="dk-aura"></div><div id="stage" class="dk-stage" data-clear></div>
     <div id="empty" class="gone">Play a song, and your queue shows up here</div></div>
-  <div id="lyrics" class="gone" data-clear><div class="lyric-host"></div><div class="quiet gone"><div class="quiet-icon"></div><div class="quiet-text"></div></div></div>
+  <div id="lyrics" class="gone" data-clear><div class="lyric-host"></div><button id="lyric-note" class="away" aria-label="Read the note on this line"></button><div class="quiet gone"><div class="quiet-icon"></div><div class="quiet-text"></div></div></div>
   <div id="search-grid" class="gone"><div class="glass"></div><div class="scroll"><div class="content"></div></div><div class="note"></div></div>
   <div id="tools" data-clear>
     <button class="circle quiet gone" data-tool="lyricsCard" aria-label="Hide the card"></button>
@@ -720,6 +720,7 @@ function drawLyrics(open: boolean): void {
   stage.use(look)
   const song = songForStage()
   if (!song) return
+  watchNotes()
   stage.show(song, { clock: live.state.clock ?? null, isSeen: !live.unseen, colors: live.state.colors ?? null, face: lyricFontFor(live.settings?.lyrics.fonts, stage.look), scale: m.s, tune: live.state.lyricTune,
     seek: live.state.fm ? undefined : seekToLine })
 }
@@ -754,6 +755,66 @@ function onLyrics(x: number, y: number): boolean {
     if (drawn(el) && seen(el)) return true
   }
   return false
+}
+
+// ---- the note button ----
+// The styles draw no marks for lyric notes, so while the line being sung has some a button floats beside it (Karaoke's
+// row; the lyrics' corner in the styles without rows), as WRLD's own lyric views show one. It opens the line's notes
+// in the app (the 'notes' dialog of lib/lyricLineMenu), which can show them as this page can't.
+
+const noteButton = $<HTMLButtonElement>('#lyric-note')
+noteButton.innerHTML = icons.quote
+let noteSpot: LyricNoteSpot | null = null
+let noteLoop = 0
+noteButton.addEventListener('click', (event) => {
+  event.stopPropagation()
+  if (noteSpot) page.command('lyric-notes', noteSpot.index)
+})
+
+function showNote(spot: LyricNoteSpot | null): void {
+  if (spot === noteSpot) return
+  noteSpot = spot
+  noteButton.classList.toggle('away', !spot)
+  if (!spot) return
+  noteButton.classList.toggle('pending', spot.pending)
+  noteButton.title = spot.pending ? 'Your note (waiting for review)' : spot.count > 1 ? `${spot.count} notes on this line` : 'Read the note on this line'
+}
+
+/** Each frame while the lyrics are open and the song has notes: whether the line sung has any, and where it is. */
+function followNotes(): void {
+  noteLoop = 0
+  const spots = live.state.lyricNotes
+  const clock = live.state.clock
+  const box = $('#lyrics')
+  if (box.classList.contains('gone') || live.unseen || !spots?.length || !clock || live.state.lyrics?.id !== live.state.track?.id) {
+    showNote(null)
+    return
+  }
+  const by = clockTime(clock) + 0.05
+  const spot = spots.find((sp) => sp.from <= by && by < sp.to) ?? null
+  showNote(spot)
+  if (spot) {
+    const c = box.getBoundingClientRect()
+    let row: HTMLElement | null = null, rowTime = -Infinity
+    for (const el of lyricHost.querySelectorAll<HTMLElement>('[data-lyric-time]')) {
+      const t = Number(el.dataset.lyricTime)
+      if (t <= by && t > rowTime) { row = el; rowTime = t }
+    }
+    const bw = noteButton.offsetWidth, bh = noteButton.offsetHeight
+    let x = c.width - bw - 8, y = c.height - bh - 8
+    if (row) {
+      const r = row.getBoundingClientRect()
+      x = Math.min(r.right - c.left + 6, c.width - bw - 4)
+      y = r.top - c.top + (r.height - bh) / 2
+    }
+    noteButton.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+  }
+  noteLoop = requestAnimationFrame(followNotes)
+}
+
+/** Starts the note button's frame loop when there's something to follow; it stops itself when there isn't. */
+function watchNotes(): void {
+  if (!noteLoop) noteLoop = requestAnimationFrame(followNotes)
 }
 
 /** When the line at this point starts: Karaoke's rows say; the other styles only have the one being sung. */

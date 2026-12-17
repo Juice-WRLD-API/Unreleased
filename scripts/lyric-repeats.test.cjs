@@ -114,3 +114,50 @@ test('pasting skips adlibs that differ', () => {
   assert.deepEqual(starts(sync.pasteTiming(lines, 1, lines[0], 20).lines[1]), [20, 20.3, null, null])
   assert.deepEqual(starts(sync.pasteTiming(lines, 2, lines[0], 20).lines[2]), [20, 20.3])
 })
+
+test('editing a line\'s words keeps their times', () => {
+  const lines = parse('[1:23.24] <1:23.24>throwing <1:23.80>dead <1:24.20>presis\', <1:24.90>mournin\'<1:25.60>')
+  const words = text => starts(sync.setLineText(lines, 0, text)[0])
+  // A word changed in place keeps its time, and so does the closing stamp.
+  assert.deepEqual(words('throwing dead presidents, mournin\''), [83.24, 83.8, 84.2, 84.9])
+  assert.equal(sync.setLineText(lines, 0, 'throwing dead presidents, mournin\'')[0].end, 85.6)
+  assert.deepEqual(words('Throwing dead presis\', mourning'), [83.24, 83.8, 84.2, 84.9])
+  // A word taken out takes its time with it; the rest keep theirs.
+  assert.deepEqual(words('throwing presis\', mournin\''), [83.24, 84.2, 84.9])
+  // A word put in has none yet.
+  assert.deepEqual(words('throwing them dead presis\', mournin\''), [83.24, null, 83.8, 84.2, 84.9])
+  // Split in two: the first part keeps the time.
+  assert.deepEqual(words('throwing dead pre sis\', mournin\''), [83.24, 83.8, 84.2, null, 84.9])
+})
+
+test('the lyric box stays on the lyrics while an adlib in the line gets its own', () => {
+  // "(yeah)" comes in while "morning" is still being sung.
+  const [l] = parse('[1:00.00] <1:00.00>In <1:00.40>the <1:00.80>morning <1:01.10>(yeah <1:01.30>yeah) <1:02.00>again<1:03.00>')
+  const at = t => [sync.wordAt(l, t, 'lead'), sync.wordAt(l, t, 'adlibs')]
+  assert.deepEqual(at(60.9), [2, -1])
+  assert.deepEqual(at(61.15), [2, 3])
+  assert.deepEqual(at(61.35), [2, 4])
+  // An adlib goes out once it's sung, though the lyric is still going.
+  assert.deepEqual(at(61.9), [2, -1])
+  assert.deepEqual(at(62.1), [5, -1])
+  // An adlib at the end of the line runs to the closing stamp.
+  const [end] = parse('[1:00.00] <1:00.00>Morning <1:00.50>(again)<1:02.00>')
+  assert.deepEqual([sync.wordAt(end, 61.8, 'lead'), sync.wordAt(end, 61.8, 'adlibs')], [0, 1])
+  // A line wholly in brackets is its own lyrics.
+  const [bg] = parse('[1:00.00] <1:00.00>(What <1:00.40>are <1:00.80>we?)')
+  assert.deepEqual([sync.wordAt(bg, 60.5, 'lead'), sync.wordAt(bg, 60.5, 'adlibs')], [1, -1])
+  // An untimed lyric word lights with the lyric before it, not with an adlib.
+  const [gap] = parse('[1:00.00] <1:00.00>One <1:00.50>(two) three <1:01.50>four')
+  assert.equal(sync.wordAt(gap, 60.2, 'lead'), 2)
+})
+
+test('adlibs are never out of order, and never put the lyrics out of order', () => {
+  const lines = parse(
+    '[1:24.23] <1:24.23>giving <1:24.80>aliens <1:25.20>penis <1:24.00>(Uh-huh)',
+    '[1:29.14] <1:29.14>peein\' <1:30.48>(Uh-huh)',
+    '[1:30.00] <1:30.00>(Yeah)',
+    '[1:30.20] <1:30.20>Your <1:30.60>thot',
+    '[1:29.50] <1:29.50>Too <1:31.00>early')
+  // Only the lyric stamped before a lyric above it.
+  assert.deepEqual([...sync.outOfOrder(lines)].sort(), ['4', '4.0'])
+})

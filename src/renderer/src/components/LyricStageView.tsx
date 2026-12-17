@@ -13,23 +13,10 @@ import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
 import { buildImageUrl } from '../lib/juicewrldApi'
 import { usePlayClock } from '../desktop/playClock'
 import { clockTime } from '../desktop/lyrics/scene'
-import { lyricIndexAt } from '../lib/lyricLineMenu'
+import { lineStarts, lyricIndexAt, type LineStart } from '../lib/lyricLineMenu'
 import { seekAudio } from './Player'
 import type { SyncedLyricLine } from '../types'
 
-interface LineStart { time: number; index: number; backing?: number[] }
-
-/** When each lyric line starts on the stage's clock, by its index among lyricLinesOf's lines (the rule of
- *  lyricIndexAt, worked out once instead of per frame). */
-function lineStarts(raw: string, paced: readonly { time: number }[], offset: number): LineStart[] {
-  if (isLrcFormat(raw)) {
-    const out: LineStart[] = []
-    parseLrc(raw).forEach((l, i) => { if (!l.background && l.text.trim()) out.push({ time: l.time + offset, index: i, backing: l.backing }) })
-    return out
-  }
-  const worded = lyricLinesOf(raw, null).flatMap((l, i) => (l.trim() ? [i] : []))
-  return paced.flatMap((l, i) => (worded[i] != null ? [{ time: l.time, index: worded[i] }] : []))
-}
 
 // WRLD's lyrics in one of the iJWA styles (Settings > Desktop > Lyric style): the app's own lyrics, offset and play
 // clock, sung by the style picked. Line-timed lyrics get their words paced over each line; untimed ones over the song.

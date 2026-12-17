@@ -150,6 +150,15 @@
 #lyrics.beside { left: calc(50% + var(--lyrics-x) - var(--lyrics-width) / 2); width: var(--lyrics-width); }
 #lyrics.gone { opacity: 0; transform: translateY(calc(14px * var(--s))); transition: opacity 0.18s ease-in, transform 0.18s ease-in; }
 #lyrics .lyric-host { position: absolute; inset: 0; }
+/* The note button beside the line sung (player.ts, followNotes): placed by a translate from the box's corner. */
+#lyric-note { position: absolute; left: 0; top: 0; z-index: 3; width: calc(26px * var(--s)); height: calc(26px * var(--s)); padding: 0; border: 0;
+  border-radius: 50%; display: grid; place-items: center; color: #fff; background: rgba(255, 255, 255, 0.16); cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); pointer-events: auto; transition: opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1), background 0.2s; }
+#lyric-note:hover { background: rgba(255, 255, 255, 0.3); }
+#lyric-note.away { opacity: 0; pointer-events: none; }
+#lyric-note.pending { color: rgba(255, 255, 255, 0.6); }
+#lyric-note svg { width: calc(14px * var(--s)); height: calc(14px * var(--s)); }
+@media (prefers-reduced-motion: reduce) { #lyric-note { transition: none; } }
 #lyrics .quiet { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(12px * var(--s));
   color: rgba(255, 255, 255, 0.7); font-size: calc(17px * var(--s)); font-weight: 600; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45); }
 #lyrics .quiet.gone { display: none; }

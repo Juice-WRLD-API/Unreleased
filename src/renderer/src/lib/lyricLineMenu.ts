@@ -25,8 +25,9 @@ export interface LyricLineMenuRequest {
   extra?: ContextMenuEntry[]
 }
 
-/** What the menu opens: the note form, or the share card. */
-export type LyricLineDialog = 'note' | 'share'
+/** What the menu opens: the note form, the share card, or the notes already on the line (the player widget's note
+ *  button, which can't show them itself). */
+export type LyricLineDialog = 'note' | 'share' | 'notes'
 
 interface LyricLineState {
   menu: LyricLineMenuRequest | null
@@ -63,6 +64,20 @@ export function useLyricLineMenu(): LyricLineState {
     (l) => { listeners.add(l); return () => { listeners.delete(l) } },
     () => state,
   )
+}
+
+export interface LineStart { time: number; index: number; backing?: number[] }
+
+/** When each lyric line starts on the play clock, by its index among lyricLinesOf's lines (the rule of lyricIndexAt,
+ *  worked out once instead of per frame). Background lines are left out; their lead line lists them in `backing`. */
+export function lineStarts(raw: string, paced: readonly { time: number }[], offset: number): LineStart[] {
+  if (isLrcFormat(raw)) {
+    const out: LineStart[] = []
+    parseLrc(raw).forEach((l, i) => { if (!l.background && l.text.trim()) out.push({ time: l.time + offset, index: i, backing: l.backing }) })
+    return out
+  }
+  const worded = lyricLinesOf(raw, null).flatMap((l, i) => (l.trim() ? [i] : []))
+  return paced.flatMap((l, i) => (worded[i] != null ? [{ time: l.time, index: worded[i] }] : []))
 }
 
 /** The line being sung at `seconds`, as an index among `raw`'s lines (lyricLinesOf), or null before the first.

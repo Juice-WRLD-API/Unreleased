@@ -34,10 +34,15 @@ export interface DesktopState {
   fmLive?: boolean | null
   cards?: { from: number; current: number; items: DesktopTrack[] }
   lyrics?: { id: string; lines: TimedLine[] } | null
+  /** Lines with lyric notes, as stretches of the play clock: while `from` <= the clock < `to` that line is sung, and
+   *  the note button shows. `index` is the line among lyricLinesOf's lines, for the command that opens its notes. */
+  lyricNotes?: LyricNoteSpot[] | null
   /** The app's lyric size and colors, for the lyric styles that follow them. */
   lyricTune?: LyricTune
   listsVersion?: number
 }
+
+export interface LyricNoteSpot { from: number; to: number; index: number; count: number; pending: boolean }
 
 export interface Hello {
   which: string

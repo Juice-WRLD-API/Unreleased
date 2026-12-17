@@ -182,9 +182,9 @@ test('placeAdlib moves an adlib written above its lyric under it, once stamped t
     '(Sorry)',
     '[0:13.23] <0:13.23>Realize <0:13.60>this<0:16.00>',
   ].join('\n'))
-  // Stamped over "Oh, why'd you lie?": it moves under it and stops counting as out of order.
+  // Stamped over "Oh, why'd you lie?": it moves under it. Adlibs are never out of order.
   const stamped = sync.stampTarget(lines, { line: 1, word: 0 }, 10.56)
-  assert.equal(sync.outOfOrder(stamped).size, 5)
+  assert.equal(sync.outOfOrder(stamped).size, 0)
   const placed = sync.placeAdlib(stamped, 1)
   assert.deepEqual(plain(placed.lines.map(l => l.text.split(' ')[0])), ['And', 'Oh,', '(I', '(Excuse', '(Sorry)', 'Realize'])
   assert.deepEqual(plain([...sync.backgroundLines(placed.lines)]), [[2, 1]])
@@ -304,4 +304,23 @@ test('an adlib at the end of a line, timed over its words, leaves the line lit u
   }
   // The last "left" ends at its own pace, not at the adlib's earlier stamp.
   assert.deepEqual(plain(lines[0].words.map(w => w.end)), [6, 7, 8, 8.45, 5.4, 5.6])
+})
+
+test('Fisheye: a word-timed adlib keeps its words\' times; a list of short ones comes apart', () => {
+  const [line] = timing.timedFromLines(lyrics.parseLrc(
+    '[0:01.00] <0:01.00>Go <0:01.50>(yeah, <0:02.00>yeah, <0:02.50>uh <0:02.70>huh, <0:03.20>yeah)<0:03.60>')).lines
+  assert.deepEqual(plain(line.adlibs[0].parts.map(p => [p.text, p.start])), [['yeah,', 1.5], ['yeah,', 2], ['uh', 2.5], ['huh,', 2.7], ['yeah', 3.2]])
+  assert.deepEqual(plain(timing.adlibPieces(line.adlibs[0]).map(p => [p.text, p.start, p.end])),
+    [['yeah', 1.5, 2], ['yeah', 2, 2.5], ['uh huh', 2.5, 3.2], ['yeah', 3.2, 3.6]])
+  // A phrase stays whole, with its words to fill in one by one.
+  const [phrase] = timing.timedFromLines(lyrics.parseLrc(
+    '[0:01.00] <0:01.00>Go <0:01.50>(What <0:01.80>are <0:02.10>we? <0:02.60>Please, <0:03.00>tell <0:03.30>me)<0:03.80>')).lines
+  const whole = timing.adlibPieces(phrase.adlibs[0])
+  assert.equal(whole.length, 1)
+  assert.equal(whole[0].text, 'What are we? Please, tell me')
+  assert.deepEqual(plain(whole[0].parts.map(p => p.start)), [1.5, 1.8, 2.1, 2.6, 3, 3.3])
+  // Lyrics timed by the line have no word times of their own to follow.
+  const [spread] = timing.timedFromLines(lyrics.parseLrc('[0:01.00] Go (yeah, yeah, yeah)\n[0:05.00] Next')).lines
+  assert.equal(spread.adlibs[0].parts, undefined)
+  assert.equal(timing.adlibPieces(spread.adlibs[0]).length, 1)
 })

@@ -13,7 +13,7 @@ import { faceCSS, STANDARD_FACE } from './looks'
 import { cssColor, matchedSize, measure, metricsOf, rgbOf, type RGB } from './type'
 import { InterludeMark } from './interlude'
 import { AHEAD, LEAD, clockTime, type LyricRenderer, type StageClock, type StageLook, type StageSong } from './scene'
-import type { TimedLyrics, TimedWord } from './timing'
+import { adlibPieces, type TimedLyrics, type TimedWord } from './timing'
 
 const MOST = 4          // rows in one block at most; a longer phrase runs on into another
 const SLACK = 1.5       // a step back this small is the clock being corrected, not a jump
@@ -194,7 +194,8 @@ export class WordBlock implements LyricRenderer {
       this.pitch = 1.02 * this.size * Math.max(1, (own.ascent + own.descent) / Math.max(standard.ascent + standard.descent, 1))
       this.shapeBlock()
       this.cues = this.typeset(song.lyrics)
-      this.adlibs = song.lyrics.lines.flatMap((l) => l.adlibs || []).sort((a, b) => a.start - b.start)
+      // A list of short adlibs comes apart, each piece drifting up in its own place at its own time.
+      this.adlibs = song.lyrics.lines.flatMap((l) => (l.adlibs || []).flatMap(adlibPieces)).sort((a, b) => a.start - b.start)
       this.arts.clear()
       redo = true
     }
@@ -289,7 +290,7 @@ export class WordBlock implements LyricRenderer {
     const now = this.now
     if (!this.isRunning || now == null) return
     while (this.adlibs[this.nextAdlib] && this.adlibs[this.nextAdlib].start <= now) {
-      if (now - this.adlibs[this.nextAdlib].start < 0.8) this.drift(this.adlibs[this.nextAdlib])
+      if (now - this.adlibs[this.nextAdlib].start < 0.8) this.drift(this.adlibs[this.nextAdlib], now)
       this.nextAdlib++
     }
     const target = this.cueAt(now)
@@ -503,12 +504,24 @@ export class WordBlock implements LyricRenderer {
 
   // ---- adlibs ----
 
-  /** An adlib rises faintly just beside the words being sung, as it's sung, and fades; the sides take turns. */
-  drift(adlib: TimedWord): void {
+  /** An adlib rises faintly just beside the words being sung, as it's sung, and fades; the sides take turns. One
+   *  with word times of its own fills in word by word as they're sung, and stays until its last word is. */
+  drift(adlib: TimedWord, now: number): void {
     const palette = this.palette!
     const el = document.createElement('div')
     el.className = 'wb-adlib'
-    el.textContent = adlib.text
+    const parts = adlib.parts && adlib.parts.length > 1 && adlib.parts.some((p) => p.start > adlib.start) ? adlib.parts : null
+    if (parts) {
+      parts.forEach((part, i) => {
+        if (i) el.append(' ')
+        const word = document.createElement('span')
+        word.textContent = i === parts.length - 1 ? part.text.replace(/[,;]$/, '') : part.text
+        el.appendChild(word)
+        // Faint until it's sung, then lit in a short fade.
+        const wait = (part.start - now) * 1000
+        if (wait > 0) word.animate([{ opacity: 0.3 }, { opacity: 0.3, offset: wait / (wait + 180) }, { opacity: 1 }], { duration: wait + 180 })
+      })
+    } else el.textContent = adlib.text
     el.style.font = faceCSS(this.face, this.fontSize * 0.4)
     el.style.color = adlib.color ?? cssColor(palette.second)
     this.adlibHost.appendChild(el)
@@ -523,7 +536,8 @@ export class WordBlock implements LyricRenderer {
     const x = Math.min(Math.max(spot(this.adlibSide), half + margin), host.width - half - margin)
     const y = rowBox.middle + (Math.random() - 0.5) * 0.36 * this.pitch
     Object.assign(el.style, { left: `${x - half}px`, top: `${y - el.offsetHeight / 2}px` })
-    const life = Math.min(Math.max(adlib.end - adlib.start + 0.8, 1.2), 2) * 1000
+    const longest = parts ? parts[parts.length - 1].start - now + 1.2 : 2
+    const life = Math.min(Math.max(adlib.end - now + 0.8, 1.2), Math.max(longest, 2)) * 1000
     el.animate([{ opacity: 0, translate: '0 0' }, { opacity: 0.72, offset: 0.1 }, { opacity: 0.72, offset: 0.6 }, { opacity: 0, translate: `0 ${-26 * this.s}px` }], { duration: life, easing: 'ease-out', fill: 'forwards' })
     window.setTimeout(() => el.remove(), life)
   }
