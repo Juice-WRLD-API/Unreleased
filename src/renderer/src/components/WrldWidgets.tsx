@@ -7,9 +7,10 @@ import type { Track } from '../types'
 import { FRAME_MARK, isOurs, type FromFrame, type ToFrame } from '../desktop/frame'
 import { DEFAULT_PLACES, fitOf, playerMetrics, playlistMetrics } from '../desktop/metrics'
 import { listenToMeter } from '../desktop/meter'
-import { SHARE_LYRICS_EVENT, answerDesktopRequest, runDesktopCommand, watchDesktopState, widgetMenuOf } from '../lib/desktopBridge'
+import { SHARE_LYRICS_EVENT, answerDesktopRequest, lyricLineNow, lyricLineWords, runDesktopCommand, watchDesktopState, widgetMenuOf } from '../lib/desktopBridge'
 import { WIDGET_TITLES, type WidgetMenuEntry, type WidgetPart } from '../desktop/widgetMenu'
 import { setEqAnchor } from '../lib/eqAnchor'
+import type { LyricLineMenuRequest } from '../lib/lyricLineMenu'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import SongContextMenu from './SongContextMenu'
 
@@ -139,7 +140,7 @@ export default function WrldWidgets(): JSX.Element {
   /** Whether the pointer is over the player's frame. */
   const pointerIn = useRef(false)
   /** A widget right-clicked: its menu, at that point in the tab's window. */
-  const [menu, setMenu] = useState<{ which: Which; x: number; y: number; part?: WidgetPart } | null>(null)
+  const [menu, setMenu] = useState<{ which: Which; x: number; y: number; part?: WidgetPart; line?: LyricLineMenuRequest | null } | null>(null)
   /** A card of the player's right-clicked: the app's menu for its song. */
   const [songMenu, setSongMenu] = useState<CardSong | null>(null)
   const likedTrackIds = useStore((s) => s.likedTrackIds)
@@ -338,7 +339,11 @@ export default function WrldWidgets(): JSX.Element {
           break
         case 'menu': {
           const r = kept[which]?.getBoundingClientRect()
-          if (r) { setSongMenu(null); setMenu({ which, x: r.left + message.x, y: r.top + message.y, part: message.part === 'lyrics' ? 'lyrics' : undefined }) }
+          if (r) {
+            const at = { which, x: r.left + message.x, y: r.top + message.y }
+            setSongMenu(null)
+            setMenu(message.part === 'lyrics' ? { ...at, part: 'lyrics', line: lyricLineNow(message.time) } : at)
+          }
           break
         }
         case 'song-menu': {
@@ -373,8 +378,8 @@ export default function WrldWidgets(): JSX.Element {
         <ContextMenu
           x={menu.x}
           y={menu.y}
-          title={menu.part === 'lyrics' ? 'Lyrics' : WIDGET_TITLES[menu.which]}
-          items={menuItems(widgetMenuOf(menu.which, 'tab', false, menu.part))}
+          title={menu.part === 'lyrics' ? lyricLineWords(menu.line) ?? 'Lyrics' : WIDGET_TITLES[menu.which]}
+          items={menuItems(widgetMenuOf(menu.which, 'tab', false, menu.part, menu.line))}
           checkColumn="auto"
           onClose={() => setMenu(null)}
         />

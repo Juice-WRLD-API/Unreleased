@@ -217,3 +217,75 @@ test('placeAdlib leaves an adlib alone when it is not sung over the lyric below'
   const lyric = sync.stampTarget(sync.parseSyncedLyrics('Words\n[0:01.00] <0:01.00>Oh <0:02.00>why<0:03.00>'), { line: 0, word: null }, 1.5)
   assert.equal(sync.placeAdlib(lyric, 0).lines, lyric)
 })
+
+// Lead lines that overlap: the second starts before the first's closing stamp.
+const OVERLAP = [
+  '[1:32.69] <1:32.69>Stars <1:35.17>witchcraft<1:35.85>',
+  '[1:35.33] <1:35.33>Yeah, <1:36.24>that<1:36.66>',
+  '[1:38.00] <1:38.00>Third',
+].join('\n')
+
+test('a line still sung when the next one starts is held until its own end', () => {
+  const lines = lyrics.parseLrc(OVERLAP)
+  const held = t => plain(lyrics.getHeldLines(lines, lyrics.getCurrentLineIndex(lines, t), t))
+  assert.deepEqual(held(95), [])
+  assert.equal(lyrics.getCurrentLineIndex(lines, 95.5), 1)
+  assert.deepEqual(held(95.5), [0])
+  assert.deepEqual(held(95.9), [])
+  // The second ends before the third starts: nothing to hold.
+  assert.equal(lines[1].heldUntil, undefined)
+  assert.deepEqual(held(98.5), [])
+})
+
+test('words that run past the next line overlap it without a closing stamp', () => {
+  // Tapped by hand: "now" starts after the next line has begun, and nothing says when it ends.
+  const lrc = '[0:10.00] <0:10.00>Right <0:11.00>here <0:13.00>now\n[0:12.50] <0:12.50>Next <0:13.20>line\n[0:20.00] <0:20.00>Last'
+  const lines = lyrics.parseLrc(lrc)
+  const tool = sync.parseSyncedLyrics(lrc)
+  const under = sync.backgroundLines(tool)
+  for (const [t, held] of [[12, []], [12.6, [0]], [13.3, [0]], [13.5, []], [20.1, []]]) {
+    assert.deepEqual(plain(lyrics.getHeldLines(lines, lyrics.getCurrentLineIndex(lines, t), t)), held, `players at ${t}`)
+    assert.deepEqual(plain(sync.heldAt(tool, t, under, sync.lineAt(tool, t, under))), held, `sync tab at ${t}`)
+  }
+  // Both boxes move: line 1 goes from "here" to "now" while line 2 runs.
+  assert.deepEqual([12.6, 13.3].map(t => [sync.wordAt(tool[0], t), sync.wordAt(tool[1], t)]), [[1, 0], [2, 1]])
+  assert.equal(lines[0].words.at(-1).end, 13.45)
+  // Starting at the same moment is no overlap.
+  assert.equal(lyrics.parseLrc('[0:01.00] <0:01.00>A <0:02.00>b\n[0:02.00] <0:02.00>C')[0].heldUntil, undefined)
+})
+
+test('lines that show no overlap are never held', () => {
+  const lines = lyrics.parseLrc('[0:01.00] <0:01.00>No <0:01.90>stamp\n[0:02.00] Line timed\n[0:03.00] Last')
+  assert.ok(lines.every(l => l.heldUntil === undefined))
+})
+
+test('a line is held while its background line is still sung', () => {
+  const lines = lyrics.parseLrc([
+    '[0:01.00] <0:01.00>Lead <0:01.50>line<0:02.50>',
+    '[0:02.00] <0:02.00>(still <0:02.40>here)<0:03.60>',
+    '[0:03.00] <0:03.00>Next<0:04.00>',
+  ].join('\n'))
+  assert.equal(lines[0].heldUntil, 3.6)
+  assert.deepEqual(plain(lyrics.getHeldLines(lines, 2, 3.2)), [0])
+})
+
+test('a closing stamp far past the last word is a mistake, not a held note', () => {
+  // "Wait 4 Me": 25 s on one word, over the verse after it.
+  const lines = lyrics.parseLrc('[2:46.26] <2:46.26>my <2:47.44>brains<3:12.05>\n[2:59.05] <2:59.05>GDK <2:59.46>it')
+  assert.equal(lines[0].heldUntil, undefined)
+  assert.ok(lines[0].words.at(-1).end < 170)
+  // Eight seconds on "Oh-oh-oh" is real.
+  assert.equal(lyrics.parseLrc('[2:28.11] <2:28.11>Oh-oh-oh<2:36.14>\n[2:34.62] <2:34.62>Oh-oh')[0].heldUntil, 156.14)
+})
+
+test('sync model: a line still sung when the next one starts stays lit beside it', () => {
+  const lines = sync.parseSyncedLyrics(OVERLAP)
+  const held = t => plain(sync.heldAt(lines, t, sync.backgroundLines(lines), sync.lineAt(lines, t)))
+  assert.deepEqual(held(95), [])
+  assert.deepEqual(held(95.5), [0])
+  assert.equal(sync.wordAt(lines[0], 95.5), 1)
+  assert.deepEqual(held(95.9), [])
+  // The same mistake the players ignore.
+  const wrong = sync.parseSyncedLyrics('[2:46.26] <2:46.26>my <2:47.44>brains<3:12.05>\n[2:59.05] <2:59.05>GDK')
+  assert.deepEqual(plain(sync.heldAt(wrong, 180, sync.backgroundLines(wrong), 1)), [])
+})

@@ -211,6 +211,15 @@ test('a widget\'s right-click menu hides and shows it where it was clicked, and 
   assert.deepEqual(find(find(onLyrics, 'Style').children, 'Karaoke'), { label: 'Karaoke', radio: true, checked: true, cmd: 'set', arg: { lyrics: { look: 'karaoke' } } })
   assert.deepEqual(find(onLyrics, 'Hide lyrics').arg, { player: { lyricsOpen: false } })
   assert.ok(find(onLyrics, 'Lock position'))
+  // On a line of them: a note on it (or signing in first), and the share card from it, on the desktop too.
+  const line = { req: { rawLyrics: 'a' }, note: 'add' }
+  const onLine = (where, l) => widgetMenu('player', d, { where, desktopToo: true, playlists: [], part: 'lyrics', lyrics: { has: true, timed: true }, line: l })
+  assert.deepEqual(onLine('tab', line)[0], { label: 'Add a note', cmd: 'lyric-note', arg: line.req })
+  assert.deepEqual(find(onLine('desktop', line), 'Share lyrics'), { label: 'Share lyrics', cmd: 'share-lyrics', arg: line.req })
+  assert.equal(onLine('tab', { ...line, note: 'sign-in' })[0].label, 'Sign in to add a note')
+  assert.equal(find(onLine('tab', { ...line, note: null }), 'Add a note'), undefined)
+  assert.deepEqual(find(onLine('tab', null), 'Share lyrics'), { label: 'Share lyrics', cmd: 'share-lyrics' })
+  assert.equal(find(onLine('desktop', null), 'Share lyrics'), undefined)
   const noLyrics = widgetMenu('player', d, { where: 'tab', desktopToo: true, playlists: [], part: 'lyrics', lyrics: { has: false, timed: false } })
   assert.equal(find(noLyrics, 'Copy lyrics').disabled, true)
 })

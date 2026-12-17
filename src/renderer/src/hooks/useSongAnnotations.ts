@@ -6,10 +6,12 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useStore } from '../store/useStore'
 import {
   deleteAnnotation, editAnnotation, getSongAnnotations, postAnnotation, setAnnotationVoted,
-  type LyricAnnotation,
+  type AnnotationColor, type LyricAnnotation,
 } from '../lib/annotationsApi'
 import { showAppToast } from '../lib/appToast'
-import { placeAnnotations, type PlacedAnnotations } from '../lib/annotationAnchors'
+import { noteColorSpans, placeAnnotations, type PlacedAnnotations } from '../lib/annotationAnchors'
+import { paintLine, type ColorSpan } from '../lib/lyricColors'
+import type { SyncedLyricLine } from '../types'
 
 export interface SongAnnotationsState {
   notes: LyricAnnotation[]
@@ -62,6 +64,19 @@ export function loadSongAnnotations(songId: number, force = false): Promise<void
   return loading
 }
 
+/** For code outside React (the desktop bridge): a song's notes as held now, fetching them when not held. */
+export function peekSongAnnotations(songId: number | null): SongAnnotationsState {
+  if (songId == null) return EMPTY
+  void loadSongAnnotations(songId)
+  return current(songId)
+}
+
+/** Called whenever any song's notes change. Returns the unsubscribe. */
+export function subscribeSongAnnotations(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
 export function useSongAnnotations(songId: number | null): SongAnnotationsState {
   const state = useSyncExternalStore(
     (l) => { listeners.add(l); return () => { listeners.delete(l) } },
@@ -74,11 +89,32 @@ export function useSongAnnotations(songId: number | null): SongAnnotationsState 
   return state
 }
 
+/** Whether a note gets a mark and a place in the note pop-over: one with text, or your own that only colors words
+ *  (so you can see it waiting for review, and edit or delete it). Others' color-only notes are just their colors. */
+export const showsAsNote = (n: LyricAnnotation): boolean => !!n.body.trim() || n.is_mine
+
 /** A song's notes placed on lines a view draws itself (WRLD's lyric lists,
  *  which pass their synced line texts). null for no song or no notes. */
 export function usePlacedAnnotations(songId: number | null, lines: readonly string[]): PlacedAnnotations<LyricAnnotation> | null {
   const { notes } = useSongAnnotations(songId)
-  return useMemo(() => (notes.length ? placeAnnotations([...lines], notes) : null), [notes, lines])
+  return useMemo(() => {
+    const shown = notes.filter(showsAsNote)
+    return shown.length ? placeAnnotations([...lines], shown) : null
+  }, [notes, lines])
+}
+
+/** A song's note colors on the lines a view shows (as lyricLinesOf gives them): line index -> color stretches. null
+ *  for no song or no colors. */
+export function useNoteColors(songId: number | null, lines: readonly string[]): Map<number, ColorSpan[]> | null {
+  const { notes } = useSongAnnotations(songId)
+  return useMemo(() => (notes.length ? noteColorSpans(lines, notes) : null), [notes, lines])
+}
+
+/** Parsed synced lines with the song's note colors on them (paintLine). The same array when there are none. */
+export function usePaintedLines(songId: number | null, lines: SyncedLyricLine[]): SyncedLyricLine[] {
+  const texts = useMemo(() => lines.map((l) => l.text), [lines])
+  const colors = useNoteColors(songId, texts)
+  return useMemo(() => (colors ? lines.map((l, i) => paintLine(l, colors.get(i))) : lines), [lines, colors])
 }
 
 /** The notes on a line, plus those on the background lines sung under it. */
@@ -96,14 +132,14 @@ export function notesOnLine(placed: PlacedAnnotations<LyricAnnotation> | null, l
 
 // ── Actions ──────────────────────────────────────────────────────────────────
 
-export async function writeAnnotation(songId: number, lines: string[], anchorIndex: number, body: string): Promise<LyricAnnotation> {
-  const made = await postAnnotation(songId, lines, anchorIndex, body)
+export async function writeAnnotation(songId: number, lines: string[], anchorIndex: number, body: string, colors: AnnotationColor[] = []): Promise<LyricAnnotation> {
+  const made = await postAnnotation(songId, lines, anchorIndex, body, colors)
   update(songId, (notes) => [...notes, made])
   return made
 }
 
-export async function saveAnnotation(note: LyricAnnotation, body: string): Promise<LyricAnnotation> {
-  const saved = await editAnnotation(note.id, body)
+export async function saveAnnotation(note: LyricAnnotation, change: { body?: string; colors?: AnnotationColor[] }): Promise<LyricAnnotation> {
+  const saved = await editAnnotation(note.id, change)
   update(note.song_id, (notes) => notes.map((n) => (n.id === note.id ? { ...n, ...saved } : n)))
   return saved
 }

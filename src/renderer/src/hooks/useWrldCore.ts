@@ -15,6 +15,7 @@ import { getActiveRadioClient } from '../lib/radioSocketService'
 import { searchRadioLibrary } from '../lib/radioLibrary'
 import type { RadioLibraryTrack } from '../lib/radioLibrary'
 import { isLrcFormat, parseLrc } from '../lib/lyrics'
+import { usePaintedLines } from './useSongAnnotations'
 import { resumeEffectsContext } from '../lib/audioEffects'
 import { useStore } from '../store/useStore'
 import { showAppToast } from '../lib/appToast'
@@ -132,7 +133,10 @@ export function useWrldLyricsSource(
   const isEditor = userApi.canPropose(account)
   // The same lines until the lyrics change: a new array every render set the lyric styles and the lyrics list going
   // again each time WRLD re-rendered (every 999 FM broadcast, among others).
-  const syncedLines = useMemo(() => (rawLyrics && isSynced ? parseLrc(rawLyrics) : []), [rawLyrics, isSynced])
+  const parsed = useMemo(() => (rawLyrics && isSynced ? parseLrc(rawLyrics) : []), [rawLyrics, isSynced])
+  // Words colored by lyric notes. 999 FM's lyrics are another song's.
+  const songId = !radioFmActive && currentTrackFull ? userApi.trackIdToSongId(currentTrackFull.id) : null
+  const syncedLines = usePaintedLines(songId, parsed)
   return { rawLyrics, isSynced, isEditor, syncedLines }
 }
 

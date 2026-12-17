@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.203** · updated 2026-12-17. Bump the version and date whenever you
+**Version 1.210** · updated 2026-12-17. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -353,8 +353,11 @@ default version; also the album page's "…" menu) or `album edit <id>
 --version-of <id>` / `album default <id>`, not from the album editor. Home, the Albums
 grid and WRLD list only defaults (`defaultAlbums`), and "Other Versions" is
 the rest of the group (`albumVersions`), falling back to title matching
-(trailing parenthetical cut off) for albums in no linked group. Go through
-those two helpers in `lib/albumsApi.ts` for any new album list. A PATCH of
+(trailing parenthetical cut off) for albums in no linked group. The default's
+page also lists "Bonus tracks" (`bonusTracks`): songs only its versions have,
+compared by path, each under the earliest edition. They stay out of the
+album's own Play, Shuffle and menu. Go through
+those helpers in `lib/albumsApi.ts` for any new album list. A PATCH of
 `edition_of` can rewrite other rows (versions move with their default,
 pointing a default at its version swaps them), and the public list is cached
 15 minutes, so change groups only through `setAlbumEditionOf` /
@@ -703,7 +706,10 @@ edits made in between show up as the listener's.
 Counted per address and hour in `ClientIPMiddleware.process_response`, not read from the request log:
 the log is quiet about file downloads (`should_quiet_request`), which are most of the bytes. Each process
 batches in memory and writes Redis every 5 s. `blocked_by` is added after the 15 s answer cache, so a
-block shows on the next load; keep blocklist state out of anything cached there.
+block shows on the next load; keep blocklist state out of anything cached there. Opening a row on the Blocklist
+view (`IpBlockDetail`, `ipblock show`, `GET ip-blocklist/<id>/`) lists the requests from the 24 hours *before* the
+block: the log scan starts at `blocked_at`, not now, because 64 MB of log is only hours of traffic. The flag behind
+a block is found by the `(flag #N)` that ends its reason, so keep that wording in `block_places`.
 
 **Security flags** (`app` and `web`; same tab, Flags view: `SecurityFlagsPanel.tsx`, badge `openSecurityFlags` in
 `useAdminQueue`; terminal `ipblock flags|flag|auto`; backend `accounts/ip_flags.py`, docs/11-admin.md "Admin: Security
@@ -711,7 +717,10 @@ flags"). Per-minute counts from `ClientIPMiddleware`, compared with `RULES` ever
 deliberate: a rule is `blockable` only if every address it lists took part (an endpoint's or a shared account's
 addresses include ordinary listeners, so those are picked by hand), and no rule blocks by itself until an administrator
 turns it on. A new sign-in path must call `mark_login` (`login_guard.py`) and be in `LOGIN_ROUTES`, or guessing there
-raises no flag.
+raises no flag. One that checks a 2FA code must also call `note_failure` (feeds `password_stolen`), and a new token or key
+authentication class `mark_bad_key`. `options` (`OPTIONS`: instant, escalate, neighbours, end_sessions) widen automatic
+blocking and are off at first too. An endpoint whose 404 is normal and takes an id (avatars) goes in `PICTURE_ROUTES`,
+or pages full of them look like `id_walking`; never name a real endpoint like a trap page (`_TRAP_PATHS`, tested).
 
 **WRLD skin** (`app` and `web`, the default since 2026-12-09). Skin `wrld` (`backdrop: 'wrld'` in `lib/skins.ts`) puts WRLD's background behind every page: `html.skin-wrld` restyles `AmbientBackdrop` to WRLD's blurred, dimmed cover, and `WrldSkinBackdrop` runs WRLD's visualizer over it with WRLD's settings. One engine serves both that backdrop and the WRLD tab (`lib/wrldSkinEngine.ts`), because building a second engine on the switch stuttered; don't give WRLD its own engine while the skin is on. In the tab WRLD only takes over the layout: its background is left out (`data-wrld-clear`) and the canvases stay in the backdrop, so the scene runs on unbroken. Fullscreen WRLD keeps its own background and moves the canvases into its portal. Every way into WRLD now has an entrance: the player bar's slide, or from anything else a cross-fade set up in `setActiveView` (`fadeIntoWrld` in `lib/wrldExpand.ts`), which keeps the page being left mounted under WRLD and, under the skin, fades it out. The cross-fade also leaves a fading copy of the player bar (`ghostPlayerBar`), and the visualizer eases its focus, intensity and protected areas toward each new layout (`easeLayout` in `lib/viz`), so the handover from the backdrop to WRLD doesn't snap. Feed layouts through `setLayoutProvider`; don't bypass the easing. WRLD's engine draws in a worker (`new Visualizer(…, { offThread: true })`; `lib/viz/core.ts` is the drawing, `worker.ts` hosts it, `index.ts` stays on the page with the audio taps, layout reads and artwork sampling, and posts them over), because a view mounting on the main thread (~70 ms for Home in a dev build) froze the always-moving scene into a hitch on every page switch. Profiled 2026-12-10 at 144 Hz over 8 switches: the page missed 21-26 frames, the worker 0-3. A 30 fps cap or a pause on switches helped nothing and 30 fps judders at 144 Hz; don't bring them back. The canvases are placeholders once transferred: never touch their size or context on the page, and move them in the DOM freely (fullscreen does). A worker that fails to load or throws drops back to drawing on the page with new canvases and the last state replayed (`dropWorker`). The Desktop curtain still draws on its page. Every device was moved to this skin once (`initialTheme` in `useStore`, localStorage `wrldSkinApplied`); the first account sync after that keeps it over the server's older theme unless `user_settings.wrld_skin_applied` says another device already did the switch. `web` differs: the page left for WRLD stays mounted under it (App's `bgView`), so WRLD keeps its own background there (`seeThrough` is false in `WrldView.desktop`) and `WrldVisualizer` moves the borrowed engine's canvases into WRLD, as fullscreen does on `app`; phones get the skin's backdrop colors but no backdrop visualizer, and `fadeIntoWrld` does nothing without the desktop player bar. Desktop Discography has no Lyrics tab any more (lyrics are searched from its search box), but the web phones keep theirs (`PHONE_TRACKER_TABS`, `isTrackerTab(v, true)`).
 
@@ -835,7 +844,21 @@ one `LyricLineMenuHost` in App shows the menu, the note dialog and
 line from the click point (`plainLineAtPoint`); the iJWA styles give
 Karaoke's row (`data-lyric-time`) or else the sung line. A new lyrics view
 joins through the same call. 999 FM and pop-outs keep the download alone.
+The player widget (WRLD's Widgets layout, and the desktop window) is the
+exception: it is a frame with its own right-click menu (`desktop/widgetMenu.ts`,
+part `lyrics`), so it lists Add a note and Share lyrics itself and opens the
+same dialogs through `openLyricLineDialog`. An entry for "right-click the
+lyrics" goes in both menus.
 On `web` phones, WRLD opens it by press and hold on a synced line.
+A note can also color words of its lines (`colors`: `{line, from, to,
+color}`, offsets in the stored, whitespace-collapsed line), with or without
+text; colors go through review like text. The list call sends `?colors=1`,
+without which the server leaves out text-less notes (older players would
+show them empty). Others' color-only notes get no mark or pop-over entry
+(`showsAsNote`); your own do, so you can see them waiting and edit them.
+The form's Color words painter (`WordPainter` in `LyricAnnotations.tsx`)
+colors whole words; the terminal colors any phrase (`annotate --color c
+--words "…"`, `annotation color <id> <c>|none ["words"]`).
 
 **Song page extras.** Five blocks on the track page and Song info (backend
 `juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
@@ -1067,17 +1090,29 @@ it (or typing its time) inside the lyric below moves it under that lyric
 `lyricBackground.ts`, so a vm test that loads it must supply that module
 (`scripts/lyric-background.test.cjs` shows how).
 
-Colored words (`app` and `web`): lyrics can carry color tags,
-`<yellow>R Kelly</yellow>` or `<#ff4fa3>word</>` (`</>` or the same tag
-again also closes; a tag never runs past its line), in plain and synced
-lyrics alike. `lib/lyricColors.ts` reads them; `parseLrc` takes them out of
-`text` and puts them in the line's `colors` spans and each word's `color`,
-and `desktop/lyrics/timing.ts` carries the word colors to every style. Draw
-lines through `lyricRuns` / `plainLineRuns` (`LyricRunsText`), and run any
-raw lyrics you show, search, copy or export as text through
-`stripColorTags`. The old hard-coded `LYRIC_COLOR_WORDS` list is gone.
-The mobile builds and other players show the tags as text until they get
-this.
+Overlapping lines (`app` and `web`): a lyric that starts before the one above has
+finished becomes the current line at once, but `parseLrc` gives the line above
+`heldUntil` (`sungPastNext`: its closing stamp, or without one a word of its
+own starting after the next line; or its background line's closing stamp) and the list views
+keep it lit until then (`getHeldLines`; Karaoke does it in `present`). A
+closing stamp over 12 s past its last word is a
+mistake and ignored. The sync tool can't set a closing stamp. The sync tool has the same rule for its
+own lines (`heldAt`). A new list view must light held lines too. Views with
+room for one line (mini player, ticker, the other Desktop styles) don't.
+
+Colored words come from lyric notes (see Lyric annotations), never from
+the lyrics text: the `<yellow>…</yellow>` tags of 2026-12-17 were replaced
+the same day (the user's call), so `parseLrc` reads no tags and nothing
+strips them. `noteColorSpans` (`lib/annotationAnchors.ts`) turns a song's
+note colors into color spans per shown line; `paintLine`
+(`lib/lyricColors.ts`) puts them on a parsed line and its words, and
+`desktop/lyrics/timing.ts` carries word colors to every style. Synced views
+take painted lines from `usePaintedLines` (WRLD paints once, in
+`useWrldLyricsSource`); plain lyrics pass `useNoteColors`' map to
+`plainLineRuns` / `pacedFromText`; the desktop bridge reads notes through
+`peekSongAnnotations` and re-sends on `subscribeSongAnnotations`. A new
+lyrics view draws through `lyricRuns` / `LyricRunsText` with those colors.
+Never over 999 FM (another song's lyrics).
 
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in

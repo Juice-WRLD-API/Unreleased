@@ -8,9 +8,10 @@ import { ModalOverlay, LockToggle } from './Modal'
 import CoverEditor from './CoverEditor'
 import { useStore, useStorePick } from '../store/useStore'
 import { SungLineNote } from './LyricAnnotations'
-import { notesOnLine, usePlacedAnnotations } from '../hooks/useSongAnnotations'
+import { notesOnLine, useNoteColors, usePlacedAnnotations } from '../hooks/useSongAnnotations'
+import { lyricLinesOf } from '../lib/annotationAnchors'
 import { useShallow } from 'zustand/react/shallow'
-import { getCurrentLineIndex, downloadSyncedLyrics, lyricRuns, plainLineRuns, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
+import { getCurrentLineIndex, getHeldLines, sameHeldLines, downloadSyncedLyrics, lyricRuns, plainLineRuns, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { setEqAnchor } from '../lib/eqAnchor'
 import { DevicesPlainButton } from './DevicesBarButton'
@@ -1476,6 +1477,7 @@ export default function WrldView(): JSX.Element {
           artist={displayArtist || ''}
           imageUrl={artSrc}
           rawLyrics={rawLyrics}
+          songId={!radioFmActive && currentTrack ? userApi.trackIdToSongId(currentTrack.id) : null}
           onClose={() => setShowShareLyrics(false)}
         />
       )}
@@ -2228,12 +2230,19 @@ const LyricsPanel = memo(function LyricsPanel({
       : -1
   )
   const lineIdxRef = useRef(currentLineIdx)
+  // Lines above the current one that are still being sung over it.
+  const [heldLines, setHeldLines] = useState<readonly number[]>([])
+  const heldRef = useRef(heldLines)
 
   // Lyric notes (docs/32-lyric-annotations.md): a button on the sung line only.
   // Not over 999 FM's lyrics, which aren't the playing song's.
   const noteSongId = !radioFmActive && currentTrack && isSynced ? userApi.trackIdToSongId(currentTrack.id) : null
   const lineTexts = useMemo(() => syncedLines.map((l) => l.text), [syncedLines])
   const placedNotes = usePlacedAnnotations(noteSongId, lineTexts)
+  // Note colors for plain lyrics (synced lines come painted from useWrldLyricsSource).
+  const colorSongId = !radioFmActive && currentTrack ? userApi.trackIdToSongId(currentTrack.id) : null
+  const plainLines = useMemo(() => (rawLyrics && !isSynced ? lyricLinesOf(rawLyrics, null) : []), [rawLyrics, isSynced])
+  const plainColors = useNoteColors(colorSongId, plainLines)
   // Half the list's height, measured below. 0 while the list isn't on screen: an iJWA style is
   // drawing instead, or WRLD's layout is hidden (the Widgets layout, or the phone layout on a
   // wide window), and then nothing follows the song here.
@@ -2245,12 +2254,20 @@ const LyricsPanel = memo(function LyricsPanel({
     if (!isSynced || syncedLines.length === 0) {
       setCurrentLineIdx(-1)
       lineIdxRef.current = -1
+      heldRef.current = []
+      setHeldLines(heldRef.current)
       return
     }
     if (!inSight) return
     let raf = 0
     const tick = (): void => {
-      const idx = getCurrentLineIndex(syncedLines, playingSeconds() - lyricsOffset)
+      const now = playingSeconds() - lyricsOffset
+      const idx = getCurrentLineIndex(syncedLines, now)
+      const held = getHeldLines(syncedLines, idx, now)
+      if (!sameHeldLines(held, heldRef.current)) {
+        heldRef.current = held
+        setHeldLines(held)
+      }
       if (idx !== lineIdxRef.current) {
         lineIdxRef.current = idx
         setCurrentLineIdx(idx)
@@ -2414,6 +2431,7 @@ const LyricsPanel = memo(function LyricsPanel({
         rawLyrics={rawLyrics}
         isSynced={isSynced}
         syncedLines={syncedLines}
+        noteSongId={colorSongId}
         artUrl={artUrl}
         onLineMenu={handleContextMenu}
       />
@@ -2457,6 +2475,7 @@ const LyricsPanel = memo(function LyricsPanel({
             // Shown under the line it's sung over.
             if (line.background) return null
             const isActive = i === currentLineIdx
+            const isLit    = isActive || heldLines.includes(i)
             const dist     = Math.abs(i - currentLineIdx)
             // The active line grows via `transform: scale()`, not a literal
             // font-size change. font-size is a layout property - animating it
@@ -2468,7 +2487,7 @@ const LyricsPanel = memo(function LyricsPanel({
             // A transform never affects layout/offsetHeight, so the centering
             // stays correct for the whole transition with no second jump.
             const baseFontSize = `${(padded ? 1.4 : 1.15) * lyricsScale}rem`
-            const scale = isActive ? (padded ? 1.25 : 1.217) : 1
+            const scale = isLit ? (padded ? 1.25 : 1.217) : 1
             return (
               <div
                 key={i}
@@ -2500,21 +2519,20 @@ const LyricsPanel = memo(function LyricsPanel({
                   // browser just snaps partway through the transition,
                   // reading as the text suddenly going bold once the (truly
                   // smooth) scale/opacity/color animation appears to settle.
-                  fontWeight: isActive ? 800 : 500,
+                  fontWeight: isLit ? 800 : 500,
                   lineHeight: 1.25,
-                  color:      isActive ? activeColor : inactiveColor,
-                  opacity:    isActive ? 1 : dist === 1 ? 0.6 : dist === 2 ? 0.42 : 0.28,
-                  // Every line except the one playing - played and upcoming
-                  // alike - so the active line is the only sharp thing on
-                  // screen.
-                  filter:     (!isActive && lyricsBlur) ? `blur(${(0.6 * lyricsBlurAmount).toFixed(2)}px)` : 'none',
+                  color:      isLit ? activeColor : inactiveColor,
+                  opacity:    isLit ? 1 : dist === 1 ? 0.6 : dist === 2 ? 0.42 : 0.28,
+                  // Every line except the ones being sung - played and
+                  // upcoming alike - so only those are sharp.
+                  filter:     (!isLit && lyricsBlur) ? `blur(${(0.6 * lyricsBlurAmount).toFixed(2)}px)` : 'none',
                   transform:  `scale(${scale})`,
                   transition: 'opacity 0.4s cubic-bezier(0.4,0,0.2,1), color 0.4s cubic-bezier(0.4,0,0.2,1), transform 0.4s cubic-bezier(0.4,0,0.2,1), filter 0.4s cubic-bezier(0.4,0,0.2,1)',
-                  textShadow: isActive ? halo.active : halo.inactive,
+                  textShadow: isLit ? halo.active : halo.inactive,
                 }}
               >
                 {line.words ? (
-                  <WordLyricLine words={line.words} active={isActive} getTime={playingSeconds} offset={lyricsOffset} />
+                  <WordLyricLine words={line.words} active={isLit} getTime={playingSeconds} offset={lyricsOffset} />
                 ) : <LyricRunsText runs={lyricRuns(line.text, line.colors)} />}
                 {placedNotes && (
                   <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />
@@ -2522,7 +2540,7 @@ const LyricsPanel = memo(function LyricsPanel({
                 <BackingLyricLines
                   lines={syncedLines}
                   backing={line.backing}
-                  active={isActive}
+                  active={isLit}
                   getTime={playingSeconds}
                   offset={lyricsOffset}
                   onSeek={(t) => seekAudio(Math.max(0, t + lyricsOffset))}
@@ -2562,7 +2580,7 @@ const LyricsPanel = memo(function LyricsPanel({
           // changed the size; unitless line-height keeps spacing proportional.
           ...(lyricsScale !== 1 ? { fontSize: `${0.875 * lyricsScale}rem`, lineHeight: 1.9 } : {}),
         }}
-      ><LyricRunsText runs={plainLineRuns(rawLyrics)} /></pre>
+      ><LyricRunsText runs={plainLineRuns(rawLyrics, plainColors)} /></pre>
     </div>
   )
 })

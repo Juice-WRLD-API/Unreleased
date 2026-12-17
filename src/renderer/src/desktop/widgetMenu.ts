@@ -36,6 +36,9 @@ export interface WidgetMenuContext {
   part?: WidgetPart
   /** The song playing has lyrics, and whether they're timed (LRC). */
   lyrics?: { has: boolean; timed: boolean }
+  /** The lyric line right-clicked, as the lyric line menu takes it (lib/lyricLineMenu), and whether a note can go on
+   *  it: 'sign-in' when that takes an account first. */
+  line?: { req: unknown; note: 'add' | 'sign-in' | null } | null
 }
 
 export const WIDGET_TITLES: Record<WidgetWhich, string> = { player: 'Player', playlist: 'Playlist', clock: 'Clock' }
@@ -62,10 +65,13 @@ export function widgetMenu(which: WidgetWhich, desktop: DesktopSettings, ctx: Wi
     const p = desktop.player
     // The widget sings the app's style, or the fisheye where the app has its plain list.
     const look = desktop.lyrics.look !== 'classic' ? desktop.lyrics.look : 'fisheye'
+    const { line } = ctx
     own.push(
+      ...(line?.note ? [{ label: line.note === 'add' ? 'Add a note' : 'Sign in to add a note', cmd: 'lyric-note', arg: line.req }] : []),
+      // With a line it's the app's share card, started there. Without one (999 FM) it's WRLD's own, which only the tab
+      // can open.
+      ...(ctx.lyrics?.has && (line || ctx.where === 'tab') ? [{ label: 'Share lyrics', cmd: 'share-lyrics', ...(line ? { arg: line.req } : {}) }] : []),
       { label: 'Copy lyrics', cmd: 'copy-lyrics', disabled: !ctx.lyrics?.has },
-      // The share card is WRLD's own modal, so only the tab can open it.
-      ...(ctx.where === 'tab' && ctx.lyrics?.has ? [{ label: 'Share lyrics', cmd: 'share-lyrics' }] : []),
       ...(ctx.lyrics?.timed ? [{ label: 'Download synced lyrics', cmd: 'download-lyrics' }] : []),
       'divider',
       { label: 'Style', children: LYRIC_LOOKS.map((l) => ({ label: l.title, radio: true, checked: l.id === look, cmd: 'set', arg: { lyrics: { look: l.id } } })) },

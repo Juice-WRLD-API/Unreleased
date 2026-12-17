@@ -11,7 +11,7 @@ import { cleanLyricLine, lyricLinesOf } from '../lib/annotationAnchors'
 import { showAppToast } from '../lib/appToast'
 import { lazyOverlay } from '../lib/lazyView'
 import {
-  closeLyricLineMenu, resolveLyricLine, useLyricLineMenu, type LyricLineMenuRequest,
+  closeLyricLineDialog, closeLyricLineMenu, openLyricLineDialog, resolveLyricLine, useLyricLineMenu,
 } from '../lib/lyricLineMenu'
 
 const ShareLyricsModal = lazyOverlay(() => import('./ShareLyricsModal'))
@@ -20,14 +20,14 @@ const ShareLyricsModal = lazyOverlay(() => import('./ShareLyricsModal'))
 // (lib/lyricLineMenu): add a note on the line, or share lyrics from it. One
 // host, mounted in App, so the dialogs outlive the view that opened them.
 
-type Dialog =
-  | { kind: 'note'; req: LyricLineMenuRequest; songId: number; lines: string[]; from: number }
-  | { kind: 'share'; req: LyricLineMenuRequest; line: number | null }
-
 export default function LyricLineMenuHost(): JSX.Element | null {
-  const req = useLyricLineMenu()
+  const { menu: req, dialog: asked } = useLyricLineMenu()
   const account = useStore((s) => s.account)
-  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const dialog = useMemo(() => {
+    if (!asked) return null
+    const lines = lyricLinesOf(asked.req.rawLyrics, null)
+    return { ...asked, lines, line: resolveLyricLine(lines, asked.req.lineIndex, asked.req.lineText) }
+  }, [asked])
 
   const menu = useMemo(() => {
     if (!req) return null
@@ -38,11 +38,10 @@ export default function LyricLineMenuHost(): JSX.Element | null {
       if (!account) {
         items.push({ icon: LogIn, label: 'Sign in to add a note', onSelect: () => useStore.getState().setShowUserAuth(true) })
       } else if (canPropose(account)) {
-        const songId = req.songId
-        items.push({ icon: MessageSquareQuote, label: 'Add a note', onSelect: () => setDialog({ kind: 'note', req, songId, lines, from: line }) })
+        items.push({ icon: MessageSquareQuote, label: 'Add a note', onSelect: () => openLyricLineDialog('note', req) })
       }
     }
-    items.push({ icon: Share2, label: 'Share lyrics', onSelect: () => setDialog({ kind: 'share', req, line }) })
+    items.push({ icon: Share2, label: 'Share lyrics', onSelect: () => openLyricLineDialog('share', req) })
     const extra = (req.extra ?? []).filter(Boolean)
     if (extra.length) items.push('divider', ...extra)
     return { items, title: line != null ? cleanLyricLine(lines[line]) : undefined }
@@ -53,14 +52,14 @@ export default function LyricLineMenuHost(): JSX.Element | null {
       {req && menu && (
         <ContextMenu x={req.x} y={req.y} onClose={closeLyricLineMenu} items={menu.items} title={menu.title} />
       )}
-      {dialog?.kind === 'note' && (
+      {dialog?.kind === 'note' && dialog.req.songId != null && dialog.line != null && (
         <LyricNoteDialog
-          songId={dialog.songId}
+          songId={dialog.req.songId}
           title={dialog.req.title}
           lines={dialog.lines}
-          from={dialog.from}
+          from={dialog.line}
           trusted={isTrusted(account)}
-          onClose={() => setDialog(null)}
+          onClose={closeLyricLineDialog}
         />
       )}
       {dialog?.kind === 'share' && (
@@ -70,7 +69,7 @@ export default function LyricLineMenuHost(): JSX.Element | null {
           imageUrl={dialog.req.imageUrl}
           rawLyrics={dialog.req.rawLyrics}
           startLine={dialog.line}
-          onClose={() => setDialog(null)}
+          onClose={closeLyricLineDialog}
         />
       )}
     </>
@@ -137,11 +136,12 @@ function LyricNoteDialog({ songId, title, lines, from, trusted, onClose }: {
               </div>
             )}
             <AnnotationForm
+              lines={selected}
               quote={choices.length > 1 ? undefined : selected.join('\n')}
               submitLabel={trusted ? 'Post' : 'Send for review'}
               onCancel={onClose}
-              onSubmit={async (body) => {
-                const made = await writeAnnotation(songId, selected, from, body)
+              onSubmit={async (body, colors) => {
+                const made = await writeAnnotation(songId, selected, from, body, colors)
                 showAppToast(made.status === 'approved' ? 'Note posted.' : 'Sent for review. Only you can see it until it\'s approved.', { tone: 'info' })
                 onClose()
               }}

@@ -41,6 +41,9 @@ export function bracketedWords(words: readonly string[]): boolean[] {
 
 /** Seconds a word takes when nothing says when it ends. */
 export const WORD_PACE = 0.45
+/** Longest a last word can be held, in seconds. The catalogue's longest real one is about 9; a closing stamp
+ *  further out than this is a mistake, and is ignored. */
+export const MAX_LAST_WORD = 12
 /** Extra time a line counts as still sung after its words, for a held note. */
 const HOLD = 0.75
 
@@ -52,4 +55,18 @@ const HOLD = 0.75
  */
 export function leadLineEnd(lastWordStart: number, wordsFromLast: number, closing: number | null): number {
   return closing ?? lastWordStart + WORD_PACE * Math.max(wordsFromLast, 1) + HOLD
+}
+
+/** Two starts closer than this are the same moment, not an overlap. */
+const SAME_TIME = 0.05
+
+/**
+ * When a word-timed line ends, if it is still sung as the next one starts;
+ * null when it isn't. Its closing stamp says so, or, without one (a line
+ * tapped by hand has none), a word of it that starts after the next line
+ * does: that word and any after it then last an easy pace.
+ */
+export function sungPastNext(lastWordStart: number, wordsFromLast: number, closing: number | null, nextStart: number): number | null {
+  if (closing !== null && closing - lastWordStart <= MAX_LAST_WORD) return closing > nextStart ? closing : null
+  return lastWordStart > nextStart + SAME_TIME ? lastWordStart + WORD_PACE * Math.max(wordsFromLast, 1) : null
 }

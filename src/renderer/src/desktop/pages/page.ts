@@ -96,8 +96,9 @@ export interface Bridge {
   keys(on: boolean): void
   size(width: number, height: number): void
   curtainOpened(): void
-  /** Right-clicked at this point: the widget's menu, from the app - the lyrics' own when it was on them (`part`). */
-  menu?(x: number, y: number, part?: WidgetPart): void
+  /** Right-clicked at this point: the widget's menu, from the app - the lyrics' own when it was on them (`part`),
+   *  with when the line there starts (`time`, in seconds) in a style that shows several. */
+  menu?(x: number, y: number, part?: WidgetPart, time?: number): void
   /** In the WRLD tab: a card right-clicked, for the app's own menu of its song (the one at `place` in the queue). A
    *  window on the desktop has no app beside it, so there the page shows a song menu itself. */
   songMenu?(x: number, y: number, place: number, id: string): void
@@ -173,12 +174,14 @@ export function seeThrough(isSolid: (x: number, y: number) => boolean): void {
 
 /** A right-click opens the widget's menu - its settings, its place, hiding it - which the app shows: its own menu in
  *  the WRLD tab, the system's on the desktop. Not one the page answers itself (a song's menu), nor in a field.
- *  `partAt` names a part with a menu of its own at a point (the player's lyrics). */
-export function menuOnRightClick(partAt?: (x: number, y: number) => WidgetPart | null): void {
+ *  `partAt` names a part with a menu of its own at a point (the player's lyrics), and `timeAt` the line there. */
+export function menuOnRightClick(partAt?: (x: number, y: number) => WidgetPart | null, timeAt?: (x: number, y: number) => number | undefined): void {
   document.addEventListener('contextmenu', (event) => {
     if (event.defaultPrevented || (event.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return
     event.preventDefault()
-    page.menu?.(event.clientX, event.clientY, partAt?.(event.clientX, event.clientY) ?? undefined)
+    const { clientX: x, clientY: y } = event
+    const part = partAt?.(x, y) ?? undefined
+    page.menu?.(x, y, part, part && timeAt?.(x, y))
   })
 }
 

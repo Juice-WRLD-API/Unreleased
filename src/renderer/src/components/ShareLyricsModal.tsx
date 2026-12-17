@@ -6,7 +6,8 @@ import { X, Download, Share2, Copy, Loader2, Music2, ImagePlus, ChevronDown, Che
 import ThemedColorPicker from './ThemedColorPicker'
 import { ModalOverlay } from './Modal'
 import { parseLrc, isLrcFormat, getCurrentLineIndex, lyricRuns } from '../lib/lyrics'
-import { colorSpans, readColorTags, type ColorSpan } from '../lib/lyricColors'
+import { paintLine, type ColorSpan } from '../lib/lyricColors'
+import { useNoteColors } from '../hooks/useSongAnnotations'
 import { fetchImageDataUrl } from '../lib/coverImage'
 import { getAudioCurrentTime } from './Player'
 import { useStore } from '../store/useStore'
@@ -31,6 +32,8 @@ interface Props {
   /** A line to start from (its index in lyricLinesOf(rawLyrics), as the
    *  lyric line menu gives it); without one, the lines being sung. */
   startLine?: number | null
+  /** The catalogue song, for its lyric notes' colors; none for files. */
+  songId?: number | null
   onClose: () => void
 }
 
@@ -67,15 +70,18 @@ const TEXT_COLOR_VALUE: Record<TextColor, string> = {
 }
 const JUSTIFY_FOR_POS: Record<TextPos, string> = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 
-/** The lines that can be shared, each with its colored stretches (color tags in the lyrics). */
-function shareableLines(rawLyrics: string | null): { text: string; colors?: ColorSpan[] }[] {
+/** The lines that can be shared, each with its colored stretches (from the song's lyric notes, by line index). */
+function shareableLines(rawLyrics: string | null, byLine: ReadonlyMap<number, ColorSpan[]> | null): { text: string; colors?: ColorSpan[] }[] {
   if (!rawLyrics) return []
-  if (isLrcFormat(rawLyrics)) return parseLrc(rawLyrics).filter(l => l.text).map(l => ({ text: l.text, colors: l.colors }))
-  return rawLyrics.split(/\r?\n/).map(l => {
-    const { text, colors } = readColorTags(l)
+  if (isLrcFormat(rawLyrics)) {
+    return parseLrc(rawLyrics).map((l, i) => paintLine(l, byLine?.get(i))).filter(l => l.text).map(l => ({ text: l.text, colors: l.colors }))
+  }
+  return rawLyrics.split(/\r?\n/).map((text, i) => {
     const lead = text.length - text.trimStart().length
     const trimmed = text.trim()
-    const spans = colorSpans(colors.slice(lead, lead + trimmed.length))
+    const spans = (byLine?.get(i) ?? [])
+      .map(s => ({ ...s, from: Math.max(0, s.from - lead), to: Math.min(trimmed.length, s.to - lead) }))
+      .filter(s => s.to > s.from)
     return spans.length ? { text: trimmed, colors: spans } : { text: trimmed }
   }).filter(l => l.text)
 }
@@ -161,8 +167,10 @@ function SegmentedControl<T extends string>({ label, value, options, onChange }:
   )
 }
 
-export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, startLine, onClose }: Props): JSX.Element {
-  const shareable = useMemo(() => shareableLines(rawLyrics), [rawLyrics])
+export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, startLine, songId = null, onClose }: Props): JSX.Element {
+  const noteLines = useMemo(() => lyricLinesOf(rawLyrics, null), [rawLyrics])
+  const noteColors = useNoteColors(songId, noteLines)
+  const shareable = useMemo(() => shareableLines(rawLyrics, noteColors), [rawLyrics, noteColors])
   const lines = useMemo(() => shareable.map(l => l.text), [shareable])
 
   // Sorted line indices - a plain toggle set rather than a [start, end] range,

@@ -4,10 +4,13 @@ import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
 import { lyricFontFor } from '../desktop/lyrics/looks'
 import { timedFromLines, pacedFromText } from '../desktop/lyrics/timing'
+import { useNoteColors } from '../hooks/useSongAnnotations'
+import { lyricLinesOf } from '../lib/annotationAnchors'
 import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
 import { buildImageUrl } from '../lib/juicewrldApi'
 import { usePlayClock } from '../desktop/playClock'
 import { clockTime } from '../desktop/lyrics/scene'
+import { lyricIndexAt } from '../lib/lyricLineMenu'
 import { seekAudio } from './Player'
 import type { SyncedLyricLine } from '../types'
 
@@ -28,14 +31,17 @@ interface Props {
   duration: number
   rawLyrics: string
   isSynced: boolean
+  /** Already painted with the song's note colors (useWrldLyricsSource). */
   syncedLines: SyncedLyricLine[]
+  /** The catalogue song, for note colors on plain lyrics; null over 999 FM and for files. */
+  noteSongId?: number | null
   artUrl: string | null | undefined
-  /** A right-click on the lyrics: the line it's on (Karaoke's rows) or else the one being sung, as an index in
-   *  `syncedLines` for synced lyrics or as its words for paced ones; null before the first line. */
+  /** A right-click on the lyrics: the line it's on (Karaoke's rows) or else the one being sung, as an index among
+   *  the lyrics' lines (lyricLinesOf); null before the first. */
   onLineMenu?: (e: ReactMouseEvent<HTMLElement>, line: { index: number | null; text: string | null } | null) => void
 }
 
-export default function LyricStageView({ look, trackId, title, artist, duration, rawLyrics, isSynced, syncedLines, artUrl, onLineMenu }: Props): JSX.Element {
+export default function LyricStageView({ look, trackId, title, artist, duration, rawLyrics, isSynced, syncedLines, noteSongId = null, artUrl, onLineMenu }: Props): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<LyricStage | null>(null)
   const lyricsOffset = useStore((s) => s.lyricsOffset)
@@ -66,9 +72,11 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
   // layout, and its phone layout hidden on a wide window; a stage there waits instead of drawing words no one sees.
   const [seen, setSeen] = useState(false)
 
+  const plainLines = useMemo(() => (isSynced ? [] : lyricLinesOf(rawLyrics, null)), [isSynced, rawLyrics])
+  const plainColors = useNoteColors(isSynced ? null : noteSongId, plainLines)
   const lyrics = useMemo(
-    () => (isSynced && syncedLines.length ? timedFromLines(syncedLines, lyricsOffset) : pacedFromText(rawLyrics, duration)),
-    [isSynced, syncedLines, lyricsOffset, rawLyrics, duration],
+    () => (isSynced && syncedLines.length ? timedFromLines(syncedLines, lyricsOffset) : pacedFromText(rawLyrics, duration, plainColors)),
+    [isSynced, syncedLines, lyricsOffset, rawLyrics, duration, plainColors],
   )
   const song = useMemo<StageSong>(() => ({ id: trackId, title, artist, lyrics }), [trackId, title, artist, lyrics])
 
@@ -120,16 +128,8 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
     const row = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-lyric-time]') : null
     const t = row ? Number(row.dataset.lyricTime) : clock ? clockTime(clock) : NaN
     if (!Number.isFinite(t)) { onLineMenu(e, null); return }
-    // The last line started by then; a few ms of slack for a row's first word starting on its line's own time.
-    const by = t + 0.05
-    if (isSynced && syncedLines.length) {
-      let index: number | null = null
-      syncedLines.forEach((l, i) => { if (!l.background && l.text.trim() && l.time + lyricsOffset <= by) index = i })
-      onLineMenu(e, index == null ? null : { index, text: syncedLines[index].text })
-      return
-    }
-    const line = [...lyrics.lines].reverse().find((l) => l.time <= by && l.text.trim())
-    onLineMenu(e, line ? { index: null, text: line.text } : null)
+    const index = lyricIndexAt(rawLyrics, lyrics.lines, lyricsOffset, t)
+    onLineMenu(e, index == null ? null : { index, text: null })
   }
 
   return (

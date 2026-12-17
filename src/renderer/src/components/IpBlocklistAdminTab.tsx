@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Loader2, Plus, ShieldBan, Trash2 } from 'lucide-react'
+import { ChevronDown, Loader2, Plus, ShieldBan, Trash2 } from 'lucide-react'
 import {
   addIpBlock, BLOCK_DURATIONS, checkIpBlock, expiryIn, getIpBlocklist, removeIpBlock, updateIpBlock, type BlockedIp,
 } from '../lib/ipBlocklistApi'
@@ -8,6 +8,8 @@ import { showAppToast } from '../lib/appToast'
 import { relativeTime } from './adminShared'
 import ThemedSelect from './ThemedSelect'
 import { GlassSegmented } from './GlassSegmented'
+import IpBlockDetail from './IpBlockDetail'
+import { MotionDisclosure } from './MotionDisclosure'
 import IpTrafficPanel from './IpTrafficPanel'
 import SecurityFlagsPanel from './SecurityFlagsPanel'
 import { ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, QueuePage, QueueSearchField } from './adminQueue'
@@ -44,6 +46,7 @@ export default function IpBlocklistAdminTab({ openFlags, onOpenFlags }: {
   const [checkIp, setCheckIp] = useState('')
   const [checkResult, setCheckResult] = useState<string | null>(null)
   const [busy, setBusy] = useState<number | null>(null)
+  const [openId, setOpenId] = useState<number | null>(null)
   const [view, setView] = useState<'flags' | 'traffic' | 'blocklist'>('flags')
 
   const load = useCallback((signal?: AbortSignal) => {
@@ -181,25 +184,32 @@ export default function IpBlocklistAdminTab({ openFlags, onOpenFlags }: {
             {shown.length > 0 && (
               <Pane list>
                 {shown.map((e) => (
-                  <div key={e.id} className={`px-4 py-3 flex items-center gap-3 ${e.active ? '' : 'opacity-60'}`}>
-                    <div className={`w-10 h-10 shrink-0 grid place-items-center rounded-xl ${e.active ? 'bg-red-500/15 text-red-400' : 'bg-[var(--fill)] text-text-muted'}`}>
-                      <ShieldBan size={17} />
+                  <div key={e.id}>
+                    <div className={`pr-4 flex items-center gap-3 ${e.active ? '' : 'opacity-60'}`}>
+                      <button onClick={() => setOpenId((id) => (id === e.id ? null : e.id))} aria-expanded={openId === e.id}
+                        className="min-w-0 flex-1 text-left pl-4 py-3 flex items-center gap-3 hover:bg-[var(--fill)] transition-colors">
+                        <div className={`w-10 h-10 shrink-0 grid place-items-center rounded-xl ${e.active ? 'bg-red-500/15 text-red-400' : 'bg-[var(--fill)] text-text-muted'}`}>
+                          <ShieldBan size={17} />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-text-primary font-mono truncate">{e.network}</p>
+                          <p className="text-[11px] text-text-muted truncate">
+                            {until(e)}
+                            {e.reason ? <> · {e.reason}</> : null}
+                            {e.added_by ? <> · {e.added_by}</> : e.auto ? <> · automatic</> : null}
+                            {' · '}{relativeTime(e.created_at)}
+                          </p>
+                        </div>
+                        <ChevronDown size={14} className={`shrink-0 mr-2 text-text-muted transition-transform duration-300 ${openId === e.id ? 'rotate-180' : ''}`} />
+                      </button>
+                      <ThemedSelect value="" onChange={(v) => void extend(e, v)} options={durationOptions} disabled={busy === e.id}
+                        placeholder={busy === e.id ? 'Saving…' : e.active ? 'Change expiry' : 'Block again'}
+                        className={`${field} w-36 flex items-center justify-between`} />
+                      <button onClick={() => void remove(e)} title="Unblock" className={`${ADMIN_ICON_BTN} w-9 h-9 hover:text-red-400`}>
+                        <Trash2 size={14} />
+                      </button>
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-text-primary font-mono truncate">{e.network}</p>
-                      <p className="text-[11px] text-text-muted truncate">
-                        {until(e)}
-                        {e.reason ? <> · {e.reason}</> : null}
-                        {e.added_by ? <> · {e.added_by}</> : e.auto ? <> · automatic</> : null}
-                        {' · '}{relativeTime(e.created_at)}
-                      </p>
-                    </div>
-                    <ThemedSelect value="" onChange={(v) => void extend(e, v)} options={durationOptions} disabled={busy === e.id}
-                      placeholder={busy === e.id ? 'Saving…' : e.active ? 'Change expiry' : 'Block again'}
-                      className={`${field} w-36 flex items-center justify-between`} />
-                    <button onClick={() => void remove(e)} title="Unblock" className={`${ADMIN_ICON_BTN} w-9 h-9 hover:text-red-400`}>
-                      <Trash2 size={14} />
-                    </button>
+                    <MotionDisclosure open={openId === e.id}><IpBlockDetail entry={e} /></MotionDisclosure>
                   </div>
                 ))}
               </Pane>

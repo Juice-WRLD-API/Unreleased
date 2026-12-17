@@ -13,8 +13,9 @@ export type FromFrame =
   | { type: 'drag'; phase: 'start' | 'end' }
   | { type: 'drag-to'; x: number; y: number }
   | { type: 'size'; width: number; height: number }
-  /** Right-clicked at this point in the frame: the widget's menu, or the lyrics' (`part`). */
-  | { type: 'menu'; x: number; y: number; part?: 'lyrics' }
+  /** Right-clicked at this point in the frame: the widget's menu, or the lyrics' (`part`); `time`
+   *  is when the line there starts, in a style that shows several. */
+  | { type: 'menu'; x: number; y: number; part?: 'lyrics'; time?: number }
   /** A card right-clicked at this point: the app's menu for its song, the one at `place` in the queue (`id` to be sure). */
   | { type: 'song-menu'; x: number; y: number; place: number; id: string }
   /** A key pressed in the frame that the page doesn't use itself: the app's hotkeys still work after a click on it. */

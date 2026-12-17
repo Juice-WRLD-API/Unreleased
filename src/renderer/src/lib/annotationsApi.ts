@@ -1,5 +1,5 @@
-// Lyric annotations: community notes on one to four lyric lines. Anyone signed
-// in writes one; untrusted authors' notes wait for review by trusted accounts,
+// Lyric annotations: community notes on one to four lyric lines, with text,
+// colored words, or both. Anyone signed in writes one; untrusted authors' notes wait for review by trusted accounts,
 // whose own go live at once. Backend: library/annotations.py,
 // docs/32-lyric-annotations.md. Songs are addressed by the internal id.
 import { authedRequest, defaultParseError } from './apiClient'
@@ -11,8 +11,13 @@ const LIBRARY_BASE = routeUrl('/library')
 // Server limits (library/annotations.py).
 export const ANNOTATION_MAX_CHARS = 2000
 export const ANNOTATION_MAX_SPAN = 4
+export const ANNOTATION_MAX_COLORS = 32
 
 export type AnnotationStatus = 'pending' | 'approved' | 'rejected'
+
+/** Characters `from` up to `to` of the note's line `line` (an index into anchor_text's lines, offsets in that line as
+ *  stored) drawn in `color` (#rgb or #rrggbb). */
+export interface AnnotationColor { line: number; from: number; to: number; color: string }
 
 export interface AnnotationAuthor {
   id: number
@@ -29,7 +34,10 @@ export interface LyricAnnotation {
   /** Index of the first line in the lyrics the writer saw. */
   anchor_index: number
   span: number
+  /** '' for a note that only colors words. */
   body: string
+  /** Missing from servers older than note colors. */
+  colors?: AnnotationColor[]
   status: AnnotationStatus
   author: AnnotationAuthor | null
   created_at: string
@@ -82,29 +90,30 @@ async function parseAnnotationError(res: Response): Promise<string> {
   return defaultParseError(res)
 }
 
-/** Approved notes, plus the caller's own in any status. */
+/** Approved notes, plus the caller's own in any status; notes that only color words too. */
 export function getSongAnnotations(songId: number, signal?: AbortSignal): Promise<SongAnnotations> {
-  return authedRequest<SongAnnotations>(songAnnotationsUrl(songId), { signal }, getToken())
+  return authedRequest<SongAnnotations>(`${songAnnotationsUrl(songId)}?colors=1`, { signal }, getToken())
 }
 
 export function getAnnotation(id: number, signal?: AbortSignal): Promise<LyricAnnotation> {
   return authedRequest<LyricAnnotation>(annotationUrl(id), { signal }, getToken())
 }
 
-/** `lines` are the annotated lines as shown; `anchorIndex` is the first one's index. */
-export function postAnnotation(songId: number, lines: string[], anchorIndex: number, body: string): Promise<LyricAnnotation> {
+/** `lines` are the annotated lines as shown; `anchorIndex` is the first one's index. `colors` index `lines`, with
+ *  offsets in each line as cleanLyricLine gives it. A note needs text, colors or both. */
+export function postAnnotation(songId: number, lines: string[], anchorIndex: number, body: string, colors: AnnotationColor[] = []): Promise<LyricAnnotation> {
   return authedRequest<LyricAnnotation>(songAnnotationsUrl(songId), {
     method: 'POST',
-    body: JSON.stringify({ anchor_text: lines, anchor_index: Math.max(0, anchorIndex), body }),
+    body: JSON.stringify({ anchor_text: lines, anchor_index: Math.max(0, anchorIndex), body, ...(colors.length ? { colors } : {}) }),
     parseError: parseAnnotationError,
   }, getToken())
 }
 
-/** An untrusted author's edit sends the note back to review. */
-export function editAnnotation(id: number, body: string): Promise<LyricAnnotation> {
+/** An untrusted author's edit sends the note back to review. Leave a key out to keep it. */
+export function editAnnotation(id: number, change: { body?: string; colors?: AnnotationColor[] }): Promise<LyricAnnotation> {
   return authedRequest<LyricAnnotation>(annotationUrl(id), {
     method: 'PATCH',
-    body: JSON.stringify({ body }),
+    body: JSON.stringify(change),
   }, getToken())
 }
 

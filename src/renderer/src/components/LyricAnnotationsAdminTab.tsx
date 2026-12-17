@@ -11,6 +11,7 @@ import {
   ReviewBar, useQueueKeys, useQueueOpen,
 } from './adminQueue'
 import Markdown from './Markdown'
+import { NoteColorPreview } from './LyricAnnotations'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
@@ -110,10 +111,18 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
                     <CardLabel>Lines</CardLabel>
                     <p className="text-xs text-text-secondary italic whitespace-pre-line border-l-2 border-accent/50 pl-2.5">{a.anchor_text}</p>
                   </div>
-                  <div>
-                    <CardLabel>Note</CardLabel>
-                    <div className="text-sm"><Markdown>{a.body}</Markdown></div>
-                  </div>
+                  {!!a.colors?.length && (
+                    <div>
+                      <CardLabel>Colored words</CardLabel>
+                      <NoteColorPreview note={a} />
+                    </div>
+                  )}
+                  {a.body && (
+                    <div>
+                      <CardLabel>Note</CardLabel>
+                      <div className="text-sm"><Markdown>{a.body}</Markdown></div>
+                    </div>
+                  )}
                   <ReviewBar
                     note={notes[a.id] ?? ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [a.id]: v }))}
