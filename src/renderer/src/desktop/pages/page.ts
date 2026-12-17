@@ -37,6 +37,9 @@ export interface DesktopState {
   fmLive?: boolean | null
   cards?: { from: number; current: number; items: DesktopTrack[] }
   lyrics?: { id: string; lines: TimedLine[] } | null
+  /** Lines with lyric notes, as stretches of the play clock: while `from` <= the clock < `to` that line is sung, and
+   *  the note button shows. `index` is the line among lyricLinesOf's lines, for the command that opens its notes. */
+  lyricNotes?: LyricNoteSpot[] | null
   /** The song's waveform for the player's line (the app's waveform seek bar): `bars` (0-255 each) null while they
    *  load. Null for the plain line. */
   waveform?: { key: string; bars: number[] | null } | null
@@ -49,6 +52,8 @@ export interface DesktopState {
     /** The administrators' default for everyone: a path, '' for no video, null for none set. */
     serverDefault?: string | null } | null
 }
+
+export interface LyricNoteSpot { from: number; to: number; index: number; count: number; pending: boolean }
 
 export interface Hello {
   which: string

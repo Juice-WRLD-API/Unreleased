@@ -4,6 +4,8 @@ const svg = (body: string, { fill = 'currentColor', stroke = 'none', width = 0 }
 const line = (body: string, width = 2): string => svg(body, { fill: 'none', stroke: 'currentColor', width })
 
 export const icons: Record<string, string> = {
+  // A speech bubble with a quote in it: a lyric note.
+  quote: line('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 12a2 2 0 0 0 2-2V8H8M14 12a2 2 0 0 0 2-2V8h-2"/>'),
   star: line('<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1 6.2-5.6-3-5.6 3 1-6.2L2.9 9.6l6.3-.9z"/>'),
   ban: line('<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>'),
   play: svg('<path d="M7 4.6c0-1.1 1.2-1.8 2.2-1.2l11 6.9c.9.6.9 1.9 0 2.5l-11 6.9C8.2 20.3 7 19.6 7 18.5z"/>'),

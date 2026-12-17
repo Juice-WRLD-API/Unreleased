@@ -317,7 +317,7 @@ function SimilarNotesSuggest({ lines, songId, exclude, onUse }: {
 }
 
 /** Under a note: notes and lines in other songs that share a telling phrase with its lines. */
-function SimilarInOtherSongs({ lines, songId, onOpenSong }: { lines: string[]; songId: number; onOpenSong?: () => void }): JSX.Element | null {
+export function SimilarInOtherSongs({ lines, songId, onOpenSong }: { lines: string[]; songId: number; onOpenSong?: () => void }): JSX.Element | null {
   const data = useSimilarAnnotations(lines, songId, undefined, true)
   const [all, setAll] = useState(false)
   if (!data || (!data.notes.length && !data.lines?.length)) return null

@@ -7,8 +7,9 @@
 
 import { wordColors, type ColorSpan } from '../../lib/lyricColors'
 
-/** `color`: from a lyric note's colors (lib/lyricColors.ts); a style draws the word in it. */
-export interface TimedWord { text: string; start: number; end: number; color?: string }
+/** `color`: from a lyric note's colors (lib/lyricColors.ts); a style draws the word in it. `parts`: on an adlib
+ *  from word-timed lyrics, its words with their own times (brackets taken off), so a style can follow them. */
+export interface TimedWord { text: string; start: number; end: number; color?: string; parts?: TimedWord[] }
 export interface TimedLine {
   time: number
   text: string
@@ -52,26 +53,58 @@ export function spread(text: string, start: number, until: number | null, colors
   })
 }
 
-/** "(yeah)" and "[uh]" are adlibs: kept apart from the line's own words. */
-export function separate(words: TimedWord[]): { words: TimedWord[]; adlibs: TimedWord[] } {
+/** "(yeah)" and "[uh]" are adlibs: kept apart from the line's own words. With `timed` (the words' times are the
+ *  lyrics' own), each adlib keeps its words as `parts`. */
+export function separate(words: TimedWord[], timed = false): { words: TimedWord[]; adlibs: TimedWord[] } {
   const kept: TimedWord[] = [], adlibs: TimedWord[] = []
   let open: TimedWord | null = null
+  let group: TimedWord[] = []
   for (const word of words) {
     const opens = word.text.startsWith('(') || word.text.startsWith('[')
     if (!open && !opens) { kept.push(word); continue }
     const held: TimedWord = open
       ? { text: (open as TimedWord).text + ' ' + word.text, start: (open as TimedWord).start, end: word.end, ...((open as TimedWord).color ? { color: (open as TimedWord).color } : {}) }
       : word
+    if (!open) group = []
+    group.push(word)
     open = held
     if (held.text.endsWith(')') || held.text.endsWith(']')) {
       const inside = held.text.replace(/^[()[\] ]+|[()[\] ]+$/g, '')
-      if (inside) adlibs.push({ text: inside, start: held.start, end: held.end, ...(held.color ? { color: held.color } : {}) })
+      const parts = group.map((w) => ({ ...w, text: w.text.replace(/^[([]+|[)\]]+$/g, '') })).filter((w) => w.text)
+      if (inside) adlibs.push({ text: inside, start: held.start, end: held.end, ...(held.color ? { color: held.color } : {}), ...(timed && parts.length ? { parts } : {}) })
       open = null
     }
   }
   // An adlib never closed: its words were the line's own after all.
   if (open) { const from = open.start; kept.push(...words.filter((w) => w.start >= from)) }
   return { words: kept, adlibs }
+}
+
+/** Most words a piece of a list adlib may have: "uh huh" is one piece, "what are we" a phrase. */
+const PIECE_WORDS = 2
+
+/**
+ * An adlib as it comes in: a list of short ones sung one after another, "(yeah, yeah, uh huh, yeah)", comes apart
+ * into its pieces, each at its own time; anything else (a phrase, or one with no word times of its own) stays whole.
+ * A list is pieces split by commas or semicolons, none over PIECE_WORDS words, each starting after the one before.
+ */
+export function adlibPieces(adlib: TimedWord): TimedWord[] {
+  const parts = adlib.parts
+  if (!parts || parts.length < 2) return [adlib]
+  const pieces: TimedWord[][] = [[]]
+  parts.forEach((p, i) => {
+    pieces[pieces.length - 1].push(p)
+    if (/[,;]$/.test(p.text) && i < parts.length - 1) pieces.push([])
+  })
+  const list = pieces.length > 1 && pieces.every((piece, i) => piece.length <= PIECE_WORDS && (i === 0 || piece[0].start > pieces[i - 1][0].start))
+  if (!list) return [adlib]
+  return pieces.map((piece, i) => ({
+    text: piece.map((p) => p.text).join(' ').replace(/[,;]$/, ''),
+    start: piece[0].start,
+    end: pieces[i + 1]?.[0].start ?? adlib.end,
+    ...(adlib.color ? { color: adlib.color } : {}),
+    parts: piece,
+  }))
 }
 
 /** Line-timed lyrics (the app's SyncedLyricLine), shifted by the lyrics offset, timed word by word. A line with word
@@ -95,14 +128,14 @@ export function timedFromLines(
   const out: TimedLine[] = leads.map((line, i) => {
     const next = leads[i + 1] ? leads[i + 1].time : null
     const all = line.words ?? spread(line.text, line.time, next, line.colors)
-    return { time: line.time, text: line.text, all, ...separate(all), ...(line.words ? { wordTimed: true } : {}) }
+    return { time: line.time, text: line.text, all, ...separate(all, !!line.words), ...(line.words ? { wordTimed: true } : {}) }
   })
   let lead = -1
   for (const line of sorted) {
     if (!line.background) { lead++; continue }
     const owner = out[lead]
     if (!owner) continue
-    const { words, adlibs } = separate(line.words ?? spread(line.text, line.time, null, line.colors))
+    const { words, adlibs } = separate(line.words ?? spread(line.text, line.time, null, line.colors), !!line.words)
     owner.adlibs = [...owner.adlibs, ...adlibs, ...words].sort((a, b) => a.start - b.start)
   }
   return { isSynced: true, lines: out }

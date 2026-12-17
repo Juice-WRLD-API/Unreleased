@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.214** · updated 2026-12-17. Bump the version and date whenever you
+**Version 1.217** · updated 2026-12-17. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -831,7 +831,11 @@ are any. WRLD's classic lyric lists (app, web desktop and web phones) show no
 marks, only a note button on the line being sung (`SungLineNote` with
 `usePlacedAnnotations` / `notesOnLine`); the iJWA lyric styles draw no marks
 either, but `LyricStageView` floats the same button beside Karaoke's sung row
-(the stage's corner in the styles without rows). `AnnotationPopover` takes
+(the stage's corner in the styles without rows). The Widgets layout's player
+widget draws its own lyrics in a frame, so the bridge sends it `lyricNotes`
+(play-clock stretches of lines with notes, `nowLyricNotes`) and its button
+sends `lyric-notes`, which opens `LyricNotesDialog` in `LyricLineMenuHost`.
+`AnnotationPopover` takes
 the anchor element, not a rect, and follows it, since synced lists scroll the
 line on after the click. In `LyricsDisplay` the
 underline goes on a span around the words, never on the line's box, or it
@@ -1099,7 +1103,10 @@ still sung (closing stamp, else last word plus pace and a held-note grace)
 belongs to that line. `parseLrc` marks it `background` and lists it in the
 lead's `backing`; `getCurrentLineIndex` never returns it, and Now Playing
 and WRLD draw it under its lead (`BackingLyricLines`). The Desktop styles
-fold it into the lead's `adlibs` (only wordblock shows them). Never attach
+fold it into the lead's `adlibs` (only wordblock shows them). From word-timed lyrics an adlib keeps
+its words' times (`parts`): wordblock fills a phrase in word by word and splits a
+list of short ones ("yeah, yeah, uh huh") into pieces that drift up apart
+(`adlibPieces` in `desktop/lyrics/timing.ts`). Never attach
 bracketed lines after a line-timed line: about 1,000 such lines in the
 catalogue (2026-12-08) are sung on their own. The sync tool shares the rule
 (`backgroundLines`), keeps their order and nudges on a chain of their own,
@@ -1121,7 +1128,9 @@ closing stamp over 12 s past its last word is a
 mistake and ignored. The sync tool can't set a closing stamp. The sync tool has the same rule for its
 own lines (`heldAt`). A line's last word is the last one *sung*, not written (`lastSung`,
 `wordAt`): an adlib ending a line can be stamped before the words ahead of it, so
-never read a line's end or lit word from its last index. A new list view must light held lines too. Views with
+never read a line's end or lit word from its last index. The sync tool
+boxes the lyric word and an adlib in brackets inside the line separately
+(`wordAt(l, t, 'lead' | 'adlibs')`), or the one box jumps to the adlib and back. A new list view must light held lines too. Views with
 room for one line (mini player, ticker, the other Desktop styles) don't.
 
 Colored words come from lyric notes (see Lyric annotations), never from

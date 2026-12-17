@@ -322,11 +322,16 @@ export default function SyncedLyricsTool({
       const under = backgroundRef.current
       const words = modeRef.current === 'words'
       const line = lineAt(ls_, t, under)
-      const word = line >= 0 && words ? wordAt(ls_[line], t) : -1
+      // The lyrics and the adlibs in brackets inside a line each have a box,
+      // so an adlib sung over a word doesn't pull the lyrics' box away.
+      const word = line >= 0 && words ? wordAt(ls_[line], t, 'lead') : -1
+      const adlib = line >= 0 && words ? wordAt(ls_[line], t, 'adlibs') : -1
       const bg = line >= 0 ? backgroundAt(ls_, t, under, line) : -1
-      const bgWord = bg >= 0 && words ? wordAt(ls_[bg], t) : -1
-      const held = heldAt(ls_, t, under, line).map((i) => `${i}.${words ? wordAt(ls_[i], t) : -1}`).join(' ')
-      setLit((p) => (p.line === line && p.word === word && p.bg === bg && p.bgWord === bgWord && p.held === held ? p : { line, word, bg, bgWord, held }))
+      const bgWord = bg >= 0 && words ? wordAt(ls_[bg], t, 'lead') : -1
+      const held = heldAt(ls_, t, under, line)
+        .map((i) => `${i}.${words ? wordAt(ls_[i], t, 'lead') : -1}.${words ? wordAt(ls_[i], t, 'adlibs') : -1}`).join(' ')
+      setLit((p) => (p.line === line && p.word === word && p.adlib === adlib && p.bg === bg && p.bgWord === bgWord && p.held === held
+        ? p : { line, word, adlib, bg, bgWord, held }))
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -366,9 +371,10 @@ export default function SyncedLyricsTool({
   // Picks what's being sung, without moving the song. On the adlibs pass, the adlib over the line if there is one.
   const pickPlaying = (): void => {
     const bg = syncPass === 'adlibs' && lit.bg >= 0
+    const inLine = syncPass === 'adlibs' && !bg && lit.adlib >= 0
     const line = bg ? lit.bg : lit.line
     if (!clock.ready || line < 0 || !lines[line]) return
-    setSel({ line, word: mode === 'words' ? Math.max(bg ? lit.bgWord : lit.word, 0) : null })
+    setSel({ line, word: mode === 'words' ? Math.max(bg ? lit.bgWord : inLine ? lit.adlib : lit.word, 0) : null })
     setFollow(true)
     centre(line, false)
   }
@@ -663,7 +669,10 @@ export default function SyncedLyricsTool({
   const litLine = lines[lit.line] && !lines[lit.line].hidden ? lit.line : -1
   // A background line can stay lit past its own lead, while its words are sung.
   const litBg = litLine >= 0 && background.has(lit.bg) && lines[lit.bg] && !lines[lit.bg].hidden ? lit.bg : -1
-  const heldWords = new Map(lit.held ? lit.held.split(' ').map((h) => h.split('.').map(Number) as [number, number]) : [])
+  const heldWords = new Map(lit.held ? lit.held.split(' ').map((h) => {
+    const [i, word, adlib] = h.split('.').map(Number)
+    return [i, { word, adlib }] as const
+  }) : [])
   const hearableLine = replayTarget?.line ?? litLine
   const litStart = litLine >= 0 ? lineStart(lines[litLine]) : null
   const started = litLine >= 0
@@ -814,7 +823,8 @@ export default function SyncedLyricsTool({
                 now={now}
                 past={started && !now && (lineStart(l) ?? Infinity) < (litStart ?? -Infinity)}
                 started={started}
-                litWord={i === litLine ? lit.word : i === litBg ? lit.bgWord : heldWords.get(i) ?? -1}
+                litWord={i === litLine ? lit.word : i === litBg ? lit.bgWord : heldWords.get(i)?.word ?? -1}
+                litAdlib={i === litLine ? lit.adlib : i === litBg ? -1 : heldWords.get(i)?.adlib ?? -1}
                 under={background.has(i)}
                 pass={syncPass}
                 sel={selCode}
@@ -1032,7 +1042,7 @@ export default function SyncedLyricsTool({
 }
 
 const NONE = -2
-const NOTHING_LIT = { line: -1, word: -1, bg: -1, bgWord: -1, held: '' }
+const NOTHING_LIT = { line: -1, word: -1, adlib: -1, bg: -1, bgWord: -1, held: '' }
 
 /** A step back: the lines as they were, with the shift-all counter and the pick. */
 interface Snapshot { lines: SyncLine[]; shifted: number; sel: SyncTarget | null }
@@ -1103,7 +1113,7 @@ interface RowActions {
 }
 
 const Row = memo(function Row({
-  line: l, index: i, words, now, past, started, litWord, under, pass, sel, cursor, flash, marks, editing, editText, readOnly, canSeek, actions,
+  line: l, index: i, words, now, past, started, litWord, litAdlib, under, pass, sel, cursor, flash, marks, editing, editText, readOnly, canSeek, actions,
 }: {
   line: SyncLine
   index: number
@@ -1112,6 +1122,8 @@ const Row = memo(function Row({
   past: boolean
   started: boolean
   litWord: number
+  /** The adlib in brackets inside the line being sung, boxed beside the lyric word. */
+  litAdlib: number
   /** A background line: sung over the line above, shown tucked under it. */
   under: boolean
   /** The word-mode pass being tapped: words outside it are faded. */
@@ -1149,7 +1161,7 @@ const Row = memo(function Row({
       title={under ? 'Adlib: sung over the line above, so it plays under that line' : undefined}
       className={`group relative flex items-baseline gap-3 px-3 py-1.5 rounded-lg cursor-pointer transition-[background-color,opacity] duration-300 ${
         sel === -1 ? 'bg-accent/10 ring-1 ring-inset ring-accent/40' : cursor === -1 ? 'ring-1 ring-inset ring-accent/25' : 'hover:bg-surface-overlay/70'
-      } ${flash === -1 ? '!bg-accent/20' : ''} ${under ? 'ml-8 -mt-1' : ''} ${faded && sel === NONE ? 'opacity-45' : ''}`}
+      } ${flash === -1 ? '!bg-accent/20' : ''} ${under ? '-mt-1' : ''} ${faded && sel === NONE ? 'opacity-45' : ''}`}
     >
       <span className={`absolute left-0 top-2 bottom-2 w-[3px] rounded-full bg-accent transition-opacity duration-300 ${now ? 'opacity-100' : 'opacity-0'}`} />
       {editing === 'time' ? (
@@ -1183,7 +1195,7 @@ const Row = memo(function Row({
           onCancel={actions.cancelEdit}
         />
       ) : (
-        <span className={`flex-1 min-w-0 ${under ? 'text-[13px]' : 'text-[15px]'} font-medium leading-snug transition-colors duration-300 ${tone}`}>
+        <span className={`flex-1 min-w-0 ${under ? 'pl-5 text-[13px]' : 'text-[15px]'} font-medium leading-snug transition-colors duration-300 ${tone}`}>
           {words && ws.length
             ? ws.map((w, j) => {
               const picked = sel === j
@@ -1192,7 +1204,7 @@ const Row = memo(function Row({
               const moved = wordsMoved?.has(j)
               // The word being sung is a solid chip, so it's easy to follow;
               // the ones sung before it stay in the accent color.
-              const current = now && j === litWord
+              const current = now && (j === litWord || j === litAdlib)
               const sung = now && sungBefore(j)
               // Dimmed the way the players dim adlibs, and faded when out of the pass.
               const dim = current ? 1 : (w.start === null ? 0.55 : 1) * (adlib[j] ? ADLIB_OPACITY : 1) * (!faded && outOfPass(j) ? 0.45 : 1)

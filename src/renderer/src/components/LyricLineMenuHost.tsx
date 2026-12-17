@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react'
 import { MessageSquareQuote, LogIn, Share2, X } from 'lucide-react'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import { ModalOverlay } from './Modal'
-import { AnnotationForm } from './LyricAnnotations'
+import { AnnotationCard, AnnotationForm, SimilarInOtherSongs } from './LyricAnnotations'
 import { useStore } from '../store/useStore'
 import { canPropose, isTrusted } from '../lib/userApi'
-import { writeAnnotation } from '../hooks/useSongAnnotations'
+import { notesOnLine, showsAsNote, useSongAnnotations, writeAnnotation } from '../hooks/useSongAnnotations'
 import { ANNOTATION_MAX_SPAN } from '../lib/annotationsApi'
-import { cleanLyricLine, lyricLinesOf } from '../lib/annotationAnchors'
+import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
+import { isLrcFormat, parseLrc } from '../lib/lyrics'
 import { showAppToast } from '../lib/appToast'
 import { lazyOverlay } from '../lib/lazyView'
 import {
@@ -62,6 +63,16 @@ export default function LyricLineMenuHost(): JSX.Element | null {
           onClose={closeLyricLineDialog}
         />
       )}
+      {dialog?.kind === 'notes' && dialog.req.songId != null && dialog.line != null && (
+        <LyricNotesDialog
+          songId={dialog.req.songId}
+          title={dialog.req.title}
+          rawLyrics={dialog.req.rawLyrics}
+          lines={dialog.lines}
+          line={dialog.line}
+          onClose={closeLyricLineDialog}
+        />
+      )}
       {dialog?.kind === 'share' && (
         <ShareLyricsModal
           title={dialog.req.title || 'Lyrics'}
@@ -73,6 +84,60 @@ export default function LyricLineMenuHost(): JSX.Element | null {
         />
       )}
     </>
+  )
+}
+
+/** The notes on a line (and on the background lines sung over it), for the player widget's note button: the widget is
+ *  a page of its own and can't show them. With notes on similar lines in other songs under them. */
+function LyricNotesDialog({ songId, title, rawLyrics, lines, line, onClose }: {
+  songId: number
+  title: string
+  rawLyrics: string
+  lines: string[]
+  line: number
+  onClose: () => void
+}): JSX.Element {
+  const { notes, loaded } = useSongAnnotations(songId)
+  const backing = useMemo(() => (isLrcFormat(rawLyrics) ? parseLrc(rawLyrics)[line]?.backing : undefined), [rawLyrics, line])
+  const here = useMemo(
+    () => notesOnLine(placeAnnotations([...lines], notes.filter(showsAsNote)), line, backing),
+    [lines, notes, line, backing],
+  )
+  const quote = here[0]?.anchor_text ?? cleanLyricLine(lines[line] ?? '')
+
+  return (
+    <ModalOverlay
+      onClose={onClose}
+      standalone
+      zIndexClassName="z-[170]"
+      panelClassName="bg-surface border border-[var(--border)] rounded-t-2xl md:rounded-2xl shadow-2xl w-full md:max-w-md max-h-[85svh]"
+      minWidth={360} minHeight={260}
+    >
+      {() => (
+        <div className="flex flex-col h-full min-h-0">
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)] shrink-0">
+            <h2 className="flex items-center gap-2 min-w-0 text-text-primary text-sm font-semibold">
+              <MessageSquareQuote size={15} className="text-accent shrink-0" />
+              <span className="truncate">{here.length > 1 ? `${here.length} notes` : 'Note'}{title ? ` · ${title}` : ''}</span>
+            </h2>
+            <button onClick={onClose} title="Close" className="text-text-muted hover:text-text-primary transition-colors">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
+            <p className="text-xs text-text-muted italic whitespace-pre-line border-l-2 border-accent/50 pl-2.5">{quote}</p>
+            {here.length ? (
+              <div className="space-y-4">
+                {here.map((n) => <AnnotationCard key={n.id} note={n} onGone={here.length === 1 ? onClose : undefined} />)}
+              </div>
+            ) : (
+              <p className="text-xs text-text-muted">{loaded ? 'No notes on this line any more.' : 'Loading…'}</p>
+            )}
+            <SimilarInOtherSongs lines={quote.split('\n')} songId={songId} onOpenSong={onClose} />
+          </div>
+        </div>
+      )}
+    </ModalOverlay>
   )
 }
 

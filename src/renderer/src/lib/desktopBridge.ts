@@ -31,10 +31,11 @@ import { toggleRadioFm } from '../hooks/useWrldCore'
 import { downloadTrack, filesLocation, openInFiles } from '../components/SongContextMenu'
 import type { DesktopPatch } from '../store/desktopSlice'
 import { widgetMenu, type WidgetPart, type WidgetWhich } from '../desktop/widgetMenu'
-import { lyricIndexAt, openLyricLineDialog, type LyricLineMenuRequest } from './lyricLineMenu'
-import { lyricLinesOf, noteColorSpans } from './annotationAnchors'
+import { lineStarts, lyricIndexAt, openLyricLineDialog, type LyricLineMenuRequest } from './lyricLineMenu'
+import { lyricLinesOf, noteColorSpans, placeAnnotations } from './annotationAnchors'
 import { paintLine } from './lyricColors'
-import { peekSongAnnotations, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
+import { peekSongAnnotations, showsAsNote, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
+import type { LyricNoteSpot } from '../desktop/pages/page'
 import type { LyricAnnotation } from './annotationsApi'
 import { playingSeconds } from '../desktop/playClock'
 import type { Track } from '../types'
@@ -238,6 +239,34 @@ function nowLyrics(s: AppStore): { id: string; lines: TimedLine[] } | null {
   return lyricsMade
 }
 
+let notesFor: { lines: TimedLine[] | null; notes: LyricAnnotation[] } | null = null
+let notesMade: LyricNoteSpot[] | null = null
+/** Where the song's lyric notes are on the play clock, for the player widget's note button: each line that has a note
+ *  (or whose background lines have one), from its start to the next line's. Null over 999 FM and without notes. */
+function nowLyricNotes(s: AppStore): LyricNoteSpot[] | null {
+  const raw = rawLyrics(s)
+  const songId = !s.radioFmActive && s.currentTrack ? userApi.trackIdToSongId(s.currentTrack.id) : null
+  const notes = songId == null ? [] : peekSongAnnotations(songId).notes
+  const timed = nowLyrics(s)
+  if (notesFor && notesFor.lines === (timed?.lines ?? null) && notesFor.notes === notes) return notesMade
+  notesFor = { lines: timed?.lines ?? null, notes }
+  const shown = notes.filter(showsAsNote)
+  if (!raw?.trim() || !timed || !shown.length) { notesMade = null; return null }
+  const placed = placeAnnotations(lyricLinesOf(raw, null), shown)
+  const starts = lineStarts(raw, timed.lines, s.lyricsOffset)
+  const spots: LyricNoteSpot[] = []
+  starts.forEach((st, k) => {
+    const seen = new Map<number, LyricAnnotation>()
+    for (const i of [st.index, ...(st.backing ?? [])]) for (const n of placed.byLine.get(i) ?? []) seen.set(n.id, n)
+    if (!seen.size) return
+    const list = [...seen.values()]
+    // A big number rather than Infinity: the state goes to desktop windows as JSON too.
+    spots.push({ from: st.time, to: starts[k + 1]?.time ?? 1e9, index: st.index, count: list.length, pending: list.every((n) => n.status !== 'approved') })
+  })
+  notesMade = spots.length ? spots : null
+  return notesMade
+}
+
 // ---- the lists ----
 
 const listCache = new Map<string, Track[]>()
@@ -354,6 +383,13 @@ export async function runDesktopCommand(cmd: string, arg: unknown): Promise<void
         else await navigator.clipboard.writeText(text)
         showAppToast('Lyrics copied', { tone: 'info' })
       } catch { showAppToast("Couldn't copy the lyrics", { tone: 'error' }) }
+      break
+    }
+    // The player's note button, on the line being sung: that line's notes, read in the app.
+    case 'lyric-notes': {
+      const index = typeof arg === 'number' ? arg : (arg as { index?: unknown } | null)?.index
+      const req = lyricLineNow()
+      if (req && typeof index === 'number') openLyricLineDialog('notes', { ...req, lineIndex: index })
       break
     }
     // From the lyrics' menu, on the line right-clicked: a note on it.
@@ -666,6 +702,7 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       fmLive: s.radioFmIsLive,
       cards: queueWindow(s),
       lyrics: nowLyrics(s),
+      lyricNotes: nowLyricNotes(s),
       lyricTune: { size: s.lyricsScale, active: s.lyricsColorActive, inactive: s.lyricsColorInactive },
       listsVersion,
       videos: videoState(),

@@ -214,7 +214,7 @@ function createDesktop(options) {
   function command(cmd, arg) {
     if (cmd === 'clear') { clear.set(arg === undefined ? undefined : Boolean(arg)); return }
     if (cmd === 'open-app' || cmd === 'open-settings' || cmd === 'song-info' || cmd === 'edit-song' || cmd === 'show-in-files'
-      || cmd === 'lyric-note' || cmd === 'share-lyrics') showMainWindow()
+      || cmd === 'lyric-note' || cmd === 'lyric-notes' || cmd === 'share-lyrics') showMainWindow()
     main()?.webContents.send('desktop:command', cmd, arg)
   }
 
