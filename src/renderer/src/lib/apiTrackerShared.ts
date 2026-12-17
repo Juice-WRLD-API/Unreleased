@@ -1,5 +1,6 @@
 import type { JWApiSong } from './juicewrldApi'
 import { locateFuzzy } from './lyricSearch'
+import { stripColorTags } from './lyricColors'
 
 // Pure logic shared by ApiTrackerView.desktop.tsx and ApiTrackerView.mobile.tsx -
 // verified byte-identical between the two before being pulled out here. The
@@ -89,6 +90,7 @@ export const SNIPPET_CONTEXT_CHARS = 70
 export function getLyricSnippet(lyrics: string | null, query: string): { before: string; match: string; after: string } | null {
   const q = query.trim()
   if (!lyrics || !q) return null
+  lyrics = stripColorTags(lyrics)
   const lower = lyrics.toLowerCase()
   let idx = lower.indexOf(q.toLowerCase())
   let matchLen = q.length

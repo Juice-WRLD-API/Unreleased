@@ -22,7 +22,7 @@ const SYNC_KEYS = [
   'navStyle', 'autoHideNav', 'autoHideNavZone', 'flatNav', 'homeSectionVisibility',
   'wrldThemeBackground', 'mediaOverlayEnabled', 'rotateSuggestedCovers',
   'embedSongInfoOnDownload', 'autoReportErrors',
-  'appTextScale', 'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'appFont', 'lyricsFont', 'gradientsEnabled', 'surfaceGradientsEnabled', 'glassRefraction',
+  'appTextScale', 'lyricsScale', 'lyricsAlign', 'lyricsBlur', 'appFont', 'lyricsFont', 'gradientsEnabled', 'surfaceGradientsEnabled', 'glassRefraction', 'reduceEffects',
   'lyricsColorActive', 'lyricsColorInactive', 'lyricsBlurAmount', 'lyricsOverride', 'fullEraNames', 'showRowRatings',
   'crossfadeEnabled', 'crossfadeDuration', 'pauseFadeEnabled', 'preferOgVersion', 'rememberQueue',
   // Last.fm connect/disconnect can happen in the pop-out Settings window; the

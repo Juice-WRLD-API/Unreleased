@@ -44,6 +44,7 @@ import PersonSuggestionsTab from './PersonSuggestionsTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
 import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
+import SupportBotAdminTab from './SupportBotAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
 import AdminSidebar from './AdminSidebar'
 import {
@@ -75,7 +76,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'footage-submissions'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'footage-submissions', 'support-bot'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -418,6 +419,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('api-keys') && (
           <div className={tab === 'api-keys' ? 'h-full' : 'hidden'}>
             <ApiKeysAdminTab />
+          </div>
+        )}
+        {visited.has('support-bot') && (
+          <div className={tab === 'support-bot' ? 'h-full' : 'hidden'}>
+            <SupportBotAdminTab />
           </div>
         )}
         {visited.has('logs') && (

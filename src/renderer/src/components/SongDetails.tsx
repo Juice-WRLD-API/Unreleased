@@ -367,7 +367,14 @@ export function SongLyrics({ song, fold = false }: { song: JWApiSong; fold?: boo
   if (!song.lyrics?.trim() && !song.synced_lyrics?.trim()) return null
   return (
     <Section icon={Quote} label="Lyrics">
-      <AnnotatedLyrics key={song.id} songId={song.id} lyrics={song.lyrics} syncedLyrics={song.synced_lyrics} fold={fold} />
+      <AnnotatedLyrics
+        key={song.id}
+        songId={song.id}
+        lyrics={song.lyrics}
+        syncedLyrics={song.synced_lyrics}
+        fold={fold}
+        song={{ title: song.name, artist: song.credited_artists || 'Juice WRLD', imageUrl: buildImageUrl(song.image_url) }}
+      />
     </Section>
   )
 }

@@ -1,5 +1,5 @@
 import { Fragment, memo, useLayoutEffect, useMemo, useState, type ReactNode } from 'react'
-import { ADLIB_OPACITY, wordRuns } from '../lib/lyrics'
+import { ADLIB_OPACITY, wordRuns, type LyricRun } from '../lib/lyrics'
 import type { SyncedLyricLine, SyncedLyricWord } from '../types'
 
 /** How bright a word of the playing line is before it is sung. */
@@ -13,6 +13,17 @@ interface Props {
   getTime: () => number
   /** The lyrics offset, subtracted from getTime the way the line index is. */
   offset: number
+}
+
+/** A line's runs (lyricRuns, plainLineRuns): ad-libs dimmed, colored words in their color. */
+export function LyricRunsText({ runs }: { runs: LyricRun[] }): JSX.Element {
+  return (
+    <>
+      {runs.map((run, i) => (run.adLib || run.color
+        ? <span key={i} style={{ opacity: run.adLib ? ADLIB_OPACITY : undefined, color: run.color }}>{run.text}</span>
+        : <Fragment key={i}>{run.text}</Fragment>))}
+    </>
+  )
 }
 
 /**

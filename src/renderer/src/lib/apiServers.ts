@@ -47,6 +47,7 @@ export const KNOWN_ROUTE_PREFIXES: { prefix: string; label: string }[] = [
   { prefix: '/recognition', label: 'Song recognition' },
   { prefix: '/reports', label: 'Reports' },
   { prefix: '/songs', label: 'Songs' },
+  { prefix: '/support', label: 'Support bot' },
 ]
 
 const stripSlash =(s: string): string => s.trim().replace(/\/+$/, '')

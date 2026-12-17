@@ -1,6 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen, Hash } from 'lucide-react'
-import { openInFiles } from './SongContextMenu'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Copy, FolderOpen, Hash, Search, UserRound } from 'lucide-react'
+import SongContextMenu, { openInFiles, type SongContextMenuState } from './SongContextMenu'
+import ContextMenu from './ContextMenu'
+import { loadAllSongs, songToTrack } from '../lib/juicewrldApi'
+import { openSongPage } from '../lib/songPage'
+import { copyText } from '../lib/clipboard'
+import { useCanEdit } from '../hooks/useChannelRoles'
+import { useStore, useStorePick } from '../store/useStore'
+import type { Track } from '../types'
 import {
   adminListCoverArt, adminReverseCoverArt, adminReviewCoverArt, type CoverArtStatus, type CoverArtSubmission,
 } from '../lib/coverArtApi'
@@ -41,6 +48,37 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [actionId, setActionId] = useState<number | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
+  const { playTrack } = useStorePick('playTrack')
+  const canEdit = useCanEdit()
+  const [songMenu, setSongMenu] = useState<SongContextMenuState | null>(null)
+  const [userMenu, setUserMenu] = useState<{ id: number; name: string; x: number; y: number } | null>(null)
+
+  // Song menus need a Track; the catalogue load is cached (5 min), so the
+  // first right-click waits for it once at most.
+  const tracksById = useRef<Map<number, Track> | null>(null)
+  const openSongMenu = async (songId: number | null, e: ReactMouseEvent): Promise<void> => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (songId == null) return
+    const { clientX: x, clientY: y } = e
+    try {
+      if (!tracksById.current) tracksById.current = new Map((await loadAllSongs()).map((s) => [s.id, songToTrack(s)]))
+    } catch (err) {
+      showAppToast(errorMessage(err, "Couldn't load the song"))
+      return
+    }
+    const track = tracksById.current.get(songId)
+    if (!track) { showAppToast('That song is no longer in the catalogue'); return }
+    setUserMenu(null)
+    setSongMenu({ track, songId, x, y })
+  }
+  const openUserMenu = (id: number | null, name: string | null, e: ReactMouseEvent): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (id == null) return
+    setSongMenu(null)
+    setUserMenu({ id, name: name || `User ${id}`, x: e.clientX, y: e.clientY })
+  }
 
   // Bumped by every first-page load, so a slow answer for the filter you just
   // left (or a "Show more" started before the switch) can't land on this one.
@@ -153,13 +191,16 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
               status={s.status}
               showStatus={status === ''}
               muted={s.status !== 'pending'}
+              onContextMenu={s.song != null ? (e) => void openSongMenu(s.song, e) : undefined}
               leading={<CoverArtImage sub={s} className="w-12 h-12 rounded-xl shrink-0" iconSize={14} />}
               eyebrow={<>
                 <span className={`font-medium ${s.submitter_is_trusted ? 'text-accent' : 'text-text-secondary'}`}
                   title={s.submitter_is_trusted ? 'Sent in by a trusted account' : 'Sent in by a regular user'}>
                   {s.submitter_is_trusted ? 'Trusted' : 'User'}
                 </span>
-                <span>{s.submitter_username || 'Deleted account'}</span>
+                <span onContextMenu={(e) => openUserMenu(s.submitter_id, s.submitter_username, e)}>
+                  {s.submitter_username || 'Deleted account'}
+                </span>
                 {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
@@ -174,7 +215,13 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
               <div className="grid grid-cols-2 gap-4 max-w-xl">
                 <div className="min-w-0">
                   <CardLabel>On the song</CardLabel>
-                  <SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />
+                  {s.song != null ? (
+                    <button type="button" title="Open the song's page" className="block w-full rounded-xl"
+                      onClick={() => openSongPage(s.song!)}
+                      onContextMenu={(e) => void openSongMenu(s.song, e)}>
+                      <SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />
+                    </button>
+                  ) : <SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />}
                   {s.song == null && <p className="text-[11px] text-amber-400 mt-1.5">The song was deleted.</p>}
                 </div>
                 <div className="min-w-0">
@@ -190,7 +237,8 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
                 </CardChip>
               )}
 
-              <SubmitterPanel userId={s.submitter_id} name={s.submitter_username} />
+              <SubmitterPanel userId={s.submitter_id} name={s.submitter_username}
+                onNameMenu={(e) => openUserMenu(s.submitter_id, s.submitter_username, e)} />
 
               {s.notes && <NoteQuote who={`${s.submitter_username || 'The submitter'} wrote`}>{s.notes}</NoteQuote>}
               {s.review_notes && <NoteQuote who={`Review note${s.reviewer_username ? ` from ${s.reviewer_username}` : ''}`}>{s.review_notes}</NoteQuote>}
@@ -216,6 +264,29 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
       </QueueList>
 
       <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+
+      {songMenu && (
+        <SongContextMenu
+          state={songMenu}
+          onClose={() => setSongMenu(null)}
+          canEdit={canEdit}
+          onInfo={() => songMenu.songId != null && openSongPage(songMenu.songId)}
+          onPlay={songMenu.track.path ? () => playTrack(songMenu.track, [songMenu.track]) : undefined}
+        />
+      )}
+      {userMenu && (
+        <ContextMenu
+          x={userMenu.x}
+          y={userMenu.y}
+          title={userMenu.name}
+          onClose={() => setUserMenu(null)}
+          items={[
+            { label: 'View profile', icon: UserRound, onSelect: () => useStore.getState().openPublicProfile(userMenu.id) },
+            { label: 'Their covers here', icon: Search, onSelect: () => setQuery(userMenu.name) },
+            { label: 'Copy username', icon: Copy, separatorBefore: true, onSelect: () => void copyText(userMenu.name) },
+          ]}
+        />
+      )}
     </QueuePage>
   )
 }

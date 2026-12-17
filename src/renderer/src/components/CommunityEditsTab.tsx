@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AudioLines, FolderOpen, Music2 } from 'lucide-react'
+import { AudioLines, FolderOpen, Music2, PencilLine } from 'lucide-react'
 import {
   adminListCommunityEdits, adminReverseCommunityEdit, adminReviewCommunityEdit, communityEditKindLabel,
   type CommunityEdit, type CommunityEditStatus,
@@ -14,6 +14,7 @@ import {
 } from './adminQueue'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import CommunityEditEditDialog from './CommunityEditEditDialog'
 
 const PAGE = 50
 const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
@@ -40,6 +41,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [actionId, setActionId] = useState<number | null>(null)
+  const [editing, setEditing] = useState<CommunityEdit | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
 
   // Bumped by every first-page load, so a slow answer for a filter you just
@@ -169,8 +171,13 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
             >
               <CommunityEditPlayer edit={s} />
 
-              {(s.song != null || (s.status === 'approved' && s.comp_path)) && (
+              {(s.song != null || s.status === 'pending' || s.status === 'approved') && (
                 <div className="flex flex-wrap gap-2">
+                  {(s.status === 'pending' || s.status === 'approved') && (
+                    <CardChip title="Change the title, type, song or notes" onClick={() => setEditing(s)}>
+                      <PencilLine size={12} /> Edit details
+                    </CardChip>
+                  )}
                   {s.song != null && (
                     <CardChip onClick={() => openCommunityEditMatch({ source: 'song', score: 100, verdict: 'similar', target: 'song', song: { id: s.song!, public_id: s.song_public_id ?? 0, name: s.song_name ?? '' }, path: '' })}>
                       <Music2 size={12} /> Made from {s.song_name ?? 'a deleted song'}
@@ -211,6 +218,13 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
       </QueueList>
 
       <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+      {editing && (
+        <CommunityEditEditDialog
+          edit={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(updated) => { applyUpdate(updated); showAppToast(`Saved “${updated.title}”`, { tone: 'info' }) }}
+        />
+      )}
     </QueuePage>
   )
 }

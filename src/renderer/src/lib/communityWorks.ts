@@ -54,6 +54,8 @@ export interface CommunityWork {
   addedAt: string | null
   /** Where it sits in Files, for Show in Files. */
   file: { path: string; channel: string | null } | null
+  /** The submission behind a fan upload, for trusted accounts' Edit and Take down. */
+  edit: CommunityEdit | null
   track: Track
 }
 
@@ -143,6 +145,7 @@ async function sessionWorks(songsById: Map<number, JWApiSong>): Promise<Communit
       maker: null,
       addedAt: null,
       file: { path: f.path, channel: null },
+      edit: null,
       track: { ...track, duration },
     }
   })
@@ -166,6 +169,7 @@ async function archiveWorks(index: Map<string, JWApiSong>): Promise<CommunityWor
         maker: null,
         addedAt: e.modified ?? null,
         file: { path: e.path, channel: null },
+        edit: null,
         track: { ...track, duration },
       }
     })
@@ -205,27 +209,31 @@ async function allApprovedEdits(): Promise<CommunityEdit[]> {
   return out
 }
 
+/** An approved fan upload as the page lists it. */
+export function communityEditWork(edit: CommunityEdit, songsById?: Map<number, JWApiSong>): CommunityWork {
+  const song = workSong(edit.song != null ? songsById?.get(edit.song) : undefined)
+    ?? (edit.song != null && edit.song_name ? { id: edit.song, name: edit.song_name } : null)
+  const track = communityEditTrack(edit, song?.imageUrl)
+  return {
+    id: track.id,
+    source: 'community',
+    title: edit.title,
+    kind: COMMUNITY_KIND_LABELS[edit.kind as keyof typeof COMMUNITY_KIND_LABELS] ?? 'Edit',
+    group: 'Community-made',
+    groupOrder: 0,
+    duration: edit.duration || 0,
+    song,
+    maker: edit.submitter_id != null && edit.submitter_username ? { id: edit.submitter_id, name: edit.submitter_username } : null,
+    addedAt: edit.reviewed_at ?? edit.created_at,
+    file: edit.comp_path ? { path: edit.comp_path, channel: edit.comp_channel } : null,
+    edit,
+    track,
+  }
+}
+
 async function communityUploads(songsById: Map<number, JWApiSong>): Promise<CommunityWork[]> {
   const edits = await allApprovedEdits()
-  return edits.map((edit): CommunityWork => {
-    const song = workSong(edit.song != null ? songsById.get(edit.song) : undefined)
-      ?? (edit.song != null && edit.song_name ? { id: edit.song, name: edit.song_name } : null)
-    const track = communityEditTrack(edit, song?.imageUrl)
-    return {
-      id: track.id,
-      source: 'community',
-      title: edit.title,
-      kind: COMMUNITY_KIND_LABELS[edit.kind as keyof typeof COMMUNITY_KIND_LABELS] ?? 'Edit',
-      group: 'Community-made',
-      groupOrder: 0,
-      duration: edit.duration || 0,
-      song,
-      maker: edit.submitter_id != null && edit.submitter_username ? { id: edit.submitter_id, name: edit.submitter_username } : null,
-      addedAt: edit.reviewed_at ?? edit.created_at,
-      file: edit.comp_path ? { path: edit.comp_path, channel: edit.comp_channel } : null,
-      track,
-    }
-  })
+  return edits.map((edit) => communityEditWork(edit, songsById))
 }
 
 async function fetchCommunityWorks(): Promise<CommunityWorks> {
@@ -261,6 +269,18 @@ export function loadCommunityWorks(force = false): Promise<CommunityWorks> {
   cached = { at: Date.now(), promise }
   promise.catch(() => { if (cached?.promise === promise) cached = null })
   return promise
+}
+
+/** Puts a changed fan upload in place of `id` in the kept list (or takes it
+ *  out with null), so the page shows the change on its next visit too. */
+export function replaceCachedWork(list: CommunityWorks, id: string, work: CommunityWork | null): CommunityWorks {
+  const swap = (l: CommunityWorks): CommunityWorks => ({
+    ...l,
+    works: work ? l.works.map((w) => (w.id === id ? work : w)) : l.works.filter((w) => w.id !== id),
+  })
+  const next = swap(list)
+  if (cached) cached = { at: cached.at, promise: cached.promise.then((l) => (l === list ? next : swap(l))) }
+  return next
 }
 
 /** Matches a work against a search: its title, its song and who made it. */

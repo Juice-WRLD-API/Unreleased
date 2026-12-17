@@ -26,7 +26,6 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   statistics: () => import('../components/StatisticsView'),
   'public-profile': () => import('../components/PublicProfileView'),
   chat: () => import('../components/ChatView'),
-  'albums-admin': () => import('../components/AlbumsAdminView'),
   'local-editor': () => import('../components/LocalEditorPage'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),
@@ -50,7 +49,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
 
 // Views only staff can reach. Everyone else never opens them, so loading them
 // would just be parse time and memory spent for nothing.
-const STAFF_VIEWS = new Set<ViewType>(['editor', 'admin', 'albums-admin', 'contributor', 'terminal', 'editor-profile'])
+const STAFF_VIEWS = new Set<ViewType>(['editor', 'admin', 'contributor', 'terminal', 'editor-profile'])
 
 const started = new Set<ViewType>()
 

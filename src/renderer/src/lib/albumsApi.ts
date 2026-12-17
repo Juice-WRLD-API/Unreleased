@@ -225,23 +225,6 @@ function refreshLastAlbums(): void {
   lastAlbums = { list: updated, json: JSON.stringify(updated) }
 }
 
-// ── Opening the editor from the Albums page ─────────────────────────────────
-
-let pendingEdit: number | null = null
-
-/** Asks the Albums admin editor to open on `id` when it next mounts. The
- *  caller switches to the `albums-admin` view. */
-export function requestAlbumEdit(id: number): void {
-  pendingEdit = id
-}
-
-/** The album the editor was asked to open, once. */
-export function takeAlbumEdit(): number | null {
-  const id = pendingEdit
-  pendingEdit = null
-  return id
-}
-
 /** Every row a PATCH of `edition_of` changes, the way the server works it out:
  *  a target that is a version stands for its default, the album's own
  *  versions move along, and a default pointed at its own version swaps with it. */
@@ -315,11 +298,16 @@ export interface AlbumWritePayload {
   edition_of?: number | null
 }
 
+/** Creates an album. It joins every album list this session at once, though
+ *  the public list is cached for 15 minutes. */
 export async function adminCreateAlbum(payload: AlbumWritePayload): Promise<Album> {
-  return request(`${ACCOUNT_BASE}/admin/albums/`, {
+  const created = await request<Album>(`${ACCOUNT_BASE}/admin/albums/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  createdAlbums.set(created.id, created)
+  refreshLastAlbums()
+  return created
 }
 
 export async function adminUpdateAlbum(id: number, payload: Partial<AlbumWritePayload>): Promise<Album> {
@@ -372,7 +360,5 @@ export async function duplicateAlbum(album: Album, list: Album[], overrides: Par
     edition_of: albumGroupId(album),
     ...overrides,
   })
-  createdAlbums.set(created.id, created)
-  refreshLastAlbums()
   return created
 }

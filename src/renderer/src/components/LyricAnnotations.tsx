@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Clock, Loader2, LogIn, MessageSquareQuote, Pencil, ThumbsUp, Trash2, X } from 'lucide-react'
-import { useStore } from '../store/useStore'
+import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { canPropose, isTrusted } from '../lib/userApi'
 import { ANNOTATION_MAX_CHARS, ANNOTATION_MAX_SPAN, type LyricAnnotation } from '../lib/annotationsApi'
 import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
 import { commentAge } from '../lib/songCommentsApi'
 import { showAppToast } from '../lib/appToast'
+import { lyricLineOfTarget, openLyricLineMenu } from '../lib/lyricLineMenu'
 import {
   removeAnnotation, saveAnnotation, toggleAnnotationVote, useSongAnnotations, writeAnnotation,
 } from '../hooks/useSongAnnotations'
@@ -292,10 +293,12 @@ const FOLDED_LINES = 12
 /** The lyrics on the song page and Song info (SongLyrics in SongDetails):
  *  annotated lines are marked, and Annotate lets anyone signed in pick up to
  *  four lines and write a note on them. */
-export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false }: {
+export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, song }: {
   songId: number
   lyrics: string | null | undefined
   syncedLyrics: string | null | undefined
+  /** The song's title, artist and cover, for the right-click menu's Share lyrics. */
+  song?: { title: string; artist: string; imageUrl: string | null | undefined }
   /** Show the first lines, with a button for the rest. */
   fold?: boolean
 }): JSX.Element | null {
@@ -359,7 +362,26 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false }: 
         )}
       </div>
 
-      <div className={`text-xs leading-6 ${picking ? 'select-none' : ''}`}>
+      <div
+        className={`text-xs leading-6 ${picking ? 'select-none' : ''}`}
+        onContextMenu={(e) => {
+          // While picking lines, a right-click is just a click elsewhere. A pop-out has no host for the menu's dialogs.
+          if (picking || IS_FLOAT_WINDOW) return
+          const hit = lyricLineOfTarget(e.target)
+          if (!hit) return
+          e.preventDefault()
+          openLyricLineMenu({
+            x: e.clientX,
+            y: e.clientY,
+            songId,
+            title: song?.title ?? '',
+            artist: song?.artist ?? '',
+            imageUrl: song?.imageUrl,
+            rawLyrics: syncedLyrics || lyrics || '',
+            lineIndex: hit.index,
+          })
+        }}
+      >
         {shownLines.map((text, i) => {
           if (!text.trim()) return <div key={i} className="h-3" />
           const covering = placed.byLine.get(i)
@@ -368,6 +390,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false }: 
           return (
             <div
               key={i}
+              data-lyric-line={i}
               onClick={(e) => {
                 if (writing) return
                 if (picking) { pick(i); return }

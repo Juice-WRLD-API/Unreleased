@@ -14,8 +14,13 @@ const lyricsStub = {
   isLrcFormat: (t) => /\[\d{1,2}:\d{2}[.:]\d{2}/.test(t),
   parseLrc: (t) => t.split('\n').filter((l) => /^\[\d/.test(l)).map((l) => ({ text: l.replace(/\[[^\]]*\]/g, '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() })),
 }
+// The real color tag reader: plain lyrics' lines are compared without their tags.
+const colorsMod = { exports: {} }
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, '../src/renderer/src/lib/lyricColors.ts'), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { module: colorsMod, exports: colorsMod.exports })
 const mod = { exports: {} }
-vm.runInNewContext(compiled, { module: mod, exports: mod.exports, require: (p) => (p === './lyrics' ? lyricsStub : require(p)) })
+vm.runInNewContext(compiled, { module: mod, exports: mod.exports, require: (p) => (p === './lyrics' ? lyricsStub : p === './lyricColors' ? colorsMod.exports : require(p)) })
 const { placeAnnotations, lyricLinesOf } = mod.exports
 
 // The module runs in its own realm; compare its arrays by value.

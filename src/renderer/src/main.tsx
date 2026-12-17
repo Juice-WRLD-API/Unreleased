@@ -12,8 +12,10 @@ import { initDebugRecorderSync } from './components/DebugRecorder'
 import { installHoverScrollTruncated } from './lib/hoverScrollTruncated'
 import { installImageFade } from './lib/imageFade'
 import { installSmoothWheel } from './lib/smoothWheel'
+import { installReduceEffects } from './lib/reduceEffects'
 
 installDebugRecorder()
+installReduceEffects()
 installGlobalErrorLogging()
 installTranslateDomGuard()
 installHoverScrollTruncated()

@@ -19,9 +19,10 @@ const load = (file, deps = {}) => {
 // Objects made inside the vm have other prototypes; compare plain copies.
 const plain = x => JSON.parse(JSON.stringify(x))
 const background = load('src/renderer/src/lib/lyricBackground.ts')
-const lyrics = load('src/renderer/src/lib/lyrics.ts', { './lyricBackground': background })
+const colors = load('src/renderer/src/lib/lyricColors.ts')
+const lyrics = load('src/renderer/src/lib/lyrics.ts', { './lyricBackground': background, './lyricColors': colors })
 const sync = load('src/renderer/src/lib/syncedLyrics.ts', { './lyricBackground': background })
-const timing = load('src/renderer/src/desktop/lyrics/timing.ts')
+const timing = load('src/renderer/src/desktop/lyrics/timing.ts', { '../../lib/lyricColors': colors })
 
 const LRC = [
   '[0:06.88] <0:06.88>I\'m <0:07.20>still <0:07.60>here<0:09.40>',

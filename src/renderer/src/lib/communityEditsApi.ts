@@ -238,5 +238,23 @@ export async function adminReverseCommunityEdit(id: number): Promise<CommunityEd
   return authedRequest<CommunityEdit>(`${ADMIN_BASE}/${id}/reverse/`, { method: 'POST' }, getToken())
 }
 
+export interface CommunityEditChanges {
+  title?: string
+  kind?: CommunityEditKind
+  /** Internal song id, or null to unlink. */
+  song?: number | null
+  notes?: string
+}
+
+/** Changes a pending or approved edit (trusted accounts). An approved edit
+ *  whose name, kind or song changes is moved in Files to match, so its
+ *  `comp_path` in the answer is where it is now. */
+export async function adminUpdateCommunityEdit(id: number, changes: CommunityEditChanges): Promise<CommunityEdit> {
+  return authedRequest<CommunityEdit>(`${ADMIN_BASE}/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  }, getToken())
+}
+
 export const communityEditKindLabel = (kind: string): string =>
   COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.label ?? 'Edit'

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
 import { getSkin } from './lib/skins'
+import { effectsReduced } from './lib/reduceEffects'
 import { useCatalogSync } from './store/catalogSyncStore'
 import { useRadioChatStore } from './store/radioChatStore'
 import { initCatalogSync } from './lib/catalogSync'
@@ -20,7 +21,7 @@ import { useWrldExpandUnder } from './lib/wrldExpand'
 // state survives opening and closing it. Only form-like views with no
 // route-driven side effects - Admin pushes its own history entries and Heardle/
 // Wordle play audio, so those are left to remount.
-const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin', 'playlists', 'chat']
+const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'playlists', 'chat']
 
 // Views whose content scrolls under the floating glass player. Each pads its
 // main scroller(s) with `.pb-player` (and lifts a `sticky bottom-0` bar with
@@ -34,7 +35,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin'
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'albums-admin', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -44,7 +45,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/admin') return 'admin'
   if (pathname === '/liked') return 'liked'
   if (pathname === '/playlists' || pathname.startsWith('/playlists/join/')) return 'playlists'
-  if (pathname === '/albums') return 'albums'
+  if (pathname === '/albums' || pathname === '/albums-admin') return 'albums'
   if (pathname === '/docs') return 'docs'
   if (pathname === '/wrld') return 'wrld'
   if (pathname === '/news') return 'news'
@@ -100,6 +101,7 @@ import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import LyricLineMenuHost from './components/LyricLineMenuHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import DevicesPanel from './components/DevicesPanel'
@@ -171,7 +173,6 @@ const WrldSkinBackdrop = lazyOverlay(() => import('./components/WrldSkinBackdrop
 const StatisticsView = lazyView(() => import('./components/StatisticsView'))
 const PublicProfileView = lazyView(() => import('./components/PublicProfileView'))
 const ChatView = lazyView(() => import('./components/ChatView'))
-const AlbumsAdminView = lazyView(() => import('./components/AlbumsAdminView'))
 const LocalEditorPage = lazyView(() => import('./components/LocalEditorPage'))
 const ContributorPage = lazyView(() => import('./components/ContributorPage'))
 const ContributorProfileView = lazyView(() => import('./components/ContributorProfileView'))
@@ -311,7 +312,9 @@ export default function App(): JSX.Element {
   // the player bar (lib/wrldExpand.ts).
   const expandUnder = useWrldExpandUnder()
   const wrldUnder = activeView === 'wrld' ? expandUnder : null
-  const wrldSkin = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
+  // The WRLD skin's moving backdrop. Off with effects reduced: the blurred
+  // cover stays, and WRLD draws its own visualizer only while it's open.
+  const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
   const shownViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
   // The view on screen before this one, for the Home / browse / dashboard swipe
@@ -637,7 +640,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
       {/* WRLD skin: WRLD's visualizer over that. Stays mounted on WRLD, which
           borrows its engine (lib/wrldSkinEngine) instead of building one. */}
-      {wrldSkin && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
+      {wrldSkinViz && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
       {/* Reserved title bar — only when the app-menu button is parked here. A
           real row (not an overlay) so content flows BELOW it and the menu can
           never overlap a view's top-left corner. It carries the window's drag
@@ -705,7 +708,6 @@ export default function App(): JSX.Element {
                 swap={v === activeView ? swapDirRef.current : 0} wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
                 {v === 'editor' ? <EditorPage />
                   : v === 'contributor' ? <ContributorPage />
-                  : v === 'albums-admin' ? <AlbumsAdminView />
                   : v === 'playlists' ? <PlaylistsView />
                   : <ChatView />}
               </ViewFade>
@@ -753,6 +755,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><LyricLineMenuHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DevicesPanel /></ErrorBoundary>

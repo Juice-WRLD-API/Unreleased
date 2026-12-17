@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.196** · updated 2026-12-16. Bump the version and date whenever you
+**Version 1.203** · updated 2026-12-17. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -328,9 +328,17 @@ tokens. Never print or commit these values.
 
 Names here collide with older screens.
 
-**Albums.** The public page is the `albums` view (`AlbumsView.tsx`). Staff
-editing stays on `albums-admin`. `open albums` and `open albums-admin` match
-that split. The `album` command is admin CRUD and does not open the page.
+**Albums.** One page, the `albums` view (`AlbumsView.tsx`), for listeners
+and administrators alike (the user's call, 2026-12-17). Edit album (an
+album's right-click and "…" menus) shows `AlbumEditor` in place of that
+album's page, with no view change; the grid's New album button shows the
+create form. The separate `albums-admin` page is gone: the view id stays
+in `ViewType` only as an alias that `setActiveView`, `/albums-admin` and
+`open albums-admin` turn into `albums`. Don't build a second album grid
+again. The editor opens at once on the public list's row and takes the
+admin list's fresher row when it comes, keeping any field already changed;
+the admin endpoints need 2FA, so check `otp_enabled` before opening it.
+The `album` command is admin CRUD and does not open the page.
 Home opens an album with `setAlbumsSelectedId` and then `setActiveView('albums')`.
 Keep that order: the setter rewrites `/albums?id=` only while the path is
 already `/albums`, and `setActiveView` copies the stored id into the one
@@ -342,8 +350,7 @@ is dimmed and left out of Play, Shuffle and the queue. Version groups:
 an album's `edition_of` files it under a default album. Administrators set
 it from an album's right-click menu on the Albums page (Version of, Make
 default version; also the album page's "…" menu) or `album edit <id>
---version-of <id>` / `album default <id>`, not from the Albums admin
-editor. Home, the Albums
+--version-of <id>` / `album default <id>`, not from the album editor. Home, the Albums
 grid and WRLD list only defaults (`defaultAlbums`), and "Other Versions" is
 the rest of the group (`albumVersions`), falling back to title matching
 (trailing parenthetical cut off) for albums in no linked group. Go through
@@ -353,13 +360,12 @@ pointing a default at its version swaps them), and the public list is cached
 15 minutes, so change groups only through `setAlbumEditionOf` /
 `makeAlbumDefault`: they work the result out locally, update at once, and lay
 it over every album list this session until the server's list agrees.
-Duplicating (album menu Duplicate, Albums admin's Duplicate, `album dup`)
+Duplicating (album menu Duplicate, the editor's Duplicate, `album dup`)
 goes through `duplicateAlbum`: the copy is filed as a version of the
 original's group and laid over every album list the same way until the
-public list has it. Edit album (same menus, administrators) opens the
-Albums admin editor on that album through `requestAlbumEdit` (taken once
-on mount), and its Back returns to the album page. Saves and deletes from
-the editor are laid over the public lists too, until the cache catches up.
+public list has it, and so is any album `adminCreateAlbum` makes. Saves
+and deletes from the editor are laid over the public lists too, until the
+cache catches up.
 An album group shares one `play_count`: each row keeps its own share and
 every read adds up the group (backend `juicewrld/album_plays.py`), a PATCH of
 `play_count` sets the group total, and `/plays/stats/` lists defaults only.
@@ -426,7 +432,14 @@ Features, Live, OG, Tracks…, are not edits), and approved fan uploads from
 `GET /accounts/community-edits/public/` (backend docs/23, "Public list"). Archive files
 are matched to songs by title with brackets dropped; a tie between two songs of the
 same category is left unmatched, not guessed. The submit button opens the existing
-`CommunityEditSubmitModal`.
+`CommunityEditSubmitModal`. Trusted accounts get Edit… and Take down on fan uploads
+(the menu, and Edit details in the admin queue): `CommunityEditEditDialog` sends
+`PATCH /accounts/admin/community-edits/{id}/` (backend docs/23, "Editing"), which
+moves an approved file in Files when its title, kind or song changes, so the track id
+(built from `comp_path`) changes too; swap the row with `replaceCachedWork`, never
+by id alone. The public list leaves `notes` out, so the dialog shows notes only when
+the payload has them. Terminal: `remix edit`, `remix takedown`. Archive and session
+files are plain Files entries: rename and retag them in Files.
 
 **Music videos in WRLD.** The official YouTube uploads live in the primary
 channel under `Footage/Youtube/<year>/<date>/`, tagged in the file name
@@ -813,6 +826,16 @@ runs on under the background lines inside it; a note on a background line
 gets its mark through `BackingLyricLines`' `extra`. Untrusted authors' notes,
 and their edits to reviewed notes, wait for review and count toward the
 open-editing pending cap and submitter stats. Votes are optimistic.
+Right-clicking a lyric line opens one menu everywhere (Add a note, Share
+lyrics from that line, plus a view's own entries such as Download synced
+lyrics): a view calls `openLyricLineMenu` (`lib/lyricLineMenu.ts`) and the
+one `LyricLineMenuHost` in App shows the menu, the note dialog and
+`ShareLyricsModal` (`startLine`). Views tag lines with `data-lyric-line`
+(the index in `lyricLinesOf(raw, null)`); plain `<pre>` lyrics find the
+line from the click point (`plainLineAtPoint`); the iJWA styles give
+Karaoke's row (`data-lyric-time`) or else the sung line. A new lyrics view
+joins through the same call. 999 FM and pop-outs keep the download alone.
+On `web` phones, WRLD opens it by press and hold on a synced line.
 
 **Song page extras.** Five blocks on the track page and Song info (backend
 `juicewrld/song_extras_views.py`, `docs/33-song-page-extras.md`; client
@@ -886,6 +909,20 @@ Discography's own tabs are Songs, Overview and Files (web phones add
 Lyrics). Statistics left them for its own page and the Producers tab was
 dropped, since People and Collaborations cover it (the user's call,
 2026-12-10); a stale stored tab falls back to Songs (`isTrackerTab`).
+
+**Support bot** (`app` and `web`; admin tab `support-bot` "Support bot", administrators only;
+`SupportBotAdminTab` plus `SupportBotRecords` / `SupportBotKnowledge`; client
+`lib/supportBotApi.ts`; terminal `supportbot`). Runs the Discord bot in `support-bot/`
+from the app: on/off, settings and tuning, prompts, help articles and drafts, tickets,
+every conversation and message, the notes it keeps about people, gaps, indexed files
+and the threads it follows. The service is not the backend: it runs on the same
+server and nginx forwards `/juicewrld/support/` to it (block in `support-bot/docs/API.md`),
+so its base is `routeUrl('/support')` and it can be pointed elsewhere like any prefix.
+The service checks the JWA token against `/accounts/me/`: trusted accounts reach
+tickets, articles, gaps and status, administrators the rest. Thread state and
+settings live in the service's database, and the bot picks changes up within 30 s
+(`POST /bot/sync/`), so nothing in the app talks to Discord. Bot state and
+conversations are only ever changed through the service, never by the bot's memory.
 
 **Snippets and footage.** `SongSnippet` rows (backend
 `juicewrld/snippet_index.py`, `snippet_views.py`, `docs/47-snippets.md`;
@@ -1030,6 +1067,18 @@ it (or typing its time) inside the lyric below moves it under that lyric
 `lyricBackground.ts`, so a vm test that loads it must supply that module
 (`scripts/lyric-background.test.cjs` shows how).
 
+Colored words (`app` and `web`): lyrics can carry color tags,
+`<yellow>R Kelly</yellow>` or `<#ff4fa3>word</>` (`</>` or the same tag
+again also closes; a tag never runs past its line), in plain and synced
+lyrics alike. `lib/lyricColors.ts` reads them; `parseLrc` takes them out of
+`text` and puts them in the line's `colors` spans and each word's `color`,
+and `desktop/lyrics/timing.ts` carries the word colors to every style. Draw
+lines through `lyricRuns` / `plainLineRuns` (`LyricRunsText`), and run any
+raw lyrics you show, search, copy or export as text through
+`stripColorTags`. The old hard-coded `LYRIC_COLOR_WORDS` list is gone.
+The mobile builds and other players show the tags as text until they get
+this.
+
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in
 `docs/17-nginx-social-preview.md`). Dev server on port 5173.
@@ -1125,6 +1174,18 @@ Node 22.
   `preventDefault` to keep the wheel; a scroller that needs native wheel
   steps (snap points, custom wheel logic) takes `data-native-wheel`. Scroll
   snapping and `scroll-behavior: smooth` scrollers are skipped already.
+- **Reduce effects** (`app` and `web`; Settings → Appearance → Effects, `set
+  reduce-effects`, `lib/reduceEffects.ts`): `auto` (default) / `on` / `off`,
+  per device. Auto turns it on for 4 threads or fewer, or `deviceMemory` under
+  8 (Chromium caps it at 8, so 8 GB and 32 GB read the same). While on,
+  `html.reduce-effects` drops every backdrop-filter and makes the glass fills
+  denser (index.css), `useLiquidLens` stays off, and App doesn't mount
+  `WrldSkinBackdrop`, so WRLD builds its own engine while open. A new
+  per-frame GPU effect (a blur, a filter, a canvas behind pages) must check
+  `effectsReduced(s.reduceEffects)` or the class. On `web`, auto never turns
+  on for phones (`IS_MOBILE` in `LOW_END_DEVICE`): iPhones report few cores
+  whatever they can do, and would all lose the glass. Keep that when copying
+  the file.
 - **Palette changes**: never transition the skin variables on `<html>`
   (`--surface`, `--accent`…). Every element restyles on every frame and skin
   switches lag. Write them through `paintPalette` in `lib/themeEffects.ts`,
@@ -1212,9 +1273,9 @@ Node 22.
   group (`NAV_GROUPS`). Its Files tab embeds the
   archive and must not take over the address bar. **Files**: the standalone
   file archive (`/files/`, view `api-files`).
-- **Albums**: the public album page (`albums`). **Albums admin**
-  (`albums-admin`) is the staff editor. The `album` terminal command is the
-  admin API, not the page.
+- **Albums**: the album page (`albums`), where administrators also edit
+  albums (`AlbumEditor`). `albums-admin` is only an old alias for it. The
+  `album` terminal command is the admin API, not the page.
 - **Era**: a period of Juice WRLD's work (`/eras/`), e.g. "jute", "LND".
 - **Proposal**: an edit waiting for review, either song data or a comp file,
   sent by anyone signed in and approved by a trusted account. A comp `retag`

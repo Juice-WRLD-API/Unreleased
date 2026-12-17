@@ -3,6 +3,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { ViewType, Track, FullTrack, LibraryTrack, LocalPlaylist, GuestPlaylist, FollowedPlaylist, DonorPlaylist, OfflineTrackMeta, OfflinePlaylistEntry, ConvertTarget, LyricsGenTarget } from '../types'
 import { isRateLimited } from '../lib/apiClient'
 import { APP_VERSION } from '../lib/appVersion'
+import type { ReduceEffectsMode } from '../lib/reduceEffects'
 import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
 import type { AccountUser, PlaylistSummary, UserSettings } from '../lib/userApi'
@@ -332,6 +333,10 @@ interface AppState {
   // Per device: it costs GPU time, and only Chromium draws it.
   glassRefraction: boolean
   setGlassRefraction: (enabled: boolean) => void
+  // Reduce effects (lib/reduceEffects): solid fills instead of backdrop blurs,
+  // no lens, no moving skin backdrop. Per device; 'auto' follows the hardware.
+  reduceEffects: ReduceEffectsMode
+  setReduceEffects: (mode: ReduceEffectsMode) => void
   sleepTimerEnd: number | null
   audioOutput: string
   accentColor: string
@@ -1658,6 +1663,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // The contributor profile merged into My proposals (anyone proposes now);
     // old links and saved views land there.
     if (view === 'contributor-profile') view = 'editor-profile'
+    // Album editing moved onto the Albums page itself.
+    if (view === 'albums-admin') view = 'albums'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
@@ -1674,7 +1681,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'admin': '/admin',
       'editor-profile': '/editor-profile',
       'contributor-profile': '/contributor-profile',
-      'albums-admin': '/albums-admin',
       'liked': '/liked',
       'playlists': '/playlists',
       'albums': '/albums',
@@ -2044,6 +2050,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   commentPopups: ls.get<boolean>('commentPopups') ?? true,
   miniLyricLine: ls.get<boolean>('miniLyricLine') ?? true,
   glassRefraction: ls.get<boolean>('glassRefraction') ?? true,
+  reduceEffects: ((m) => (m === 'on' || m === 'off' ? m : 'auto'))(ls.get<string>('reduceEffects')),
   sleepTimerEnd: null,
   audioOutput: ls.get<string>('audioOutput') ?? '',
   accentColor: ls.get<string>('accentColor') ?? '#1db954',
@@ -2098,6 +2105,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },
   setMiniLyricLine: (enabled) => { set({ miniLyricLine: enabled }); ls.set('miniLyricLine', enabled) },
   setGlassRefraction: (enabled) => { set({ glassRefraction: enabled }); ls.set('glassRefraction', enabled) },
+  setReduceEffects: (mode) => { set({ reduceEffects: mode }); ls.set('reduceEffects', mode) },
   setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd }),
   setAudioOutput: (deviceId) => { set({ audioOutput: deviceId }); ls.set('audioOutput', deviceId) },
   setPreferOgVersion: (enabled) => { set({ preferOgVersion: enabled }); ls.set('preferOgVersion', enabled); get()._scheduleProfilePush(['userSettings']) },

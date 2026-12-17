@@ -11,6 +11,7 @@ import { useStore } from '../store/useStore'
 import { buildImageUrl, getSongById, overrideCoverUrl, type JWApiSong } from './juicewrldApi'
 import { peekSongPref } from './songPrefs'
 import { isLrcFormat, parseLrc } from './lyrics'
+import { stripColorTags } from './lyricColors'
 import { triggerDownload } from './apiFilesShared'
 import { fetchImageBlob } from './coverImage'
 import type { Mp3Cover, Mp3Extras } from './mp3Tags'
@@ -19,7 +20,7 @@ export type DownloadEmbed = Mp3Extras
 
 function lyricsOf(song: JWApiSong): Mp3Extras['lyrics'] {
   const synced = song.synced_lyrics && isLrcFormat(song.synced_lyrics) ? parseLrc(song.synced_lyrics) : []
-  const text = (song.lyrics?.trim() || synced.map((l) => l.text).join('\n')).trim()
+  const text = (stripColorTags(song.lyrics ?? '').trim() || synced.map((l) => l.text).join('\n')).trim()
   return text ? { text, synced } : undefined
 }
 
