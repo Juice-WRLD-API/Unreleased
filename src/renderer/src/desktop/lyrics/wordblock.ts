@@ -10,7 +10,7 @@
 // block's middle, y up, and turned into the page's y-down only at the transform.
 import { hsbToRgb, type AlbumColors } from '../light/engine'
 import { faceCSS, STANDARD_FACE } from './looks'
-import { cssColor, matchedSize, measure, metricsOf, type RGB } from './type'
+import { cssColor, matchedSize, measure, metricsOf, rgbOf, type RGB } from './type'
 import { InterludeMark } from './interlude'
 import { AHEAD, LEAD, clockTime, type LyricRenderer, type StageClock, type StageLook, type StageSong } from './scene'
 import type { TimedLyrics, TimedWord } from './timing'
@@ -120,7 +120,7 @@ function seeded(seed: number): () => number {
   return next
 }
 
-interface Cue { text: string; start: number; end: number; page: number; row: number; rows: number; x: number; shrink: number; style: WordStyle }
+interface Cue { text: string; start: number; end: number; page: number; row: number; rows: number; x: number; shrink: number; style: WordStyle; color?: string }
 interface Point { x: number; y: number }
 /** A strip of a word, with where it stands kept beside it. */
 type Strip = HTMLDivElement & { _spot: Point; _word: Point; _seed: number; _final: string }
@@ -334,7 +334,9 @@ export class WordBlock implements LyricRenderer {
     if (!art) {
       const cue = this.cues[index]
       const palette = this.palette!
-      art = drawWord(cue.text, this.face, this.fontSize * cue.shrink, cue.style.accent ? palette.second : palette.main, cue.style.outline)
+      // A word with a color of its own (a color tag) is drawn in it, not the cover's.
+      const tint = cue.color ? rgbOf(cue.color) : cue.style.accent ? palette.second : palette.main
+      art = drawWord(cue.text, this.face, this.fontSize * cue.shrink, tint, cue.style.outline)
       this.arts.set(index, art)
     }
     return art
@@ -508,7 +510,7 @@ export class WordBlock implements LyricRenderer {
     el.className = 'wb-adlib'
     el.textContent = adlib.text
     el.style.font = faceCSS(this.face, this.fontSize * 0.4)
-    el.style.color = cssColor(palette.second)
+    el.style.color = adlib.color ?? cssColor(palette.second)
     this.adlibHost.appendChild(el)
     const host = this.host.getBoundingClientRect()
     const rowBox = this.rowSeen(host)
@@ -567,7 +569,7 @@ export class WordBlock implements LyricRenderer {
           const inBlock = Math.min(rows.length - Math.floor(number / MOST) * MOST, MOST)
           for (const [text, x, shrink] of this.center(row)) {
             const word = phrase[index]
-            cues.push({ text, start: word.start, end: word.end, page, row: number % MOST, rows: inBlock, x, shrink, style: pickStyle(text, index, phrase.length, cues.length) })
+            cues.push({ text, start: word.start, end: word.end, page, row: number % MOST, rows: inBlock, x, shrink, style: pickStyle(text, index, phrase.length, cues.length), color: word.color })
             index++
           }
         })

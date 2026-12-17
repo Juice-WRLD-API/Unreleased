@@ -1,4 +1,5 @@
 import type { JWApiSong } from './juicewrldApi'
+import { stripColorTags } from './lyricColors'
 
 // One lyric matcher for the Discography search (and the web phones' Lyrics tab)
 // and the terminal's `lyricfind`, so they can't drift apart. Searches the catalogue the app already
@@ -49,7 +50,7 @@ const indexes = new WeakMap<JWApiSong, Index>()
 function indexOf(song: JWApiSong): Index {
   let idx = indexes.get(song)
   if (!idx) {
-    const text = normalize(song.lyrics ?? '')
+    const text = normalize(stripColorTags(song.lyrics ?? ''))
     const tokens = [...new Set(text.split(' ').filter(Boolean))]
     idx = { text, tokens, set: new Set(tokens) }
     indexes.set(song, idx)
@@ -78,7 +79,7 @@ export function searchLyrics(songs: JWApiSong[], query: string, fuzzy = true): J
     const needle = q.toLowerCase()
     for (const song of songs) {
       if (!song.lyrics) continue
-      const n = countOccurrences(song.lyrics.toLowerCase(), needle)
+      const n = countOccurrences(stripColorTags(song.lyrics).toLowerCase(), needle)
       if (n) scored.push({ song, score: n })
     }
   } else {
@@ -104,7 +105,7 @@ export function searchLyrics(songs: JWApiSong[], query: string, fuzzy = true): J
 /** The line of `lyrics` that best matches `query`, or '' if none does. */
 export function bestLyricLine(lyrics: string | null | undefined, query: string, fuzzy = true): string {
   if (!lyrics) return ''
-  const lines = lyrics.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const lines = stripColorTags(lyrics).split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   if (!fuzzy) return lines.find((l) => l.toLowerCase().includes(query.trim().toLowerCase())) ?? ''
   const phrase = normalize(query)
   const words = phrase.split(' ').filter(Boolean)

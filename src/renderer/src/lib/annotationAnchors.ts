@@ -3,6 +3,7 @@
 // so a lyrics edit elsewhere in the song leaves them in place. Pure: no store,
 // no requests.
 import { isLrcFormat, parseLrc } from './lyrics'
+import { stripColorTags } from './lyricColors'
 
 export interface AnchoredNote {
   id: number
@@ -38,7 +39,7 @@ export function lyricLinesOf(lyrics: string | null | undefined, synced: string |
   const raw = synced || lyrics || ''
   if (!raw) return []
   if (isLrcFormat(raw)) return parseLrc(raw).map((l) => l.text)
-  return raw.split(/\r?\n/)
+  return stripColorTags(raw).split(/\r?\n/)
 }
 
 /** Match each note to `lines`: the run of `span` lines whose text equals its

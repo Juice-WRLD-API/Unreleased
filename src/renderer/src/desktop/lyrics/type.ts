@@ -12,6 +12,14 @@ function pen(): CanvasRenderingContext2D {
 
 export const cssColor = (rgb: readonly number[], a = 1): string => `rgba(${rgb.map((v) => Math.round(v * 255)).join(', ')}, ${a})`
 
+/** A `#rgb` or `#rrggbb` color (a word's color tag) as an RGB of 0..1. */
+export function rgbOf(hex: string): RGB {
+  let h = hex.replace('#', '')
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('')
+  const n = parseInt(h.slice(0, 6), 16) || 0
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+
 /** A number 0..<1 that's always the same for `seed`. */
 export function chance(seed: number): number {
   const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453

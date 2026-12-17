@@ -269,7 +269,7 @@ export default function EditorProfileView(): JSX.Element {
               )}
               {account?.is_administrator && (
                 <button
-                  onClick={() => setActiveView('albums-admin')}
+                  onClick={() => setActiveView('albums')}
                   className="flex items-center gap-1 h-9 px-3.5 rounded-full bg-[var(--fill)] active:bg-[var(--fill-strong)] text-text-primary text-subhead font-semibold transition-colors"
                 >
                   Edit albums

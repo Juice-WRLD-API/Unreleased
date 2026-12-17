@@ -3,7 +3,7 @@ import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, L
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useStore, useStorePick } from '../store/useStore'
 import * as albumsApi from '../lib/albumsApi'
-import type { Album, AlbumSongEntry } from '../lib/albumsApi'
+import type { Album, AlbumSongEntry, Artist } from '../lib/albumsApi'
 import { loadAllSongs, songToTrack, parseDuration, type JWApiSong } from '../lib/juicewrldApi'
 import { errorMessage, formatDuration } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
@@ -13,6 +13,7 @@ import { useMultiSelect } from '../hooks/useMultiSelect'
 import { useLongPress } from '../hooks/useLongPress'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
+import AlbumEditor, { CreatePanel } from './AlbumEditor'
 import type { Track } from '../types'
 
 // Albums laid out like Apple Music: a cover grid, and an album page with the
@@ -20,6 +21,9 @@ import type { Track } from '../types'
 // release details underneath.
 
 const year = (a: Album): string => a.release_date?.slice(0, 4) ?? ''
+
+/** Newest first, the grid's order. */
+const byDate = (a: Album, b: Album): number => (b.release_date ?? '').localeCompare(a.release_date ?? '')
 
 /** "Album · 2018", or just the year for plain albums, as Apple's shelves do. */
 const cardSubtitle = (a: Album): string =>
@@ -138,12 +142,21 @@ export default function AlbumsView(): JSX.Element {
   // Right-click on an album card (grid or shelf).
   const [cardMenu, setCardMenu] = useState<{ x: number; y: number; id: number } | null>(null)
   const isAdmin = !!account?.is_administrator
+  // Administrators edit an album in place of its page, and add albums from
+  // the grid (there is no separate admin page any more).
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [artists, setArtists] = useState<Artist[]>([])
+  // The admin list's copy of the album being edited: the public list is
+  // cached for 15 minutes, so the editor opens on that copy and takes this
+  // one when it comes.
+  const [adminRow, setAdminRow] = useState<Album | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     albumsApi.fetchAlbums()
-      .then((list) => setAlbums([...list].sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))))
+      .then((list) => setAlbums([...list].sort(byDate)))
       .catch(() => setError(true))
     // Album rows only carry paths (and, on newer servers, a name and length);
     // playing needs the full song, so resolve paths against the catalogue.
@@ -166,6 +179,24 @@ export default function AlbumsView(): JSX.Element {
   }, [setSelectedId])
 
   const album = albums?.find((a) => a.id === selectedId) ?? null
+
+  // Leaving the album (Back, another album, browser history) ends editing.
+  useEffect(() => { setEditingId((id) => (id === selectedId ? id : null)) }, [selectedId])
+
+  const wantArtists = isAdmin && (editingId != null || creating) && artists.length === 0
+  useEffect(() => {
+    if (wantArtists) albumsApi.fetchArtists().then(setArtists).catch(() => undefined)
+  }, [wantArtists])
+
+  useEffect(() => {
+    setAdminRow(null)
+    if (editingId == null) return
+    let live = true
+    albumsApi.adminFetchAlbums()
+      .then((list) => { if (live) setAdminRow(list.find((a) => a.id === editingId) ?? null) })
+      .catch(() => undefined)
+    return () => { live = false }
+  }, [editingId])
 
   useContentMotion(contentRef, album ? `a${album.id}` : 'grid', albums !== null)
   useEffect(() => {
@@ -205,7 +236,7 @@ export default function AlbumsView(): JSX.Element {
   } = useMultiSelect<number>({
     onExit: () => { selectAnchor.current = null },
     ctrlA: {
-      enabled: album !== null,
+      enabled: album !== null && editingId !== album.id,
       getAll: () => new Map(albumRows.flatMap((r, i): [number, number][] => (r.song ? [[i, i]] : []))),
     },
   })
@@ -273,15 +304,25 @@ export default function AlbumsView(): JSX.Element {
   const duplicate = (o: Album): void => {
     if (!albums) return
     albumsApi.duplicateAlbum(o, albums).then((copy) => {
-      setAlbums((prev) => [...(prev ?? []).filter((x) => x.id !== copy.id), copy].sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? '')))
+      addAlbum(copy)
       setSelectedId(copy.id)
       showAppToast(`Duplicated as "${copy.title}"`)
     }, (e) => showAppToast(errorMessage(e, "Couldn't duplicate the album")))
   }
-  // Opens the Albums admin editor on this album; its Back returns here.
+  const addAlbum = (a: Album): void =>
+    setAlbums((prev) => [...(prev ?? []).filter((x) => x.id !== a.id), a].sort(byDate))
+  // The album admin endpoints need two-factor sign-in on the account.
+  const canEditAlbums = (): boolean => {
+    if (account?.otp_enabled) return true
+    showAppToast('Editing albums needs two-factor sign-in. Turn it on from Admin first.', { tone: 'error' })
+    return false
+  }
+  // Shows the editor in place of the album's page; its Back returns there.
   const editAlbum = (o: Album): void => {
-    albumsApi.requestAlbumEdit(o.id)
-    setActiveView('albums-admin')
+    if (!canEditAlbums()) return
+    setCreating(false)
+    setSelectedId(o.id)
+    setEditingId(o.id)
   }
   const versionItems = (o: Album): ContextMenuEntry[] => (!isAdmin || !albums ? [] : [
     'divider',
@@ -310,10 +351,54 @@ export default function AlbumsView(): JSX.Element {
     else setActiveView(previousView && previousView !== 'albums' ? previousView : 'home')
   }
 
+  // ── editor (administrators) ──────────────────────────────────────────────────
+  if (album && editingId === album.id && albums) {
+    const base = adminRow?.id === album.id ? adminRow : album
+    return (
+      <AlbumEditor
+        key={album.id}
+        album={base}
+        artists={artists}
+        pathIndex={songIndex}
+        groupSize={albums.filter((x) => albumsApi.albumGroupId(x) === albumsApi.albumGroupId(album)).length}
+        onBack={() => setEditingId(null)}
+        onSaved={(updated) => {
+          setAdminRow(updated)
+          // Versions share one play count, so the others follow the saved one.
+          setAlbums((prev) => (prev ?? []).map((x) => (x.id === updated.id
+            ? { ...updated, edition_of: x.edition_of }
+            : albumsApi.albumGroupId(x) === albumsApi.albumGroupId(album) ? { ...x, play_count: updated.play_count } : x)).sort(byDate))
+        }}
+        onDeleted={() => {
+          // Its versions become defaults of their own.
+          setAlbums((prev) => (prev ?? []).filter((x) => x.id !== album.id).map((x) => (x.edition_of === album.id ? { ...x, edition_of: null } : x)))
+          setEditingId(null)
+          setSelectedId(null)
+        }}
+        onDuplicate={async () => {
+          const copy = await albumsApi.duplicateAlbum(base, albums)
+          addAlbum(copy)
+          setSelectedId(copy.id)
+          setEditingId(copy.id)
+        }}
+      />
+    )
+  }
+
   // ── grid ───────────────────────────────────────────────────────────────────
   const grid = (
     <>
-      <h1 className="text-text-primary text-[28px] md:text-[32px] font-bold leading-tight">Albums</h1>
+      <div className="flex items-center gap-3">
+        <h1 className="flex-1 min-w-0 text-text-primary text-[28px] md:text-[32px] font-bold leading-tight">Albums</h1>
+        {isAdmin && albums !== null && (
+          <button
+            onClick={() => { if (creating || canEditAlbums()) setCreating((c) => !c) }}
+            className="flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-surface-raised text-accent text-[13px] font-semibold hover:bg-surface-overlay transition-colors"
+          >
+            {creating ? <><X size={14} /> Cancel</> : <><Plus size={14} /> New album</>}
+          </button>
+        )}
+      </div>
       {types.length > 0 && (
         <div className="flex gap-1.5 mt-4 overflow-x-auto no-scrollbar">
           {types.map((t) => (
@@ -333,6 +418,19 @@ export default function AlbumsView(): JSX.Element {
       {error && <p className="text-text-muted text-sm py-24 text-center">Couldn't load albums. Check your connection and try again.</p>}
       {albums !== null && (
         <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-5 gap-y-7 mt-6">
+          {creating && (
+            <div className="col-span-2 sm:col-span-1">
+              <CreatePanel
+                artists={artists}
+                onCreated={(created) => {
+                  addAlbum(created)
+                  setCreating(false)
+                  setSelectedId(created.id)
+                  setEditingId(created.id)
+                }}
+              />
+            </div>
+          )}
           {shown.map((a) => (
             <AlbumCard key={a.id} album={a} cover={coverOf(a)} onOpen={() => setSelectedId(a.id)} onPlay={() => playAlbum(a)} onMenu={(x, y) => openCardMenu(a, x, y)} />
           ))}

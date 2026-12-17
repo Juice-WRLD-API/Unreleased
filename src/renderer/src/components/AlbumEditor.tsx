@@ -1,9 +1,9 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import { useEffect, useState, useRef, useMemo, type Dispatch, type SetStateAction } from 'react'
 import {
-  Plus, Trash2, Save, Check, X, Search, Loader2, ChevronLeft, ChevronUp, ChevronDown,
-  Music, Shield, AlertCircle, FolderSearch, Play, Copy, Shuffle,
+  Plus, Trash2, Save, X, Search, Loader2, ChevronLeft, ChevronUp, ChevronDown,
+  Music, AlertCircle, FolderSearch, Play, Copy, Shuffle,
 } from 'lucide-react'
-import { apiFetch, buildImageUrl, loadAllSongs, parseDuration, songToTrack, toSiteRelativeImageUrl } from '../lib/juicewrldApi'
+import { apiFetch, buildImageUrl, parseDuration, songToTrack, toSiteRelativeImageUrl } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import * as albumsApi from '../lib/albumsApi'
 import type { Album, Artist, AlbumSongEntry } from '../lib/albumsApi'
@@ -13,24 +13,10 @@ import ThemedSelect from './ThemedSelect'
 import ThemedDatePicker from './ThemedDatePicker'
 import FilePickerModal from './FilePickerModal'
 
-// Admin UI for the real Album catalog (GET/POST/PATCH/DELETE
-// /accounts/admin/albums/), replacing the old client-side wrlddata.json
-// editor. That JSON let one album carry several "editions" (Standard/Deluxe),
-// each with its own cover and tracklist - the backend album object has no
-// such concept, just one release_date and one flat songs[] tracklist. This
-// view (and the public Wrld page reading /albums/) both work against that
-// simpler flat shape now.
-
-// ── Song path → metadata lookup ─────────────────────────────────────────────
-
-/** Resolves a track's display name/art from its stored file path, using the
- *  same whole-catalog fetch (?all=true) the versions table uses - the album
- *  API only stores {order, path}, not full song metadata. */
-function usePathIndex(): Map<string, JWApiSong> {
-  const [songs, setSongs] = useState<JWApiSong[]>([])
-  useEffect(() => { loadAllSongs().then(setSongs).catch(() => {}) }, [])
-  return useMemo(() => new Map(songs.filter(s => s.path).map(s => [s.path as string, s])), [songs])
-}
+// The album editor (administrators, PATCH/POST/DELETE /accounts/admin/albums/).
+// The Albums page (AlbumsView) shows it in place of an album's page when
+// Edit album is picked, and its New album form on the grid. It used to be a
+// page of its own (`albums-admin`) with a second album grid.
 
 function trackLabel(path: string, song: JWApiSong | undefined): string {
   if (song) return song.name
@@ -121,58 +107,9 @@ function SongSearch({ onPick, onClose }: { onPick: (s: JWApiSong) => void; onClo
   )
 }
 
-// ── Album grid card ───────────────────────────────────────────────────────────
-
-function AlbumCard({ album, coverUrl, versionOf, onClick, onDelete }: {
-  album: Album
-  coverUrl: string | undefined
-  /** The default version's title when this album is listed under another. */
-  versionOf?: string
-  onClick: () => void
-  onDelete: () => void
-}): JSX.Element {
-  const [imgError, setImgError] = useState(false)
-
-  return (
-    <div className="group/card flex flex-col gap-2 animate-fade-in">
-      <button
-        onClick={onClick}
-        className="relative w-full aspect-square rounded-2xl overflow-hidden bg-[var(--fill)] shadow-sm hover:shadow-xl transition-all duration-300 ring-1 ring-black/5 dark:ring-white/5 hover:scale-[1.02]"
-      >
-        {coverUrl && !imgError ? (
-          <img src={coverUrl} alt={album.title} className="w-full h-full object-cover" onError={() => setImgError(true)} />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <Music size={32} className="text-[var(--text-muted)] opacity-30" />
-          </div>
-        )}
-        <div className="absolute inset-0 bg-black/0 group-hover/card:bg-black/30 transition-colors duration-200 flex items-end p-3">
-          <div className="opacity-0 group-hover/card:opacity-100 transition-opacity duration-200 translate-y-1 group-hover/card:translate-y-0 transition-transform">
-            <ChevronLeft size={14} className="text-white rotate-180" />
-          </div>
-        </div>
-        <button
-          onClick={e => { e.stopPropagation(); onDelete() }}
-          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-black/60 backdrop-blur-sm text-white/70 hover:text-white hover:bg-red-500/80 flex items-center justify-center opacity-0 group-hover/card:opacity-100 transition-all duration-150"
-        >
-          <X size={11} />
-        </button>
-      </button>
-
-      <div className="px-0.5">
-        <p className="text-sm font-semibold text-[var(--text-primary)] leading-snug line-clamp-2">{album.title}</p>
-        <p className="text-xs text-[var(--text-muted)] mt-0.5">
-          {album.artist?.name ?? 'Unknown artist'} · {album.release_date?.slice(0, 4) ?? '—'}
-        </p>
-        {versionOf && <p className="text-[11px] text-[var(--text-muted)] mt-0.5 truncate">Version of {versionOf}</p>}
-      </div>
-    </div>
-  )
-}
-
 // ── Create panel ──────────────────────────────────────────────────────────────
 
-function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a: Album) => void }): JSX.Element {
+export function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a: Album) => void }): JSX.Element {
   const [title, setTitle] = useState('')
   const [artistId, setArtistId] = useState<string>(artists[0] ? String(artists[0].id) : '')
   const [releaseDate, setReleaseDate] = useState('')
@@ -238,14 +175,19 @@ function CreatePanel({ artists, onCreated }: { artists: Artist[]; onCreated: (a:
 
 // ── Album detail / edit view ───────────────────────────────────────────────────
 
-function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel = 'Albums', onSaved, onDeleted, onDuplicate }: {
+const sortedSongs = (a: Album): AlbumSongEntry[] => [...a.songs].sort((x, y) => x.order - y.order)
+const songsKey = (songs: AlbumSongEntry[]): string => songs.map(s => s.path).join('|')
+
+export default function AlbumEditor({ album, artists, pathIndex, groupSize, onBack, onSaved, onDeleted, onDuplicate }: {
+  /** The album to edit. It opens on the copy the Albums page has, and a
+   *  fresher copy (the admin list's) may replace it a moment later. */
   album: Album
   /** Albums in this one's version group, itself included. They share plays. */
   groupSize: number
   artists: Artist[]
   pathIndex: Map<string, JWApiSong>
+  /** Back to the album's page. Asks first when there are unsaved changes. */
   onBack: () => void
-  backLabel?: string
   onSaved: (a: Album) => void
   onDeleted: () => void
   /** Makes a copy of the saved album and opens it. */
@@ -259,7 +201,7 @@ function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel =
   const [playCount, setPlayCount] = useState(String(album.play_count ?? 0))
   const [cover, setCover] = useState(album.cover_url ?? '')
   const [pickingCover, setPickingCover] = useState(false)
-  const [songs, setSongs] = useState<AlbumSongEntry[]>([...album.songs].sort((a, b) => a.order - b.order))
+  const [songs, setSongs] = useState<AlbumSongEntry[]>(() => sortedSongs(album))
   const [addingSong, setAddingSong] = useState(false)
   const [busy, setBusy] = useState(false)
   const [deleting, setDeleting] = useState(false)
@@ -267,19 +209,31 @@ function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel =
   const [error, setError] = useState<string | null>(null)
   const [imgError, setImgError] = useState(false)
 
+  // A new copy of the album: after a save every field takes the saved value.
+  // Otherwise (the fresher admin copy arriving while the editor is already
+  // open) only fields still as they were take the new value, so nothing typed
+  // in the meantime is lost.
+  const shownAlbum = useRef(album)
+  const justSaved = useRef(false)
   useEffect(() => {
-    setTitle(album.title)
-    setType(album.type ?? '')
-    setArtistId(String(album.artist?.id ?? ''))
-    setReleaseDate(album.release_date ?? '')
-    setDescription(album.description ?? '')
-    setPlayCount(String(album.play_count ?? 0))
-    setCover(album.cover_url ?? '')
-    setSongs([...album.songs].sort((a, b) => a.order - b.order))
-    setError(null)
+    const old = shownAlbum.current
+    shownAlbum.current = album
+    if (old === album) return
+    const all = justSaved.current
+    justSaved.current = false
+    const take = <T,>(set: Dispatch<SetStateAction<T>>, of: (a: Album) => T, same: (x: T, y: T) => boolean = (x, y) => x === y): void =>
+      set(cur => (all || same(cur, of(old)) ? of(album) : cur))
+    take(setTitle, a => a.title)
+    take(setType, a => a.type ?? '')
+    take(setArtistId, a => String(a.artist?.id ?? ''))
+    take(setReleaseDate, a => a.release_date ?? '')
+    take(setDescription, a => a.description ?? '')
+    take(setPlayCount, a => String(a.play_count ?? 0))
+    take(setCover, a => a.cover_url ?? '', (x, y) => x.trim() === y)
+    take(setSongs, sortedSongs, (x, y) => songsKey(x) === songsKey(y))
   }, [album])
 
-  const initialSongsKey = useMemo(() => [...album.songs].sort((a, b) => a.order - b.order).map(s => s.path).join('|'), [album])
+  const initialSongsKey = useMemo(() => songsKey(sortedSongs(album)), [album])
   const dirty = title !== album.title || type !== (album.type ?? '') || artistId !== String(album.artist?.id ?? '')
     || releaseDate !== (album.release_date ?? '') || description !== (album.description ?? '')
     || playCount !== String(album.play_count ?? 0) || cover.trim() !== (album.cover_url ?? '')
@@ -332,6 +286,7 @@ function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel =
         cover_url: cover.trim(),
         songs: songs.map((s, i) => ({ order: i + 1, path: s.path })),
       })
+      justSaved.current = true
       onSaved(updated)
     } catch (e) {
       setError(errorMessage(e, 'Could not save changes'))
@@ -375,7 +330,7 @@ function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel =
   // fields that only show a fill on hover or focus.
   return (
     <div className="flex-1 min-w-0 min-h-0 flex flex-col animate-fade-in">
-      <div className="flex-1 min-h-0 overflow-y-auto relative isolate pb-player">
+      <div className="flex-1 min-h-0 overflow-y-auto relative isolate pb-dock pb-player">
         {coverUrl && !imgError && (
           <div className="cover-wash pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
             <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
@@ -384,11 +339,11 @@ function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel =
         <div className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1400px] mx-auto">
           <div className="flex items-center gap-3 mb-3">
             <button
-              onClick={onBack}
+              onClick={() => { if (!dirty || confirm('Leave without saving your changes to this album?')) onBack() }}
               className="relative z-10 flex items-center gap-0.5 -ml-1.5 px-1 py-1 rounded-lg text-accent text-[15px] hover:opacity-80 transition-opacity"
             >
               <ChevronLeft size={20} />
-              <span>{backLabel}</span>
+              <span>Back</span>
             </button>
             <span className="flex-1" />
             {dirty && <span className="text-text-muted text-[12px]">Unsaved changes</span>}
@@ -599,135 +554,6 @@ function AlbumDetail({ album, artists, pathIndex, groupSize, onBack, backLabel =
           onSelect={p => { setCover(toSiteRelativeImageUrl(p)); setPickingCover(false) }}
         />
       )}
-    </div>
-  )
-}
-
-// ── Main component ────────────────────────────────────────────────────────────
-
-export default function AlbumsAdminView(): JSX.Element {
-  const { account, setActiveView, setActiveAdminTab, setAlbumsSelectedId } = useStorePick('account', 'setActiveView', 'setActiveAdminTab', 'setAlbumsSelectedId')
-  const isAdmin = !!account?.is_administrator
-  const otpEnabled = !!account?.otp_enabled
-  const pathIndex = usePathIndex()
-
-  const [albums, setAlbums] = useState<Album[]>([])
-  const [artists, setArtists] = useState<Artist[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  // Opened from an album's Edit on the Albums page: start on that album, and
-  // Back goes to its page rather than this grid.
-  const [fromAlbumsPage] = useState(() => albumsApi.takeAlbumEdit())
-  const [selectedId, setSelectedId] = useState<number | null>(fromAlbumsPage)
-  const backToAlbumsPage = (id: number | null): void => {
-    // Selected id first, then the view, so /albums?id= lands in history (see AGENTS.md, Albums).
-    setAlbumsSelectedId(id)
-    setActiveView('albums')
-  }
-
-  const reload = useCallback(() => {
-    if (!isAdmin || !otpEnabled) return
-    setLoading(true)
-    setError(null)
-    Promise.all([albumsApi.adminFetchAlbums(), albumsApi.fetchArtists()])
-      .then(([al, ar]) => {
-        setAlbums(al)
-        setArtists(ar)
-        setSelectedId(prev => (prev != null && al.some(a => a.id === prev) ? prev : null))
-      })
-      .catch(e => setError(errorMessage(e, 'Failed to load albums')))
-      .finally(() => setLoading(false))
-  }, [isAdmin, otpEnabled])
-
-  useEffect(() => { reload() }, [reload])
-
-  if (!isAdmin) return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center">
-      <Shield size={28} className="text-text-muted" />
-      <p className="text-text-primary font-semibold text-sm">Administrator access required</p>
-      <button onClick={() => setActiveView('api-tracker')} className="text-xs text-accent hover:underline">Go back</button>
-    </div>
-  )
-
-  if (!otpEnabled) return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center">
-      <Shield size={28} className="text-text-muted" />
-      <p className="text-text-primary font-semibold text-sm">Two-factor authentication required</p>
-      <p className="text-xs text-text-muted max-w-xs">Album management needs 2FA enabled on your account. Opening Admin walks you through setting it up.</p>
-      <button
-        onClick={() => { setActiveAdminTab('proposals'); setActiveView('admin') }}
-        className="text-xs text-accent hover:underline"
-      >Set up 2FA</button>
-    </div>
-  )
-
-  const selectedAlbum = selectedId !== null ? albums.find(a => a.id === selectedId) ?? null : null
-
-  if (selectedAlbum) {
-    return (
-      <AlbumDetail
-        key={selectedAlbum.id}
-        album={selectedAlbum}
-        artists={artists}
-        pathIndex={pathIndex}
-        onBack={() => (fromAlbumsPage != null ? backToAlbumsPage(selectedAlbum.id) : setSelectedId(null))}
-        groupSize={albums.filter(a => albumsApi.albumGroupId(a) === albumsApi.albumGroupId(selectedAlbum)).length}
-        backLabel={fromAlbumsPage != null ? 'Back' : undefined}
-        onSaved={updated => setAlbums(prev => prev.map(a => a.id === updated.id
-          ? updated
-          // Versions share one play count, so the others follow the saved one.
-          : albumsApi.albumGroupId(a) === albumsApi.albumGroupId(updated) ? { ...a, play_count: updated.play_count } : a))}
-        onDeleted={() => { if (fromAlbumsPage != null) { backToAlbumsPage(null); return } reload(); setSelectedId(null) }}
-        onDuplicate={async () => {
-          const copy = await albumsApi.duplicateAlbum(selectedAlbum, albums)
-          setAlbums(prev => [...prev, copy])
-          setSelectedId(copy.id)
-        }}
-      />
-    )
-  }
-
-  return (
-    <div className="flex-1 flex flex-col overflow-hidden">
-      <div className="flex items-center justify-between px-5 md:px-8 pt-6 pb-3 shrink-0">
-        <div>
-          <h1 className="text-[22px] font-bold tracking-tight leading-tight text-[var(--text-primary)]">Albums</h1>
-          <p className="text-xs text-[var(--text-muted)] mt-0.5">{albums.length} albums</p>
-        </div>
-        {loading && <Loader2 size={16} className="animate-spin text-[var(--text-muted)]" />}
-      </div>
-
-      {error && (
-        <div className="mx-5 md:mx-8 mt-3 flex items-start gap-2 px-4 py-3 rounded-2xl bg-red-500/10 text-red-400 text-xs shrink-0">
-          <AlertCircle size={13} className="shrink-0 mt-0.5" /> {error}
-        </div>
-      )}
-
-      <div className="flex-1 overflow-y-auto px-5 md:px-8 pt-3 pb-player">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-5 md:gap-6">
-          {albums.map(album => (
-              <AlbumCard
-                key={album.id}
-                album={album}
-                coverUrl={adminCoverUrl(album.cover_url, album.songs, pathIndex)}
-                versionOf={album.edition_of != null ? albums.find(a => a.id === album.edition_of)?.title : undefined}
-                onClick={() => setSelectedId(album.id)}
-                onDelete={async () => {
-                  if (!confirm(`Delete "${album.title}"? This can't be undone.`)) return
-                  try {
-                    await albumsApi.adminDeleteAlbum(album.id)
-                    // Its versions become defaults of their own.
-                    setAlbums(prev => prev.filter(a => a.id !== album.id).map(a => a.edition_of === album.id ? { ...a, edition_of: null } : a))
-                  } catch (e) {
-                    setError(errorMessage(e, 'Could not delete this album'))
-                  }
-                }}
-              />
-          ))}
-
-          <CreatePanel artists={artists} onCreated={album => { setAlbums(prev => [...prev, album]); setSelectedId(album.id) }} />
-        </div>
-      </div>
     </div>
   )
 }

@@ -10,6 +10,7 @@ import { listenToMeter } from '../desktop/meter'
 import { albumColorsFor } from '../desktop/artColors'
 import { timedFromLines, pacedFromText, type TimedLine } from '../desktop/lyrics/timing'
 import { downloadSyncedLyrics, isLrcFormat, parseLrc } from './lyrics'
+import { stripColorTags } from './lyricColors'
 import { runHotkeyAction } from './hotkeys'
 import { seekAudio, getAudioDuration } from '../components/Player'
 import { apiFetch, apiFileIdToRef, apiFileRefToTrack, buildImageUrl, getSongById, playlistCoverUrl, searchSongs, sizedCoverUrl, smallCoverUrl, songToTrack, type JWApiPaginatedResponse } from './juicewrldApi'
@@ -297,7 +298,7 @@ export async function runDesktopCommand(cmd: string, arg: unknown): Promise<void
     case 'copy-lyrics': {
       const raw = rawLyrics(s)
       if (!raw?.trim()) break
-      const text = isLrcFormat(raw) ? parseLrc(raw).map((l) => l.text).join('\n') : raw.trim()
+      const text = isLrcFormat(raw) ? parseLrc(raw).map((l) => l.text).join('\n') : stripColorTags(raw).trim()
       // The clipboard by the app's own hand: on the desktop the main window hasn't the focus a page's copy needs.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const el = (window as any).electron

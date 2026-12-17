@@ -300,8 +300,8 @@ export default function EditorProfileView(): JSX.Element {
                   )}
                   {account?.is_administrator && (
                     <button
-                      onClick={() => go('albums-admin')}
-                      title="Manage album covers and tracklists"
+                      onClick={() => go('albums')}
+                      title="Open Albums: edit an album from its … menu, or add one with New album"
                       className="flex items-center gap-1.5 h-8 px-3 rounded-lg hover:bg-surface-raised text-text-secondary hover:text-text-primary text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                     >
                       <Disc3 size={14} /> Edit albums

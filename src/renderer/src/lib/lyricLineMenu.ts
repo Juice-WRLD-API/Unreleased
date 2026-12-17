@@ -1,0 +1,88 @@
+// The right-click menu on a lyric line, shared by every lyrics view (Now
+// Playing, WRLD's list and its lyric styles, the song page): add a note on the
+// line, or share lyrics starting from it. A view calls openLyricLineMenu; the
+// one LyricLineMenuHost (mounted in App) shows the menu and the dialogs.
+import { useSyncExternalStore } from 'react'
+import type { ContextMenuEntry } from '../components/ContextMenu'
+import { lineKey } from './annotationAnchors'
+
+export interface LyricLineMenuRequest {
+  x: number
+  y: number
+  /** The catalogue song, for notes; null for files, which can't take notes. */
+  songId: number | null
+  title: string
+  artist: string
+  imageUrl: string | null | undefined
+  /** The lyrics as shown: synced if there are any, else plain. */
+  rawLyrics: string
+  /** The line's index among rawLyrics' lines (as lyricLinesOf splits them), when the view knows it. */
+  lineIndex?: number | null
+  /** The line's words, for a view that only knows those (they're looked up). */
+  lineText?: string | null
+  /** A view's own entries, under the shared ones (Download synced lyrics). */
+  extra?: ContextMenuEntry[]
+}
+
+let state: LyricLineMenuRequest | null = null
+const listeners = new Set<() => void>()
+
+function emit(next: LyricLineMenuRequest | null): void {
+  state = next
+  for (const l of listeners) l()
+}
+
+export function openLyricLineMenu(req: LyricLineMenuRequest): void {
+  emit(req)
+}
+
+export function closeLyricLineMenu(): void {
+  emit(null)
+}
+
+export function useLyricLineMenu(): LyricLineMenuRequest | null {
+  return useSyncExternalStore(
+    (l) => { listeners.add(l); return () => { listeners.delete(l) } },
+    () => state,
+  )
+}
+
+/** Where the picked line is in `lines`: its own index when the text there
+ *  agrees, else the line with the same words nearest it; null if it isn't in
+ *  the lyrics at all (a note on it would have nothing to stick to). */
+export function resolveLyricLine(lines: readonly string[], index: number | null | undefined, text: string | null | undefined): number | null {
+  if (index != null && index >= 0 && index < lines.length && lines[index].trim()) {
+    if (!text || lineKey(lines[index]) === lineKey(text)) return index
+  }
+  if (!text?.trim()) return null
+  const key = lineKey(text)
+  let best: number | null = null
+  lines.forEach((l, i) => {
+    if (lineKey(l) !== key) return
+    if (best == null || (index != null && Math.abs(i - index) < Math.abs(best - index))) best = i
+  })
+  return best
+}
+
+/** The line under a point in plain lyrics shown as one block of text (a
+ *  `<pre>` whose lines are split by newlines): the newlines before the
+ *  character there. Null outside the block's text. */
+export function plainLineAtPoint(block: Element, x: number, y: number): number | null {
+  const doc = block.ownerDocument
+  const caret = doc.caretRangeFromPoint?.(x, y)
+  if (!caret || !block.contains(caret.startContainer)) return null
+  const before = doc.createRange()
+  before.setStart(block, 0)
+  before.setEnd(caret.startContainer, caret.startOffset)
+  return (before.toString().match(/\n/g) ?? []).length
+}
+
+/** The line an element of a lyrics view stands for: the nearest
+ *  `data-lyric-line` (an index) or `data-lyric-text` around the target. */
+export function lyricLineOfTarget(target: EventTarget | null): { index: number | null; text: string | null } | null {
+  const el = target instanceof Element ? target.closest<HTMLElement>('[data-lyric-line],[data-lyric-text]') : null
+  if (!el) return null
+  const raw = el.dataset.lyricLine
+  const index = raw != null && raw !== '' && Number.isFinite(Number(raw)) ? Number(raw) : null
+  return { index, text: el.dataset.lyricText ?? null }
+}

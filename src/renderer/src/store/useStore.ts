@@ -9,6 +9,7 @@ import { clearDonorCoverCache } from '../lib/donorCoverArt'
 import { clearCoverArtImageCache } from '../lib/coverArtImages'
 import type { CoverArtTarget } from '../lib/coverArtApi'
 import { APP_VERSION } from '../lib/appVersion'
+import type { ReduceEffectsMode } from '../lib/reduceEffects'
 import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
 import { signInWithPasskey } from '../lib/passkeyApi'
@@ -335,6 +336,10 @@ interface AppState {
   // Per device: it costs GPU time, and only Chromium draws it.
   glassRefraction: boolean
   setGlassRefraction: (enabled: boolean) => void
+  // Reduce effects (lib/reduceEffects): solid fills instead of backdrop blurs,
+  // no lens, no moving skin backdrop. Per device; 'auto' follows the hardware.
+  reduceEffects: ReduceEffectsMode
+  setReduceEffects: (mode: ReduceEffectsMode) => void
   // WRLD tab only. Off (the default) it paints itself from the playing song's
   // cover - blurred art behind, text color picked from the art's brightness.
   // On, it drops both and uses the app's own skin instead: theme surface
@@ -1495,6 +1500,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // The contributor profile merged into My proposals (anyone proposes now);
     // old links and saved views land there.
     if (view === 'contributor-profile') view = 'editor-profile'
+    // Album editing moved onto the Albums page itself.
+    if (view === 'albums-admin') view = 'albums'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
@@ -1511,7 +1518,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'admin': '/admin',
       'editor-profile': '/editor-profile',
       'contributor-profile': '/contributor-profile',
-      'albums-admin': '/albums-admin',
       'liked': '/liked',
       'playlists': '/playlists',
       'albums': '/albums',
@@ -1796,6 +1802,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   gradientsEnabled: ls.get<boolean>('gradientsEnabled') ?? true,
   surfaceGradientsEnabled: ls.get<boolean>('surfaceGradientsEnabled') ?? false,
   glassRefraction: ls.get<boolean>('glassRefraction') ?? true,
+  reduceEffects: ((m) => (m === 'on' || m === 'off' ? m : 'auto'))(ls.get<string>('reduceEffects')),
   wrldThemeBackground: ls.get<boolean>('wrldThemeBackground') ?? false,
   playlistHeroEnabledDark: ls.get<boolean>('playlistHeroEnabledDark') ?? true,
   playlistHeroEnabledLight: ls.get<boolean>('playlistHeroEnabledLight') ?? false,
@@ -1934,6 +1941,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setGradientsEnabled: (gradientsEnabled) => { set({ gradientsEnabled }); ls.set('gradientsEnabled', gradientsEnabled); get()._scheduleProfilePush(['userSettings']) },
   setSurfaceGradientsEnabled: (surfaceGradientsEnabled) => { set({ surfaceGradientsEnabled }); ls.set('surfaceGradientsEnabled', surfaceGradientsEnabled); get()._scheduleProfilePush(['userSettings']) },
   setGlassRefraction: (enabled) => { set({ glassRefraction: enabled }); ls.set('glassRefraction', enabled) },
+  setReduceEffects: (mode) => { set({ reduceEffects: mode }); ls.set('reduceEffects', mode) },
   setWrldThemeBackground: (wrldThemeBackground) => { set({ wrldThemeBackground }); ls.set('wrldThemeBackground', wrldThemeBackground); get()._scheduleProfilePush(['userSettings']) },
   setPlaylistHeroEnabled: (enabled) => {
     if (getSkin(get().theme).dark) {

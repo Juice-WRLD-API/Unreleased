@@ -59,7 +59,6 @@ export const ChartsView = lazyView(() => import('../components/ChartsView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
 export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
-export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
 // Also a static import inside PlaylistsView.desktop/.mobile, so Rollup hoists
@@ -116,7 +115,6 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   charts: () => import('../components/ChartsView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
-  'albums-admin': () => import('../components/AlbumsAdminView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),
   home: HomeView.preload,

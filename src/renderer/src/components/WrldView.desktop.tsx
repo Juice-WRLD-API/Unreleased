@@ -11,7 +11,7 @@ import { useStore, useStorePick } from '../store/useStore'
 import { SungLineNote } from './LyricAnnotations'
 import { notesOnLine, usePlacedAnnotations } from '../hooks/useSongAnnotations'
 import { useShallow } from 'zustand/react/shallow'
-import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
+import { getCurrentLineIndex, downloadSyncedLyrics, lyricRuns, plainLineRuns, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { setEqAnchor } from '../lib/eqAnchor'
 import { DevicesPlainButton } from './DevicesBarButton'
@@ -43,8 +43,9 @@ import { getSkin } from '../lib/skins'
 import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
 import LyricStageView from './LyricStageView'
+import { lyricLineOfTarget, openLyricLineMenu, plainLineAtPoint } from '../lib/lyricLineMenu'
 import { playingSeconds } from '../desktop/playClock'
-import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
+import WordLyricLine, { BackingLyricLines, LyricRunsText } from './WordLyricLine'
 import LyricsControls from './LyricsControls'
 import { useVizStore } from '../store/vizStore'
 import {
@@ -2251,14 +2252,38 @@ const LyricsPanel = memo(function LyricsPanel({
     return () => cancelAnimationFrame(raf)
   }, [placed, vpHalf])
 
-  // Right-click → "Download synced lyrics" - only offered for LRC-format
-  // lyrics (the .lrc file needs the timestamps; plain unsynced text has
-  // nothing worth exporting in that format).
+  // Right-click a line: the lyric line menu (add a note, share lyrics), with
+  // "Download synced lyrics" under it for LRC-format lyrics (the .lrc file
+  // needs the timestamps). Over 999 FM, whose song isn't the playing track,
+  // only the download, as before.
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
-  const handleContextMenu = (e: React.MouseEvent): void => {
-    if (!isSynced || !rawLyrics) return
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>, stageLine?: { index: number | null; text: string | null } | null): void => {
+    if (!rawLyrics) return
+    if (radioFmActive || !currentTrack) {
+      if (!isSynced) return
+      e.preventDefault()
+      setMenuPos({ x: e.clientX, y: e.clientY })
+      return
+    }
     e.preventDefault()
-    setMenuPos({ x: e.clientX, y: e.clientY })
+    const track = currentTrack
+    const hit = stageLine !== undefined ? stageLine : lyricLineOfTarget(e.target)
+    openLyricLineMenu({
+      x: e.clientX,
+      y: e.clientY,
+      songId: userApi.trackIdToSongId(track.id),
+      title: track.title,
+      artist: track.artist,
+      imageUrl: artUrl,
+      rawLyrics,
+      lineIndex: hit ? hit.index : isSynced || stageLine !== undefined ? null : plainLineAtPoint(e.currentTarget, e.clientX, e.clientY),
+      lineText: hit?.text,
+      extra: isSynced ? [{
+        icon: Download,
+        label: 'Download synced lyrics',
+        onSelect: () => downloadSyncedLyrics(track.title, track.artist, rawLyrics),
+      }] : undefined,
+    })
   }
   const downloadMenu = menuPos && rawLyrics && (
     <ContextMenu
@@ -2302,6 +2327,7 @@ const LyricsPanel = memo(function LyricsPanel({
         isSynced={isSynced}
         syncedLines={syncedLines}
         artUrl={artUrl}
+        onLineMenu={handleContextMenu}
       />
     )
   }
@@ -2360,6 +2386,7 @@ const LyricsPanel = memo(function LyricsPanel({
                 key={i}
                 ref={isActive ? activeRef : undefined}
                 data-viz-active={isActive || undefined}
+                data-lyric-line={i}
                 // A line is active once currentTime - lyricsOffset reaches its
                 // time, so that's where to land - seeking to the bare time
                 // left the previous line highlighted for `offset` seconds.
@@ -2400,15 +2427,7 @@ const LyricsPanel = memo(function LyricsPanel({
               >
                 {line.words ? (
                   <WordLyricLine words={line.words} active={isActive} getTime={playingSeconds} offset={lyricsOffset} />
-                ) : splitAdLibs(line.text).map((seg, si) => (
-                  <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
-                    {splitColorWords(seg.text).map((cseg, ci) => (
-                      cseg.color
-                        ? <span key={ci} style={{ color: cseg.color }}>{cseg.text}</span>
-                        : cseg.text
-                    ))}
-                  </span>
-                ))}
+                ) : <LyricRunsText runs={lyricRuns(line.text, line.colors)} />}
                 {placedNotes && (
                   <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />
                 )}
@@ -2444,6 +2463,7 @@ const LyricsPanel = memo(function LyricsPanel({
     <div className={`flex-1 min-h-0 overflow-y-auto ${padded ? 'py-16 pr-16 pl-8' : 'py-4 px-4 md:py-8 md:pr-12 md:pl-6'}`} style={{ scrollbarWidth: 'none' }}>
       <pre
         className="text-xs md:text-sm leading-6 md:leading-7 whitespace-pre-wrap"
+        onContextMenu={handleContextMenu}
         style={{
           // Unsynced lyrics have no "sung yet" state, so they follow the
           // upcoming/played color.
@@ -2454,9 +2474,7 @@ const LyricsPanel = memo(function LyricsPanel({
           // changed the size; unitless line-height keeps spacing proportional.
           ...(lyricsScale !== 1 ? { fontSize: `${0.875 * lyricsScale}rem`, lineHeight: 1.9 } : {}),
         }}
-      >{splitAdLibs(rawLyrics).map((seg, si) => (
-        <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
-      ))}</pre>
+      ><LyricRunsText runs={plainLineRuns(rawLyrics)} /></pre>
     </div>
   )
 })

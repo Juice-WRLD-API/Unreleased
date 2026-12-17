@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, memo, useCallback, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Music, Radio, Search, SkipForward, ThumbsUp, ThumbsDown, X, ChevronDown, Play, Pause,
+  Music, Radio, Search, SkipForward, ThumbsUp, ThumbsDown, X, ChevronDown, Download, Play, Pause,
   SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume, Volume2, VolumeX,
   MoreHorizontal, Heart, ListMusic, MonitorSpeaker, Trash2, History, SlidersHorizontal,
   Layers, Loader2, RefreshCw, Settings2, AlignLeft, AlignCenter, MicVocal, MessageCircle, MessageSquareText,
@@ -13,10 +13,11 @@ import { useStore, useStorePick } from '../store/useStore'
 import { SungLineNote } from './LyricAnnotations'
 import { notesOnLine, usePlacedAnnotations } from '../hooks/useSongAnnotations'
 import { useShallow } from 'zustand/react/shallow'
-import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
+import { getCurrentLineIndex, downloadSyncedLyrics, lyricRuns, plainLineRuns } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { seekAudio, getAudioDuration, getAudioCurrentTime, runPlayerCommand, usePlayerLoading } from './Player'
-import { BackingLyricLines } from './WordLyricLine'
+import { BackingLyricLines, LyricRunsText } from './WordLyricLine'
+import { lyricLineOfTarget, openLyricLineMenu } from '../lib/lyricLineMenu'
 import { apiFetch, getSongsByIds, fullCoverUrl, smallCoverUrl } from '../lib/juicewrldApi'
 import { getActiveRadioClient } from '../lib/radioSocketService'
 import { EFFECTS_SUPPORTED, fxInUse } from '../lib/audioEffects'
@@ -2146,9 +2147,10 @@ const LyricsPanel = memo(function LyricsPanel({
     return Math.min(Math.max(v, 0), max)
   }
 
-  // Press-and-hold the lyrics to download the .lrc - the touch equivalent of
-  // desktop's right-click menu. Only offered for synced lyrics, since plain
-  // text has no timestamps worth exporting. Cancelled by any real scroll drag
+  // Press-and-hold a line for the lyric line menu (add a note, share lyrics,
+  // download the .lrc) - the touch equivalent of desktop's right-click. Over
+  // 999 FM, whose song isn't the playing track, it downloads straight away.
+  // Synced lyrics only; plain text keeps the browser's selection. Cancelled by any real scroll drag
   // so it doesn't fire mid-swipe, and it swallows the click that would
   // otherwise land on release and seek to whatever line was under the thumb.
   const longPressTimerRef = useRef<number | null>(null)
@@ -2165,10 +2167,24 @@ const LyricsPanel = memo(function LyricsPanel({
     dragRef.current = { startY: e.touches[0].clientY, startTranslate: autoFollow ? translateY : manualTranslateY }
     longPressFiredRef.current = false
     if (rawLyrics) {
+      const { clientX: x, clientY: y } = e.touches[0]
+      const hit = lyricLineOfTarget(e.target)
       longPressTimerRef.current = window.setTimeout(() => {
         longPressFiredRef.current = true
         navigator.vibrate?.(10)
-        downloadSyncedLyrics(currentTrack?.title ?? 'lyrics', currentTrack?.artist ?? '', rawLyrics)
+        const download = (): void => downloadSyncedLyrics(currentTrack?.title ?? 'lyrics', currentTrack?.artist ?? '', rawLyrics)
+        if (radioFmActive || !currentTrack) { download(); return }
+        openLyricLineMenu({
+          x,
+          y,
+          songId: userApi.trackIdToSongId(currentTrack.id),
+          title: currentTrack.title,
+          artist: currentTrack.artist,
+          imageUrl: currentTrack.imageUrl,
+          rawLyrics,
+          lineIndex: hit?.index,
+          extra: [{ icon: Download, label: 'Download synced lyrics', onSelect: download }],
+        })
       }, 550)
     }
   }
@@ -2287,6 +2303,7 @@ const LyricsPanel = memo(function LyricsPanel({
               <div
                 key={i}
                 ref={isActive ? activeRef : undefined}
+                data-lyric-line={i}
                 onClick={() => { if (longPressFiredRef.current) return; seekAudio(line.time) }}
                 className={`select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
                 style={{
@@ -2316,15 +2333,7 @@ const LyricsPanel = memo(function LyricsPanel({
                   textShadow: isActive ? '0 0 30px rgba(255,255,255,0.12)' : 'none',
                 }}
               >
-                {splitAdLibs(line.text).map((seg, si) => (
-                  <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
-                    {splitColorWords(seg.text).map((cseg, ci) => (
-                      cseg.color
-                        ? <span key={ci} style={{ color: cseg.color }}>{cseg.text}</span>
-                        : cseg.text
-                    ))}
-                  </span>
-                ))}
+                <LyricRunsText runs={lyricRuns(line.text, line.colors)} />
                 {placedNotes && (
                   <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />
                 )}
@@ -2368,9 +2377,7 @@ const LyricsPanel = memo(function LyricsPanel({
           // unitless line-height keeps spacing proportional.
           ...(lyricsScale !== 1 ? { fontSize: `${0.875 * lyricsScale}rem`, lineHeight: 1.9 } : {}),
         }}
-      >{splitAdLibs(rawLyrics).map((seg, si) => (
-        <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
-      ))}</pre>
+      ><LyricRunsText runs={plainLineRuns(rawLyrics)} /></pre>
     </div>
   )
 })

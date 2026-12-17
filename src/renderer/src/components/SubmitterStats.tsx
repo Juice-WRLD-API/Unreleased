@@ -1,6 +1,7 @@
 // The submitter's record on a review card: a small badge in the card's header
 // (acceptance rate and trust level) and a panel in the open card with the
 // breakdown. Data: lib/submitterStatsApi.ts.
+import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles } from 'lucide-react'
 import { useSubmitterStats, type SubmitterStats, type TrustLevel } from '../lib/submitterStatsApi'
 import { CardLabel } from './adminQueue'
@@ -73,7 +74,12 @@ function OutcomeBar({ approved, rejected, reversed }: { approved: number; reject
 }
 
 /** The submitter's record, for the open card. */
-export function SubmitterPanel({ userId, name }: { userId: number | null | undefined; name?: string | null }): JSX.Element | null {
+export function SubmitterPanel({ userId, name, onNameMenu }: {
+  userId: number | null | undefined
+  name?: string | null
+  /** Opens a menu for the submitter (click or right-click on the name). */
+  onNameMenu?: (e: ReactMouseEvent) => void
+}): JSX.Element | null {
   const s = useSubmitterStats(userId)
   if (!userId) return null
   if (s === undefined) {
@@ -101,7 +107,11 @@ export function SubmitterPanel({ userId, name }: { userId: number | null | undef
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs text-text-primary">
-              <span className="font-semibold">{who}</span>
+              {onNameMenu ? (
+                <button type="button" onClick={onNameMenu}
+                  onContextMenu={(e) => { e.preventDefault(); onNameMenu(e) }}
+                  className="font-semibold hover:underline">{who}</button>
+              ) : <span className="font-semibold">{who}</span>}
               <span className={`ml-2 font-semibold ${l.text}`}>{l.label}</span>
               <span className="ml-1.5 text-text-muted">· trust {s.trust.score}/100</span>
             </p>

@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
 import { getSkin } from './lib/skins'
+import { effectsReduced } from './lib/reduceEffects'
 import { useRadioChatStore } from './store/radioChatStore'
 import { setToken, getToken, trackIdToSongId } from './lib/userApi'
 import { startPresence } from './lib/presenceApi'
@@ -25,7 +26,7 @@ const FOCUS_REFRESH_MIN_INTERVAL_MS = 60 * 1000
 // state survives opening and closing it. Only form-like views with no
 // route-driven side effects - Admin pushes its own history entries and Heardle/
 // Wordle play audio, so those are left to remount.
-const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin', 'playlists', 'settings', 'chat']
+const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'playlists', 'settings', 'chat']
 
 // Mobile views that run their scrollers under the floating glass dock (tab bar
 // + mini player) and pad their own ends for it (.pb-dock). Every other view
@@ -46,7 +47,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'albums-admin', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -67,10 +68,9 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/admin' || pathname in ADMIN_PATH_TABS) return 'admin'
   if (pathname === '/editor-profile') return 'editor-profile'
   if (pathname === '/contributor-profile') return 'contributor-profile'
-  if (pathname === '/albums-admin') return 'albums-admin'
   if (pathname === '/liked') return 'liked'
   if (pathname === '/playlists' || pathname.startsWith('/playlists/join/')) return 'playlists'
-  if (pathname === '/albums') return 'albums'
+  if (pathname === '/albums' || pathname === '/albums-admin') return 'albums'
   if (pathname === '/docs') return 'docs'
   if (pathname === '/wrld') return 'wrld'
   if (pathname === '/news' || pathname.startsWith('/news/')) return 'news'
@@ -118,6 +118,7 @@ import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import LyricLineMenuHost from './components/LyricLineMenuHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import DevicesPanel from './components/DevicesPanel'
@@ -147,7 +148,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, AlbumsAdminView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -207,7 +208,9 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
-  const wrldSkin = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
+  // The WRLD skin's moving backdrop. Off with effects reduced: the blurred
+  // cover stays, and WRLD draws its own visualizer only while it's open.
+  const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -520,7 +523,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
       {/* WRLD skin: WRLD's visualizer over that. Stays mounted on WRLD, which
           borrows its engine (lib/wrldSkinEngine) instead of building one. */}
-      {wrldSkin && !isMobile && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
+      {wrldSkinViz && !isMobile && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
       {/* Sidebar stays first in the DOM; reverse variants place it visually
           on the right/bottom without reordering focus/tab order. */}
       <div className={`relative flex flex-1 overflow-hidden ${
@@ -590,7 +593,6 @@ export default function App(): JSX.Element {
                 swap={!isMobile && v === bgView ? swapDirRef.current : 0} wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
                 {v === 'editor' ? <EditorPage />
                   : v === 'contributor' ? <ContributorPage />
-                  : v === 'albums-admin' ? <AlbumsAdminView />
                   : v === 'playlists' ? <PlaylistsView />
                   : v === 'settings' ? <Settings />
                   : <ChatView />}
@@ -707,6 +709,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><LyricLineMenuHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DevicesPanel /></ErrorBoundary>

@@ -1,0 +1,154 @@
+import { useMemo, useState } from 'react'
+import { MessageSquareQuote, LogIn, Share2, X } from 'lucide-react'
+import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
+import { ModalOverlay } from './Modal'
+import { AnnotationForm } from './LyricAnnotations'
+import { useStore } from '../store/useStore'
+import { canPropose, isTrusted } from '../lib/userApi'
+import { writeAnnotation } from '../hooks/useSongAnnotations'
+import { ANNOTATION_MAX_SPAN } from '../lib/annotationsApi'
+import { cleanLyricLine, lyricLinesOf } from '../lib/annotationAnchors'
+import { showAppToast } from '../lib/appToast'
+import { lazyOverlay } from '../lib/lazyView'
+import {
+  closeLyricLineMenu, resolveLyricLine, useLyricLineMenu, type LyricLineMenuRequest,
+} from '../lib/lyricLineMenu'
+
+const ShareLyricsModal = lazyOverlay(() => import('./ShareLyricsModal'))
+
+// The menu a right-click on a lyric line opens, in every lyrics view
+// (lib/lyricLineMenu): add a note on the line, or share lyrics from it. One
+// host, mounted in App, so the dialogs outlive the view that opened them.
+
+type Dialog =
+  | { kind: 'note'; req: LyricLineMenuRequest; songId: number; lines: string[]; from: number }
+  | { kind: 'share'; req: LyricLineMenuRequest; line: number | null }
+
+export default function LyricLineMenuHost(): JSX.Element | null {
+  const req = useLyricLineMenu()
+  const account = useStore((s) => s.account)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+
+  const menu = useMemo(() => {
+    if (!req) return null
+    const lines = lyricLinesOf(req.rawLyrics, null)
+    const line = resolveLyricLine(lines, req.lineIndex, req.lineText)
+    const items: ContextMenuEntry[] = []
+    if (req.songId != null && line != null) {
+      if (!account) {
+        items.push({ icon: LogIn, label: 'Sign in to add a note', onSelect: () => useStore.getState().setShowUserAuth(true) })
+      } else if (canPropose(account)) {
+        const songId = req.songId
+        items.push({ icon: MessageSquareQuote, label: 'Add a note', onSelect: () => setDialog({ kind: 'note', req, songId, lines, from: line }) })
+      }
+    }
+    items.push({ icon: Share2, label: 'Share lyrics', onSelect: () => setDialog({ kind: 'share', req, line }) })
+    const extra = (req.extra ?? []).filter(Boolean)
+    if (extra.length) items.push('divider', ...extra)
+    return { items, title: line != null ? cleanLyricLine(lines[line]) : undefined }
+  }, [req, account])
+
+  return (
+    <>
+      {req && menu && (
+        <ContextMenu x={req.x} y={req.y} onClose={closeLyricLineMenu} items={menu.items} title={menu.title} />
+      )}
+      {dialog?.kind === 'note' && (
+        <LyricNoteDialog
+          songId={dialog.songId}
+          title={dialog.req.title}
+          lines={dialog.lines}
+          from={dialog.from}
+          trusted={isTrusted(account)}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === 'share' && (
+        <ShareLyricsModal
+          title={dialog.req.title || 'Lyrics'}
+          artist={dialog.req.artist}
+          imageUrl={dialog.req.imageUrl}
+          rawLyrics={dialog.req.rawLyrics}
+          startLine={dialog.line}
+          onClose={() => setDialog(null)}
+        />
+      )}
+    </>
+  )
+}
+
+/** A note on the line picked and, if wanted, the few after it. */
+function LyricNoteDialog({ songId, title, lines, from, trusted, onClose }: {
+  songId: number
+  title: string
+  lines: string[]
+  from: number
+  trusted: boolean
+  onClose: () => void
+}): JSX.Element {
+  // The picked line and the lines with words after it, up to a note's span.
+  const choices = useMemo(() => {
+    const out: number[] = []
+    for (let i = from; i < lines.length && out.length < ANNOTATION_MAX_SPAN; i++) if (lines[i].trim()) out.push(i)
+    return out
+  }, [lines, from])
+  const [to, setTo] = useState(from)
+  const selected = lines.slice(from, to + 1).map(cleanLyricLine).filter(Boolean)
+
+  return (
+    <ModalOverlay
+      onClose={onClose}
+      standalone
+      zIndexClassName="z-[170]"
+      panelClassName="bg-surface border border-[var(--border)] rounded-t-2xl md:rounded-2xl shadow-2xl w-full md:max-w-md max-h-[85svh]"
+      minWidth={360} minHeight={320}
+    >
+      {() => (
+        <div className="flex flex-col h-full min-h-0">
+          <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border)] shrink-0">
+            <h2 className="flex items-center gap-2 min-w-0 text-text-primary text-sm font-semibold">
+              <MessageSquareQuote size={15} className="text-accent shrink-0" />
+              <span className="truncate">Add a note{title ? ` · ${title}` : ''}</span>
+            </h2>
+            <button onClick={onClose} title="Close" className="text-text-muted hover:text-text-primary transition-colors">
+              <X size={18} />
+            </button>
+          </div>
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
+            {choices.length > 1 && (
+              <div>
+                <p className="text-[11px] text-text-muted mb-1.5">Lines the note is about. Pick a later line to cover it too.</p>
+                <div className="space-y-1">
+                  {choices.map((i) => {
+                    const on = i <= to
+                    return (
+                      <button
+                        key={i}
+                        onClick={() => setTo(i === to && i !== from ? choices[choices.indexOf(i) - 1] : i)}
+                        className={`block w-full text-left rounded-lg px-2.5 py-1.5 text-xs transition-colors ${
+                          on ? 'bg-accent/15 text-text-primary' : 'text-text-muted hover:bg-[var(--fill)]'
+                        }`}
+                      >
+                        {cleanLyricLine(lines[i])}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+            <AnnotationForm
+              quote={choices.length > 1 ? undefined : selected.join('\n')}
+              submitLabel={trusted ? 'Post' : 'Send for review'}
+              onCancel={onClose}
+              onSubmit={async (body) => {
+                const made = await writeAnnotation(songId, selected, from, body)
+                showAppToast(made.status === 'approved' ? 'Note posted.' : 'Sent for review. Only you can see it until it\'s approved.', { tone: 'info' })
+                onClose()
+              }}
+            />
+          </div>
+        </div>
+      )}
+    </ModalOverlay>
+  )
+}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
@@ -7,6 +7,7 @@ import { timedFromLines, pacedFromText } from '../desktop/lyrics/timing'
 import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
 import { buildImageUrl } from '../lib/juicewrldApi'
 import { usePlayClock } from '../desktop/playClock'
+import { clockTime } from '../desktop/lyrics/scene'
 import { seekAudio } from './Player'
 import type { SyncedLyricLine } from '../types'
 
@@ -29,9 +30,12 @@ interface Props {
   isSynced: boolean
   syncedLines: SyncedLyricLine[]
   artUrl: string | null | undefined
+  /** A right-click on the lyrics: the line it's on (Karaoke's rows) or else the one being sung, as an index in
+   *  `syncedLines` for synced lyrics or as its words for paced ones; null before the first line. */
+  onLineMenu?: (e: ReactMouseEvent<HTMLElement>, line: { index: number | null; text: string | null } | null) => void
 }
 
-export default function LyricStageView({ look, trackId, title, artist, duration, rawLyrics, isSynced, syncedLines, artUrl }: Props): JSX.Element {
+export default function LyricStageView({ look, trackId, title, artist, duration, rawLyrics, isSynced, syncedLines, artUrl, onLineMenu }: Props): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<LyricStage | null>(null)
   const lyricsOffset = useStore((s) => s.lyricsOffset)
@@ -111,8 +115,25 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
     shownSong.current = song.id
   }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek])
 
+  const lineMenu = (e: ReactMouseEvent<HTMLElement>): void => {
+    if (!onLineMenu) return
+    const row = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-lyric-time]') : null
+    const t = row ? Number(row.dataset.lyricTime) : clock ? clockTime(clock) : NaN
+    if (!Number.isFinite(t)) { onLineMenu(e, null); return }
+    // The last line started by then; a few ms of slack for a row's first word starting on its line's own time.
+    const by = t + 0.05
+    if (isSynced && syncedLines.length) {
+      let index: number | null = null
+      syncedLines.forEach((l, i) => { if (!l.background && l.text.trim() && l.time + lyricsOffset <= by) index = i })
+      onLineMenu(e, index == null ? null : { index, text: syncedLines[index].text })
+      return
+    }
+    const line = [...lyrics.lines].reverse().find((l) => l.time <= by && l.text.trim())
+    onLineMenu(e, line ? { index: null, text: line.text } : null)
+  }
+
   return (
-    <div className="relative flex-1 min-h-0" onWheel={(e) => stageRef.current?.scrollBy(e.deltaY)}>
+    <div className="relative flex-1 min-h-0" onWheel={(e) => stageRef.current?.scrollBy(e.deltaY)} onContextMenu={lineMenu}>
       <div ref={hostRef} />
     </div>
   )

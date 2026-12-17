@@ -40,6 +40,7 @@ import SongLinksAdminTab from './SongLinksAdminTab'
 import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
 import PersonSuggestionsTab from './PersonSuggestionsTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
+import SupportBotAdminTab from './SupportBotAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
@@ -193,7 +194,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'annotations' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'snippet-fixes' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'annotations' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'support-bot' && tab !== 'snippet-fixes' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -376,6 +377,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('api-keys') && (
           <div className={tab === 'api-keys' ? 'h-full' : 'hidden'}>
             <ApiKeysAdminTab />
+          </div>
+        )}
+        {visited.has('support-bot') && (
+          <div className={tab === 'support-bot' ? 'h-full' : 'hidden'}>
+            <SupportBotAdminTab />
           </div>
         )}
         {visited.has('logs') && (

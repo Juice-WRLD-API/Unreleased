@@ -1,7 +1,7 @@
 // The lyric styles beside the fisheye, each on LyricScene: they wake only as a word or a line is due, and every move
 // is the browser's own animation.
 import { LyricScene, type SceneLine, type StageLook, type StageSong } from './scene'
-import { chance, cssColor, ink, spring, width, wrap, type Wrapped } from './type'
+import { chance, cssColor, ink, rgbOf, spring, width, wrap, type Wrapped } from './type'
 
 const GLIDE = spring(0.6, 0.86)
 
@@ -47,7 +47,7 @@ export class SpreadScene extends LyricScene {
       const gap = row.length > 1 ? (room - used) / (row.length - 1) : 0
       let x = 0
       for (const word of row) {
-        const picture = ink(line.words[word.index].text, css, '#fff', { glows })
+        const picture = ink(line.words[word.index].text, css, line.words[word.index].color ?? '#fff', { glows })
         const el = this.place(picture, { x, y: number * pitch }, rowHeight, rowHeight)
         el.style.opacity = '0'
         block.appendChild(el)
@@ -408,6 +408,8 @@ export class KaraokeScene extends LyricScene {
     const line = this.lines[index], set = this.sets[index], height = this.heights[index]
     const el = document.createElement('div')
     el.className = 'karaoke-row'
+    // When it's sung, for the lyric line menu (LyricStageView) to find the line a right-click is on.
+    if (line.words[0]) el.dataset.lyricTime = String(line.words[0].start)
     el.classList.toggle('can-seek', !!this.seek)
     Object.assign(el.style, { position: 'absolute', left: '0', top: `${this.tops[index]}px`, width: `${this.room}px`, height: `${height}px`, transformOrigin: 'left center' })
     const paint = (blur: number, detail: number): HTMLCanvasElement => {
@@ -429,6 +431,10 @@ export class KaraokeScene extends LyricScene {
       const ascent = this.metrics(this.size).ascent
       line.words.forEach((word, i) => {
         const p = set.places[i]
+        // A word with a color of its own is painted in it, dimmed by the row as the rest are.
+        const paint = word.color ?? dim
+        g.fillStyle = paint
+        if (blur) g.shadowColor = paint
         g.fillText(word.text, pad + p.x + (blur ? away : 0), pad + p.row * (this.rowHeight + this.rowGap) + ascent)
       })
       return canvas
@@ -461,7 +467,7 @@ export class KaraokeScene extends LyricScene {
     const glows = [{ color: cssColor(this.glow, 0.55), radius: 9 * this.s }]
     return line.words.map((word, i) => {
       const p = set.places[i]
-      const picture = ink(word.text, this.css, this.tune?.active || '#fff', { glows })
+      const picture = ink(word.text, this.css, word.color ?? (this.tune?.active || '#fff'), { glows })
       el.appendChild(this.place(picture, { x: p.x, y: p.row * (this.rowHeight + this.rowGap) }, null, picture.h - 2 * picture.pad))
       return picture.el
     })
@@ -525,7 +531,7 @@ export class TypewriterScene extends LyricScene {
     Object.assign(block.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${this.room}px`, height: `${height}px` })
     const words = line.words.map((word, index): TypedWord => {
       const p = set.places[index]
-      const picture = ink(word.text, css, 'rgb(245,245,245)', { glows: [{ color: 'rgba(0,0,0,0.45)', radius: 3 * this.s }] })
+      const picture = ink(word.text, css, word.color ?? 'rgb(245,245,245)', { glows: [{ color: 'rgba(0,0,0,0.45)', radius: 3 * this.s }] })
       const y = p.row * row
       const win = document.createElement('div')
       Object.assign(win.style, { position: 'absolute', left: `${p.x - picture.pad}px`, top: `${y + (row - letters) / 2 - picture.pad}px`,
@@ -625,9 +631,11 @@ export class NeonScene extends LyricScene {
     if (!line?.words.length) return
     const set = this.centered(line, Math.min(this.width - 30 * this.s, 400 * this.s), 38 * this.s, 3, { leading: 1.18 })
     const block = this.block(set.width, set.height, this.width / 2, this.height * 0.5)
-    const color = line.index % 2 === 0 ? this.glow : this.secondGlow
-    const tube = color.map((v) => v + (1 - v) * 0.6)
+    const lineColor = line.index % 2 === 0 ? this.glow : this.secondGlow
     line.words.forEach((word, i) => {
+      // A word with a color of its own is a tube of that color.
+      const color = word.color ? rgbOf(word.color) : lineColor
+      const tube = color.map((v) => v + (1 - v) * 0.6)
       block.appendChild(this.place(ink(word.text, set.css, 'rgba(255,255,255,0.09)'), set.spots[i], set.row, set.letters))
       const on = this.place(ink(word.text, set.css, cssColor(tube), {
         glows: [{ color: cssColor(color, 0.95), radius: 3.5 * this.s }, { color: cssColor(color, 0.7), radius: 13 * this.s }] }), set.spots[i], set.row, set.letters)
@@ -673,13 +681,13 @@ export class EchoScene extends LyricScene {
       const words: HTMLElement[] = [], rings: HTMLElement[][] = []
       line.words.forEach((word, i) => {
         const ring = (): HTMLElement => {
-          const el = this.place(ink(word.text, set.css, cssColor(this.glow)), set.spots[i], set.row, set.letters)
+          const el = this.place(ink(word.text, set.css, word.color ?? cssColor(this.glow)), set.spots[i], set.row, set.letters)
           el.style.opacity = '0'
           block.appendChild(el)
           return el
         }
         rings.push([ring(), ring()])
-        const el = this.place(ink(word.text, set.css, '#fff', {
+        const el = this.place(ink(word.text, set.css, word.color ?? '#fff', {
           glows: [{ color: cssColor(this.glow, 0.55), radius: 12 * this.s }, { color: 'rgba(0,0,0,0.4)', radius: 3 * this.s }] }), set.spots[i], set.row, set.letters)
         el.style.opacity = '0'
         block.appendChild(el)
@@ -765,7 +773,7 @@ export class GlitchScene extends LyricScene {
         return el
       }))
       // The word cut across into bands, each showing its part of the picture.
-      const picture = ink(word.text, set.css, '#fff', { glows: [{ color: 'rgba(0,0,0,0.45)', radius: 3 * this.s }] })
+      const picture = ink(word.text, set.css, word.color ?? '#fff', { glows: [{ color: 'rgba(0,0,0,0.45)', radius: 3 * this.s }] })
       const whole = this.place(picture, set.spots[i], set.row, set.letters)
       const left = parseFloat(whole.style.left), top = parseFloat(whole.style.top)
       slices.push(Array.from({ length: BANDS }, (_, band) => {
@@ -835,9 +843,9 @@ export class CinemaScene extends LyricScene {
     const block = this.block(set.width, set.height, this.width / 2, this.height * 0.52)
     const inkColor = 'rgb(250,242,230)'
     const words = line.words.map((word, i) => {
-      const sharp = this.place(ink(word.text, set.css, inkColor, { kern,
+      const sharp = this.place(ink(word.text, set.css, word.color ?? inkColor, { kern,
         glows: [{ color: cssColor(this.glow, 0.4), radius: 10 * this.s }, { color: 'rgba(0,0,0,0.5)', radius: 2.5 * this.s }] }), set.spots[i], set.row, set.letters)
-      const soft = this.place(ink(word.text, set.css, inkColor, { kern, blur: 5 * this.s, detail: 0.5 }), set.spots[i], set.row, set.letters)
+      const soft = this.place(ink(word.text, set.css, word.color ?? inkColor, { kern, blur: 5 * this.s, detail: 0.5 }), set.spots[i], set.row, set.letters)
       sharp.style.opacity = '0'
       soft.style.opacity = '0'
       block.append(soft, sharp)
