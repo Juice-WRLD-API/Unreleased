@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.210** · updated 2026-12-17. Bump the version and date whenever you
+**Version 1.214** · updated 2026-12-17. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -829,12 +829,24 @@ Index lines with `lyricLinesOf` everywhere, including when writing a note, or
 `SongDetails.tsx` draws, so the song page shows the synced lines when there
 are any. WRLD's classic lyric lists (app, web desktop and web phones) show no
 marks, only a note button on the line being sung (`SungLineNote` with
-`usePlacedAnnotations` / `notesOnLine`); the iJWA lyric styles stay clean. In `LyricsDisplay` the
+`usePlacedAnnotations` / `notesOnLine`); the iJWA lyric styles draw no marks
+either, but `LyricStageView` floats the same button beside Karaoke's sung row
+(the stage's corner in the styles without rows). `AnnotationPopover` takes
+the anchor element, not a rect, and follows it, since synced lists scroll the
+line on after the click. In `LyricsDisplay` the
 underline goes on a span around the words, never on the line's box, or it
 runs on under the background lines inside it; a note on a background line
 gets its mark through `BackingLyricLines`' `extra`. Untrusted authors' notes,
 and their edits to reviewed notes, wait for review and count toward the
 open-editing pending cap and submitter stats. Votes are optimistic.
+Similar notes: `GET /library/annotations/similar/` (backend
+`library/annotation_similar.py`, docs/32 "Similar notes") finds approved notes on
+other songs' lines sharing a phrase that is rare across the catalogue's lyrics
+("R Kelly", not "I got high"). `AnnotationForm` suggests them when given `songId`
+(Use text copies one in), and `AnnotationPopover` lists them plus other songs'
+un-noted lines under the notes; terminal `annotation similar`. Rarity comes from
+an in-memory index of every song's lines, so test thresholds against the live
+`/songs/?all=true`, not a handful of songs.
 Right-clicking a lyric line opens one menu everywhere (Add a note, Share
 lyrics from that line, plus a view's own entries such as Download synced
 lyrics): a view calls `openLyricLineMenu` (`lib/lyricLineMenu.ts`) and the
@@ -1071,6 +1083,16 @@ then its `sing` lights each word, so a style that ignores `sing` (Karaoke
 did) never shows word timing. Outside players that don't read word tags show them as
 text.
 
+Repeats in the sync tool (Fill repeats, on by default; Ctrl+C / Ctrl+V):
+stamping the first word (or line) of a section that repeats an earlier,
+fully timed one of at least two lines fills in the rest with the same
+spacing (`stampAndFill`), and a line's spacing pastes onto another
+(`pasteTiming`). Filled times are marked `copied`, and stamping the start of
+a copied line moves the copies after it. The dialog keeps the lines as LRC,
+which drops that mark, so the tool keeps it itself (`kept`, `copiedKeys` /
+`withCopied`); a new flag on `SyncLine` that must outlive a change needs the
+same.
+
 Background lines (adlibs sung over a line, `lib/lyricBackground.ts`): a
 line wholly in brackets that starts while the word-timed line above is
 still sung (closing stamp, else last word plus pace and a held-note grace)
@@ -1097,7 +1119,9 @@ own starting after the next line; or its background line's closing stamp) and th
 keep it lit until then (`getHeldLines`; Karaoke does it in `present`). A
 closing stamp over 12 s past its last word is a
 mistake and ignored. The sync tool can't set a closing stamp. The sync tool has the same rule for its
-own lines (`heldAt`). A new list view must light held lines too. Views with
+own lines (`heldAt`). A line's last word is the last one *sung*, not written (`lastSung`,
+`wordAt`): an adlib ending a line can be stamped before the words ahead of it, so
+never read a line's end or lit word from its last index. A new list view must light held lines too. Views with
 room for one line (mini player, ticker, the other Desktop styles) don't.
 
 Colored words come from lyric notes (see Lyric annotations), never from

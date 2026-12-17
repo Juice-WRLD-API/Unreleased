@@ -14,7 +14,7 @@ import { pickLocalFile, saveBlob } from './pick'
 import { completeSongs, songFromArg } from './player'
 import { asJson, confirmAction, fail, idArg, oneLine, parseArgs, table, type TermCommand, type TermCtx } from './types'
 
-// Community remixes and edits: Home → Tools → Submit a remix or edit, My
+// Community remixes and edits: Home → Tools → Submit → Remix or edit, My
 // remixes & edits in Settings → Account, and Admin → Remixes & edits. submit
 // checks the file's hash first, like the dialog, and a file the server
 // already has is named with --open to go there. queue/counts/approve/reject/

@@ -59,6 +59,10 @@ const tagSeconds = (m: string, s: string): number => Number(m) * 60 + Number(s.r
 /** A word-tagged line's text between tags, each piece with the time it starts. */
 interface WordChunk { text: string; at: number }
 
+/** The last chunk sung. Not always the last written: "(Let's go)" at the end
+ *  of a line can come in over the words before it. */
+const lastSung = (chunks: WordChunk[]): WordChunk => chunks.reduce((a, b) => (b.at >= a.at ? b : a))
+
 /**
  * Parse LRC format into timed lines.
  * Handles: [mm:ss.xx] or [mm:ss:xx] timestamps, and enhanced LRC word tags
@@ -111,7 +115,7 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
   let lead = -1
   lines.forEach((line, i) => {
     const owner = lines[lead]
-    const last = owner?.chunks?.[owner.chunks.length - 1]
+    const last = owner?.chunks?.length ? lastSung(owner.chunks) : undefined
     if (owner?.text && last && isBackgroundText(line.text) && line.time >= owner.time
       && line.time < leadLineEnd(last.at, last.text.trim().split(/\s+/).length, owner.until ?? null)) {
       background.add(i)
@@ -130,13 +134,18 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
     let n = i + 1
     while (background.has(n)) n++
     const next = lines[n]?.time
-    const tail = chunks[chunks.length - 1]
+    const tail = lastSung(chunks)
     const past = background.has(i) || next === undefined ? null
       : sungPastNext(tail.at, tail.text.trim().split(/\s+/).length, until ?? null, next)
     const words: SyncedLyricWord[] = []
     chunks.forEach((chunk, ci) => {
       const parts = [...chunk.text.matchAll(/\S+/g)]
-      const last = chunks[ci + 1]?.at ?? until ?? past
+      // Until the next word sung, which is the next one written unless an
+      // adlib in the line comes in over its words.
+      const after = chunks[ci + 1]?.at ?? until
+      const sungNext = after !== undefined && after >= chunk.at ? after
+        : chunks.reduce<number | undefined>((a, c) => (c.at > chunk.at && c.at < (a ?? Infinity) ? c.at : a), undefined)
+      const last = sungNext ?? past
         ?? Math.min(next ?? Infinity, chunk.at + WORD_PACE * parts.length)
       const step = Math.max(last - chunk.at, 0) / parts.length
       parts.forEach((p, pi) => {

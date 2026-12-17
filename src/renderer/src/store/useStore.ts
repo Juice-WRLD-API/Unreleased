@@ -140,6 +140,9 @@ export interface DownloadItem {
 // horizontal bar above/below the content. Mobile always uses the bottom tab bar.
 export type SidebarPosition = 'left' | 'right' | 'top' | 'bottom'
 // 'classic' = the docked menu; 'pill' = a floating, rounded, icon-only bar.
+/** What the one "Submit" picker can hand off to. */
+export type SubmitKind = 'cover-art' | 'remix' | 'footage'
+
 export type NavStyle = 'classic' | 'pill'
 
 // Where the File/Edit/View� app-menu button lives (desktop only): the floating
@@ -497,6 +500,11 @@ interface AppState {
   communityEditModal: boolean
   // Whether the "Submit footage" dialog is open. See components/FootageSubmitModal.
   footageSubmitModal: boolean
+  // Whether the one "Submit" picker is open (Home → Tools, the Tools menu),
+  // and whether the open submit dialog came from it, so it can step back.
+  // See components/SubmitChooserModal.
+  submitChooser: boolean
+  submitViaChooser: boolean
 
   // Playlist folders � a local-first grouping over both synced and local
   // playlists (keyed by "api:<id>"/"local:<id>"). Persisted to localStorage and
@@ -900,6 +908,11 @@ interface AppActions {
   /** Opens / closes the "Submit footage" dialog. */
   openFootageSubmit: () => void
   closeFootageSubmit: () => void
+  /** Opens / closes the "Submit" picker, which hands off to one of the three dialogs above. */
+  openSubmitChooser: () => void
+  closeSubmitChooser: () => void
+  /** Closes the picker and opens the dialog for `kind`, with a way back. */
+  chooseSubmit: (kind: SubmitKind) => void
   /** Queues a general feedback report and tries to deliver it. `contact` is
    *  the optional reach-me field the endpoint accepts. Resolves once that
    *  delivery attempt settles: `true` if it actually reached the server this
@@ -2535,14 +2548,27 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
   closeLyricsGen: () => set({ lyricsGenModal: null }),
   coverArtModal: null,
-  openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' } }),
-  closeCoverArtSubmit: () => set({ coverArtModal: null }),
+  openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' }, submitViaChooser: false }),
+  closeCoverArtSubmit: () => set({ coverArtModal: null, submitViaChooser: false }),
   communityEditModal: false,
-  openCommunityEditSubmit: () => set({ communityEditModal: true }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  openCommunityEditSubmit: () => set({ communityEditModal: true, submitViaChooser: false }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false, submitViaChooser: false }),
   footageSubmitModal: false,
-  openFootageSubmit: () => set({ footageSubmitModal: true }),
-  closeFootageSubmit: () => set({ footageSubmitModal: false }),
+  openFootageSubmit: () => set({ footageSubmitModal: true, submitViaChooser: false }),
+  closeFootageSubmit: () => set({ footageSubmitModal: false, submitViaChooser: false }),
+  submitChooser: false,
+  submitViaChooser: false,
+  openSubmitChooser: () => set({
+    submitChooser: true, submitViaChooser: false,
+    coverArtModal: null, communityEditModal: false, footageSubmitModal: false,
+  }),
+  closeSubmitChooser: () => set({ submitChooser: false }),
+  chooseSubmit: (kind) => set({
+    submitChooser: false, submitViaChooser: true,
+    coverArtModal: kind === 'cover-art' ? { songId: null, songName: '' } : null,
+    communityEditModal: kind === 'remix',
+    footageSubmitModal: kind === 'footage',
+  }),
 
   _enqueueReport: async (report: PendingReport) => {
     const next = [...get().pendingReports, report]

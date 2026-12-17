@@ -116,6 +116,7 @@ import ReportModal from './components/ReportModal'
 import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import CommunityEditSubmitModal from './components/CommunityEditSubmitModal'
 import FootageSubmitModal from './components/FootageSubmitModal'
+import SubmitChooserModal from './components/SubmitChooserModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import BulkEditModal from './components/BulkEditModal'
 import UrlImportModal from './components/UrlImportModal'
@@ -794,6 +795,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary variant="overlay"><CoverArtSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CommunityEditSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><FootageSubmitModal /></ErrorBoundary>
+      <ErrorBoundary variant="overlay"><SubmitChooserModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><ConvertFormatModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><UrlImportModal /></ErrorBoundary>

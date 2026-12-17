@@ -74,7 +74,7 @@ export default function MyCommunityEdits(): JSX.Element {
     <div>
       {rows.length === 0 && (
         <p className="text-text-muted text-xs py-3">
-          Nothing sent in yet. Use Home → Tools → Submit a remix or edit.
+          Nothing sent in yet. Use Home → Tools → Submit.
         </p>
       )}
       {rows.map((e) => (

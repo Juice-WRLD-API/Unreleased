@@ -10,8 +10,8 @@ import { serializeSyncedLyrics, type SyncLine, type SyncMode } from '../lib/sync
 // from the song, a Whisper job, a .txt or .lrc, or are pasted; the result is
 // copied, downloaded, or handed back to the song editor from the footer.
 
-const CHIP = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full border border-[var(--border)] text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50'
-const SMALL_BTN = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-50'
+const CHIP = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[var(--fill)] text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-[var(--fill-strong)] transition-colors disabled:opacity-50'
+const SMALL_BTN = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-text-secondary bg-[var(--fill)] hover:bg-[var(--fill-strong)] hover:text-text-primary transition-colors disabled:opacity-50'
 
 export default function LyricsSyncTab({ lines, original, onLines, mode, onMode, clock, audioField, audioHint, song, jobs, onJob, onFile, onPaste, busy }: {
   lines: SyncLine[]
@@ -45,7 +45,7 @@ export default function LyricsSyncTab({ lines, original, onLines, mode, onMode, 
       </div>
 
       {empty ? (
-        <section className="rounded-2xl border border-[var(--border)] bg-surface-overlay/20 p-4">
+        <section className="bg-[var(--fill)] rounded-2xl p-4">
           <p className="text-sm font-semibold text-text-primary">The lyrics to time</p>
           <p className="mt-0.5 text-[11px] text-text-muted leading-relaxed">
             One line per line, as sung. An LRC keeps its times, so you can fix an existing sync, and word times come along too.
@@ -75,7 +75,7 @@ export default function LyricsSyncTab({ lines, original, onLines, mode, onMode, 
             onChange={(e) => setPaste(e.target.value)}
             spellCheck={false}
             placeholder={'Or paste them here.\n\nOne lyric line per line.'}
-            className="mt-3 w-full h-40 resize-none rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-3.5 py-2.5 text-sm leading-relaxed text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/60 transition-colors"
+            className="mt-3 w-full h-40 resize-none rounded-xl border border-transparent bg-[var(--fill)] px-3.5 py-2.5 text-sm leading-relaxed text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/60 transition-colors"
           />
           <div className="flex justify-end mt-2">
             <button onClick={() => { onPaste(paste); setPaste('') }} disabled={!paste.trim()} className={SMALL_BTN}>
@@ -97,7 +97,7 @@ export default function LyricsSyncTab({ lines, original, onLines, mode, onMode, 
           noAudio={<p className="flex-1 text-xs text-text-muted">Choose the audio above to start stamping.</p>}
           footer={(
             <>
-              <button onClick={onFile} disabled={busy} title="Replace these lyrics with a .txt, .lrc or .words.lrc" className="shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50">
+              <button onClick={onFile} disabled={busy} title="Replace these lyrics with a .txt, .lrc or .words.lrc" className="shrink-0 inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors disabled:opacity-50">
                 <FileText size={13} /> Open file
               </button>
               <ConfirmButton icon={RotateCcw} label="Start over" confirmLabel="Clear these lyrics?" onConfirm={() => onLines('')} />

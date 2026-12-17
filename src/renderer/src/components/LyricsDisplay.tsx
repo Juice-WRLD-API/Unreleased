@@ -75,7 +75,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
     () => (annotations.length ? placeAnnotations(lyricLinesOf(lyrics, syncedLyrics), annotations.filter(showsAsNote)) : null),
     [annotations, lyrics, syncedLyrics],
   )
-  const [openNotes, setOpenNotes] = useState<{ ids: number[]; rect: DOMRect } | null>(null)
+  const [openNotes, setOpenNotes] = useState<{ ids: number[]; rect: Element } | null>(null)
   useEffect(() => { setOpenNotes(null) }, [annotationSongId])
   const popNotes = openNotes
     ? openNotes.ids.map((id) => annotations.find((n) => n.id === id)).filter((n): n is LyricAnnotation => !!n)

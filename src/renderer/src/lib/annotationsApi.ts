@@ -125,6 +125,39 @@ export function setAnnotationVoted(id: number, voted: boolean): Promise<Annotati
   return authedRequest<AnnotationVoteState>(`${annotationUrl(id)}vote/`, { method: voted ? 'PUT' : 'DELETE' }, getToken())
 }
 
+/** Where a similar note or line shares a phrase with the lines asked about: `span` is [from, to) of the phrase in
+ *  `line` (null if the server couldn't place it). */
+export interface SimilarMatch { phrase: string; line: string; span: [number, number] | null }
+
+/** An approved note on another song's line that shares a telling phrase ("R Kelly") with the lines asked about. */
+export type SimilarNote = LyricAnnotation & { match: SimilarMatch }
+
+/** Another song's line with that phrase and no note of its own. `also` counts the same line in other songs (versions). */
+export interface SimilarLine extends SimilarMatch { song: { id: number; name: string }; also: number }
+
+export interface SimilarAnnotations {
+  /** The phrases the server matched on, most telling first. */
+  phrases: string[]
+  notes: SimilarNote[]
+  /** Only when asked for with `withLines`. */
+  lines?: SimilarLine[]
+}
+
+/** Notes on other songs' lines that share a rare phrase with `lines` (one to four lyric lines), and with `withLines`
+ *  other songs' lines with that phrase. `songId` (the song the lines are from) and `exclude` (a note) are left out. */
+export function getSimilarAnnotations(
+  lines: string[],
+  opts: { songId?: number; exclude?: number; withLines?: boolean; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<SimilarAnnotations> {
+  const q = new URLSearchParams({ text: lines.join('\n') })
+  if (opts.songId) q.set('song_id', String(opts.songId))
+  if (opts.exclude) q.set('exclude', String(opts.exclude))
+  if (opts.withLines) q.set('lines', '1')
+  if (opts.limit) q.set('limit', String(opts.limit))
+  return authedRequest<SimilarAnnotations>(`${LIBRARY_BASE}/annotations/similar/?${q}`, { signal }, getToken())
+}
+
 /** The review queue, oldest first (trusted accounts only). */
 export function getPendingAnnotations(page = 1, pageSize = 30, signal?: AbortSignal): Promise<PendingAnnotationsPage> {
   const q = new URLSearchParams({ page: String(page), page_size: String(pageSize) })

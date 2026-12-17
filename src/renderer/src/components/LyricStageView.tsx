@@ -4,7 +4,10 @@ import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
 import { lyricFontFor } from '../desktop/lyrics/looks'
 import { timedFromLines, pacedFromText } from '../desktop/lyrics/timing'
-import { useNoteColors } from '../hooks/useSongAnnotations'
+import { notesOnLine, useNoteColors, usePlacedAnnotations } from '../hooks/useSongAnnotations'
+import { AnnotationMarker, AnnotationPopover } from './LyricAnnotations'
+import { isLrcFormat, parseLrc } from '../lib/lyrics'
+import type { LyricAnnotation } from '../lib/annotationsApi'
 import { lyricLinesOf } from '../lib/annotationAnchors'
 import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
 import { buildImageUrl } from '../lib/juicewrldApi'
@@ -13,6 +16,20 @@ import { clockTime } from '../desktop/lyrics/scene'
 import { lyricIndexAt } from '../lib/lyricLineMenu'
 import { seekAudio } from './Player'
 import type { SyncedLyricLine } from '../types'
+
+interface LineStart { time: number; index: number; backing?: number[] }
+
+/** When each lyric line starts on the stage's clock, by its index among lyricLinesOf's lines (the rule of
+ *  lyricIndexAt, worked out once instead of per frame). */
+function lineStarts(raw: string, paced: readonly { time: number }[], offset: number): LineStart[] {
+  if (isLrcFormat(raw)) {
+    const out: LineStart[] = []
+    parseLrc(raw).forEach((l, i) => { if (!l.background && l.text.trim()) out.push({ time: l.time + offset, index: i, backing: l.backing }) })
+    return out
+  }
+  const worded = lyricLinesOf(raw, null).flatMap((l, i) => (l.trim() ? [i] : []))
+  return paced.flatMap((l, i) => (worded[i] != null ? [{ time: l.time, index: worded[i] }] : []))
+}
 
 // WRLD's lyrics in one of the iJWA styles (Settings > Desktop > Lyric style): the app's own lyrics, offset and play
 // clock, sung by the style picked. Line-timed lyrics get their words paced over each line; untimed ones over the song.
@@ -123,6 +140,50 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
     shownSong.current = song.id
   }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek])
 
+  // Lyric notes: the styles draw no marks, so a note button floats beside the line being sung (Karaoke's row; the
+  // stage's corner in the styles without rows), as WRLD's list shows one on its sung line.
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const noteRef = useRef<HTMLSpanElement>(null)
+  const noteLines = useMemo(() => lyricLinesOf(rawLyrics, null), [rawLyrics])
+  const placedNotes = usePlacedAnnotations(radioFmActive ? null : noteSongId, noteLines)
+  const starts = useMemo(() => lineStarts(rawLyrics, lyrics.lines, lyricsOffset), [rawLyrics, lyrics, lyricsOffset])
+  const [sung, setSung] = useState<LineStart | null>(null)
+  const [openNote, setOpenNote] = useState<{ notes: LyricAnnotation[]; anchor: Element } | null>(null)
+  const sungNotes = useMemo(() => (sung ? notesOnLine(placedNotes, sung.index, sung.backing) : []), [placedNotes, sung])
+  // Kept while the button fades out, so it doesn't empty mid-fade.
+  const lastNotes = useRef<LyricAnnotation[]>([])
+  if (sungNotes.length) lastNotes.current = sungNotes
+  useEffect(() => {
+    if (!placedNotes || !seen || !clock) { setSung(null); return }
+    let raf = 0
+    const tick = (): void => {
+      const by = clockTime(clock) + 0.05
+      let found: LineStart | null = null
+      for (const st of starts) if (st.time <= by) found = st
+      setSung(found)
+      const wrap = wrapRef.current, btn = noteRef.current
+      if (wrap && btn) {
+        const c = wrap.getBoundingClientRect()
+        let row: HTMLElement | null = null, rowTime = -Infinity
+        for (const el of wrap.querySelectorAll<HTMLElement>('[data-lyric-time]')) {
+          const t = Number(el.dataset.lyricTime)
+          if (t <= by && t > rowTime) { row = el; rowTime = t }
+        }
+        const bw = btn.offsetWidth, bh = btn.offsetHeight
+        let x = c.width - bw - 12, y = c.height - bh - 12
+        if (row) {
+          const box = (row.querySelector('.karaoke-hover') ?? row).getBoundingClientRect()
+          x = Math.min(box.right - c.left + 6, c.width - bw - 4)
+          y = box.top - c.top + (box.height - bh) / 2
+        }
+        btn.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+      }
+      raf = requestAnimationFrame(tick)
+    }
+    tick()
+    return () => cancelAnimationFrame(raf)
+  }, [placedNotes, seen, clock, starts])
+
   const lineMenu = (e: ReactMouseEvent<HTMLElement>): void => {
     if (!onLineMenu) return
     const row = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-lyric-time]') : null
@@ -133,8 +194,21 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
   }
 
   return (
-    <div className="relative flex-1 min-h-0" onWheel={(e) => stageRef.current?.scrollBy(e.deltaY)} onContextMenu={lineMenu}>
+    <div ref={wrapRef} className="relative flex-1 min-h-0" onWheel={(e) => stageRef.current?.scrollBy(e.deltaY)} onContextMenu={lineMenu}>
       <div ref={hostRef} />
+      {placedNotes && (
+        <span
+          ref={noteRef}
+          aria-hidden={!sungNotes.length}
+          className="absolute left-0 top-0 z-10 transition-opacity duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
+          style={{ opacity: sungNotes.length ? 1 : 0, pointerEvents: sungNotes.length ? 'auto' : 'none' }}
+        >
+          {lastNotes.current.length > 0 && (
+            <AnnotationMarker notes={lastNotes.current} size={Math.round(13 * scale)} onOpen={(anchor) => setOpenNote({ notes: lastNotes.current, anchor })} />
+          )}
+        </span>
+      )}
+      {openNote && <AnnotationPopover notes={openNote.notes} anchor={openNote.anchor} onClose={() => setOpenNote(null)} />}
     </div>
   )
 }

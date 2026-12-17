@@ -25,9 +25,9 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
         <div className="max-w-[1600px] mx-auto space-y-5 md:space-y-6">
           {loading ? (
             <div className="space-y-4">
-              <div className="h-24 bg-surface-raised animate-pulse rounded-xl" />
-              <div className="h-32 bg-surface-raised animate-pulse rounded-xl" />
-              <div className="h-64 bg-surface-raised animate-pulse rounded-xl" />
+              <div className="h-24 bg-[var(--fill)] animate-pulse rounded-xl" />
+              <div className="h-32 bg-[var(--fill)] animate-pulse rounded-xl" />
+              <div className="h-64 bg-[var(--fill)] animate-pulse rounded-xl" />
             </div>
           ) : loadFailed ? (
             <p className="py-16 text-center text-sm text-text-muted">Couldn&apos;t load statistics. Check your connection and open the tab again.</p>
@@ -78,7 +78,7 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
 
               {/* Timeline */}
               {timelineRows.length > 0 && timelineStart && timelineEnd && (
-                <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-4 py-3.5">
+                <div className="glass-card relative rounded-xl px-4 py-3.5">
                   <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-3">
                     Timeline ({timelineRows.length} eras)
                   </p>
@@ -99,7 +99,7 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
               <div className="grid lg:grid-cols-2 gap-4 md:gap-6">
                 {/* Recent activity */}
                 {playStats && playStats.recent_plays.length > 0 && (
-                  <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-2 py-3.5">
+                  <div className="glass-card relative rounded-xl px-2 py-3.5">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-1 px-2">
                       Recent activity
                     </p>
@@ -116,7 +116,7 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
 
                 {/* Top eras by plays */}
                 {topEraRows.length > 0 && (
-                  <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-4 py-3.5">
+                  <div className="glass-card relative rounded-xl px-4 py-3.5">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-3">
                       Most played eras
                     </p>
@@ -130,7 +130,7 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
 
                 {/* Catalog size by era */}
                 {eraRows.length > 0 && (
-                  <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-4 py-3.5">
+                  <div className="glass-card relative rounded-xl px-4 py-3.5">
                     <p className="text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-3">
                       Catalog by era ({eraRows.length})
                     </p>

@@ -91,3 +91,5 @@ coverage/
 # unused, for months (see commit removing it).
 android/
 ios/
+scripts/python/genius_cache.json
+scripts/python/genius_submitted.json

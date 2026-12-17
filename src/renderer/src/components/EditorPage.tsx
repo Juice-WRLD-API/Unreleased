@@ -30,7 +30,7 @@ export function Card({ title, icon, action, children, className = '', overflowVi
   overflowVisible?: boolean
 }): JSX.Element {
   return (
-    <section className={`rounded-2xl border border-[var(--border)] bg-surface-raised/50 ${overflowVisible ? '' : 'overflow-hidden'} ${className}`}>
+    <section className={`glass-card relative rounded-2xl ${overflowVisible ? '' : 'overflow-hidden'} ${className}`}>
       {title && (
         <div className="flex items-center gap-2 px-5 py-3.5 border-b border-[var(--border)]">
           {icon && <span className="text-text-muted opacity-70 shrink-0">{icon}</span>}
@@ -69,8 +69,8 @@ function FieldLabel({ label, changed }: { label: string; changed: boolean }): JS
 const NO_DRAG = { WebkitAppRegion: 'no-drag' } as CSSProperties
 
 const fieldInputClass = (changed: boolean, mono: boolean): string =>
-  `w-full bg-surface-overlay/70 rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none placeholder:text-text-muted placeholder:opacity-30 border transition-colors ${mono ? 'font-mono' : ''} ${
-    changed ? 'border-accent/40 bg-accent/[0.04]' : 'border-[var(--border)] focus:border-accent/40'
+  `w-full bg-[var(--fill)] rounded-lg px-3 py-2 text-sm text-text-primary focus:outline-none placeholder:text-text-muted placeholder:opacity-30 border transition-colors ${mono ? 'font-mono' : ''} ${
+    changed ? 'border-accent/40 bg-accent/[0.04]' : 'border-transparent focus:border-accent/40'
   }`
 
 /* ── Field-value autocomplete ─────────────────────────────────────────────── */
@@ -88,7 +88,7 @@ function SuggestDropdown({ matches, onPick }: { matches: string[]; onPick: (v: s
           // mousedown (not click) fires before the input's blur, so the
           // suggestion is still in `matches` when this runs.
           onMouseDown={e => { e.preventDefault(); onPick(m) }}
-          className="w-full text-left px-2.5 py-1.5 text-xs text-text-secondary hover:bg-surface-overlay hover:text-text-primary transition-colors truncate"
+          className="w-full text-left px-2.5 py-1.5 text-xs text-text-secondary hover:bg-[var(--fill)] hover:text-text-primary transition-colors truncate"
         >
           {m}
         </button>
@@ -133,7 +133,7 @@ export function FieldRow({ label, value, original, onChange, placeholder, mono =
             type="button"
             onClick={e => { e.preventDefault(); onBrowse() }}
             title="Browse API files"
-            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
           >
             <FolderOpen size={14} />
           </button>
@@ -195,7 +195,7 @@ export function TextareaRow({ label, value, original, onChange, rows = 3, placeh
         {dateInput && (
           <DatePickerButton
             onPick={picked => onChange(value.trim() ? `${value}\n${picked}` : picked)}
-            className="absolute right-1.5 top-1.5 p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+            className="absolute right-1.5 top-1.5 p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
           />
         )}
       </div>
@@ -213,7 +213,7 @@ const basicControlClass =
 
 const basicShellClass = (changed: boolean, roomy = false): string =>
   `block rounded-md border ${roomy ? 'pl-2.5 pr-3 pt-1.5 pb-3' : 'px-2.5 py-1.5'} transition-colors focus-within:border-accent/50 ${
-    changed ? 'border-accent/40 bg-accent/[0.06]' : 'border-[var(--border)] bg-surface-overlay/60'
+    changed ? 'border-accent/40 bg-accent/[0.06]' : 'border-transparent bg-[var(--fill)]'
   }`
 
 const basicLabelClass =
@@ -247,7 +247,7 @@ export function BasicRow({ label, value, original, onChange, rows = 1, placehold
             {dateInput && (
               <DatePickerButton
                 onPick={picked => onChange(value.trim() ? `${value}\n${picked}` : picked)}
-                className="absolute right-0 top-0 p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+                className="absolute right-0 top-0 p-1 rounded text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
               />
             )}
           </div>
@@ -261,7 +261,7 @@ export function BasicRow({ label, value, original, onChange, rows = 1, placehold
                 type="button"
                 onClick={e => { e.preventDefault(); onBrowse() }}
                 title="Browse API files"
-                className="shrink-0 -my-0.5 p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+                className="shrink-0 -my-0.5 p-1 rounded text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
               >
                 <FolderOpen size={13} />
               </button>
@@ -322,7 +322,7 @@ export function BasicSelect({ label, value, original, onChange, options, placeho
                 key={o.value || '__none'}
                 onClick={e => { e.stopPropagation(); onChange(o.value); setOpen(false) }}
                 className={`w-full flex items-center gap-1.5 text-left px-2.5 py-1.5 text-xs transition-colors ${
-                  active ? 'text-accent font-semibold bg-accent/10' : 'text-text-secondary hover:bg-surface-overlay hover:text-text-primary'
+                  active ? 'text-accent font-semibold bg-accent/10' : 'text-text-secondary hover:bg-[var(--fill)] hover:text-text-primary'
                 }`}
               >
                 <span className="flex-1 min-w-0 truncate">{o.label}</span>
@@ -411,7 +411,7 @@ export default function EditorPage({ initialSongId = null }: {
   /* ── Guards ──────────────────────────────────────────────────────────────── */
   if (!account) return (
     <div className="flex-1 flex flex-col items-center justify-center gap-5 px-6 text-center">
-      <div className="w-16 h-16 rounded-2xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center">
+      <div className="w-16 h-16 rounded-2xl bg-[var(--fill)] flex items-center justify-center">
         <LogIn size={24} className="text-text-muted" />
       </div>
       <div className="space-y-1.5">
@@ -442,7 +442,7 @@ export default function EditorPage({ initialSongId = null }: {
             onClick={() => { if (confirmDiscard()) setActiveView(backView) }}
             title="Back"
             style={NO_DRAG}
-            className="p-1.5 -ml-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0"
+            className="p-1.5 -ml-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0"
           >
             <ChevronLeft size={16} />
           </button>
@@ -485,7 +485,7 @@ export default function EditorPage({ initialSongId = null }: {
         )}
         <span className="flex-1" />
         {/* Layout switch - full cards vs. the flat basic form */}
-        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-surface-overlay border border-[var(--border)]" style={NO_DRAG}>
+        <div className="flex items-center gap-0.5 p-0.5 rounded-lg bg-[var(--fill)]" style={NO_DRAG}>
           {([['full', 'Full'], ['basic', 'Basic']] as const).map(([mode, label]) => {
             const active = (mode === 'basic') === basicView
             return (
@@ -493,7 +493,7 @@ export default function EditorPage({ initialSongId = null }: {
                 key={mode}
                 onClick={() => { setBasicView(mode === 'basic'); localStorage.setItem('editor:view', mode) }}
                 className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors ${
-                  active ? 'bg-surface-raised text-text-primary' : 'text-text-muted opacity-65 hover:opacity-100'
+                  active ? 'bg-[var(--fill-strong)] text-text-primary' : 'text-text-muted opacity-65 hover:opacity-100'
                 }`}
               >
                 {label}
@@ -515,7 +515,7 @@ export default function EditorPage({ initialSongId = null }: {
           </div>
         ) : !song && !isNewSongDraft && loadError ? (
           <div className="flex flex-col items-center justify-center gap-3 h-64 px-6 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--fill)] flex items-center justify-center">
               <AlertCircle size={18} className="text-red-400" />
             </div>
             <div className="space-y-1">
@@ -533,7 +533,7 @@ export default function EditorPage({ initialSongId = null }: {
           </div>
         ) : !song && !isNewSongDraft ? (
           <div className="flex flex-col items-center justify-center gap-3 h-64 px-6 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center">
+            <div className="w-12 h-12 rounded-2xl bg-[var(--fill)] flex items-center justify-center">
               <FileText size={18} className="text-text-muted opacity-65" />
             </div>
             <div className="space-y-1">
@@ -642,7 +642,7 @@ export default function EditorPage({ initialSongId = null }: {
                           return (
                             <button key={tab} onClick={() => setLyricsTab(tab)}
                               className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors ${
-                                active ? 'bg-surface-raised text-text-primary' : 'text-text-muted opacity-60 hover:opacity-100'
+                                active ? 'bg-[var(--fill-strong)] text-text-primary' : 'text-text-muted opacity-60 hover:opacity-100'
                               }`}>
                               {tab === 'lyrics' ? 'Plain' : 'Synced'}
                               {dirty && <span className="w-1 h-1 rounded-full bg-accent inline-block" />}
@@ -685,8 +685,8 @@ export default function EditorPage({ initialSongId = null }: {
                     className={`px-3 py-1.5 rounded-md text-[11px] font-bold uppercase tracking-wider transition-colors flex items-center gap-1.5 ${
                       submitState === 'submitted' ? 'bg-emerald-500/20 text-emerald-400' :
                       submitState === 'error'     ? 'bg-red-500/20 text-red-400' :
-                      changedCount === 0 || alreadySubmitted ? 'bg-surface-overlay text-text-muted opacity-30 cursor-not-allowed' :
-                      'bg-surface-overlay border border-[var(--border)] text-text-primary hover:border-accent/40'
+                      changedCount === 0 || alreadySubmitted ? 'bg-[var(--fill)] text-text-muted opacity-30 cursor-not-allowed' :
+                      'bg-[var(--fill)] border border-transparent text-text-primary hover:border-accent/40'
                     }`}>
                     {submitState === 'submitting' && <Loader2 size={12} className="animate-spin" />}
                     {submitState === 'submitted'  && <Check size={12} />}
@@ -733,7 +733,7 @@ export default function EditorPage({ initialSongId = null }: {
 
               {/* ── Left rail: preview + actions ── */}
               <aside className="flex flex-col gap-4 lg:sticky lg:top-6">
-                <div className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 overflow-hidden">
+                <div className="glass-card relative rounded-2xl overflow-hidden">
                   <div className="relative overflow-hidden">
                     {imageUrl && (
                       <img src={buildImageUrl(imageUrl)} alt=""
@@ -743,7 +743,7 @@ export default function EditorPage({ initialSongId = null }: {
                       {imageUrl
                         ? <img src={buildImageUrl(imageUrl)} alt=""
                             className="w-28 h-28 rounded-xl object-cover shadow-xl ring-1 ring-white/10" />
-                        : <div className="w-28 h-28 rounded-xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center">
+                        : <div className="w-28 h-28 rounded-xl bg-[var(--fill)] flex items-center justify-center">
                             <Music2 size={26} className="text-text-muted" />
                           </div>
                       }
@@ -752,7 +752,7 @@ export default function EditorPage({ initialSongId = null }: {
                           {name || song?.name || 'Untitled'}
                         </p>
                         <div className="flex items-center justify-center gap-1.5 mt-2 flex-wrap">
-                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${CAT_BADGE[cat] || 'bg-surface-overlay text-text-muted'}`}>
+                          <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${CAT_BADGE[cat] || 'bg-[var(--fill)] text-text-muted'}`}>
                             {CATEGORY_LABELS[cat] || cat || 'Uncategorized'}
                           </span>
                           <span className="text-text-muted opacity-25 text-[11px]">{song ? `#${song.id}` : 'new song'}</span>
@@ -769,7 +769,7 @@ export default function EditorPage({ initialSongId = null }: {
                 </div>
 
                 {/* Category pills */}
-                <div className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 p-4">
+                <div className="glass-card relative rounded-2xl p-4">
                   <FieldLabel label="Category" changed={cat !== String(base.category || '')} />
                   <div className="flex flex-wrap gap-1.5 mt-0.5">
                     {CATEGORIES.map(c => (
@@ -777,7 +777,7 @@ export default function EditorPage({ initialSongId = null }: {
                         className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
                           cat === c.value
                             ? CAT_PILL[c.value] || 'bg-accent text-white'
-                            : 'bg-surface-overlay text-text-muted hover:text-text-primary border border-[var(--border)]'
+                            : 'bg-[var(--fill)] text-text-muted hover:text-text-primary'
                         }`}>
                         {c.label}
                       </button>
@@ -794,11 +794,11 @@ export default function EditorPage({ initialSongId = null }: {
                 </div>
 
                 {/* Submit / delete actions */}
-                <div className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 p-4 space-y-2.5">
+                <div className="glass-card relative rounded-2xl p-4 space-y-2.5">
                   <input
                     value={edNotes} onChange={e => setEdNotes(e.target.value)}
                     placeholder="Editor notes…"
-                    className="w-full bg-surface-overlay border border-[var(--border)] rounded-xl px-3 py-2 text-xs text-text-primary placeholder:text-text-muted placeholder:opacity-30 focus:outline-none focus:border-accent/40 transition-colors"
+                    className="w-full bg-[var(--fill)] border border-transparent rounded-xl px-3 py-2 text-xs text-text-primary placeholder:text-text-muted placeholder:opacity-30 focus:outline-none focus:border-accent/40 transition-colors"
                   />
                   {submitError && (
                     <div className="flex items-center gap-2 text-red-400 text-xs">
@@ -822,7 +822,7 @@ export default function EditorPage({ initialSongId = null }: {
                     className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
                       submitState === 'submitted' ? 'bg-emerald-500/20 text-emerald-400' :
                       submitState === 'error'     ? 'bg-red-500/20 text-red-400' :
-                      changedCount === 0 || alreadySubmitted ? 'bg-surface-overlay text-text-muted opacity-30 cursor-not-allowed' :
+                      changedCount === 0 || alreadySubmitted ? 'bg-[var(--fill)] text-text-muted opacity-30 cursor-not-allowed' :
                       'bg-accent text-white hover:bg-accent/90 shadow-lg shadow-accent/20'
                     }`}>
                     {submitState === 'submitting' && <Loader2 size={12} className="animate-spin" />}
@@ -894,7 +894,7 @@ export default function EditorPage({ initialSongId = null }: {
                         value={versionNum}
                         onChange={(e) => setVersionNum(e.target.value)}
                         placeholder="Version (e.g. v1, TV Mix)"
-                        className="w-36 bg-surface-overlay/70 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent/40"
+                        className="w-36 bg-[var(--fill)] border border-transparent rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent/40"
                       />
                       <div className="relative flex-1 min-w-0">
                         <input
@@ -904,7 +904,7 @@ export default function EditorPage({ initialSongId = null }: {
                           onFocus={() => setShowTitleSuggestions(true)}
                           onBlur={() => setTimeout(() => setShowTitleSuggestions(false), 150)}
                           placeholder="Version title (shared by all linked songs)"
-                          className="w-full bg-surface-overlay/70 border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent/40"
+                          className="w-full bg-[var(--fill)] border border-transparent rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent/40"
                         />
                         {showTitleSuggestions && titleSuggestions.length > 0 && (
                           <div className="absolute z-10 top-full left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-surface border border-[var(--border)] rounded-lg shadow-2xl py-1">
@@ -913,7 +913,7 @@ export default function EditorPage({ initialSongId = null }: {
                                 key={s.groupId}
                                 onMouseDown={(e) => { e.preventDefault(); handlePickTitleSuggestion(s) }}
                                 title="Joins this song into that existing version group"
-                                className="w-full text-left px-2.5 py-1.5 text-xs text-text-secondary hover:bg-surface-overlay hover:text-text-primary transition-colors truncate"
+                                className="w-full text-left px-2.5 py-1.5 text-xs text-text-secondary hover:bg-[var(--fill)] hover:text-text-primary transition-colors truncate"
                               >
                                 {s.title}
                               </button>
@@ -928,7 +928,7 @@ export default function EditorPage({ initialSongId = null }: {
                         className={`shrink-0 p-1.5 rounded-lg transition-colors ${
                           versionSaveStatus === 'saved' ? 'text-emerald-400' :
                           versionSaveStatus === 'error' ? 'text-red-400' :
-                          'bg-surface-overlay border border-[var(--border)] text-text-muted hover:text-text-primary'
+                          'bg-[var(--fill)] text-text-muted hover:text-text-primary'
                         }`}
                       >
                         {versionSaveStatus === 'saving' && <Loader2 size={13} className="animate-spin" />}
@@ -1018,7 +1018,7 @@ export default function EditorPage({ initialSongId = null }: {
                         return (
                           <button key={tab} onClick={() => setLyricsTab(tab)}
                             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
-                              active ? 'bg-surface-overlay text-text-primary' : 'text-text-muted opacity-75 hover:text-text-muted'
+                              active ? 'bg-[var(--fill)] text-text-primary' : 'text-text-muted opacity-75 hover:text-text-muted'
                             }`}>
                             {tab === 'lyrics' ? 'Lyrics' : 'Synced'}
                             {dirty && <span className="w-1 h-1 rounded-full bg-accent inline-block" />}
@@ -1036,13 +1036,13 @@ export default function EditorPage({ initialSongId = null }: {
                         onPaste={handleLyricsPaste}
                         disabled={lyricsLoading}
                         placeholder="Full lyrics… or paste a Genius URL"
-                        className={`w-full bg-surface-overlay/70 rounded-xl px-3.5 py-3 text-sm text-text-primary focus:outline-none resize-none placeholder:text-text-muted placeholder:opacity-25 border transition-colors leading-relaxed ${
-                          lyrics !== String(base.lyrics || '') ? 'border-accent/40' : 'border-[var(--border)] focus:border-accent/40'
+                        className={`w-full bg-[var(--fill)] rounded-xl px-3.5 py-3 text-sm text-text-primary focus:outline-none resize-none placeholder:text-text-muted placeholder:opacity-25 border transition-colors leading-relaxed ${
+                          lyrics !== String(base.lyrics || '') ? 'border-accent/40' : 'border-transparent focus:border-accent/40'
                         } ${lyricsLoading ? 'opacity-40' : ''}`}
                       />
                       {lyricsLoading && (
                         <div className="absolute inset-0 flex items-center justify-center rounded-xl pointer-events-none">
-                          <div className="flex items-center gap-2 text-text-muted text-xs bg-surface-overlay/80 px-3 py-1.5 rounded-lg">
+                          <div className="flex items-center gap-2 text-text-muted text-xs bg-[var(--fill)] px-3 py-1.5 rounded-lg">
                             <Loader2 size={13} className="animate-spin" /> Fetching from Genius…
                           </div>
                         </div>
@@ -1057,8 +1057,8 @@ export default function EditorPage({ initialSongId = null }: {
                     <textarea
                       rows={15} value={synced} onChange={e => setSynced(e.target.value)}
                       placeholder={"[00:00.00] Line one\n[00:05.20] Line two\n…"}
-                      className={`w-full bg-surface-overlay/70 rounded-xl px-3.5 py-3 text-sm font-mono text-text-primary focus:outline-none resize-none placeholder:text-text-muted placeholder:opacity-25 border transition-colors ${
-                        synced !== String(base.synced_lyrics || '') ? 'border-accent/40' : 'border-[var(--border)] focus:border-accent/40'
+                      className={`w-full bg-[var(--fill)] rounded-xl px-3.5 py-3 text-sm font-mono text-text-primary focus:outline-none resize-none placeholder:text-text-muted placeholder:opacity-25 border transition-colors ${
+                        synced !== String(base.synced_lyrics || '') ? 'border-accent/40' : 'border-transparent focus:border-accent/40'
                       }`}
                     />
                   )}

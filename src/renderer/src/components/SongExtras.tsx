@@ -137,7 +137,7 @@ function RelatedCard({ song, onPick }: { song: JWApiSong; onPick: () => void }):
       title={playable ? `Play ${song.name}` : `${song.name} (no audio)`}
       className="group w-28 shrink-0 text-left"
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-surface-overlay">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[var(--fill)]">
         <AlbumArtThumbnail track={track} fill res={256} className="h-full w-full" />
         {playable && (
           <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
