@@ -391,7 +391,7 @@ export default function ContributorPage(): JSX.Element {
     <div className="flex-1 min-w-0 h-full flex flex-col overflow-hidden">
       <div className="shrink-0 flex items-center gap-3 px-5 py-4">
         <button onClick={() => setActiveView(backView)} title="Back to your profile"
-          className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors">
+          className="p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors">
           <ChevronLeft size={18} />
         </button>
         <div className="flex-1 min-w-0">
@@ -401,14 +401,14 @@ export default function ContributorPage(): JSX.Element {
         <button onClick={() => setActiveView('api-files')} className="px-3 py-1.5 rounded-lg text-xs font-semibold text-accent bg-accent/10 hover:bg-accent/15 transition-colors flex items-center gap-1.5">
           <FolderOpen size={14} /> Browse files
         </button>
-        <button onClick={reload} title="Refresh" className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors">
+        <button onClick={reload} title="Refresh" className="p-2 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors">
           <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
         </button>
       </div>
 
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-3xl mx-auto px-5 py-6 space-y-6">
-          <section className="rounded-2xl border border-[var(--border)] bg-surface-raised/50 p-5 space-y-4">
+          <section className="glass-card relative rounded-2xl p-5 space-y-4">
             <h2 className="text-sm font-bold text-text-primary">New proposal</h2>
             {usesPathFields && (
             <div className="space-y-2">
@@ -422,19 +422,19 @@ export default function ContributorPage(): JSX.Element {
               </label>
               <div className="flex gap-2">
                 <input id={`${fieldId}-path`} value={folderPath} onChange={e => setFolderPath(e.target.value)} placeholder="Folder - e.g. Compilation/Unreleased"
-                  className="flex-1 min-w-0 rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
+                  className="flex-1 min-w-0 rounded-xl border border-transparent bg-[var(--fill)] px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
                 <button
                   type="button"
                   onClick={() => setPicker(changeType === 'upload' || isFolderOp ? 'upload-folder' : 'file')}
                   title={changeType === 'upload' ? 'Pick the folder to upload into' : isCreateFolder ? 'Pick where to create the folder' : isFolderOp ? 'Pick the folder this applies to' : 'Pick the file this applies to'}
-                  className="shrink-0 px-3 rounded-xl border border-[var(--border)] bg-surface-overlay text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                  className="shrink-0 px-3 rounded-xl border border-transparent bg-[var(--fill)] text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold"
                 >
                   <FolderSearch size={14} /> Browse
                 </button>
               </div>
               {!isBatch && !isFolderOp && (
                 <input value={fileName} onChange={e => setFileName(e.target.value)} placeholder="Filename - e.g. My Song.mp3"
-                  className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
+                  className="w-full rounded-xl border border-transparent bg-[var(--fill)] px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
               )}
               {/* The joined value is what actually gets submitted, so show it
                   rather than making the contributor assemble it mentally. */}
@@ -456,14 +456,14 @@ export default function ContributorPage(): JSX.Element {
                     Files to delete
                   </span>
                   <button type="button" onClick={() => setPicker('delete-files')}
-                    className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-surface-overlay text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold">
+                    className="shrink-0 px-3 py-1.5 rounded-lg border border-transparent bg-[var(--fill)] text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold">
                     <FolderSearch size={14} /> Pick files
                   </button>
                 </div>
                 {deletePaths.length === 0 ? (
                   <p className="text-xs text-text-muted py-2">No files picked yet.</p>
                 ) : (
-                  <div className="rounded-xl border border-[var(--border)] divide-y divide-[var(--border)] overflow-hidden">
+                  <div className="rounded-xl bg-[var(--fill)] divide-y divide-[var(--border)] overflow-hidden">
                     {deletePaths.map((path) => (
                       <div key={path} className="flex items-center gap-2 px-3 py-2">
                         <Trash2 size={13} className="text-text-muted shrink-0" />
@@ -491,19 +491,19 @@ export default function ContributorPage(): JSX.Element {
                 </label>
                 <div className="flex gap-2">
                   <input id={`${fieldId}-dest`} value={destFolder} onChange={e => setDestFolder(e.target.value)} placeholder="Folder - e.g. Compilation/Released"
-                    className="flex-1 min-w-0 rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
+                    className="flex-1 min-w-0 rounded-xl border border-transparent bg-[var(--fill)] px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
                   <button
                     type="button"
                     onClick={() => setPicker('dest-folder')}
                     title="Pick the folder to move it into"
-                    className="shrink-0 px-3 rounded-xl border border-[var(--border)] bg-surface-overlay text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold"
+                    className="shrink-0 px-3 rounded-xl border border-transparent bg-[var(--fill)] text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold"
                   >
                     <FolderSearch size={14} /> Browse
                   </button>
                 </div>
                 <input value={destFileName} onChange={e => setDestFileName(e.target.value)}
                   placeholder={changeType === 'rename_folder' || changeType === 'move_folder' ? 'New folder name' : 'Filename - leave as-is to keep the name'}
-                  className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
+                  className="w-full rounded-xl border border-transparent bg-[var(--fill)] px-4 py-2.5 text-sm font-mono text-text-primary focus:outline-none focus:border-accent" />
                 <p className="text-[11px] font-mono text-text-muted truncate" title={destinationPath || undefined}>
                   {destinationPath ? `comp/${destinationPath}` : 'comp/…'}
                 </p>
@@ -518,7 +518,7 @@ export default function ContributorPage(): JSX.Element {
             <div className="flex flex-wrap gap-2">
               {CHANGE_OPTIONS.map(opt => (
                 <button key={opt.value} onClick={() => selectChangeType(opt.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${changeType === opt.value ? 'bg-accent text-white' : 'bg-surface-overlay text-text-muted hover:text-text-primary'}`}>
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${changeType === opt.value ? 'bg-accent text-white' : 'bg-[var(--fill)] text-text-muted hover:text-text-primary'}`}>
                   <opt.icon size={13} /> {opt.label}
                 </button>
               ))}
@@ -546,7 +546,7 @@ export default function ContributorPage(): JSX.Element {
                     className="text-sm text-text-muted file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-accent/15 file:text-accent file:text-xs file:font-semibold" />
                 </div>
                 {selectedFiles.length > 0 && (
-                  <div className="mt-2.5 rounded-xl border border-[var(--border)] divide-y divide-[var(--border)] overflow-hidden">
+                  <div className="mt-2.5 rounded-xl bg-[var(--fill)] divide-y divide-[var(--border)] overflow-hidden">
                     {selectedFiles.map((f, i) => (
                       <div key={`${f.name}-${i}`} className="flex items-center gap-2 px-3 py-2">
                         <FileUp size={13} className="text-text-muted shrink-0" />
@@ -574,7 +574,7 @@ export default function ContributorPage(): JSX.Element {
                 {footageFile && footageSrc && (
                   <div className="mt-3 flex items-center gap-2 text-xs text-text-secondary">
                     <button type="button" onClick={() => setFootageOpen(true)}
-                      className="shrink-0 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-surface-overlay text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold">
+                      className="shrink-0 px-3 py-1.5 rounded-lg border border-transparent bg-[var(--fill)] text-text-secondary hover:text-text-primary hover:border-accent/40 transition-colors flex items-center gap-1.5 text-xs font-semibold">
                       <Film size={13} /> {footagePick ? 'Edit WRLD footage clips' : 'Suggest WRLD footage clips'}
                     </button>
                     {footagePick ? (
@@ -605,14 +605,14 @@ export default function ContributorPage(): JSX.Element {
               </div>
             )}
             <textarea value={notes} onChange={e => setNotes(e.target.value)} rows={2} placeholder="Notes for reviewers (optional)"
-              className="w-full rounded-xl border border-[var(--border)] bg-surface-overlay px-4 py-2.5 text-sm text-text-primary focus:outline-none focus:border-accent resize-none" />
+              className="w-full rounded-xl border border-transparent bg-[var(--fill)] px-4 py-2.5 text-sm text-text-primary focus:outline-none focus:border-accent resize-none" />
             {submitError && <p className="text-sm text-red-400 flex items-center gap-1.5"><AlertCircle size={14} />{submitError}</p>}
 
             {/* Mirror of the Downloads panel's upload rows. The panel itself is
                 desktop-only (and easy to miss), so the page it was started from
                 shows the same progress - leaving the page no longer stops it. */}
             {activeUploads.length > 0 && (
-              <div className="rounded-xl border border-[var(--border)] bg-surface-overlay/60 divide-y divide-[var(--border)]/40">
+              <div className="glass-card relative rounded-xl divide-y divide-[var(--border)]/40">
                 {activeUploads.map((u) => (
                   <div key={u.id} className="px-3.5 py-2.5">
                     <div className="flex items-center gap-2">

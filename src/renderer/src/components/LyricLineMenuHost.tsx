@@ -138,6 +138,7 @@ function LyricNoteDialog({ songId, title, lines, from, trusted, onClose }: {
             <AnnotationForm
               lines={selected}
               quote={choices.length > 1 ? undefined : selected.join('\n')}
+              songId={songId}
               submitLabel={trusted ? 'Post' : 'Send for review'}
               onCancel={onClose}
               onSubmit={async (body, colors) => {

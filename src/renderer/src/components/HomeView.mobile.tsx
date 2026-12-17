@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, MonitorSpeaker, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
+import { Upload, ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, Users, MonitorSpeaker, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
 import { openPeopleList } from '../lib/peopleNav'
 import { useStore } from '../store/useStore'
 import * as userApi from '../lib/userApi'
@@ -465,25 +465,11 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => useStore.getState().setShowRecognition(true)}
                 />
                 <GroupedRow
-                  icon={ImagePlus}
+                  icon={Upload}
                   iconColor={PURPLE}
-                  label="Submit cover art"
-                  sub="Send in better art for any song"
-                  onClick={() => useStore.getState().openCoverArtSubmit()}
-                />
-                <GroupedRow
-                  icon={FileAudio}
-                  iconColor={PURPLE}
-                  label="Submit a remix or edit"
-                  sub="Share your remix, session edit or stem edit in Files"
-                  onClick={() => useStore.getState().openCommunityEditSubmit()}
-                />
-                <GroupedRow
-                  icon={Clapperboard}
-                  iconColor={PURPLE}
-                  label="Submit footage"
-                  sub="Send in a video of Juice we don't have"
-                  onClick={() => useStore.getState().openFootageSubmit()}
+                  label="Submit"
+                  sub="Cover art, a remix or edit, or footage"
+                  onClick={() => useStore.getState().openSubmitChooser()}
                 />
                 <GroupedRow
                   icon={Users}

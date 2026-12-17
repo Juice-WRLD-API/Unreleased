@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, AudioLines, FileAudio, Loader2, Search, Send, X } from 'lucide-react'
 import { ModalOverlay, LockToggle } from './Modal'
+import { SubmitBackButton } from './SubmitChooserModal'
 import { useStore } from '../store/useStore'
 import { searchSongs, type JWApiSong } from '../lib/juicewrldApi'
 import {
@@ -184,7 +185,7 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
-            <AudioLines size={15} className="text-accent" /> Submit a remix or edit
+            <SubmitBackButton /><AudioLines size={15} className="text-accent" /> Submit a remix or edit
           </h2>
           <div className="flex items-center gap-1">
             {canLock && <LockToggle locked={locked} onClick={toggleLock} />}

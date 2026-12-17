@@ -32,7 +32,7 @@ import SyncedLyricsTool, { useAudioClock } from './SyncedLyricsTool'
 
 const POLL_MS = 3000
 
-const SMALL_BTN = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-text-secondary bg-surface-overlay hover:bg-surface-raised hover:text-text-primary transition-colors disabled:opacity-50'
+const SMALL_BTN = 'inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-xs font-semibold text-text-secondary bg-[var(--fill)] hover:bg-[var(--fill-strong)] hover:text-text-primary transition-colors disabled:opacity-50'
 const SECTION_LABEL = 'text-[11px] font-semibold uppercase tracking-wider text-text-muted'
 
 export default function LyricsGenJobView({ jobId, admin, canCancel = false, audio, backLabel, onBack, onContinue, onRetry, onEdit, apply, onDeleted, onUpdate }: {
@@ -127,7 +127,7 @@ export default function LyricsGenJobView({ jobId, admin, canCancel = false, audi
       <div className="flex items-center justify-between gap-2 -mt-1">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-1 -ml-1.5 pl-1 pr-2.5 h-7 rounded-lg text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
+          className="inline-flex items-center gap-1 -ml-1.5 pl-1 pr-2.5 h-7 rounded-lg text-xs font-semibold text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
         >
           <ChevronLeft size={15} /> {backLabel}
         </button>
@@ -182,7 +182,7 @@ export default function LyricsGenJobView({ jobId, admin, canCancel = false, audi
           )}
 
           {job.status === 'cancelled' && (
-            <div className="rounded-2xl border border-[var(--border)] bg-surface-overlay/40 px-5 py-6 flex flex-col items-center gap-2 text-center">
+            <div className="bg-[var(--fill)] rounded-2xl px-5 py-6 flex flex-col items-center gap-2 text-center">
               <Ban size={22} className="text-text-muted" />
               <p className="text-sm text-text-primary font-semibold">Cancelled</p>
               {job.error && <p className="text-xs text-text-muted">{job.error}</p>}
@@ -245,7 +245,7 @@ function Working({ job, admin, canCancel, cancelling, onCancel }: {
       ? 'Whisper is writing down what it hears. A full song usually takes a few minutes.'
       : 'Each line is matched to where it is sung, word by word. Your text is kept exactly as written.'
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[var(--border)] bg-surface-overlay/30 px-6 py-10 flex flex-col items-center text-center">
+    <div className="relative overflow-hidden bg-[var(--fill)] rounded-2xl px-6 py-10 flex flex-col items-center text-center">
       <div
         aria-hidden="true"
         className="absolute inset-0 pointer-events-none"
@@ -266,7 +266,7 @@ function Working({ job, admin, canCancel, cancelling, onCancel }: {
       <p className="relative mt-1.5 text-text-muted text-xs leading-relaxed max-w-[340px]">{blurb}</p>
       {!queued && job.progress !== undefined && (
         <div className="relative mt-5 w-full max-w-[300px]">
-          <div className="h-1.5 rounded-full bg-surface-highest overflow-hidden">
+          <div className="h-1.5 rounded-full bg-[var(--fill-strong)] overflow-hidden">
             <div
               className="h-full w-full origin-left bg-accent transition-transform duration-[600ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
               style={{ transform: `scaleX(${Math.min(job.progress, 100) / 100})` }}
@@ -337,7 +337,7 @@ function Transcript({ job, admin, onContinue, onEdit }: {
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             spellCheck={false}
-            className="w-full h-72 resize-none rounded-xl border border-[var(--border)] bg-surface-overlay/40 px-4 py-3 text-sm leading-relaxed text-text-primary focus:outline-none focus:border-accent/60 transition-colors"
+            className="w-full h-72 resize-none rounded-xl border border-transparent bg-[var(--fill)] px-4 py-3 text-sm leading-relaxed text-text-primary focus:outline-none focus:border-accent/60 transition-colors"
           />
         ) : (
           <p className="rounded-xl border border-dashed border-[var(--border)] px-4 py-8 text-center text-sm text-text-muted">
@@ -438,12 +438,12 @@ function SyncedResult({ job, admin, audio, audioUrl, onContinue, onEdit, apply }
     <>
       <section className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
-          <div className="inline-flex p-0.5 rounded-lg bg-surface-overlay text-xs font-semibold">
+          <div className="inline-flex p-0.5 rounded-lg bg-[var(--fill)] text-xs font-semibold">
             {(['preview', 'lrc'] as const).map((v) => (
               <button
                 key={v}
                 onClick={() => setView(v)}
-                className={`px-3 h-7 rounded-md transition-colors ${view === v ? 'bg-surface-raised text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'}`}
+                className={`px-3 h-7 rounded-md transition-colors ${view === v ? 'bg-[var(--fill-strong)] text-text-primary shadow-sm' : 'text-text-muted hover:text-text-primary'}`}
               >
                 {v === 'preview' ? 'Play along' : words ? 'Word LRC' : 'LRC'}
               </button>
@@ -484,7 +484,7 @@ function SyncedResult({ job, admin, audio, audioUrl, onContinue, onEdit, apply }
           )
           : (
             <>
-              <pre className="h-[380px] overflow-auto rounded-2xl border border-[var(--border)] bg-surface-overlay/30 px-4 py-3 text-xs leading-relaxed font-mono text-text-secondary whitespace-pre-wrap break-words select-text">
+              <pre className="h-[380px] overflow-auto bg-[var(--fill)] rounded-2xl px-4 py-3 text-xs leading-relaxed font-mono text-text-secondary whitespace-pre-wrap break-words select-text">
                 {lrc}
               </pre>
               {estimated && <p className="text-[11px] text-text-muted">The file includes the estimated timings. LRC has no way to mark them.</p>}

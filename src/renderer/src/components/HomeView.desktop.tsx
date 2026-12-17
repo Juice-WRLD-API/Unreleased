@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, ImagePlus, FileAudio, Clapperboard, Users, Library, BookOpenText, AtSign } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, Upload, Users, Library, BookOpenText, AtSign } from 'lucide-react'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { FallbackImg, ProgressiveCover } from './ProgressiveCover'
 import { Tile } from './Tile'
@@ -575,22 +575,10 @@ export default function HomeView(): JSX.Element {
                       onClick={() => useStore.getState().setShowRecognition(true)}
                     />
                     <ShortcutCard
-                      icon={<ImagePlus size={18} className="text-accent" />}
-                      title="Submit cover art"
-                      subtitle="Send in better art for any song"
-                      onClick={() => useStore.getState().openCoverArtSubmit()}
-                    />
-                    <ShortcutCard
-                      icon={<FileAudio size={18} className="text-accent" />}
-                      title="Submit a remix or edit"
-                      subtitle="Share your remix, session edit or stem edit in Files"
-                      onClick={() => useStore.getState().openCommunityEditSubmit()}
-                    />
-                    <ShortcutCard
-                      icon={<Clapperboard size={18} className="text-accent" />}
-                      title="Submit footage"
-                      subtitle="Send in a video of Juice we don't have"
-                      onClick={() => useStore.getState().openFootageSubmit()}
+                      icon={<Upload size={18} className="text-accent" />}
+                      title="Submit"
+                      subtitle="Cover art, a remix or edit, or footage"
+                      onClick={() => useStore.getState().openSubmitChooser()}
                     />
                   </ToolsTile>
                 )}

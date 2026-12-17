@@ -116,7 +116,7 @@ export default function SongPrefsSection({
   const playcount = pref?.playcount ?? 0
 
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-surface-raised px-4 py-3.5 mt-2 mb-4">
+    <div className="glass-card relative rounded-2xl p-4 mt-2 mb-4">
       <div className="flex items-center gap-2">
         <Sparkles size={13} className="text-accent" />
         <span className="text-xs font-semibold text-text-primary">Personalize</span>
@@ -143,12 +143,12 @@ export default function SongPrefsSection({
             if (e.key === 'Escape') { setNameDraft(pref?.name ?? ''); e.currentTarget.blur() }
           }}
           placeholder={apiTitle}
-          className="flex-1 min-w-0 bg-surface border border-[var(--border)] rounded-lg px-2.5 py-1.5 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50"
+          className="flex-1 min-w-0 h-9 bg-[var(--fill)] rounded-lg px-3 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:bg-[var(--fill-strong)] focus:ring-1 focus:ring-accent/40 transition-colors"
         />
         {nameOverridden && (
           <button
             onClick={() => { setNameDraft(''); setSongName(songId, null) }}
-            className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-red-400 hover:bg-surface transition-colors"
+            className="shrink-0 w-9 h-9 flex items-center justify-center rounded-lg text-text-muted hover:text-red-400 hover:bg-[var(--fill)] transition-colors"
             title="Use the original name"
           >
             <X size={13} />
@@ -168,7 +168,7 @@ export default function SongPrefsSection({
                 title={`Use "${alt}" as the custom name`}
                 className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${active
                   ? 'bg-accent/15 text-accent border-accent/40'
-                  : 'text-text-secondary border-[var(--border)] hover:bg-surface'}`}
+                  : 'bg-[var(--fill)] text-text-secondary border-transparent hover:bg-[var(--fill-strong)] hover:text-text-primary'}`}
               >
                 {alt}
               </button>
@@ -180,7 +180,7 @@ export default function SongPrefsSection({
       {/* ── Cover ── */}
       <GroupLabel>Custom cover</GroupLabel>
       <div className="flex items-center gap-2.5">
-        <div className="shrink-0 w-12 h-12 rounded-lg overflow-hidden bg-surface-overlay flex items-center justify-center">
+        <div className="shrink-0 w-12 h-12 rounded-lg overflow-hidden bg-[var(--fill)] ring-1 ring-[var(--border)] flex items-center justify-center">
           {effectiveCover ? (
             // Keyed by URL: onError hides the element imperatively, and React
             // would otherwise reuse that hidden node when the cover changes -
@@ -193,7 +193,7 @@ export default function SongPrefsSection({
         </div>
         <button
           onClick={() => setCoverOpen((v) => !v)}
-          className="flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary px-2.5 py-1.5 rounded-lg border border-[var(--border)] hover:bg-surface transition-colors"
+          className="flex items-center gap-1.5 h-9 px-3.5 rounded-lg text-xs font-medium bg-[var(--fill)] text-text-primary hover:bg-[var(--fill-strong)] transition-colors"
         >
           <ImageIcon size={13} /> {coverOverridden ? 'Change cover' : 'Choose cover'}
         </button>
@@ -209,7 +209,7 @@ export default function SongPrefsSection({
       </div>
 
       {coverOpen && (
-        <div className="mt-2.5 rounded-lg border border-[var(--border)] bg-surface p-2.5">
+        <div className="mt-2.5 rounded-xl bg-[var(--fill)] p-2.5">
           <CoverEditor
             songId={songId}
             apiTitle={apiTitle}
@@ -235,7 +235,7 @@ export default function SongPrefsSection({
               onClick={clearPreferred}
               className={`px-2.5 py-1 rounded-full text-xs border transition-colors ${preferred.size === 0
                 ? 'bg-accent/15 text-accent border-accent/40'
-                : 'text-text-secondary border-[var(--border)] hover:bg-surface'}`}
+                : 'bg-[var(--fill)] text-text-secondary border-transparent hover:bg-[var(--fill-strong)] hover:text-text-primary'}`}
             >
               As selected
             </button>
@@ -248,7 +248,7 @@ export default function SongPrefsSection({
                   title={c.title}
                   className={`flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition-colors ${active
                     ? 'bg-accent/15 text-accent border-accent/40'
-                    : 'text-text-secondary border-[var(--border)] hover:bg-surface'}`}
+                    : 'bg-[var(--fill)] text-text-secondary border-transparent hover:bg-[var(--fill-strong)] hover:text-text-primary'}`}
                 >
                   <Star size={11} fill={active ? 'currentColor' : 'none'} /> {c.label}
                 </button>

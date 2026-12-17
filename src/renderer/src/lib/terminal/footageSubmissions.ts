@@ -13,7 +13,7 @@ import { pickLocalFile } from './pick'
 import { completeSongs, songFromArg } from './player'
 import { asJson, confirmAction, fail, idArg, oneLine, parseArgs, table, type TermCommand, type TermCtx } from './types'
 
-// Footage submissions: Home → Tools → Submit footage, My footage in Settings →
+// Footage submissions: Home → Tools → Submit → Footage, My footage in Settings →
 // Account, and Admin → New footage. Not the `footage` command, which is WRLD's
 // background clips. submit hashes the video first, like the dialog, and
 // footage the server already has is named (--open goes there). queue/counts/

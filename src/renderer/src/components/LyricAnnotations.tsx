@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Clock, Loader2, LogIn, MessageSquareQuote, Palette, Pencil, ThumbsUp, Trash2, X } from 'lucide-react'
+import { Clock, Lightbulb, Link2, Loader2, LogIn, MessageSquareQuote, Palette, Pencil, ThumbsUp, Trash2, X } from 'lucide-react'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { canPropose, isTrusted } from '../lib/userApi'
 import {
-  ANNOTATION_MAX_CHARS, ANNOTATION_MAX_COLORS, ANNOTATION_MAX_SPAN, type AnnotationColor, type LyricAnnotation,
+  ANNOTATION_MAX_CHARS, ANNOTATION_MAX_COLORS, ANNOTATION_MAX_SPAN, getSimilarAnnotations, type AnnotationColor,
+  type LyricAnnotation, type SimilarAnnotations, type SimilarLine, type SimilarMatch, type SimilarNote,
 } from '../lib/annotationsApi'
+import { openSongPage } from '../lib/songPage'
 import { cleanLyricLine, lyricLinesOf, noteColorSpans, placeAnnotations } from '../lib/annotationAnchors'
 import { LYRIC_COLORS, colorOfWord, colorsFromSpans } from '../lib/lyricColors'
 import { lyricRuns } from '../lib/lyrics'
@@ -41,14 +43,14 @@ export function annotatedLineStyle(notes: LyricAnnotation[] | undefined): React.
 /** The small button at the end of a note's first line. */
 export function AnnotationMarker({ notes, onOpen, size = 13 }: {
   notes: LyricAnnotation[]
-  onOpen: (rect: DOMRect) => void
+  onOpen: (anchor: Element) => void
   size?: number
 }): JSX.Element {
   const pending = notes.every((n) => n.status !== 'approved')
   return (
     <button
       type="button"
-      onClick={(e) => { e.stopPropagation(); onOpen(e.currentTarget.getBoundingClientRect()) }}
+      onClick={(e) => { e.stopPropagation(); onOpen(e.currentTarget) }}
       title={pending ? 'Your note (waiting for review)' : notes.length > 1 ? `${notes.length} notes` : 'Read the note'}
       aria-label="Show annotation"
       className={`inline-flex items-center justify-center align-middle ml-1.5 rounded-full transition-colors ${pending ? 'text-text-muted hover:text-text-primary' : 'text-accent hover:text-text-primary'}`}
@@ -68,7 +70,7 @@ export function SungLineNote({ notes, active, size }: {
   active: boolean
   size: number
 }): JSX.Element | null {
-  const [rect, setRect] = useState<DOMRect | null>(null)
+  const [rect, setRect] = useState<Element | null>(null)
   if (!notes.length) return null
   return (
     <>
@@ -89,9 +91,11 @@ export function SungLineNote({ notes, active, size }: {
 const POP_WIDTH = 340
 const GAP = 8
 
+/** The popover follows its anchor element (the line or its note button), so it
+ *  stays beside the words while a synced list scrolls the line along. */
 export function AnnotationPopover({ notes, anchor, onClose }: {
   notes: LyricAnnotation[]
-  anchor: DOMRect
+  anchor: Element
   onClose: () => void
 }): JSX.Element | null {
   const ref = useRef<HTMLDivElement>(null)
@@ -101,16 +105,28 @@ export function AnnotationPopover({ notes, anchor, onClose }: {
   closeRef.current = onClose
 
   useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const h = el.offsetHeight
-    const vw = window.innerWidth
-    const vh = window.innerHeight
-    const w = el.offsetWidth
-    const left = Math.max(GAP, Math.min(anchor.left + anchor.width / 2 - w / 2, vw - w - GAP))
-    const below = anchor.bottom + GAP
-    const top = below + h <= vh - GAP ? below : Math.max(GAP, anchor.top - GAP - h)
-    setPos({ left, top })
+    let last: { left: number; top: number } | null = null
+    const place = (): void => {
+      const el = ref.current
+      // A line that left the DOM (the list re-rendered) keeps the last spot.
+      if (!el || !anchor.isConnected) return
+      const a = anchor.getBoundingClientRect()
+      const h = el.offsetHeight
+      const w = el.offsetWidth
+      const vw = window.innerWidth
+      const vh = window.innerHeight
+      const left = Math.max(GAP, Math.min(a.left + a.width / 2 - w / 2, vw - w - GAP))
+      const below = a.bottom + GAP
+      const top = below + h <= vh - GAP ? below : Math.max(GAP, a.top - GAP - h)
+      if (last && Math.abs(last.left - left) < 0.5 && Math.abs(last.top - top) < 0.5) return
+      last = { left, top }
+      setPos(last)
+    }
+    place()
+    let raf = 0
+    const tick = (): void => { place(); raf = requestAnimationFrame(tick) }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
   }, [anchor, notes.length])
 
   useEffect(() => {
@@ -156,8 +172,178 @@ export function AnnotationPopover({ notes, anchor, onClose }: {
       <div className="space-y-3">
         {notes.map((n) => <AnnotationCard key={n.id} note={n} onGone={notes.length === 1 ? onClose : undefined} />)}
       </div>
+      <SimilarInOtherSongs lines={notes[0].anchor_text.split('\n')} songId={notes[0].song_id} onOpenSong={onClose} />
     </div>,
     document.body,
+  )
+}
+
+// ── Similar notes ────────────────────────────────────────────────────────────
+// Notes on other songs' lines that share a telling phrase with these lines ("R Kelly"), from
+// GET /library/annotations/similar/ (docs/32, "Similar notes"). Shown while a note is written, as suggestions,
+// and under the notes in the popover, with other songs' lines that have the phrase.
+
+const similarCache = new Map<string, Promise<SimilarAnnotations | null>>()
+
+function loadSimilar(lines: string[], songId: number | undefined, exclude: number | undefined, withLines: boolean): Promise<SimilarAnnotations | null> {
+  const key = JSON.stringify([lines, songId ?? 0, exclude ?? 0, withLines])
+  let p = similarCache.get(key)
+  if (!p) {
+    // A server without the endpoint, or any failure, just shows nothing.
+    p = getSimilarAnnotations(lines, { songId, exclude, withLines }).catch(() => null)
+    similarCache.set(key, p)
+    if (similarCache.size > 60) similarCache.delete(similarCache.keys().next().value as string)
+  }
+  return p
+}
+
+/** undefined while loading, null when there is nothing to show. */
+function useSimilarAnnotations(lines: string[], songId: number | undefined, exclude: number | undefined, withLines: boolean): SimilarAnnotations | null | undefined {
+  const key = lines.map(cleanLyricLine).filter(Boolean).join('\n')
+  const [state, setState] = useState<{ key: string; data: SimilarAnnotations | null } | null>(null)
+  useEffect(() => {
+    if (!key) return
+    let live = true
+    void loadSimilar(key.split('\n'), songId, exclude, withLines).then((data) => { if (live) setState({ key, data }) })
+    return () => { live = false }
+  }, [key, songId, exclude, withLines])
+  if (!key) return null
+  return state?.key === key ? state.data : undefined
+}
+
+/** A matched line with its shared phrase picked out. */
+function MatchedLine({ match, className = '' }: { match: SimilarMatch; className?: string }): JSX.Element {
+  const [a, b] = match.span ?? [0, 0]
+  return (
+    <p className={`text-[11px] italic text-text-muted ${className}`}>
+      {match.span ? (
+        <>{match.line.slice(0, a)}<span className="not-italic font-semibold text-accent">{match.line.slice(a, b)}</span>{match.line.slice(b)}</>
+      ) : match.line}
+    </p>
+  )
+}
+
+function SongLink({ song, onOpen }: { song: { id: number; name: string } | null | undefined; onOpen?: () => void }): JSX.Element | null {
+  if (!song) return null
+  return (
+    <button
+      type="button"
+      onClick={() => { openSongPage(song.id); onOpen?.() }}
+      title="Open the song's page"
+      className="text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:underline truncate min-w-0 text-left"
+    >
+      {song.name}
+    </button>
+  )
+}
+
+function SimilarNoteRow({ note, onOpenSong, onUse }: { note: SimilarNote; onOpenSong?: () => void; onUse?: (text: string) => void }): JSX.Element {
+  const [full, setFull] = useState(false)
+  return (
+    <div className="space-y-1">
+      <div className="flex items-baseline gap-2 min-w-0">
+        <SongLink song={note.song} onOpen={onOpenSong} />
+        <span className="ml-auto shrink-0 flex items-center gap-1 text-[10px] text-text-muted">
+          <ThumbsUp size={9} /> {note.upvotes}
+        </span>
+      </div>
+      <MatchedLine match={note.match} className="line-clamp-2" />
+      <button
+        type="button"
+        onClick={() => setFull((v) => !v)}
+        title={full ? 'Show less' : 'Show all'}
+        className={`block w-full text-left text-xs text-text-secondary ${full ? '' : 'line-clamp-3'}`}
+      >
+        <Markdown>{note.body}</Markdown>
+      </button>
+      <div className="flex items-center gap-2">
+        <span className="text-[10px] text-text-muted truncate min-w-0 flex-1">{note.author?.display_name ?? 'Someone'} · {commentAge(note.created_at)}</span>
+        {onUse && (
+          <button
+            type="button"
+            onClick={() => onUse(note.body)}
+            title="Put this note's text in yours, to build on"
+            className="shrink-0 h-6 px-2 rounded-full text-[11px] font-semibold bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-text-secondary"
+          >
+            Use text
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SimilarLineRow({ line, onOpenSong }: { line: SimilarLine; onOpenSong?: () => void }): JSX.Element {
+  return (
+    <div className="min-w-0">
+      <div className="flex items-baseline gap-1.5 min-w-0">
+        <SongLink song={line.song} onOpen={onOpenSong} />
+        {line.also > 0 && <span className="shrink-0 text-[10px] text-text-muted">+{line.also} more</span>}
+      </div>
+      <MatchedLine match={line} className="line-clamp-2" />
+    </div>
+  )
+}
+
+const SHOWN_AT_FIRST = 2
+
+/** While writing a note: notes others wrote on lines in other songs with the same phrase. */
+function SimilarNotesSuggest({ lines, songId, exclude, onUse }: {
+  lines: string[]
+  songId: number
+  exclude?: number
+  onUse: (text: string) => void
+}): JSX.Element | null {
+  const data = useSimilarAnnotations(lines, songId, exclude, false)
+  const [all, setAll] = useState(false)
+  if (!data?.notes.length) return null
+  const shown = all ? data.notes : data.notes.slice(0, SHOWN_AT_FIRST)
+  return (
+    <div className="rounded-xl bg-[var(--fill)] px-3 py-2.5 space-y-2">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-text-secondary">
+        <Lightbulb size={11} className="text-accent" />
+        Notes on {data.phrases.length ? <>&ldquo;{data.phrases[0]}&rdquo;{data.phrases.length > 1 ? ' and more' : ''}</> : 'similar lines'} in other songs
+      </p>
+      <div className={`space-y-3 ${all ? 'max-h-60 overflow-y-auto pr-1' : ''}`}>
+        {shown.map((n) => <SimilarNoteRow key={n.id} note={n} onUse={onUse} />)}
+      </div>
+      {data.notes.length > SHOWN_AT_FIRST && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="text-[11px] font-semibold text-accent hover:opacity-80">
+          {all ? 'Show fewer' : `Show ${data.notes.length - SHOWN_AT_FIRST} more`}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** Under a note: notes and lines in other songs that share a telling phrase with its lines. */
+function SimilarInOtherSongs({ lines, songId, onOpenSong }: { lines: string[]; songId: number; onOpenSong?: () => void }): JSX.Element | null {
+  const data = useSimilarAnnotations(lines, songId, undefined, true)
+  const [all, setAll] = useState(false)
+  if (!data || (!data.notes.length && !data.lines?.length)) return null
+  const notes = all ? data.notes : data.notes.slice(0, SHOWN_AT_FIRST)
+  const otherLines = data.lines ?? []
+  const lineRoom = all ? otherLines.length : Math.max(0, SHOWN_AT_FIRST + 1 - notes.length)
+  const shownLines = otherLines.slice(0, lineRoom)
+  const hidden = data.notes.length - notes.length + otherLines.length - shownLines.length
+  return (
+    <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-2.5">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-text-secondary">
+        <Link2 size={11} className="text-accent" /> Similar in other songs
+      </p>
+      {notes.map((n) => <SimilarNoteRow key={n.id} note={n} onOpenSong={onOpenSong} />)}
+      {shownLines.length > 0 && (
+        <div className="space-y-1.5">
+          {notes.length > 0 && <p className="text-[10px] uppercase tracking-wide text-text-muted">Lines with no note yet</p>}
+          {shownLines.map((l, i) => <SimilarLineRow key={`${l.song.id}:${i}`} line={l} onOpenSong={onOpenSong} />)}
+        </div>
+      )}
+      {(hidden > 0 || all) && (
+        <button type="button" onClick={() => setAll((v) => !v)} className="text-[11px] font-semibold text-accent hover:opacity-80">
+          {all ? 'Show fewer' : `Show ${hidden} more`}
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -196,6 +382,8 @@ export function AnnotationCard({ note, onGone }: { note: LyricAnnotation; onGone
         lines={note.anchor_text.split('\n')}
         initial={note.body}
         initialColors={note.colors}
+        songId={note.song_id}
+        excludeId={note.id}
         submitLabel={isTrusted(account) ? 'Save' : 'Save and send for review'}
         onCancel={() => setEditing(false)}
         onSubmit={async (body, colors) => { await saveAnnotation(note, { body, colors }); setEditing(false) }}
@@ -368,10 +556,14 @@ export function NoteColorPreview({ note }: { note: Pick<LyricAnnotation, 'anchor
   )
 }
 
-export function AnnotationForm({ lines, initial = '', initialColors, quote, submitLabel, onSubmit, onCancel }: {
+export function AnnotationForm({ lines, initial = '', initialColors, quote, songId, excludeId, submitLabel, onSubmit, onCancel }: {
   /** The note's lines, for coloring words. */
   lines: string[]
   initial?: string
+  /** The song the lines are from: with it, notes on similar lines in other songs are suggested. */
+  songId?: number
+  /** A note being edited, left out of the suggestions. */
+  excludeId?: number
   initialColors?: AnnotationColor[]
   quote?: string
   submitLabel: string
@@ -438,6 +630,14 @@ export function AnnotationForm({ lines, initial = '', initialColors, quote, subm
           {busy && <Loader2 size={12} className="animate-spin" />} {submitLabel}
         </button>
       </div>
+      {songId != null && (
+        <SimilarNotesSuggest
+          lines={lines}
+          songId={songId}
+          exclude={excludeId}
+          onUse={(text) => setBody((b) => (b.trim() ? `${b.trimEnd()}\n\n${text}` : text))}
+        />
+      )}
     </div>
   )
 }
@@ -463,7 +663,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
   const lines = useMemo(() => lyricLinesOf(lyrics, syncedLyrics), [lyrics, syncedLyrics])
   const placed = useMemo(() => placeAnnotations(lines, notes.filter(showsAsNote)), [lines, notes])
   const colors = useMemo(() => noteColorSpans(lines, notes), [lines, notes])
-  const [open, setOpen] = useState<{ notes: LyricAnnotation[]; rect: DOMRect } | null>(null)
+  const [open, setOpen] = useState<{ notes: LyricAnnotation[]; rect: Element } | null>(null)
   const [picking, setPicking] = useState(false)
   const [sel, setSel] = useState<{ from: number; to: number } | null>(null)
   const [writing, setWriting] = useState(false)
@@ -552,7 +752,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
                 if (writing) return
                 if (picking) { pick(i); return }
                 // Selecting text to copy isn't a tap on the note.
-                if (covering && !window.getSelection()?.toString()) setOpen({ notes: covering, rect: e.currentTarget.getBoundingClientRect() })
+                if (covering && !window.getSelection()?.toString()) setOpen({ notes: covering, rect: e.currentTarget })
               }}
               className={`rounded-md px-1.5 -mx-1.5 transition-colors ${isSel ? 'bg-accent/20 text-text-primary' : covering ? 'text-text-primary cursor-pointer hover:bg-[var(--fill)]' : 'text-text-secondary'} ${picking && !writing ? 'cursor-pointer hover:bg-[var(--fill)]' : ''}`}
             >
@@ -579,6 +779,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
             <AnnotationForm
               lines={selected}
               quote={selected.join('\n')}
+              songId={songId}
               submitLabel={trusted ? 'Post' : 'Send for review'}
               onCancel={() => setWriting(false)}
               onSubmit={async (body, colors) => {

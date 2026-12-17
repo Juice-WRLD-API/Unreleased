@@ -51,10 +51,12 @@ const HOLD = 0.75
  * Until when a word-timed line counts as sung, for deciding whether a
  * bracketed line starting after it is sung over it: its closing stamp, or else
  * its last timed word plus an easy pace for that word and any after it, plus
- * a held note.
+ * a held note. The last word is the last one sung, not the last one written:
+ * an adlib at the end of a line can come in over the words before it. A closing
+ * stamp from before that word is that adlib's, and says nothing about the line.
  */
 export function leadLineEnd(lastWordStart: number, wordsFromLast: number, closing: number | null): number {
-  return closing ?? lastWordStart + WORD_PACE * Math.max(wordsFromLast, 1) + HOLD
+  return closing !== null && closing >= lastWordStart ? closing : lastWordStart + WORD_PACE * Math.max(wordsFromLast, 1) + HOLD
 }
 
 /** Two starts closer than this are the same moment, not an overlap. */
@@ -67,6 +69,6 @@ const SAME_TIME = 0.05
  * does: that word and any after it then last an easy pace.
  */
 export function sungPastNext(lastWordStart: number, wordsFromLast: number, closing: number | null, nextStart: number): number | null {
-  if (closing !== null && closing - lastWordStart <= MAX_LAST_WORD) return closing > nextStart ? closing : null
+  if (closing !== null && closing >= lastWordStart && closing - lastWordStart <= MAX_LAST_WORD) return closing > nextStart ? closing : null
   return lastWordStart > nextStart + SAME_TIME ? lastWordStart + WORD_PACE * Math.max(wordsFromLast, 1) : null
 }

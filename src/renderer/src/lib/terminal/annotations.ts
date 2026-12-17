@@ -1,8 +1,9 @@
 import { useStore } from '../../store/useStore'
 import { getSongById, type JWApiSong } from '../juicewrldApi'
 import {
-  deleteAnnotation, editAnnotation, getAnnotation, getPendingAnnotations, getSongAnnotations, postAnnotation,
-  reviewAnnotation, setAnnotationVoted, ANNOTATION_MAX_SPAN, type AnnotationColor, type LyricAnnotation,
+  deleteAnnotation, editAnnotation, getAnnotation, getPendingAnnotations, getSimilarAnnotations, getSongAnnotations,
+  postAnnotation, reviewAnnotation, setAnnotationVoted, ANNOTATION_MAX_SPAN, type AnnotationColor, type LyricAnnotation,
+  type SimilarMatch,
 } from '../annotationsApi'
 import { LYRIC_COLORS, lyricColorOf } from '../lyricColors'
 import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../annotationAnchors'
@@ -33,11 +34,20 @@ const ANNOTATION_USAGE = [
   'annotation color <id> <c>|none ["<words>"]   color words of your note (all its words without <words>); none clears',
   'annotation rm <id> [-y]              yours, or anyone\'s as a trusted account',
   'annotation vote <id> · annotation unvote <id>',
+  'annotation similar <id>|"<lines>" [--lines] [--json]   notes on other songs\' lines sharing a telling phrase ("R Kelly");',
+  '    --lines also lists other songs\' lines with it. Separate several lines with " / "',
   'annotation pending [--page N] [--json]   the review queue (trusted accounts)',
   'annotation review <id> approve|reject [<note>]',
 ].join('\n  ')
 
-const SUBS = ['show', 'edit', 'color', 'rm', 'delete', 'vote', 'unvote', 'pending', 'review']
+const SUBS = ['show', 'edit', 'color', 'rm', 'delete', 'vote', 'unvote', 'pending', 'review', 'similar']
+
+/** A matched line with its phrase in [brackets]. */
+function markedLine(m: SimilarMatch): string {
+  if (!m.span) return m.line
+  const [a, b] = m.span
+  return `${m.line.slice(0, a)}[${m.line.slice(a, b)}]${m.line.slice(b)}`
+}
 
 /** Where `words` are in a note's lines (each as cleanLyricLine gives it), case ignored: every match, or every word
  *  when `words` is empty. `color` null gives the stretches to clear. */
@@ -182,11 +192,12 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
   },
   {
     name: 'annotation', group: 'Content',
-    usage: 'annotation show|edit|rm|vote|unvote <id> · pending · review <id> approve|reject [<note>]',
+    usage: 'annotation show|edit|rm|vote|unvote|similar <id> · pending · review <id> approve|reject [<note>]',
     description: `One lyric note: read, edit or delete your own, vote, and (trusted accounts) review the queue.\n  ${ANNOTATION_USAGE}`,
     covers: [
       'annotationsApi.getAnnotation', 'annotationsApi.editAnnotation', 'annotationsApi.deleteAnnotation',
       'annotationsApi.setAnnotationVoted', 'annotationsApi.getPendingAnnotations', 'annotationsApi.reviewAnnotation',
+      'annotationsApi.getSimilarAnnotations',
     ],
     complete: (before, partial) => (before.length === 0 ? SUBS.filter((s) => s.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
@@ -195,13 +206,36 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
       const tail = m?.[2] ?? ''
       if (!SUBS.includes(sub)) fail(`usage:\n  ${ANNOTATION_USAGE}`)
       const signedIn = !!useStore.getState().account
-      if (sub !== 'show' && !signedIn) fail('sign in first (login)')
+      if (sub !== 'show' && sub !== 'similar' && !signedIn) fail('sign in first (login)')
 
       if (sub === 'show') {
         const { rest, bool } = parseArgs(tail)
         const a = await getAnnotation(idArg(rest[0], 'annotation show <id>'), ctx.signal)
         if (asJson(ctx, bool.has('json'), a)) return
         printNote(ctx, a, a.song?.name ?? `song ${a.song_id}`)
+        return
+      }
+
+      if (sub === 'similar') {
+        const { rest, bool } = parseArgs(tail)
+        const arg = rest.join(' ').trim().replace(/^"([\s\S]*)"$/, '$1')
+        if (!arg) fail('usage: annotation similar <id>|"<lines>" [--lines]')
+        const note = /^\d+$/.test(arg) ? await getAnnotation(Number(arg), ctx.signal) : null
+        const lines = note ? note.anchor_text.split('\n') : arg.split(' / ').map(cleanLyricLine).filter(Boolean)
+        const data = await getSimilarAnnotations(
+          lines, { songId: note?.song_id, exclude: note?.id, withLines: bool.has('lines'), limit: 20 }, ctx.signal,
+        )
+        if (asJson(ctx, bool.has('json'), data)) return
+        if (!data.phrases.length) { ctx.print('nothing telling to match on - no other song shares a rare phrase with that', 'dim'); return }
+        ctx.print(`matched on: ${data.phrases.join(', ')}`, 'plain')
+        if (!data.notes.length) ctx.print('no notes on those phrases in other songs yet', 'dim')
+        for (const a of data.notes) {
+          printNote(ctx, { ...a, anchor_text: markedLine(a.match) }, a.song?.name ?? `song ${a.song_id}`)
+        }
+        if (data.lines?.length) {
+          ctx.print('lines in other songs:', 'plain')
+          for (const l of data.lines) ctx.print(`    ${l.song.name}: ${markedLine(l)}${l.also ? ` (+${l.also})` : ''}`, 'dim')
+        }
         return
       }
 

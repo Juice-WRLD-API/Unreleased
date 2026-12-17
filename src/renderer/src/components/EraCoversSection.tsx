@@ -65,7 +65,7 @@ export default function EraCoversSection(): JSX.Element {
   }
 
   return (
-    <div className="rounded-xl border border-[var(--border)] bg-surface-raised px-4 py-3.5">
+    <div className="glass-card relative rounded-xl px-4 py-3.5">
       <button
         onClick={() => setExpanded((v) => !v)}
         className="flex items-center gap-2 w-full text-left"
@@ -94,10 +94,10 @@ export default function EraCoversSection(): JSX.Element {
             const url = resolvePrefCoverUrl(raw) ?? defaults[era]
             const full = eraFullName(era)
             return (
-              <div key={era} className="rounded-lg border border-[var(--border)] px-2.5 py-2">
+              <div key={era} className="rounded-lg bg-[var(--fill)] px-2.5 py-2">
                 <div className="flex items-center gap-2.5">
                   <div
-                    className={`shrink-0 w-9 h-9 rounded-md overflow-hidden bg-surface-overlay flex items-center justify-center ${raw ? '' : 'opacity-60'}`}
+                    className={`shrink-0 w-9 h-9 rounded-md overflow-hidden bg-[var(--fill)] flex items-center justify-center ${raw ? '' : 'opacity-60'}`}
                     title={raw ? 'Your cover' : 'Default cover'}
                   >
                     {url ? (
@@ -115,7 +115,7 @@ export default function EraCoversSection(): JSX.Element {
                   </div>
                   <button
                     onClick={() => { setOpenEra(openEra === era ? null : era); setDraft('') }}
-                    className="flex items-center gap-1 text-[11px] text-text-secondary hover:text-text-primary px-2 py-1 rounded-md border border-[var(--border)] hover:bg-surface transition-colors"
+                    className="flex items-center gap-1 text-[11px] text-text-secondary hover:text-text-primary px-2 py-1 rounded-md bg-[var(--fill)] hover:bg-[var(--fill-strong)] transition-colors"
                   >
                     <ImageIcon size={11} /> {raw ? 'Change' : 'Choose'}
                   </button>
@@ -137,7 +137,7 @@ export default function EraCoversSection(): JSX.Element {
                       onChange={(e) => setDraft(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter' && draft.trim()) apply(era, draft.trim()) }}
                       placeholder="https://…  or  Covers/image.jpg"
-                      className="flex-1 min-w-0 bg-surface-overlay border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent/50"
+                      className="flex-1 min-w-0 bg-[var(--fill)] border border-transparent rounded-md px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent/50"
                     />
                     <button
                       onClick={() => draft.trim() && apply(era, draft.trim())}

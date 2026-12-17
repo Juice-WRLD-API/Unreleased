@@ -289,3 +289,19 @@ test('sync model: a line still sung when the next one starts stays lit beside it
   const wrong = sync.parseSyncedLyrics('[2:46.26] <2:46.26>my <2:47.44>brains<3:12.05>\n[2:59.05] <2:59.05>GDK')
   assert.deepEqual(plain(sync.heldAt(wrong, 180, sync.backgroundLines(wrong), 1)), [])
 })
+
+test('an adlib at the end of a line, timed over its words, leaves the line lit until those are sung', () => {
+  // "K Like A Russian": "(Let's go)" comes in before the "left"s written ahead of it, which run past the next line.
+  const lrc = '[0:04.82] <0:04.82>like, <0:06.00>left, <0:07.00>right, <0:08.00>left <0:05.20>(Let\'s <0:05.40>go)<0:05.60>\n'
+    + '[0:05.54] <0:05.54>If <0:06.50>we <0:09.50>get\n[0:20.00] <0:20.00>Last'
+  const tool = sync.parseSyncedLyrics(lrc)
+  const lines = lyrics.parseLrc(lrc)
+  const under = sync.backgroundLines(tool)
+  for (const [t, held, word] of [[5.3, [], 4], [5.6, [0], 5], [6.1, [0], 1], [7.1, [0], 2], [8.1, [0], 3], [8.5, [], 3]]) {
+    assert.deepEqual(plain(sync.heldAt(tool, t, under, sync.lineAt(tool, t, under))), held, `sync tab at ${t}`)
+    assert.deepEqual(plain(lyrics.getHeldLines(lines, lyrics.getCurrentLineIndex(lines, t), t)), held, `players at ${t}`)
+    assert.equal(sync.wordAt(tool[0], t), word, `word at ${t}`)
+  }
+  // The last "left" ends at its own pace, not at the adlib's earlier stamp.
+  assert.deepEqual(plain(lines[0].words.map(w => w.end)), [6, 7, 8, 8.45, 5.4, 5.6])
+})

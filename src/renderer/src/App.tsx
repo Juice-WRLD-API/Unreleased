@@ -175,6 +175,7 @@ const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
 const FootageSubmitModal = lazyOverlay(() => import('./components/FootageSubmitModal'))
+const SubmitChooserModal = lazyOverlay(() => import('./components/SubmitChooserModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
@@ -242,7 +243,8 @@ export default function App(): JSX.Element {
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
   const partyOpen = usePartyStore((s) => s.dialogOpen)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
-  const coverArtOpen = useStore((s) => s.coverArtModal !== null)
+  // Any submit dialog, or the Submit picker that leads to them.
+  const submitOpen = useStore((s) => s.coverArtModal !== null || s.communityEditModal || s.footageSubmitModal || s.submitChooser)
   useThemeEffects()
   useChatBootstrap()
   // Seed auth token from env in local dev only - import.meta.env.DEV is false in production
@@ -768,11 +770,12 @@ export default function App(): JSX.Element {
           <LyricsGenModal />
         </ErrorBoundary>
       )}
-      {coverArtOpen && (
-        <ErrorBoundary variant="overlay" onDismiss={() => useStore.getState().closeCoverArtSubmit()}>
+      {submitOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => { const s = useStore.getState(); s.closeCoverArtSubmit(); s.closeCommunityEditSubmit(); s.closeFootageSubmit(); s.closeSubmitChooser() }}>
           <CoverArtSubmitModal />
           <CommunityEditSubmitModal />
           <FootageSubmitModal />
+          <SubmitChooserModal />
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}
