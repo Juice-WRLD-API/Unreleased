@@ -98,6 +98,8 @@ export class KaraokeScene extends LyricScene {
   sets: Wrapped[] = []
   anchor = 0
   current: number | null = null
+  /** The bright words of lines still being sung as the next ones come: some lines overlap. */
+  held = new Map<number, HTMLElement[]>()
   /** Room opened in the column through a break, for the note. */
   opening = 0
   /** The room is above the anchor, not under it: before the first line. */
@@ -143,6 +145,7 @@ export class KaraokeScene extends LyricScene {
   restyle(): void {
     this.rows.forEach((r) => r.el.remove())
     this.rows.clear()
+    this.held.clear()
     this.tops = []
     this.stopBrowsing()
   }
@@ -182,6 +185,7 @@ export class KaraokeScene extends LyricScene {
     if (this.measuredFor !== `${this.width}:${this.lines.length}` || this.tops.length !== this.lines.length) {
       this.rows.forEach((r) => r.el.remove())
       this.rows.clear()
+      this.held.clear()
       this.measure()
       this.stopBrowsing()
     }
@@ -194,8 +198,19 @@ export class KaraokeScene extends LyricScene {
     this.fill(animated)
     // The line that was sung goes back to dim; the one sung now gets its bright words.
     const before = previous != null && previous !== this.current ? this.rows.get(previous) : undefined
-    if (before) {
-      for (const lit of before.lit) { if (animated) this.fadeAway(lit, 0.3); else lit.remove() }
+    // Set anew (a seek), nothing is held; and a line sung again has its own bright words back.
+    for (const [index, lit] of [...this.held]) {
+      if (animated && index !== this.current) continue
+      lit.forEach((el) => el.remove())
+      this.held.delete(index)
+    }
+    if (before && previous != null) {
+      // One that overlaps the next keeps its bright words until its own end.
+      const left = animated && this.current === previous + 1 ? this.leftOf(previous) : 0
+      if (left > 0) {
+        this.held.set(previous, before.lit)
+        before.lit.forEach((lit, i) => this.hold(lit, this.lines[previous].words[i].start - this.now!, left))
+      } else for (const lit of before.lit) { if (animated) this.fadeAway(lit, 0.3); else lit.remove() }
       before.lit = []
     }
     const sungRow = this.current != null ? this.rows.get(this.current) : undefined
@@ -213,6 +228,24 @@ export class KaraokeScene extends LyricScene {
     this.settle(animated)
     this.slide(animated)
     this.shade(animated)
+  }
+
+  /** Seconds a word-timed line still has to be sung. */
+  leftOf(index: number): number {
+    const line = this.lines[index]
+    return line?.wordTimed && this.now != null ? Math.max(LyricScene.end(line) - this.now, 0) : 0
+  }
+
+  /** A bright word of a line the next one has come in over: lit in `comes` seconds if it isn't yet, and gone once the
+   *  line ends, in `left`. */
+  hold(el: HTMLElement, comes: number, left: number): void {
+    const from = getComputedStyle(el).opacity, total = left + 0.3
+    const at = Math.min(Math.max(comes, 0), left)
+    el.getAnimations().forEach((a) => a.cancel())
+    this.animate(el, [
+      { opacity: from, offset: 0 }, { opacity: from, offset: at / total }, { opacity: 1, offset: Math.min(at + 0.18, left) / total },
+      { opacity: 1, offset: left / total }, { opacity: 0, offset: 1 },
+    ], { duration: total, easing: 'linear' }).finished.then(() => el.remove(), () => el.remove())
   }
 
   /** The rows in the column: those round the line sung, and, while the reader has scrolled away, those round where
@@ -282,18 +315,20 @@ export class KaraokeScene extends LyricScene {
       const scale = sung ? 1 : 0.86
       // Out of focus near the line sung only: further lines are faint enough already.
       const soft = !sung && this.browse == null && distance <= 2 ? 1 : 0
+      // A line still being sung over this one dims once it ends.
+      const delay = animated && this.held.has(index) ? this.leftOf(index) : 0
       if (animated) {
         if (row.el.style.opacity !== String(opacity) || row.el.style.scale !== String(scale)) {
           const now = getComputedStyle(row.el)
           this.animate(row.el, [{ opacity: now.opacity, scale: now.scale === 'none' ? 1 : now.scale }, { opacity: String(opacity), scale: String(scale) }],
-            { duration: GLIDE.duration, easing: GLIDE.easing })
+            { duration: GLIDE.duration, easing: GLIDE.easing, delay })
         }
         if (String(soft) !== row.soft.style.opacity) {
-          this.animate(row.soft, [{ opacity: row.soft.style.opacity || 0 }, { opacity: String(soft) }], { duration: 0.4 })
-          this.animate(row.sharp, [{ opacity: row.sharp.style.opacity || 1 }, { opacity: String(1 - soft) }], { duration: 0.4 })
+          this.animate(row.soft, [{ opacity: row.soft.style.opacity || 0 }, { opacity: String(soft) }], { duration: 0.4, delay })
+          this.animate(row.sharp, [{ opacity: row.sharp.style.opacity || 1 }, { opacity: String(1 - soft) }], { duration: 0.4, delay })
         }
       } else {
-        row.el.getAnimations().forEach((a) => a.cancel())
+        for (const el of [row.el, row.soft, row.sharp]) el.getAnimations().forEach((a) => a.cancel())
         Object.assign(row.el.style, { opacity: String(opacity), scale: String(scale) })
         row.soft.style.opacity = String(soft)
         row.sharp.style.opacity = String(1 - soft)

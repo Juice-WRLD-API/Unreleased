@@ -1,5 +1,5 @@
 import {
-  adminCreateAlbum, adminDeleteAlbum, adminFetchAlbums, adminUpdateAlbum, albumTracks, duplicateAlbum, fetchAlbums, fetchArtists, makeAlbumDefault, setAlbumEditionOf,
+  adminCreateAlbum, adminDeleteAlbum, adminFetchAlbums, adminUpdateAlbum, albumTracks, bonusTracks, duplicateAlbum, editionName, fetchAlbums, fetchArtists, makeAlbumDefault, setAlbumEditionOf,
   type AlbumWritePayload, type GroupChange,
 } from '../albumsApi'
 import {
@@ -60,7 +60,7 @@ export const CATALOG_COMMANDS: TermCommand[] = [
   {
     name: 'album', group: 'Admin',
     usage: 'album [ls [--public]] · show <id> [--public] · new <title> --artist <id> --date YYYY-MM-DD [--type t] [--desc d] [--cover url] [--songs "path|path"] [--version-of <id|none>] · edit <id> [same flags] · dup <id> [same flags] · default <id> · rm <id>',
-    description: 'Albums (and, with `album artists`, the artists they belong to). `show` prints a tracklist; --songs lists file paths in track order, separated by |. --version-of files an album under another one, which is then the only one of the group listed (none makes it a default again); `default <id>` makes a version the default of its group. `dup` copies an album (tracklist, cover, details) as "<title> (Copy)", filed as a version of the original unless --version-of says otherwise; the flags replace what is copied',
+    description: 'Albums (and, with `album artists`, the artists they belong to). `show` prints a tracklist, then the bonus tracks only its other versions have; --songs lists file paths in track order, separated by |. --version-of files an album under another one, which is then the only one of the group listed (none makes it a default again); `default <id>` makes a version the default of its group. `dup` copies an album (tracklist, cover, details) as "<title> (Copy)", filed as a version of the original unless --version-of says otherwise; the flags replace what is copied',
     covers: ['albumsApi.fetchAlbums', 'albumsApi.fetchArtists', 'albumsApi.adminFetchAlbums', 'albumsApi.adminCreateAlbum', 'albumsApi.adminUpdateAlbum', 'albumsApi.adminDeleteAlbum', 'albumsApi.setAlbumEditionOf', 'albumsApi.makeAlbumDefault', 'albumsApi.duplicateAlbum'],
     complete: (before, partial) => (before.length === 0 ? ['ls', 'show', 'artists', 'new', 'edit', 'dup', 'default', 'rm'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
@@ -78,7 +78,8 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         ctx.print(list.length ? table(list.map((a) => [`#${a.id}`, a.title, a.artist?.name ?? '', a.release_date, `${a.songs?.length ?? 0} songs`, a.edition_of != null ? `version of #${a.edition_of}` : ''])) : 'no albums', list.length ? 'plain' : 'dim')
       } else if (sub === 'show') {
         const id = idArg(rest[0], 'album show <id> [--public]')
-        const album = (bool.has('public') ? await fetchAlbums() : await adminFetchAlbums()).find((a) => a.id === id) ?? fail(`no album #${id}`)
+        const list = bool.has('public') ? await fetchAlbums() : await adminFetchAlbums()
+        const album = list.find((a) => a.id === id) ?? fail(`no album #${id}`)
         if (asJson(ctx, bool.has('json'), album)) return
         ctx.print(`#${album.id} ${album.title} · ${[album.type, album.release_date, album.edition_of != null ? `version of #${album.edition_of}` : ''].filter(Boolean).join(' · ')}`)
         const tracks = albumTracks(album)
@@ -86,6 +87,11 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         ctx.print(tracks.length
           ? table(tracks.map((t) => [`${t.order}.`, t.song?.name ?? t.path.split('/').pop() ?? t.path, t.song?.length ?? '', t.song ? `song #${t.song.id}` : 'no song']))
           : 'no tracks', tracks.length ? 'plain' : 'dim')
+        const bonus = bonusTracks(album, list)
+        if (bonus.length > 0) {
+          ctx.print('bonus tracks', 'dim')
+          ctx.print(table(bonus.map(({ entry: t, edition }, i) => [`${i + 1}.`, t.song?.name ?? t.path.split('/').pop() ?? t.path, t.song?.length ?? '', t.song ? `song #${t.song.id}` : 'no song', `${editionName(edition)} #${edition.id}`])))
+        }
       } else if (sub === 'artists') {
         const list = await fetchArtists()
         if (asJson(ctx, bool.has('json'), list)) return

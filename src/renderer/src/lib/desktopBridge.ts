@@ -10,7 +10,6 @@ import { listenToMeter } from '../desktop/meter'
 import { albumColorsFor } from '../desktop/artColors'
 import { timedFromLines, pacedFromText, type TimedLine } from '../desktop/lyrics/timing'
 import { downloadSyncedLyrics, isLrcFormat, parseLrc } from './lyrics'
-import { stripColorTags } from './lyricColors'
 import { runHotkeyAction } from './hotkeys'
 import { seekAudio, getAudioDuration } from '../components/Player'
 import { apiFetch, apiFileIdToRef, apiFileRefToTrack, buildImageUrl, getSongById, playlistCoverUrl, searchSongs, sizedCoverUrl, smallCoverUrl, songToTrack, type JWApiPaginatedResponse } from './juicewrldApi'
@@ -28,6 +27,12 @@ import { toggleRadioFm } from '../hooks/useWrldCore'
 import { downloadTrack } from '../components/SongContextMenu'
 import type { DesktopPatch } from '../store/desktopSlice'
 import { widgetMenu, type WidgetPart, type WidgetWhich } from '../desktop/widgetMenu'
+import { lyricIndexAt, openLyricLineDialog, type LyricLineMenuRequest } from './lyricLineMenu'
+import { lyricLinesOf, noteColorSpans } from './annotationAnchors'
+import { paintLine } from './lyricColors'
+import { peekSongAnnotations, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
+import type { LyricAnnotation } from './annotationsApi'
+import { playingSeconds } from '../desktop/playClock'
 import type { Track } from '../types'
 
 /** The queue's songs either side of the one playing that the desktop is told of: the cards and the playlist. */
@@ -185,17 +190,24 @@ function rawLyrics(s: AppStore): string | null {
     : (s.currentTrackFull && s.currentTrackFull.id === s.currentTrack?.id ? s.currentTrackFull.syncedLyrics || s.currentTrackFull.lyrics : null)
 }
 
-let lyricsFor: { raw: string | null; offset: number; duration: number } | null = null
+let lyricsFor: { raw: string | null; offset: number; duration: number; notes: LyricAnnotation[] } | null = null
 let lyricsMade: { id: string; lines: TimedLine[] } | null = null
-/** The song's lyrics timed word by word, shifted by the lyrics offset; paced over the song when they aren't timed. */
+/** The song's lyrics timed word by word, shifted by the lyrics offset; paced over the song when they aren't timed.
+ *  Words take the colors of the song's lyric notes (not over 999 FM, whose lyrics are another song's). */
 function nowLyrics(s: AppStore): { id: string; lines: TimedLine[] } | null {
   const raw = rawLyrics(s)
   const id = nowTrack(s)?.id ?? ''
   const duration = s.radioFmActive ? (s.radioFmNowPlaying?.duration_ms || 0) / 1000 : s.currentTrack?.duration || 0
-  if (lyricsFor && lyricsFor.raw === raw && lyricsFor.offset === s.lyricsOffset && lyricsFor.duration === duration && lyricsMade?.id === id) return lyricsMade
-  lyricsFor = { raw, offset: s.lyricsOffset, duration }
+  const songId = !s.radioFmActive && s.currentTrack ? userApi.trackIdToSongId(s.currentTrack.id) : null
+  const notes = peekSongAnnotations(songId).notes
+  if (lyricsFor && lyricsFor.raw === raw && lyricsFor.offset === s.lyricsOffset && lyricsFor.duration === duration
+    && lyricsFor.notes === notes && lyricsMade?.id === id) return lyricsMade
+  lyricsFor = { raw, offset: s.lyricsOffset, duration, notes }
   if (!raw?.trim()) { lyricsMade = null; return null }
-  const timed = isLrcFormat(raw) ? timedFromLines(parseLrc(raw), s.lyricsOffset) : pacedFromText(raw, duration)
+  const colors = notes.length ? noteColorSpans(lyricLinesOf(raw, null), notes) : null
+  const timed = isLrcFormat(raw)
+    ? timedFromLines(parseLrc(raw).map((l, i) => paintLine(l, colors?.get(i))), s.lyricsOffset)
+    : pacedFromText(raw, duration, colors)
   lyricsMade = timed.lines.length ? { id, lines: timed.lines } : null
   return lyricsMade
 }
@@ -281,6 +293,8 @@ async function era(name: string): Promise<{ name: string; about: string; cover: 
 
 const isTrack = (v: unknown): v is Track => !!v && typeof v === 'object' && typeof (v as Track).id === 'string' && typeof (v as Track).title === 'string'
 
+const isLineRequest = (v: unknown): v is LyricLineMenuRequest => !!v && typeof v === 'object' && typeof (v as LyricLineMenuRequest).rawLyrics === 'string'
+
 /** Fired on window to open WRLD's lyric share card. */
 export const SHARE_LYRICS_EVENT = 'wrld:share-lyrics'
 
@@ -298,7 +312,7 @@ export async function runDesktopCommand(cmd: string, arg: unknown): Promise<void
     case 'copy-lyrics': {
       const raw = rawLyrics(s)
       if (!raw?.trim()) break
-      const text = isLrcFormat(raw) ? parseLrc(raw).map((l) => l.text).join('\n') : stripColorTags(raw).trim()
+      const text = isLrcFormat(raw) ? parseLrc(raw).map((l) => l.text).join('\n') : raw.trim()
       // The clipboard by the app's own hand: on the desktop the main window hasn't the focus a page's copy needs.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const el = (window as any).electron
@@ -309,8 +323,18 @@ export async function runDesktopCommand(cmd: string, arg: unknown): Promise<void
       } catch { showAppToast("Couldn't copy the lyrics", { tone: 'error' }) }
       break
     }
-    // WRLD's lyric share card, opened by the tab (the widgets' stand-in for the hidden song menu's row).
-    case 'share-lyrics': window.dispatchEvent(new Event(SHARE_LYRICS_EVENT)); break
+    // From the lyrics' menu, on the line right-clicked: a note on it.
+    case 'lyric-note':
+      if (!isLineRequest(arg)) break
+      if (s.account) openLyricLineDialog('note', arg)
+      else s.setShowUserAuth(true)
+      break
+    // The share card from the line right-clicked, or WRLD's own, opened by the tab (the widgets' stand-in for the
+    // hidden song menu's row).
+    case 'share-lyrics':
+      if (isLineRequest(arg)) { openLyricLineDialog('share', arg); break }
+      window.dispatchEvent(new Event(SHARE_LYRICS_EVENT))
+      break
     case 'download-lyrics': {
       const raw = rawLyrics(s)
       const track = nowTrack(s)
@@ -459,23 +483,49 @@ export async function answerDesktopRequest(kind: string, arg: unknown): Promise<
     }
     // A widget on the desktop right-clicked: its menu, for the main process to show.
     case 'widget-menu': {
-      const { which, isClear, part } = (arg ?? {}) as { which?: string; isClear?: boolean; part?: string }
+      const { which, isClear, part, time } = (arg ?? {}) as { which?: string; isClear?: boolean; part?: string; time?: unknown }
       if (which !== 'player' && which !== 'playlist' && which !== 'clock') return null
-      return widgetMenuOf(which, 'desktop', !!isClear, part === 'lyrics' ? part : undefined)
+      return part === 'lyrics'
+        ? widgetMenuOf(which, 'desktop', !!isClear, part, lyricLineNow(typeof time === 'number' ? time : undefined))
+        : widgetMenuOf(which, 'desktop', !!isClear)
     }
     default: return null
   }
 }
 
+/** The lyric line right-clicked on the player widget: the one whose words start at `time` (a Karaoke row), else the one
+ *  being sung. Read as the menu opens, so the song moving on doesn't move it. Null over 999 FM, whose song isn't the
+ *  playing track, and without lyrics. */
+export function lyricLineNow(time?: number): LyricLineMenuRequest | null {
+  const s = useStore.getState()
+  const raw = rawLyrics(s)
+  const track = s.currentTrack
+  if (s.radioFmActive || !track || !raw?.trim()) return null
+  return {
+    x: 0, y: 0,
+    songId: userApi.trackIdToSongId(track.id),
+    title: track.title,
+    artist: track.artist,
+    imageUrl: nowTrack(s)?.cover,
+    rawLyrics: raw,
+    lineIndex: lyricIndexAt(raw, nowLyrics(s)?.lines ?? [], s.lyricsOffset, time ?? playingSeconds()),
+  }
+}
+
+/** The words of a line lyricLineNow found, for the menu's title. */
+export const lyricLineWords = (req: LyricLineMenuRequest | null | undefined): string | null =>
+  (req?.lineIndex != null && lyricLinesOf(req.rawLyrics, null)[req.lineIndex]?.trim()) || null
+
 /** A widget's right-click menu, with what's this app's to know: the playlists, whether the desktop has widgets, the
  *  lyrics there are (for the player's lyrics, `part`). */
-export function widgetMenuOf(which: WidgetWhich, where: 'desktop' | 'tab', isClear = false, part?: WidgetPart): ReturnType<typeof widgetMenu> {
+export function widgetMenuOf(which: WidgetWhich, where: 'desktop' | 'tab', isClear = false, part?: WidgetPart, line?: LyricLineMenuRequest | null): ReturnType<typeof widgetMenu> {
   const s = useStore.getState()
   const raw = rawLyrics(s)
   return widgetMenu(which, s.desktop, {
     where, isClear, part, desktopToo: desktopWindowsSupported(),
     playlists: s.playlists.map((p) => ({ id: String(p.id), name: p.name })),
     lyrics: { has: !!raw?.trim(), timed: !!raw && isLrcFormat(raw) },
+    line: line ? { req: line, note: line.songId == null || line.lineIndex == null ? null : !s.account ? 'sign-in' : userApi.canPropose(s.account) ? 'add' : null } : null,
   })
 }
 
@@ -577,7 +627,9 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       || s.eqBoost !== p.eqBoost || s.skipSilence !== p.skipSilence || s.reverbEnabled !== p.reverbEnabled || s.audioFx !== p.audioFx
       || s.lyricsScale !== p.lyricsScale || s.lyricsColorActive !== p.lyricsColorActive || s.lyricsColorInactive !== p.lyricsColorInactive) later()
   })
-  return () => { stopped = true; stopCovers(); stopClock(); unsubscribe() }
+  // Lyric notes arriving or changing recolor the words.
+  const unsubscribeNotes = subscribeSongAnnotations(later)
+  return () => { stopped = true; stopCovers(); stopClock(); unsubscribe(); unsubscribeNotes() }
 }
 
 // ---- the bridge ----

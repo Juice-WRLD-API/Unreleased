@@ -1,6 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
-  AlignLeft, ChevronLeft, ChevronRight, ChevronsDown, Clock, Crosshair, Ear, Eraser, Keyboard, MicVocal, Parentheses, Pause, Play, Plus, RotateCcw,
+  AlignLeft, ChevronLeft, ChevronRight, ChevronsDown, Clock, Crosshair, Ear, Eraser, Keyboard, LocateFixed, MicVocal, Parentheses, Pause, Play, Plus, Repeat, RotateCcw,
   WholeWord, X,
 } from 'lucide-react'
 import { formatDuration } from '../lib/format'
@@ -10,7 +10,7 @@ import { exactSeekAudio } from '../lib/exactSeekAudio'
 import { useStore } from '../store/useStore'
 import { ADLIB_OPACITY, splitAdLibs } from '../lib/lyrics'
 import {
-  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, firstTarget, hasWordTiming, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp,
+  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp,
   nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, placeAdlib, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll, stampTarget,
   stepTarget, syncProgress, targetKey, targetStart, wordAt, wordsOf, type SyncLine, type SyncMode, type SyncPass, type SyncTarget,
 } from '../lib/syncedLyrics'
@@ -141,6 +141,8 @@ const KEYS: Array<[string, string]> = [
   ['← →', 'Move the picked one earlier or later (Shift for 5×)'],
   ['Enter', 'Start the picked one at the playhead, staying on it'],
   ['R', 'Replay the last stamp, or the line or word you picked'],
+  ['Shift + R', 'Replay that whole line from its start'],
+  ['C', 'Pick the line or word being sung now'],
   ['J  L', 'Back or forward 2 seconds'],
   ['Delete', 'Take the picked one\'s time away'],
   ['A', 'Make the picked line or word an adlib (in brackets), or a lyric again'],
@@ -225,8 +227,9 @@ export default function SyncedLyricsTool({
     setStampFinished(false)
   }
   // `bg`: a background line sung over the lit line (or still over the next
-  // one), lit beside it with a chip of its own.
-  const [lit, setLit] = useState({ line: -1, word: -1, bg: -1, bgWord: -1 })
+  // one), lit beside it with a chip of its own. `held`: lines above still being
+  // sung as the lit one came in, each "line.word", lit the same way.
+  const [lit, setLit] = useState(NOTHING_LIT)
   const [follow, setFollow] = useState(true)
   const [step, setStep] = useState(() => {
     const saved = ls.get<number>(STEP_KEY)
@@ -288,7 +291,7 @@ export default function SyncedLyricsTool({
   // Every frame the clock and the scrubber are written straight to the DOM;
   // a re-render only happens when the lit line or word changes.
   useEffect(() => {
-    if (!clock.ready) { setLit({ line: -1, word: -1, bg: -1, bgWord: -1 }); return }
+    if (!clock.ready) { setLit(NOTHING_LIT); return }
     let raf = 0
     let lastDur = -1
     let lastText = ''
@@ -308,7 +311,8 @@ export default function SyncedLyricsTool({
       const word = line >= 0 && words ? wordAt(ls_[line], t) : -1
       const bg = line >= 0 ? backgroundAt(ls_, t, under, line) : -1
       const bgWord = bg >= 0 && words ? wordAt(ls_[bg], t) : -1
-      setLit((p) => (p.line === line && p.word === word && p.bg === bg && p.bgWord === bgWord ? p : { line, word, bg, bgWord }))
+      const held = heldAt(ls_, t, under, line).map((i) => `${i}.${words ? wordAt(ls_[i], t) : -1}`).join(' ')
+      setLit((p) => (p.line === line && p.word === word && p.bg === bg && p.bgWord === bgWord && p.held === held ? p : { line, word, bg, bgWord, held }))
       raf = requestAnimationFrame(tick)
     }
     raf = requestAnimationFrame(tick)
@@ -339,6 +343,20 @@ export default function SyncedLyricsTool({
     if (!clock.ready || s === null) return
     clock.seek(s)
     clock.setPlaying(true)
+  }
+  // The whole line R's word is in, or the one being sung when R has nothing to play.
+  const hearLine = (): void => {
+    const line = replayTarget?.line ?? lit.line
+    if (line >= 0) hear({ line, word: null })
+  }
+  // Picks what's being sung, without moving the song. On the adlibs pass, the adlib over the line if there is one.
+  const pickPlaying = (): void => {
+    const bg = syncPass === 'adlibs' && lit.bg >= 0
+    const line = bg ? lit.bg : lit.line
+    if (!clock.ready || line < 0 || !lines[line]) return
+    setSel({ line, word: mode === 'words' ? Math.max(bg ? lit.bgWord : lit.word, 0) : null })
+    setFollow(true)
+    centre(line, false)
   }
   const pick = (t: SyncTarget, listen = true): void => {
     if (readOnly) {
@@ -520,9 +538,20 @@ export default function SyncedLyricsTool({
         stamp(false)
         break
       case 'r': case 'R': case 'x': case 'X':
+        if (e.shiftKey) {
+          if (!replayTarget && lit.line < 0) return
+          claim()
+          hearLine()
+          break
+        }
         if (!replayTarget) return
         claim()
         hear(replayTarget)
+        break
+      case 'c': case 'C':
+        if (lit.line < 0) return
+        claim()
+        pickPlaying()
         break
       case 'j': case 'J': case 'l': case 'L':
         claim()
@@ -575,6 +604,8 @@ export default function SyncedLyricsTool({
   const litLine = lines[lit.line] && !lines[lit.line].hidden ? lit.line : -1
   // A background line can stay lit past its own lead, while its words are sung.
   const litBg = litLine >= 0 && background.has(lit.bg) && lines[lit.bg] && !lines[lit.bg].hidden ? lit.bg : -1
+  const heldWords = new Map(lit.held ? lit.held.split(' ').map((h) => h.split('.').map(Number) as [number, number]) : [])
+  const hearableLine = replayTarget?.line ?? litLine
   const litStart = litLine >= 0 ? lineStart(lines[litLine]) : null
   const started = litLine >= 0
   const selStart = sel ? targetStart(lines, sel) : null
@@ -702,7 +733,7 @@ export default function SyncedLyricsTool({
           )}
           {lines.map((l, i) => {
             if (l.hidden) return null
-            const now = i === litLine || i === litBg
+            const now = i === litLine || i === litBg || heldWords.has(i)
             const selCode = sel?.line === i ? sel.word ?? -1 : NONE
             const cursorCode = !sel && cursor?.line === i ? cursor.word ?? -1 : NONE
             return (
@@ -714,7 +745,7 @@ export default function SyncedLyricsTool({
                 now={now}
                 past={started && !now && (lineStart(l) ?? Infinity) < (litStart ?? -Infinity)}
                 started={started}
-                litWord={i === litLine ? lit.word : i === litBg ? lit.bgWord : -1}
+                litWord={i === litLine ? lit.word : i === litBg ? lit.bgWord : heldWords.get(i) ?? -1}
                 under={background.has(i)}
                 pass={syncPass}
                 sel={selCode}
@@ -831,12 +862,25 @@ export default function SyncedLyricsTool({
               ms
             </label>
             <span className="flex-1" />
+            <button onClick={pickPlaying} disabled={!clock.ready || litLine < 0} title={`Pick the ${mode === 'words' ? 'word' : 'line'} being sung now (C)`} className={SMALL_BTN}>
+              <LocateFixed size={13} /> Playing now
+            </button>
             <button onClick={() => stamp(false)} disabled={!clock.ready || !sel} title="Start it where the song is now (Enter)" className={SMALL_BTN}>
               <Crosshair size={13} /> To playhead
             </button>
             <button onClick={() => { if (replayTarget) hear(replayTarget) }} disabled={!clock.ready || replayStart === null} title="Replay the last stamp or your pick (R)" className={SMALL_BTN}>
               <Ear size={13} /> Hear it
             </button>
+            {mode === 'words' && (
+              <button
+                onClick={hearLine}
+                disabled={!clock.ready || !lines[hearableLine] || lineStart(lines[hearableLine]) === null}
+                title="Replay the whole line from its start (Shift+R)"
+                className={SMALL_BTN}
+              >
+                <Repeat size={13} /> Hear line
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -904,6 +948,7 @@ export default function SyncedLyricsTool({
 }
 
 const NONE = -2
+const NOTHING_LIT = { line: -1, word: -1, bg: -1, bgWord: -1, held: '' }
 
 /** A step back: the lines as they were, with the shift-all counter and the pick. */
 interface Snapshot { lines: SyncLine[]; shifted: number; sel: SyncTarget | null }

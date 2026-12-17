@@ -1,15 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Clock, Loader2, LogIn, MessageSquareQuote, Pencil, ThumbsUp, Trash2, X } from 'lucide-react'
+import { Clock, Loader2, LogIn, MessageSquareQuote, Palette, Pencil, ThumbsUp, Trash2, X } from 'lucide-react'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { canPropose, isTrusted } from '../lib/userApi'
-import { ANNOTATION_MAX_CHARS, ANNOTATION_MAX_SPAN, type LyricAnnotation } from '../lib/annotationsApi'
-import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
+import {
+  ANNOTATION_MAX_CHARS, ANNOTATION_MAX_COLORS, ANNOTATION_MAX_SPAN, type AnnotationColor, type LyricAnnotation,
+} from '../lib/annotationsApi'
+import { cleanLyricLine, lyricLinesOf, noteColorSpans, placeAnnotations } from '../lib/annotationAnchors'
+import { LYRIC_COLORS, colorOfWord, colorsFromSpans } from '../lib/lyricColors'
+import { lyricRuns } from '../lib/lyrics'
+import { LyricRunsText } from './WordLyricLine'
 import { commentAge } from '../lib/songCommentsApi'
 import { showAppToast } from '../lib/appToast'
 import { lyricLineOfTarget, openLyricLineMenu } from '../lib/lyricLineMenu'
 import {
-  removeAnnotation, saveAnnotation, toggleAnnotationVote, useSongAnnotations, writeAnnotation,
+  removeAnnotation, saveAnnotation, showsAsNote, toggleAnnotationVote, useSongAnnotations, writeAnnotation,
 } from '../hooks/useSongAnnotations'
 import { PersonAvatar } from './PlaylistCollaborators'
 import Markdown from './Markdown'
@@ -188,10 +193,12 @@ export function AnnotationCard({ note, onGone }: { note: LyricAnnotation; onGone
   if (editing) {
     return (
       <AnnotationForm
+        lines={note.anchor_text.split('\n')}
         initial={note.body}
+        initialColors={note.colors}
         submitLabel={isTrusted(account) ? 'Save' : 'Save and send for review'}
         onCancel={() => setEditing(false)}
-        onSubmit={async (body) => { await saveAnnotation(note, body); setEditing(false) }}
+        onSubmit={async (body, colors) => { await saveAnnotation(note, { body, colors }); setEditing(false) }}
       />
     )
   }
@@ -199,7 +206,13 @@ export function AnnotationCard({ note, onGone }: { note: LyricAnnotation; onGone
   return (
     <div className={note.status === 'approved' ? '' : 'opacity-90'}>
       <StatusLine note={note} />
-      <div className="text-sm"><Markdown>{note.body}</Markdown></div>
+      {note.colors?.length ? (
+        <div className="mb-1.5">
+          <p className="text-[11px] text-text-muted mb-1">{note.body ? 'Colors words:' : 'Only colors words:'}</p>
+          <NoteColorPreview note={note} />
+        </div>
+      ) : null}
+      {note.body && <div className="text-sm"><Markdown>{note.body}</Markdown></div>}
       <div className="flex items-center gap-2 mt-2">
         {note.author && <PersonAvatar person={note.author} size={18} />}
         <span className="text-[11px] text-text-muted truncate min-w-0 flex-1">
@@ -233,23 +246,152 @@ export function AnnotationCard({ note, onGone }: { note: LyricAnnotation; onGone
 
 // ── Form ─────────────────────────────────────────────────────────────────────
 
-export function AnnotationForm({ initial = '', quote, submitLabel, onSubmit, onCancel }: {
+/** A note's colors by word: `${line}:${word}` (word = its index among the line's words) -> color. */
+type WordPaint = Map<string, string>
+
+const wordsOf = (line: string): { text: string; from: number; to: number }[] =>
+  [...cleanLyricLine(line).matchAll(/\S+/g)].map((m) => ({ text: m[0], from: m.index ?? 0, to: (m.index ?? 0) + m[0].length }))
+
+/** The word paint a note's stored colors give: a word takes the color on its first letter. */
+function paintFromColors(lines: string[], colors: readonly AnnotationColor[] | undefined): WordPaint {
+  const paint: WordPaint = new Map()
+  lines.forEach((line, li) => {
+    const text = cleanLyricLine(line)
+    const own = (colors ?? []).filter((c) => c.line === li)
+    if (!own.length) return
+    const chars = colorsFromSpans(own, text.length)
+    wordsOf(line).forEach((w, wi) => {
+      const c = colorOfWord(w.text, chars, w.from)
+      if (c) paint.set(`${li}:${wi}`, c)
+    })
+  })
+  return paint
+}
+
+/** Word paint as the colors the server stores: neighbouring words of one color become one stretch, the space too. */
+function colorsFromPaint(lines: string[], paint: WordPaint): AnnotationColor[] {
+  const out: AnnotationColor[] = []
+  lines.forEach((line, li) => {
+    wordsOf(line).forEach((w, wi) => {
+      const color = paint.get(`${li}:${wi}`)
+      if (!color) return
+      const last = out[out.length - 1]
+      if (last && last.line === li && last.color === color && last.to === w.from - 1) last.to = w.to
+      else out.push({ line: li, from: w.from, to: w.to, color })
+    })
+  })
+  return out
+}
+
+const sameColors = (a: readonly AnnotationColor[], b: readonly AnnotationColor[]): boolean =>
+  a.length === b.length && a.every((c, i) => c.line === b[i].line && c.from === b[i].from && c.to === b[i].to && c.color === b[i].color)
+
+const SWATCHES = Object.entries(LYRIC_COLORS)
+
+/** Pick a color, then tap words to paint them in it (tap again to clear). */
+function WordPainter({ lines, paint, onPaint }: { lines: string[]; paint: WordPaint; onPaint: (next: WordPaint) => void }): JSX.Element {
+  const [brush, setBrush] = useState(() => [...paint.values()][0] ?? LYRIC_COLORS.yellow)
+  const tap = (key: string): void => {
+    const next = new Map(paint)
+    if (next.get(key) === brush) next.delete(key)
+    else next.set(key, brush)
+    onPaint(next)
+  }
+  const keys = lines.flatMap((line, li) => wordsOf(line).map((_, wi) => `${li}:${wi}`))
+  const allBrush = keys.length > 0 && keys.every((k) => paint.get(k) === brush)
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-1.5 flex-wrap">
+        {SWATCHES.map(([name, hex]) => (
+          <button
+            key={name}
+            type="button"
+            title={name}
+            aria-label={`Color: ${name}`}
+            onClick={() => setBrush(hex)}
+            className={`w-5 h-5 rounded-full transition-transform ${brush === hex ? 'ring-2 ring-offset-2 ring-offset-transparent ring-text-primary scale-110' : 'hover:scale-110'}`}
+            style={{ background: hex }}
+          />
+        ))}
+        <button
+          type="button"
+          onClick={() => {
+            const next = new Map(paint)
+            for (const k of keys) { if (allBrush) next.delete(k); else next.set(k, brush) }
+            onPaint(next)
+          }}
+          className="ml-auto h-6 px-2 rounded-full text-[11px] font-semibold bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-text-secondary"
+        >
+          {allBrush ? 'Clear all' : 'Every word'}
+        </button>
+      </div>
+      <div className="rounded-xl bg-[var(--fill)] px-3 py-2 space-y-1 text-sm leading-relaxed select-none">
+        {lines.map((line, li) => (
+          <p key={li}>
+            {wordsOf(line).map((w, wi) => {
+              const key = `${li}:${wi}`
+              const color = paint.get(key)
+              return (
+                <span key={wi}>
+                  {wi > 0 && ' '}
+                  <button
+                    type="button"
+                    onClick={() => tap(key)}
+                    className={`rounded px-0.5 -mx-0.5 font-semibold transition-colors ${color ? '' : 'text-text-secondary hover:text-text-primary'} hover:bg-[var(--fill-strong)]`}
+                    style={color ? { color } : undefined}
+                  >
+                    {w.text}
+                  </button>
+                </span>
+              )
+            })}
+          </p>
+        ))}
+      </div>
+      <p className="text-[11px] text-text-muted">Pick a color, then tap words. Tap a word again to clear it.</p>
+    </div>
+  )
+}
+
+/** A note's colored words, as the lyrics will show them. */
+export function NoteColorPreview({ note }: { note: Pick<LyricAnnotation, 'anchor_text' | 'colors'> }): JSX.Element | null {
+  if (!note.colors?.length) return null
+  const lines = note.anchor_text.split('\n')
+  return (
+    <div className="text-xs italic space-y-0.5 border-l-2 border-[var(--border)] pl-2.5">
+      {lines.map((line, li) => {
+        const own = note.colors!.filter((c) => c.line === li)
+        if (!own.length) return null
+        return <p key={li} className="text-text-muted"><LyricRunsText runs={lyricRuns(line, own)} /></p>
+      })}
+    </div>
+  )
+}
+
+export function AnnotationForm({ lines, initial = '', initialColors, quote, submitLabel, onSubmit, onCancel }: {
+  /** The note's lines, for coloring words. */
+  lines: string[]
   initial?: string
+  initialColors?: AnnotationColor[]
   quote?: string
   submitLabel: string
-  onSubmit: (body: string) => Promise<void>
+  onSubmit: (body: string, colors: AnnotationColor[]) => Promise<void>
   onCancel: () => void
 }): JSX.Element {
   const [body, setBody] = useState(initial)
   const [busy, setBusy] = useState(false)
+  const [paint, setPaint] = useState<WordPaint>(() => paintFromColors(lines, initialColors))
+  const [coloring, setColoring] = useState(() => !!initialColors?.length)
+  const colors = useMemo(() => colorsFromPaint(lines, paint), [lines, paint])
   const left = ANNOTATION_MAX_CHARS - body.length
-  const ready = body.trim().length > 0 && left >= 0 && body.trim() !== initial.trim()
+  const changed = body.trim() !== initial.trim() || !sameColors(colors, initialColors ?? [])
+  const ready = (body.trim().length > 0 || colors.length > 0) && left >= 0 && colors.length <= ANNOTATION_MAX_COLORS && changed
 
   const submit = async (): Promise<void> => {
     if (!ready || busy) return
     setBusy(true)
     try {
-      await onSubmit(body.trim())
+      await onSubmit(body.trim(), colors)
     } catch (err) {
       showAppToast(err instanceof Error ? err.message : 'Could not save the note.', { tone: 'error' })
       setBusy(false)
@@ -258,21 +400,35 @@ export function AnnotationForm({ initial = '', quote, submitLabel, onSubmit, onC
 
   return (
     <div className="space-y-2">
-      {quote && <p className="text-xs text-text-muted italic whitespace-pre-line border-l-2 border-accent/50 pl-2.5">{quote}</p>}
+      {quote && !coloring && <p className="text-xs text-text-muted italic whitespace-pre-line border-l-2 border-accent/50 pl-2.5">{quote}</p>}
+      {coloring && <WordPainter lines={lines} paint={paint} onPaint={setPaint} />}
       <textarea
-        autoFocus
+        autoFocus={!coloring}
         value={body}
         onChange={(e) => setBody(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit() }
           if (e.key === 'Escape') { e.stopPropagation(); onCancel() }
         }}
-        rows={4}
-        placeholder="What does it mean, or what does it reference? **bold**, *italic* and links work."
+        rows={coloring ? 2 : 4}
+        placeholder={coloring
+          ? 'Say why, if you like (optional when you color words).'
+          : 'What does it mean, or what does it reference? **bold**, *italic* and links work.'}
         className="w-full resize-y rounded-xl bg-[var(--fill)] px-3 py-2 text-sm text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/50"
       />
       <div className="flex items-center gap-2">
-        <span className={`text-[11px] flex-1 ${left < 0 ? 'text-red-400' : 'text-text-muted'}`}>{left < 200 ? `${left} left` : ''}</span>
+        {!coloring && (
+          <button
+            type="button"
+            onClick={() => setColoring(true)}
+            className="h-8 px-3 rounded-full text-xs font-semibold text-text-secondary hover:bg-[var(--fill)] flex items-center gap-1.5"
+          >
+            <Palette size={12} /> Color words
+          </button>
+        )}
+        <span className={`text-[11px] flex-1 ${left < 0 || colors.length > ANNOTATION_MAX_COLORS ? 'text-red-400' : 'text-text-muted'}`}>
+          {colors.length > ANNOTATION_MAX_COLORS ? `At most ${ANNOTATION_MAX_COLORS} colored stretches.` : left < 200 ? `${left} left` : ''}
+        </span>
         <button onClick={onCancel} className="h-8 px-3 rounded-full text-xs font-semibold text-text-secondary hover:bg-[var(--fill)]">Cancel</button>
         <button
           onClick={() => void submit()}
@@ -305,7 +461,8 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
   const account = useStore((s) => s.account)
   const { notes } = useSongAnnotations(songId)
   const lines = useMemo(() => lyricLinesOf(lyrics, syncedLyrics), [lyrics, syncedLyrics])
-  const placed = useMemo(() => placeAnnotations(lines, notes), [lines, notes])
+  const placed = useMemo(() => placeAnnotations(lines, notes.filter(showsAsNote)), [lines, notes])
+  const colors = useMemo(() => noteColorSpans(lines, notes), [lines, notes])
   const [open, setOpen] = useState<{ notes: LyricAnnotation[]; rect: DOMRect } | null>(null)
   const [picking, setPicking] = useState(false)
   const [sel, setSel] = useState<{ from: number; to: number } | null>(null)
@@ -343,7 +500,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
         <p className="flex-1 min-w-0 text-[11px] text-text-muted select-none">
           {picking
             ? !sel
-              ? 'Tap the line you want to explain.'
+              ? 'Tap the line you want to explain or color.'
               : writing ? '' : `${selected.length} of up to ${ANNOTATION_MAX_SPAN} lines picked. Tap another line to extend.`
             : marked > 0 ? `${marked} ${marked === 1 ? 'note' : 'notes'}. Tap an underlined line to read.` : ''}
         </p>
@@ -399,7 +556,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
               }}
               className={`rounded-md px-1.5 -mx-1.5 transition-colors ${isSel ? 'bg-accent/20 text-text-primary' : covering ? 'text-text-primary cursor-pointer hover:bg-[var(--fill)]' : 'text-text-secondary'} ${picking && !writing ? 'cursor-pointer hover:bg-[var(--fill)]' : ''}`}
             >
-              <span style={annotatedLineStyle(covering)}>{text}</span>
+              <span style={annotatedLineStyle(covering)}><LyricRunsText runs={lyricRuns(text, colors?.get(i))} /></span>
               {starting && !picking && (
                 <AnnotationMarker notes={starting} onOpen={(rect) => setOpen({ notes: starting, rect })} size={11} />
               )}
@@ -420,18 +577,19 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
         <div className="sticky bottom-0 sticky-dock mt-3 pt-3 pb-1 border-t border-[var(--border)] glass-bar">
           {writing ? (
             <AnnotationForm
+              lines={selected}
               quote={selected.join('\n')}
               submitLabel={trusted ? 'Post' : 'Send for review'}
               onCancel={() => setWriting(false)}
-              onSubmit={async (body) => {
-                const made = await writeAnnotation(songId, selected, sel.from, body)
+              onSubmit={async (body, colors) => {
+                const made = await writeAnnotation(songId, selected, sel.from, body, colors)
                 showAppToast(made.status === 'approved' ? 'Note posted.' : 'Sent for review. Only you can see it until it\'s approved.', { tone: 'info' })
                 stopPicking()
               }}
             />
           ) : (
             <button onClick={() => setWriting(true)} className="w-full h-9 rounded-full bg-accent text-black text-xs font-bold">
-              Write a note on {selected.length === 1 ? 'this line' : `these ${selected.length} lines`}
+              Write a note or color words on {selected.length === 1 ? 'this line' : `these ${selected.length} lines`}
             </button>
           )}
         </div>

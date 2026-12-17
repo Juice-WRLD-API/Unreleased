@@ -25,7 +25,7 @@
 // that pass taps them, the lyrics pass skips them, but they keep the line's
 // order, since the players light a line's words one after another.
 import type { LyricsSegment } from './lyricsGenApi'
-import { bracketedWords, isBackgroundText, leadLineEnd } from './lyricBackground'
+import { bracketedWords, isBackgroundText, leadLineEnd, sungPastNext } from './lyricBackground'
 
 export interface SyncWord { text: string; start: number | null; estimated?: boolean }
 
@@ -221,6 +221,26 @@ export function lineAt(lines: SyncLine[], t: number, skip?: { has: (line: number
     if (s !== null && s <= t && s >= best) { best = s; lit = i }
   })
   return lit
+}
+
+/** Lines still being sung at `t` though `lead`, a later one, has come in over
+ *  them: the players keep these lit too, by the same rule (sungPastNext).
+ *  Background lines have backgroundAt. */
+export function heldAt(lines: SyncLine[], t: number, background: { has: (line: number) => boolean }, lead: number): number[] {
+  const out: number[] = []
+  let next: number | null = null
+  for (let i = lead; i >= 0; i--) {
+    const l = lines[i]
+    const s = visible(l) && !background.has(i) ? lineStart(l) : null
+    if (s === null) continue
+    const last = l.words?.map((w) => w.start !== null).lastIndexOf(true) ?? -1
+    if (next !== null && last >= 0 && s <= t) {
+      const end = sungPastNext(l.words![last].start!, l.words!.length - last, l.end, next)
+      if (end !== null && end > t) out.unshift(i)
+    }
+    next = s
+  }
+  return out
 }
 
 /** Until when a background line counts as sung: the same rule as its lead's

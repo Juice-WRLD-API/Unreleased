@@ -2,8 +2,9 @@ import { useStore } from '../../store/useStore'
 import { getSongById, type JWApiSong } from '../juicewrldApi'
 import {
   deleteAnnotation, editAnnotation, getAnnotation, getPendingAnnotations, getSongAnnotations, postAnnotation,
-  reviewAnnotation, setAnnotationVoted, ANNOTATION_MAX_SPAN, type LyricAnnotation,
+  reviewAnnotation, setAnnotationVoted, ANNOTATION_MAX_SPAN, type AnnotationColor, type LyricAnnotation,
 } from '../annotationsApi'
+import { LYRIC_COLORS, lyricColorOf } from '../lyricColors'
 import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../annotationAnchors'
 import { commentAge } from '../songCommentsApi'
 import { loadSongAnnotations } from '../../hooks/useSongAnnotations'
@@ -20,18 +21,67 @@ const ANNOTATIONS_USAGE = [
   'annotations [<song>] [--lines] [--json]   notes on a song\'s lyrics (the playing song by default); --lines numbers every lyric line',
 ].join('\n  ')
 
-const ANNOTATE_USAGE = 'annotate [<song>] <line#> [--span n] -- <text>   note on a line (and the n-1 after it); the playing song if none is named'
+const ANNOTATE_USAGE = [
+  'annotate [<song>] <line#> [--span n] [--color <c> [--words "<words>"]] [-- <text>]',
+  '    note on a line (and the n-1 after it), the playing song if none is named; --color colors --words (or every word),',
+  `    text optional then. Colors: ${Object.keys(LYRIC_COLORS).join(', ')} or #hex`,
+].join('\n  ')
 
 const ANNOTATION_USAGE = [
   'annotation show <id> [--json]',
   'annotation edit <id> <text>          your own; an untrusted edit goes back to review',
+  'annotation color <id> <c>|none ["<words>"]   color words of your note (all its words without <words>); none clears',
   'annotation rm <id> [-y]              yours, or anyone\'s as a trusted account',
   'annotation vote <id> · annotation unvote <id>',
   'annotation pending [--page N] [--json]   the review queue (trusted accounts)',
   'annotation review <id> approve|reject [<note>]',
 ].join('\n  ')
 
-const SUBS = ['show', 'edit', 'rm', 'delete', 'vote', 'unvote', 'pending', 'review']
+const SUBS = ['show', 'edit', 'color', 'rm', 'delete', 'vote', 'unvote', 'pending', 'review']
+
+/** Where `words` are in a note's lines (each as cleanLyricLine gives it), case ignored: every match, or every word
+ *  when `words` is empty. `color` null gives the stretches to clear. */
+function wordStretches(lines: string[], words: string, color: string): AnnotationColor[] {
+  const out: AnnotationColor[] = []
+  const want = cleanLyricLine(words).toLowerCase()
+  lines.forEach((line, li) => {
+    const text = cleanLyricLine(line)
+    if (!want) {
+      if (text) out.push({ line: li, from: 0, to: text.length, color })
+      return
+    }
+    const lower = text.toLowerCase()
+    for (let at = lower.indexOf(want); at >= 0; at = lower.indexOf(want, at + want.length)) {
+      out.push({ line: li, from: at, to: at + want.length, color })
+    }
+  })
+  return out
+}
+
+/** `colors` with `add` laid over them: whatever `add` covers takes its color (or none, for `clear`). */
+function layColors(lines: string[], colors: readonly AnnotationColor[], add: readonly AnnotationColor[], clear = false): AnnotationColor[] {
+  const out: AnnotationColor[] = []
+  lines.forEach((line, li) => {
+    const text = cleanLyricLine(line)
+    const chars = new Array<string | undefined>(text.length).fill(undefined)
+    for (const c of colors) if (c.line === li) chars.fill(c.color, c.from, Math.min(c.to, text.length))
+    for (const c of add) if (c.line === li) chars.fill(clear ? undefined : c.color, c.from, Math.min(c.to, text.length))
+    for (let i = 0; i < chars.length; i++) {
+      const c = chars[i]
+      if (!c) continue
+      const last = out[out.length - 1]
+      if (last && last.line === li && last.color === c && last.to === i) last.to = i + 1
+      else out.push({ line: li, from: i, to: i + 1, color: c })
+    }
+  })
+  return out
+}
+
+function colorsText(a: LyricAnnotation): string {
+  const lines = a.anchor_text.split('\n')
+  const named = new Map(Object.entries(LYRIC_COLORS).map(([n, hex]) => [hex, n]))
+  return (a.colors ?? []).map((c) => `${named.get(c.color) ?? c.color} "${cleanLyricLine(lines[c.line] ?? '').slice(c.from, c.to)}"`).join(', ')
+}
 
 async function songFor(arg: string): Promise<JWApiSong> {
   if (arg) return songFromArg(arg)
@@ -51,7 +101,8 @@ function printNote(ctx: TermCtx, a: LyricAnnotation, where: string): void {
   const who = a.author ? profileLink(a.author.id, a.author.display_name) : 'someone'
   ctx.print(`#${a.id}  ${where} · ${who} · ${commentAge(a.created_at)}${a.edited_at ? ' · edited' : ''} · ▲${a.upvotes}${a.voted ? ' (you)' : ''}${statusTag(a)}`, 'plain')
   for (const l of a.anchor_text.split('\n')) ctx.print(`    > ${l}`, 'dim')
-  for (const l of a.body.split('\n')) ctx.print(`    ${l}`, 'plain')
+  if (a.colors?.length) ctx.print(`    colors: ${colorsText(a)}`, 'plain')
+  if (a.body) for (const l of a.body.split('\n')) ctx.print(`    ${l}`, 'plain')
 }
 
 function refresh(songId: number): void {
@@ -101,9 +152,11 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
     run: async (args, ctx) => {
       if (!useStore.getState().account) fail('sign in first (login)')
       const at = args.indexOf(' -- ')
-      if (at < 0) fail(`usage: ${ANNOTATE_USAGE}`)
-      const text = args.slice(at + 4).trim() || fail('write the note after --')
-      const { rest, value } = parseArgs(args.slice(0, at), ['span'])
+      const text = at < 0 ? '' : args.slice(at + 4).trim()
+      const { rest, value } = parseArgs(at < 0 ? args : args.slice(0, at), ['span', 'color', 'words'])
+      const color = value.has('color') ? lyricColorOf(value.get('color') ?? '') ?? fail(`unknown color: ${value.get('color')}`) : null
+      if (!text && !color) fail(`write the note after --, or give --color\n  ${ANNOTATE_USAGE}`)
+      if (value.has('words') && !color) fail('--words needs --color')
       const lineWord = rest.pop()
       const lineNo = idArg(lineWord, 'annotate [<song>] <line#> -- <text>')
       const span = value.has('span') ? idArg(value.get('span'), 'annotate <line#> --span n -- <text>') : 1
@@ -120,7 +173,9 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
         if (l) picked.push(l)
       }
       if (picked.length < span) fail(`only ${picked.length} line${picked.length === 1 ? '' : 's'} left from line ${lineNo}`)
-      const made = await postAnnotation(song.id, picked, start, text)
+      const colors = color ? wordStretches(picked, value.get('words') ?? '', color) : []
+      if (color && !colors.length) fail(`"${value.get('words')}" isn't in ${picked.length === 1 ? 'that line' : 'those lines'}`)
+      const made = await postAnnotation(song.id, picked, start, text, colors)
       refresh(song.id)
       ctx.print(`#${made.id} ${made.status === 'approved' ? 'posted' : 'sent for review'} on ${song.name}`, 'ok')
     },
@@ -168,9 +223,27 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
 
       if (sub === 'edit') {
         if (!after) fail('usage: annotation edit <id> <text>')
-        const a = await editAnnotation(id, after)
+        const a = await editAnnotation(id, { body: after })
         refresh(a.song_id)
         ctx.print(`#${a.id} saved${a.status === 'pending' ? ' · back in review' : ''}`, 'ok')
+        return
+      }
+
+      if (sub === 'color') {
+        const cm = /^(\S+)\s*([\s\S]*)$/.exec(after)
+        if (!cm) fail('usage: annotation color <id> <color>|none ["<words>"]')
+        const words = cm![2].trim().replace(/^"([\s\S]*)"$/, '$1')
+        const clear = cm![1].toLowerCase() === 'none'
+        const color = clear ? '' : lyricColorOf(cm![1]) ?? fail(`unknown color: ${cm![1]}`)
+        const note = await getAnnotation(id, ctx.signal)
+        if (!note.is_mine) fail('you can only color your own notes')
+        const lines = note.anchor_text.split('\n')
+        const add = wordStretches(lines, words, color as string)
+        if (!add.length) fail(`"${words}" isn't in that note's lines`)
+        const colors = clear && !words ? [] : layColors(lines, note.colors ?? [], add, clear)
+        const a = await editAnnotation(id, { colors })
+        refresh(a.song_id)
+        ctx.print(`#${a.id} ${colors.length ? `colors: ${colorsText(a)}` : 'colors cleared'}${a.status === 'pending' ? ' · back in review' : ''}`, 'ok')
         return
       }
 

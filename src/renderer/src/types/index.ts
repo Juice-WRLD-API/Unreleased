@@ -164,7 +164,7 @@ export interface SyncedLyricWord {
   text: string
   start: number // seconds
   end: number
-  /** From a color tag in the lyrics (lib/lyricColors.ts). */
+  /** From a lyric note's colors (paintLine in lib/lyricColors.ts). */
   color?: string
 }
 
@@ -180,8 +180,11 @@ export interface SyncedLyricLine {
   background?: true
   /** This line's background lines: indexes into the same list. */
   backing?: number[]
-  /** Stretches of `text` drawn in a color, from color tags in the lyrics
-   *  (lib/lyricColors.ts), which are left out of `text`. */
+  /** Set when this line is still being sung as the next one starts: when it
+   *  ends (seconds). Both are lit until then (lib/lyrics.ts getHeldLines). */
+  heldUntil?: number
+  /** Stretches of `text` drawn in a color, from lyric notes (paintLine in
+   *  lib/lyricColors.ts). parseLrc never sets it. */
   colors?: { from: number; to: number; color: string }[]
 }
 

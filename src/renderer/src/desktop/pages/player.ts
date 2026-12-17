@@ -756,6 +756,15 @@ function onLyrics(x: number, y: number): boolean {
   return false
 }
 
+/** When the line at this point starts: Karaoke's rows say; the other styles only have the one being sung. */
+function lyricTimeAt(x: number, y: number): number | undefined {
+  for (const el of lyricHost.querySelectorAll<HTMLElement>('[data-lyric-time]')) {
+    const r = el.getBoundingClientRect()
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return Number(el.dataset.lyricTime)
+  }
+  return undefined
+}
+
 // ---- the cards ----
 
 const cards = new CardStack($('#stage'))
@@ -916,7 +925,7 @@ seeThrough((x, y) => {
 // The bar's and the capsule's empty glass, and the cards, move the player.
 dragToMove((target) => !!target.closest('.bar-glass, .strip-texts, #mini, .dk-card, #empty') && !target.closest('button, input, .progress'))
 // The lyrics have their own menu.
-menuOnRightClick((x, y) => (onLyrics(x, y) ? 'lyrics' : null))
+menuOnRightClick((x, y) => (onLyrics(x, y) ? 'lyrics' : null), lyricTimeAt)
 
 const bar = new Bar($('#bar'))
 const miniBar = new MiniBar($('#mini'))

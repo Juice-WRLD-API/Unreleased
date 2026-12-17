@@ -27,6 +27,8 @@ function controls(mode, text) {
     ...model.exports, mode, lines: model.exports.linesFromPlain(text),
     sel: null, lastStamped: null, stampFinished: false, readOnly: false, syncPass: undefined,
     time: 1.38, seeks: [], toggles: [],
+    lit: { line: -1, word: -1, bg: -1, bgWord: -1 }, follow: false, centred: [],
+    setFollow: on => { state.follow = on }, centre: line => state.centred.push(line),
     keyOwners: ['tool'], me: { current: 'tool' }, keyHandler: {},
     isTyping: () => false, flashOn: () => {}, useRef: current => ({ current }), showAppToast: () => {},
     history: { current: { undo: [], redo: [], group: null, at: 0 } }, expectedLrc: { current: '' },
@@ -80,6 +82,53 @@ for (const mode of ['lines', 'words']) {
     assert.equal(state.lines[0].start, 5)
   })
 }
+
+test('Shift+R replays the whole line of the last stamp, and tapping carries on', () => {
+  const { state, key } = controls('words', 'One two three\nFour')
+  for (const t of [1, 2, 3]) { state.time = t; key(' ') }
+  key('R', { shiftKey: true })
+  assert.equal(state.seeks.at(-1), 1)
+  // Caps Lock types a capital too, but only Shift means the line.
+  key('R')
+  assert.equal(state.seeks.at(-1), 3)
+  assert.deepEqual({ ...state.sel }, { line: 1, word: 0 })
+})
+
+test('Shift+R with nothing picked replays the line being sung', () => {
+  const { state, key } = controls('words', 'One two')
+  key('R', { shiftKey: true })
+  assert.equal(state.seeks.length, 0)
+  state.time = 2
+  key(' ')
+  key('Escape')
+  state.lit = { line: 0, word: 0, bg: -1, bgWord: -1 }
+  key('R', { shiftKey: true })
+  assert.equal(state.seeks.at(-1), 2)
+})
+
+test('C picks what is being sung without seeking', () => {
+  const { state, key, pick } = controls('words', 'One two three\n(yeah yeah)')
+  pick({ line: 1, word: 0 })
+  key('c')
+  assert.deepEqual({ ...state.sel }, { line: 1, word: 0 })
+  state.lit = { line: 0, word: 2, bg: 1, bgWord: 1 }
+  key('c')
+  assert.deepEqual({ ...state.sel }, { line: 0, word: 2 })
+  assert.equal(state.follow, true)
+  assert.deepEqual(state.centred, [0])
+  state.syncPass = 'adlibs'
+  key('c')
+  assert.deepEqual({ ...state.sel }, { line: 1, word: 1 })
+  assert.equal(state.seeks.length, 0)
+  // Copying still works.
+  state.sel = null
+  key('c', { ctrlKey: true })
+  assert.equal(state.sel, null)
+  const inLines = controls('lines', 'One two three')
+  inLines.state.lit = { line: 0, word: -1, bg: -1, bgWord: -1 }
+  inLines.key('c')
+  assert.deepEqual({ ...inLines.state.sel }, { line: 0, word: null })
+})
 
 test('held Space does not stamp or repeatedly toggle playback', () => {
   const { state, key } = controls('lines', 'First\nSecond')

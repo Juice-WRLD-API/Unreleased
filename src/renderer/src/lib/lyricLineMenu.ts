@@ -4,7 +4,8 @@
 // one LyricLineMenuHost (mounted in App) shows the menu and the dialogs.
 import { useSyncExternalStore } from 'react'
 import type { ContextMenuEntry } from '../components/ContextMenu'
-import { lineKey } from './annotationAnchors'
+import { lineKey, lyricLinesOf } from './annotationAnchors'
+import { isLrcFormat, parseLrc } from './lyrics'
 
 export interface LyricLineMenuRequest {
   x: number
@@ -24,27 +25,59 @@ export interface LyricLineMenuRequest {
   extra?: ContextMenuEntry[]
 }
 
-let state: LyricLineMenuRequest | null = null
+/** What the menu opens: the note form, or the share card. */
+export type LyricLineDialog = 'note' | 'share'
+
+interface LyricLineState {
+  menu: LyricLineMenuRequest | null
+  dialog: { kind: LyricLineDialog; req: LyricLineMenuRequest } | null
+}
+
+let state: LyricLineState = { menu: null, dialog: null }
 const listeners = new Set<() => void>()
 
-function emit(next: LyricLineMenuRequest | null): void {
-  state = next
+function emit(next: Partial<LyricLineState>): void {
+  state = { ...state, ...next }
   for (const l of listeners) l()
 }
 
 export function openLyricLineMenu(req: LyricLineMenuRequest): void {
-  emit(req)
+  emit({ menu: req })
 }
 
 export function closeLyricLineMenu(): void {
-  emit(null)
+  emit({ menu: null })
 }
 
-export function useLyricLineMenu(): LyricLineMenuRequest | null {
+/** Straight to a dialog, for a menu that isn't this one (the player widget's). */
+export function openLyricLineDialog(kind: LyricLineDialog, req: LyricLineMenuRequest): void {
+  emit({ dialog: { kind, req } })
+}
+
+export function closeLyricLineDialog(): void {
+  emit({ dialog: null })
+}
+
+export function useLyricLineMenu(): LyricLineState {
   return useSyncExternalStore(
     (l) => { listeners.add(l); return () => { listeners.delete(l) } },
     () => state,
   )
+}
+
+/** The line being sung at `seconds`, as an index among `raw`'s lines (lyricLinesOf), or null before the first.
+ *  `paced` is where untimed lyrics' lines were put over the song (pacedFromText, which leaves the blank ones out). */
+export function lyricIndexAt(raw: string, paced: readonly { time: number }[], offset: number, seconds: number): number | null {
+  // A little slack: a row's first word can start on its line's own time.
+  const by = seconds + 0.05
+  let found: number | null = null
+  if (isLrcFormat(raw)) {
+    parseLrc(raw).forEach((l, i) => { if (!l.background && l.text.trim() && l.time + offset <= by) found = i })
+    return found
+  }
+  const worded = lyricLinesOf(raw, null).flatMap((l, i) => (l.trim() ? [i] : []))
+  paced.forEach((l, i) => { if (l.time <= by) found = worded[i] ?? null })
+  return found
 }
 
 /** Where the picked line is in `lines`: its own index when the text there

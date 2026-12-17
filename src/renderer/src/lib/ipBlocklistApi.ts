@@ -135,6 +135,37 @@ export function getIpTrafficAddress(ip: string, hours = 24, signal?: AbortSignal
   return authedRequest(`${TRAFFIC_URL}address/?ip=${encodeURIComponent(ip)}&hours=${hours}`, { signal }, getToken())
 }
 
+/** One request from the server's request log. `at` is when it was answered, `duration` is in ms. */
+export interface LoggedRequest {
+  at: string
+  ip: string
+  method: string | null
+  path: string | null
+  status: number | null
+  duration: number | null
+  user: string | null
+  user_agent: string | null
+}
+
+export interface BlockedIpDetail {
+  entry: BlockedIp
+  blocked_at: string
+  /** The security flag that caused the block. Null for a block made by hand, or once the flag is deleted (30 days). */
+  flag: SecurityFlag | null
+  /** Every address inside the block over the last `hours`; `addresses` has the busiest 20. */
+  traffic: Omit<TrafficNumbers, 'blocked_by'> & {
+    hours: number
+    addresses_total: number
+    addresses: (Omit<TrafficNumbers, 'blocked_by'> & Pick<IpTrafficAddress, 'ip' | 'user' | 'last_seen' | 'last_request' | 'user_agent'>)[]
+  }
+  /** The 24 hours before the block. `recent` has the newest 100 requests, newest first. */
+  log: IpTrafficAddress['log'] & { recent: LoggedRequest[] }
+}
+
+export function getIpBlock(id: number, signal?: AbortSignal): Promise<BlockedIpDetail> {
+  return authedRequest(`${ADMIN_URL}${id}/`, { signal }, getToken())
+}
+
 // Security flags (/accounts/admin/ip-flags/): traffic the server thinks is an attack, checked every 30 seconds over the
 // last `window_minutes`. Backend docs/11-admin.md, "Admin: Security flags".
 const FLAGS_URL = routeUrl('/accounts/admin/ip-flags/')
@@ -163,6 +194,12 @@ export interface SecurityFlag {
   last_seen: string
   reviewed_by: string | null
   reviewed_at: string | null
+  /** What `count` was counted over: 10 minutes, or a day for the slow rules. Missing on older servers, like the next two. */
+  window_minutes?: number
+  /** Whole neighbourhoods (/56) an automatic block took in, and the networks that led to it. */
+  wider?: { network: string; places: string[] }[]
+  /** When the account was signed out everywhere from this flag. */
+  sessions_ended?: string | null
   /** Endpoint floods: the endpoint's normal count for a window. */
   usual: number | null
   paths: { path: string; count: number }[]
@@ -177,6 +214,8 @@ export interface SecurityFlagSettings {
   /** How long those blocks last. */
   block_hours: number
   window_minutes: number
+  /** What automatic blocking may do beyond a rule's own block. Missing on older servers. */
+  options?: { id: string; label: string; about: string; on: boolean }[]
   rules: {
     kind: string
     label: string
@@ -186,6 +225,7 @@ export interface SecurityFlagSettings {
     blockable: boolean
     count: number
     addresses: number | null
+    window_minutes?: number
   }[]
 }
 
@@ -198,7 +238,8 @@ export interface SecurityFlagList {
 }
 
 export interface SecurityFlagReview {
-  action: 'block' | 'dismiss' | 'reopen'
+  /** `end_sessions` signs the flag's account out everywhere and leaves the flag open. */
+  action: 'block' | 'dismiss' | 'reopen' | 'end_sessions'
   /** Null blocks until removed; left out uses the settings' block_hours. */
   hours?: number | null
   /** Some of the flag's own addresses. Required unless it is `blockable`. */
@@ -225,15 +266,18 @@ export function getSecurityFlag(id: number): Promise<SecurityFlag> {
 /** `skipped` says why an address was left alone (an administrator is on it, already blocked…). */
 export function reviewSecurityFlag(
   id: number, review: SecurityFlagReview,
-): Promise<{ flag: SecurityFlag; blocked: string[]; skipped: { place: string; why: string }[] }> {
+): Promise<{ flag: SecurityFlag; blocked: string[]; skipped: { place: string; why: string }[]; sessions?: number }> {
   return authedRequest(`${FLAGS_URL}${id}/review/`, { method: 'POST', body: JSON.stringify(review) }, getToken())
 }
 
 export function updateSecurityFlagSettings(
-  change: Partial<Pick<SecurityFlagSettings, 'auto_block' | 'block_hours'>>,
+  change: Partial<Pick<SecurityFlagSettings, 'auto_block' | 'block_hours'>> & { options?: string[] },
 ): Promise<SecurityFlagSettings> {
   return authedRequest(`${FLAGS_URL}settings/`, { method: 'PATCH', body: JSON.stringify(change) }, getToken())
 }
+
+/** "10 minutes" or "24 hours". */
+export const windowText = (minutes = 10): string => (minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`)
 
 /** Windows the tab and the terminal offer, in hours. */
 export const TRAFFIC_WINDOWS: { label: string; hours: number }[] = [

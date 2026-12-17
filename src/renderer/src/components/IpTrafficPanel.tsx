@@ -60,7 +60,7 @@ function Stat({ label, value }: { label: string; value: string }): JSX.Element {
   )
 }
 
-function RankedList({ title, items, mono = false }: { title: string; items: Ranked[]; mono?: boolean }): JSX.Element | null {
+export function RankedList({ title, items, mono = false }: { title: string; items: Ranked[]; mono?: boolean }): JSX.Element | null {
   if (!items.length) return null
   return (
     <div className="min-w-0">

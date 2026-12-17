@@ -1,10 +1,8 @@
-// Colored words written into the lyrics themselves: `<yellow>R Kelly</yellow>`, or a hex color, `<#ff4fa3>word</>`.
-// A tag closes with `</name>`, `</>` or the same tag again (`<yellow>R Kelly<yellow>`); one left open runs to the end
-// of its line. Only the names below and hex colors are tags: any other `<…>` is lyrics, and enhanced LRC's word times
-// (`<0:06.88>`) are never read as one. Tags work in plain and synced lyrics alike, and every view takes them out of
-// the text it shows, searches or copies.
+// Colored words in the lyrics. They come from lyric notes (docs/32-lyric-annotations.md): a note can color stretches
+// of the lines it covers, kept beside the lyrics on the server, never written into them. lib/annotationAnchors.ts
+// places a song's note colors on the lines a view shows (noteColorSpans); this module draws them.
 
-/** The color names a tag may use, as the lyrics draw them. */
+/** The colors the note dialog offers, as the lyrics draw them. Notes may use any hex color. */
 export const LYRIC_COLORS: Record<string, string> = {
   yellow: '#fcba03',
   gold: '#e8b730',
@@ -17,66 +15,17 @@ export const LYRIC_COLORS: Record<string, string> = {
   green: '#3ddc6b',
   white: '#ffffff',
   gray: '#9a9a9a',
-  grey: '#9a9a9a',
 }
 
-const TAG_RE = /<(\/?)\s*(#[0-9a-f]{6}|#[0-9a-f]{3}|[a-z]+)?\s*>/gi
-
-/** The color a tag's name stands for, or null when it isn't a color tag. */
-function colorOfName(name: string | undefined): string | null {
-  if (!name) return null
-  if (name.startsWith('#')) return name.toLowerCase()
-  return LYRIC_COLORS[name.toLowerCase()] ?? null
+/** A color the terminal or a form was given by name or hex, as a hex color; null when it's neither. */
+export function lyricColorOf(name: string): string | null {
+  const v = name.trim().toLowerCase()
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(v)) return v
+  return LYRIC_COLORS[v === 'grey' ? 'gray' : v] ?? null
 }
 
 /** A stretch of a line's text drawn in a color: `from` up to, not including, `to`. */
 export interface ColorSpan { from: number; to: number; color: string }
-
-/**
- * The text with its color tags taken out, and the color of each character left (undefined where none). Read line by
- * line: a tag never carries over a line break.
- */
-export function readColorTags(raw: string): { text: string; colors: (string | undefined)[] } {
-  if (!raw.includes('<')) return { text: raw, colors: new Array(raw.length).fill(undefined) }
-  let text = ''
-  const colors: (string | undefined)[] = []
-  // Open tags, innermost last, by the name they were opened with.
-  let open: { name: string; color: string }[] = []
-  let from = 0
-  const keep = (piece: string): void => {
-    for (const ch of piece) {
-      if (ch === '\n') open = []
-      text += ch
-      // A surrogate pair is two code units of text: give both the color.
-      for (let k = 0; k < ch.length; k++) colors.push(open.length ? open[open.length - 1].color : undefined)
-    }
-  }
-  for (const m of raw.matchAll(TAG_RE)) {
-    const closing = m[1] === '/'
-    const name = m[2]?.toLowerCase()
-    const color = colorOfName(name)
-    // `</>` closes whatever is open; anything else must name a color.
-    if (!color && !(closing && !name)) continue
-    const at = m.index ?? 0
-    keep(raw.slice(from, at))
-    from = at + m[0].length
-    if (closing) {
-      if (!name) open.pop()
-      else {
-        const i = open.map((o) => o.name).lastIndexOf(name)
-        if (i >= 0) open.splice(i, 1)
-      }
-    } else if (open.length && open[open.length - 1].name === name) open.pop() // the same tag again closes it
-    else open.push({ name: name!, color: color! })
-  }
-  keep(raw.slice(from))
-  return { text, colors }
-}
-
-/** The text with its color tags taken out: for anything that shows, searches, copies or exports lyrics as text. */
-export function stripColorTags(raw: string): string {
-  return raw.includes('<') ? readColorTags(raw).text : raw
-}
 
 /** Per-character colors as spans. */
 export function colorSpans(colors: readonly (string | undefined)[]): ColorSpan[] {
@@ -111,4 +60,25 @@ export function wordColors(text: string, spans: readonly ColorSpan[] | undefined
     const color = colors ? colorOfWord(m[0], colors, m.index ?? 0) : undefined
     return color ? { text: m[0], color } : { text: m[0] }
   })
+}
+
+/** A timed line with its color stretches set to `spans`, and each of its words (whose text, joined with spaces, is
+ *  the line's) in its color. The same line back when there's nothing to change. */
+export function paintLine<L extends { text: string; colors?: ColorSpan[]; words?: W[] }, W extends { text: string; color?: string }>(
+  line: L, spans: readonly ColorSpan[] | undefined,
+): L {
+  if (!spans?.length && !line.colors?.length) return line
+  const colors = spans?.length ? colorsFromSpans(spans, line.text.length) : null
+  let at = 0
+  const words = line.words?.map((w) => {
+    const found = line.text.indexOf(w.text, at)
+    const here = found >= 0 ? found : at
+    at = here + w.text.length
+    const color = colors ? colorOfWord(w.text, colors, here) : undefined
+    if (color === w.color) return w
+    const { color: _old, ...rest } = w
+    return (color ? { ...rest, color } : rest) as W
+  })
+  const { colors: _was, ...rest } = line
+  return { ...rest, ...(spans?.length ? { colors: [...spans] } : {}), ...(words ? { words } : {}) } as L
 }

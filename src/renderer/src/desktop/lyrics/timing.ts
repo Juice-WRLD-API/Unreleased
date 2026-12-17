@@ -5,9 +5,9 @@
 // though a style may sing every word as written instead (Karaoke).
 // Pure logic, so it can be checked on its own.
 
-import { colorSpans, readColorTags, stripColorTags, wordColors, type ColorSpan } from '../../lib/lyricColors'
+import { wordColors, type ColorSpan } from '../../lib/lyricColors'
 
-/** `color`: from a color tag in the lyrics (lib/lyricColors.ts); a style draws the word in it. */
+/** `color`: from a lyric note's colors (lib/lyricColors.ts); a style draws the word in it. */
 export interface TimedWord { text: string; start: number; end: number; color?: string }
 export interface TimedLine {
   time: number
@@ -108,17 +108,17 @@ export function timedFromLines(
   return { isSynced: true, lines: out }
 }
 
-/** Lyrics with no timing, given an even pace over a song this long, so they can be shown word by word all the same. */
-export function pacedFromText(text: string, duration: number): TimedLyrics {
-  const sung = text.split(/\r?\n|\r/).filter((line) => stripColorTags(line).trim())
+/** Lyrics with no timing, given an even pace over a song this long, so they can be shown word by word all the same.
+ *  `byLine`: note colors by line index (noteColorSpans in lib/annotationAnchors.ts). */
+export function pacedFromText(text: string, duration: number, byLine?: ReadonlyMap<number, readonly ColorSpan[]> | null): TimedLyrics {
+  const sung = text.split(/\r?\n/).flatMap((line, i) => (line.trim() ? [{ line, spans: byLine?.get(i) }] : []))
   const length = duration > 0 ? duration : sung.length * 3
   const step = length / Math.max(sung.length, 1)
   return {
     isSynced: true,
-    lines: sung.map((line, index) => {
+    lines: sung.map(({ line, spans }, index) => {
       const start = index * step
-      const tinted = readColorTags(line)
-      const all = spread(tinted.text, start, start + step, colorSpans(tinted.colors))
+      const all = spread(line, start, start + step, spans)
       const { words, adlibs } = separate(all)
       return { time: start, text: words.map((w) => w.text).join(' '), words, adlibs, all }
     }),
