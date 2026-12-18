@@ -424,11 +424,11 @@ export default function SyncedLyricsTool({
   // once its time says so (placeAdlib). Said once, so rows jumping during a
   // pass aren't a mystery.
   const toldPlaced = useRef(false)
-  const stampAt = (t: SyncTarget, time: number): { lines: SyncLine[]; move: (k: number) => number; filled: number } => {
+  const stampAt = (t: SyncTarget, time: number): { lines: SyncLine[]; move: (k: number) => number; filled: number; to?: number } => {
     // A repeat of an earlier section fills in from its first stamp; not while tapping adlibs.
     const stamped = stampAndFill(lines, t, time, mode, fillOn && syncPass !== 'adlibs')
     if (stamped.filled) showAppToast(`Filled in ${stamped.filled} line${stamped.filled === 1 ? '' : 's'} timed the same as before. Ctrl+Z takes it back.`, { tone: 'info' })
-    const placed = { ...placeAdlib(stamped.lines, t.line), filled: stamped.filled }
+    const placed = { ...placeAdlib(stamped.lines, t.line), filled: stamped.filled, to: stamped.to }
     if (placed.move(t.line) !== t.line && !toldPlaced.current) {
       toldPlaced.current = true
       showAppToast('Moved the adlib under the line it\'s sung over.', { tone: 'info' })
@@ -446,8 +446,9 @@ export default function SyncedLyricsTool({
     if (advance) {
       // Stepped in the old order, so adlibs written above the one that moved
       // aren't passed over. After a fill, on past what it filled.
-      const next = placed.filled ? untimedAfter(placed.lines, t, mode, syncPass) : stepTarget(lines, t, 1, mode, syncPass)
-      const finished = targetKey(next) === targetKey(t)
+      const next = placed.to !== undefined ? stepTarget(placed.lines, { line: placed.to, word: mode === 'words' ? Infinity : null }, 1, mode, syncPass)
+        : placed.filled ? untimedAfter(placed.lines, t, mode, syncPass) : stepTarget(lines, t, 1, mode, syncPass)
+      const finished = targetKey(next) === targetKey(t) || next.word === Infinity || (mode === 'lines' && next.line === placed.to)
       setRawSel(finished ? null : { ...next, line: placed.move(next.line) })
       setStampFinished(finished)
     } else if (here.line !== t.line) {

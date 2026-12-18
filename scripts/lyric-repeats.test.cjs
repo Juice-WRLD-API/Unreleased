@@ -37,6 +37,32 @@ test('stamping the first word of a repeated section fills the rest with the same
   assert.equal(sync.stampAndFill(lines, { line: 3, word: 0 }, 30.2, 'words', false).filled, 0)
 })
 
+test('a repeat timed somewhere else altogether is filled in over its old times', () => {
+  // A model lost its place: the second chorus sits minutes later, with an adlib the first doesn't have.
+  const stray = ['[3:54.00] <3:54.00>All <3:55.00>girls <3:56.00>(yeah)', '[4:12.00] <4:12.00>are <4:12.00>the <4:12.10>same<4:13.00>']
+  const lines = parse(...CHORUS, VERSE, ...stray, '[4:12.20] <4:12.20>After')
+  const r = sync.stampAndFill(lines, { line: 3, word: 0 }, 30, 'words')
+  assert.equal(r.filled, 2)
+  assert.equal(r.to, 4)
+  assert.deepEqual(starts(r.lines[3]), [30, 30.5, null])
+  assert.equal(r.lines[3].start, 30)
+  assert.deepEqual(starts(r.lines[4]), [32, 32.4, 32.9])
+  assert.deepEqual([r.lines[4].start, r.lines[4].end], [32, 33.5])
+  assert.deepEqual(starts(r.lines[5]), [252.2])
+  // Off: only the word moves.
+  assert.deepEqual(starts(sync.stampAndFill(lines, { line: 3, word: 0 }, 30, 'words', false).lines[4]), [252, 252, 252.1])
+  // Moved a little, it is the listener's own timing.
+  assert.equal(sync.stampAndFill(lines, { line: 3, word: 0 }, 233, 'words').filled, 0)
+  // A line already timed about where the repeat puts it stays as it is.
+  const near = sync.stampAndFill(parse(...CHORUS, VERSE, stray[0], '[0:32.50] <0:32.50>are <0:32.80>the <0:33.00>same'), { line: 3, word: 0 }, 30, 'words')
+  assert.equal(near.filled, 1)
+  assert.deepEqual(starts(near.lines[4]), [32.5, 32.8, 33])
+  // Lines mode moves the lines whole.
+  const whole = sync.stampAndFill(lines, { line: 3, word: null }, 30, 'lines')
+  assert.deepEqual([whole.lines[3].start, whole.lines[4].start], [30, 32])
+  assert.deepEqual(starts(whole.lines[4]), [32, 32, 32.1])
+})
+
 test('one matching line alone is not a repeat, and an untimed section has nothing to give', () => {
   assert.equal(sync.stampAndFill(parse(...CHORUS, VERSE, 'All girls', 'Nope'), { line: 3, word: 0 }, 30, 'words').filled, 0)
   assert.equal(sync.stampAndFill(parse('All girls', 'are the same', VERSE, 'All girls', 'are the same'), { line: 3, word: 0 }, 30, 'words').filled, 0)
