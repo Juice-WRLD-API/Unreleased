@@ -23,6 +23,7 @@ import { SuggestionVote } from './SuggestionVote'
 import { SuggestionChanges } from './SuggestionChanges'
 import { MotionDisclosure } from './MotionDisclosure'
 import { relativeTime } from './adminShared'
+import { UserName } from './queueMenus'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 
 // Contribute (/contribute; /community still opens it): fixing the archive together. Edits waiting for
@@ -84,7 +85,7 @@ function SuggestionRow({ p, onVote }: { p: PublicProposal; onVote: (id: number, 
             )}
             {p.summary && <p className="mt-0.5 truncate text-[11px] italic text-text-muted">“{p.summary}”</p>}
             <p className="mt-0.5 text-[11px] text-text-muted">
-              {p.mine ? 'You' : p.author?.name ?? 'Someone'} · {relativeTime(p.created_at)}
+              {p.mine ? 'You' : <UserName id={p.author?.id} name={p.author?.name} fallback="Someone" />} · {relativeTime(p.created_at)}
             </p>
           </div>
           <ChevronDown size={15} className={`shrink-0 text-text-muted transition-transform duration-300 ${open ? 'rotate-180' : ''}`} />

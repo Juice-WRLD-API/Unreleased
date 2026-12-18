@@ -12,6 +12,7 @@ import {
   CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
@@ -308,7 +309,7 @@ export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChange
               leading={<CardThumb>{s.kind === 'article' ? <BookOpenText size={20} /> : <CalendarClock size={20} />}</CardThumb>}
               eyebrow={<><span>{s.kind === 'article' ? 'Story' : 'Chronology'}</span><span>#{s.id}</span></>}
               title={loreSuggestionSummary(s)}
-              meta={<><span>by {s.username || 'someone'}</span>{s.status === 'pending' && <SubmitterBadge userId={s.user_id} />}<span>{relativeTime(s.created_at)}</span>{s.status === 'pending' && known.length > 0 && <span className="text-amber-400">{known.length} part{known.length === 1 ? '' : 's'} no longer apply</span>}</>}
+              meta={<><span>by <UserName id={s.user_id} name={s.username} /></span>{s.status === 'pending' && <SubmitterBadge userId={s.user_id} />}<span>{relativeTime(s.created_at)}</span>{s.status === 'pending' && known.length > 0 && <span className="text-amber-400">{known.length} part{known.length === 1 ? '' : 's'} no longer apply</span>}</>}
               summary={s.note ? <p className="text-xs text-text-muted line-clamp-2">“{s.note}”</p> : undefined}
               muted={s.status !== 'pending'}
             >

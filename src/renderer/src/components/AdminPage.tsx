@@ -10,6 +10,7 @@ import { apiFetch, loadAllSongs, songToTrack } from '../lib/juicewrldApi'
 import type { Track } from '../types'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
+import { UserName } from './queueMenus'
 import { openSongPage } from '../lib/songPage'
 import { navigateFromWindow, attachToMainWindow } from '../lib/windowSync'
 import type { JWApiSong } from '../lib/juicewrldApi'
@@ -604,7 +605,7 @@ const ProposalCard = memo(function ProposalCard({ item, track, open, showStatus,
       eyebrow={<>
         <span className="font-medium text-text-secondary capitalize">{item.change_type}</span>
         {item.song_public_id != null && <span className="flex items-center gap-0.5"><Hash size={9} />{item.song_public_id}</span>}
-        <span>{item.editor_username}</span>
+        <UserName id={item.editor_id} name={item.editor_username} />
         {item.status === 'pending' && <SubmitterBadge userId={item.editor_id} />}
         <span>{relativeTime(item.created_at)}</span>
         {!!item.vote_count && <span>{item.vote_count} {item.vote_count === 1 ? 'vote' : 'votes'}</span>}
@@ -817,7 +818,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
                   <StatusDot status={row.status} />
                   <span className="text-[11px] text-text-primary truncate flex-1 min-w-0">{row.title || `Proposal #${row.id}`}</span>
                   {isViewing && <span className="text-[9px] text-accent font-semibold shrink-0">this one</span>}
-                  <span className="text-[10px] text-text-muted shrink-0">{row.editor_username}</span>
+                  <UserName id={row.editor_id} name={row.editor_username} className="text-[10px] text-text-muted shrink-0" />
                   <span className="text-[10px] text-text-muted shrink-0">{shortDate(row.created_at)}</span>
                   {rowOpen ? <ChevronUp size={11} className="text-text-muted shrink-0" /> : <ChevronDown size={11} className="text-text-muted shrink-0" />}
                 </button>
@@ -894,7 +895,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
           if (sortBy !== 'user' || (idx > 0 && cards[idx - 1].editor_id === item.editor_id)) return [card]
           const pendingN = pendingByUser.get(item.editor_id) ?? 0
           return [
-            <QueueGroupHeader key={`u${item.editor_id}`} flipKey={`u${item.editor_id}`} label={item.editor_username}>
+            <QueueGroupHeader key={`u${item.editor_id}`} flipKey={`u${item.editor_id}`} label={<UserName id={item.editor_id} name={item.editor_username} />}>
               {pendingN > 1 && (
                 <>
                   <BulkButton tone="approve" onClick={() => doReviewAllForUser(item.editor_id, 'approve')}>
@@ -1112,7 +1113,7 @@ function UsersTab({ users, setUsers, currentUserId, loading, onRefresh }: {
                 <span>Joined {shortDate(u.date_joined)}</span>
                 {u.last_login && <span>Seen {relativeTime(u.last_login)}</span>}
               </>}
-              title={name}
+              title={<UserName id={u.user_id} name={name} />}
               meta={<UserRoleChips user={u} />}
             >
               <UserDetail user={u} canAct={canAct(u)} isSelf={u.user_id === currentUserId} doUpdate={doUpdate}
@@ -1323,7 +1324,7 @@ function StatsTab({ applications, proposals, users, loading, onRefresh }: {
                   </span>
                   <Avatar src={u.discord_avatar} name={discordHandle(u)} size={9} />
                   <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-semibold text-text-primary truncate">{discordHandle(u)}</p>
+                    <p className="text-[13px] font-semibold text-text-primary truncate"><UserName id={u.user_id} name={discordHandle(u)} /></p>
                     <p className="text-[11px] text-text-muted">{u.proposal_count} proposals</p>
                   </div>
                   <div className="text-right">

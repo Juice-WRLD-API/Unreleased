@@ -2274,6 +2274,8 @@ export default function Player(): JSX.Element {
     'tracker-search': (arg) => { if (typeof arg === 'string') openTrackerSearch(arg) },
     // "Song page" from a pop-out (Song info, the mini player's song menu).
     'open-song-page': (arg) => { if (typeof arg === 'number' && arg > 0) useStore.getState().openSongPage(arg) },
+    // A submitter's name in the popped-out admin console.
+    'open-user-page': (arg) => { if (typeof arg === 'number' && arg > 0) useStore.getState().openPublicProfile(arg) },
     // Credit links (a producer's page) from a pop-out window.
     'open-person': (arg) => { if (typeof arg === 'string') openPerson(arg) },
   }

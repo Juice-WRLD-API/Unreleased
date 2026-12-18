@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AudioLines, ExternalLink, Youtube } from 'lucide-react'
 import { getSongLinkQueue, reviewSongLink, PLATFORM_LABELS, compactCount, type SongLink } from '../lib/songExtrasApi'
-import { useStore } from '../store/useStore'
 import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
@@ -9,6 +8,7 @@ import {
   CardLabel, CardThumb, LoadMore, QueueCard, QueueEmpty, QueueError, QueueList, QueuePage, RefreshButton,
   ReviewBar, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
@@ -91,12 +91,13 @@ export default function SongLinksAdminTab(): JSX.Element {
                   open={openId === l.id}
                   onToggle={() => setOpenId(openId === l.id ? null : l.id)}
                   status={l.status}
+                  songId={l.song_id}
                   leading={<CardThumb>{l.platform === 'youtube' ? <Youtube size={18} className="text-red-500" /> : <AudioLines size={18} className="text-orange-500" />}</CardThumb>}
                   eyebrow={<span>{l.song?.name ?? `Song ${l.song_id}`}{l.song?.era ? ` · ${l.song.era}` : ''}</span>}
                   title={l.title || l.url}
                   meta={<>
                     <span>{PLATFORM_LABELS[l.platform]}</span>
-                    <span>by {l.submitted_by?.username ?? 'someone'}</span>
+                    <span>by <UserName id={l.submitted_by?.id} name={l.submitted_by?.username} /></span>
                     {l.status === 'pending' && <SubmitterBadge userId={l.submitted_by?.id} />}
                     <span>{relativeTime(l.created_at)}</span>
                   </>}
@@ -119,9 +120,7 @@ export default function SongLinksAdminTab(): JSX.Element {
                     onApprove={() => { void review(l, 'approve') }}
                     onReject={() => { void review(l, 'reject') }}
                     extra={
-                      <button onClick={() => useStore.getState().setInfoSongId(l.song_id)} className="h-8 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)]">
-                        Song info
-                      </button>
+                      <SongRef id={l.song_id} name="Song page" className="h-8 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)]" />
                     }
                   />
                 </QueueCard>

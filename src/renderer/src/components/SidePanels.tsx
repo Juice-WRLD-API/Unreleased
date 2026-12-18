@@ -103,6 +103,13 @@ export default function SidePanels({ nowPlaying, queue }: { nowPlaying: boolean;
   const npRef = useRef<HTMLDivElement>(null)
   const queueRef = useRef<HTMLDivElement>(null)
   const prevQueue = useRef(queue)
+  // Counts the queue's openings, so each one animates a fresh glass card.
+  const [wasQueue, setWasQueue] = useState(queue)
+  const [queueOpens, setQueueOpens] = useState(0)
+  if (queue !== wasQueue) {
+    setWasQueue(queue)
+    if (queue) setQueueOpens(n => n + 1)
+  }
   const [top, setTop] = useState(0)
 
   // The row this floats in starts at the window's top unless a title-bar row is
@@ -136,10 +143,10 @@ export default function SidePanels({ nowPlaying, queue }: { nowPlaying: boolean;
     // A floating classic top bar (--nav-dock, App.tsx) covers the row's top too.
     <div ref={groupRef} className="contents md:flex md:absolute md:right-0 md:bottom-0 md:z-30" style={{ top: `max(${top}px, var(--nav-dock, 0px))` }}>
       <SidePanelSlot open={nowPlaying} slotRef={npRef}><NowPlaying /></SidePanelSlot>
-      {/* Kept mounted after its first open: unmounting destroyed every cover
-          <img>, so reopening the queue made them all reload/re-decode from
-          scratch instead of just reappearing. */}
-      <SidePanelSlot open={queue} keepMounted slotRef={queueRef}><QueuePanel /></SidePanelSlot>
+      {/* Kept mounted after its first open, so its width, search and open
+          sections survive closing. Its card is new on every open, though: one
+          reused after its closing fade could vanish once the entrance ended. */}
+      <SidePanelSlot open={queue} keepMounted slotRef={queueRef}><QueuePanel openKey={queueOpens} /></SidePanelSlot>
       {/* The panels are inset glass cards (ml-2 each); this is the gap between
           the last one and the window edge. Handed back at once on close, like
           the panels' own space. Phones show them full-screen instead. */}

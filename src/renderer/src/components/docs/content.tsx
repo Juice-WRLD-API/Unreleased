@@ -517,6 +517,7 @@ function FilesTab() {
             [<Code>channel</Code>, 'No', 'Comp channel slug. Defaults to the primary channel'],
           ]}
         />
+        <p className="text-sm text-text-secondary">Approved community covers carry <Code>submitted_by</Code>, the submitter's display name, here and in <Code>/files/browse/</Code> items.</p>
       </Section>
 
       <Section title="Audio Tags (POST /files/tags/)" defaultOpen={false}>
@@ -5970,7 +5971,7 @@ function CoverArtTab() {
           <p className="text-sm text-text-secondary leading-relaxed">
             Anyone with an account can send in cover art for a song. A manager or administrator reviews it, and
             approving it adds the image to Files in the <Code>community</Code> channel at{' '}
-            <Code>{'Cover Arts/Community-Made/<uuid>/<song name>.png'}</Code>.{' '}
+            <Code>{'Cover Arts/Community-Made/<era>/<song>/<song>.png'}</Code>.{' '}
             <strong className="text-text-primary">Approving never changes the song</strong>: its{' '}
             <Code>image_url</Code> stays as it is, and only staff editing the song can change it.
           </p>
@@ -6073,7 +6074,7 @@ notes=Artwork from the official SoundCloud upload   (optional)`}</Pre>
               [<Code>song_image_url</Code>, <>What the song shows right now, to compare against. <Code>null</Code> once the song is deleted</>],
               [<Code>status</Code>, <><Code>pending</Code>, <Code>approved</Code>, <Code>rejected</Code> or <Code>reversed</Code></>],
               [<Code>comp_channel</Code>, <>Set on approval: the channel the cover was filed in, <Code>community</Code></>],
-              [<Code>comp_path</Code>, <>Set on approval: where the cover is in that channel, e.g. <Code>{'Cover Arts/Community-Made/3f2a.../Lucid Dreams.png'}</Code>. Its file URLs need <Code>{'&channel=community'}</Code></>],
+              [<Code>comp_path</Code>, <>Set on approval: where the cover is in that channel, e.g. <Code>{'Cover Arts/Community-Made/Goodbye & Good Riddance/Lucid Dreams/Lucid Dreams.png'}</Code>. Its file URLs need <Code>{'&channel=community'}</Code></>],
               [<Code>comp_proposal_id</Code>, "Set on approval: the comp upload proposal that put it there, so it shows in the file's history"],
               [<Code>submitter_username</Code>, <>Discord name when linked, like proposals. <Code>null</Code> once the account is deleted</>],
               [<Code>submitter_is_editor</Code>, <><Code>true</Code> when the sender is an editor or admin, globally or through an editor membership on any channel</>],
@@ -6128,7 +6129,8 @@ Content-Type: application/json
           <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary leading-relaxed">
             <li>
               <strong className="text-text-primary">approve</strong> files the image in the <Code>community</Code>{' '}
-              channel at <Code>{'Cover Arts/Community-Made/<uuid>/<song name>.png'}</Code>, always as a PNG (a JPEG or
+              channel at <Code>{'Cover Arts/Community-Made/<era>/<song>/<song>.png'}</Code> (a later cover of the same song
+              gets <Code>{' (2)'}</Code>), always as a PNG (a JPEG or
               WebP is converted). It is an upload comp proposal, created already approved and credited to the
               submitter, so it gets a revision, a commit and a CDN manifest entry like any other upload. The song is
               not touched and the image becomes public. If the upload fails, or the server has no active{' '}

@@ -12,6 +12,7 @@ import {
   CardChip, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import CommunityEditEditDialog from './CommunityEditEditDialog'
@@ -153,12 +154,13 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
               open={open}
               onToggle={() => setOpen(open ? null : s.id)}
               status={s.status}
+              songId={s.song}
               showStatus={status === ''}
               muted={s.status !== 'pending'}
               leading={<CardThumb><AudioLines size={18} /></CardThumb>}
               eyebrow={<>
                 <span className="font-medium text-text-secondary">{communityEditKindLabel(s.kind)}</span>
-                <span>{s.submitter_username || 'Deleted account'}</span>
+                <UserName id={s.submitter_id} name={s.submitter_username} fallback="Deleted account" />
                 {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
@@ -179,7 +181,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
                     </CardChip>
                   )}
                   {s.song != null && (
-                    <CardChip onClick={() => openCommunityEditMatch({ source: 'song', score: 100, verdict: 'similar', target: 'song', song: { id: s.song!, public_id: s.song_public_id ?? 0, name: s.song_name ?? '' }, path: '' })}>
+                    <CardChip songId={s.song} onClick={() => openCommunityEditMatch({ source: 'song', score: 100, verdict: 'similar', target: 'song', song: { id: s.song!, public_id: s.song_public_id ?? 0, name: s.song_name ?? '' }, path: '' })}>
                       <Music2 size={12} /> Made from {s.song_name ?? 'a deleted song'}
                     </CardChip>
                   )}

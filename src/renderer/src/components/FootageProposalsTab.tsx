@@ -9,6 +9,9 @@ import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import ThemedCheckbox from './ThemedCheckbox'
+import { UserName } from './queueMenus'
+import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import {
   CardChip, CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   RefreshButton, ReviewBar, ReviewedLine, useQueueOpen,
@@ -117,6 +120,7 @@ export default function FootageProposalsTab({ onCountsChanged }: { onCountsChang
     setBusy(p.id)
     try {
       await reviewFootageProposal(p.id, action, { notes: notes[p.id] ?? '', clips: action === 'approve' && clips.length < p.clips.length ? clips : undefined })
+      refreshSubmitterStats(p.user_id)
       setItems((list) => list.filter((x) => x.id !== p.id))
       onCountsChanged?.()
       showAppToast(action === 'approve' ? `${clips.length} clip${clips.length === 1 ? '' : 's'} added to WRLD footage` : 'Proposal rejected', { tone: 'info' })
@@ -160,7 +164,7 @@ export default function FootageProposalsTab({ onCountsChanged }: { onCountsChang
                 eyebrow={<span>{p.clips.length} clip{p.clips.length === 1 ? '' : 's'}{p.comp_proposal ? ' · new upload' : ''}</span>}
                 title={p.path}
                 mono
-                meta={<><span>by {p.username ?? 'someone'}</span><span>{relativeTime(p.created_at ?? '')}</span></>}
+                meta={<><span>by <UserName id={p.user_id} name={p.username} /></span>{p.status === 'pending' && <SubmitterBadge userId={p.user_id} />}<span>{relativeTime(p.created_at ?? '')}</span></>}
               >
                 {waiting ? (
                   <div>
@@ -184,6 +188,7 @@ export default function FootageProposalsTab({ onCountsChanged }: { onCountsChang
                 {p.existing_clips.length > 0 && (
                   <p className="text-[11px] text-text-muted">Already showing from this video: {p.existing_clips.map(range).join(', ')}</p>
                 )}
+                <SubmitterPanel userId={p.user_id} name={p.username} />
                 {p.notes && <NoteQuote who={p.username ?? 'Proposer'}>{p.notes}</NoteQuote>}
                 {p.status === 'pending' ? (
                   <ReviewBar

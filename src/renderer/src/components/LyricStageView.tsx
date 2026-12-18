@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
 import { lyricFontFor } from '../desktop/lyrics/looks'
 import { timedFromLines, pacedFromText } from '../desktop/lyrics/timing'
+import { noteSpotOnRow } from '../desktop/lyrics/noteSpot'
 import { notesOnLine, useNoteColors, usePlacedAnnotations } from '../hooks/useSongAnnotations'
 import { AnnotationMarker, AnnotationPopover } from './LyricAnnotations'
 import { isLrcFormat, parseLrc } from '../lib/lyrics'
@@ -159,9 +160,7 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
         const bw = btn.offsetWidth, bh = btn.offsetHeight
         let x = c.width - bw - 12, y = c.height - bh - 12
         if (row) {
-          const box = (row.querySelector('.karaoke-hover') ?? row).getBoundingClientRect()
-          x = Math.min(box.right - c.left + 6, c.width - bw - 4)
-          y = box.top - c.top + (box.height - bh) / 2
+          ({ x, y } = noteSpotOnRow(row, c, bw, bh))
         }
         btn.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
       }

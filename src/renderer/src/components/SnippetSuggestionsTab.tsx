@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Clapperboard } from 'lucide-react'
 import {
   getSnippetSuggestions, reviewSnippetSuggestion, SNIPPET_KIND_LABELS, snippetLabel, snippetPosterUrl,
@@ -8,6 +8,7 @@ import { openSnippet, publishSnippetChange } from '../lib/snippetViewer'
 import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
+import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import { FallbackImg } from './ProgressiveCover'
@@ -22,13 +23,13 @@ import {
 
 type Fix = SnippetSuggestion['proposed_data']
 
-function songText(f: Fix): string {
+function songText(f: Fix): ReactNode {
   if (f.song == null) return 'No song'
-  return f.song_name ? `${f.song_name} (#${f.song})` : `#${f.song}`
+  return <SongRef id={f.song} name={f.song_name ? `${f.song_name} (#${f.song})` : null} />
 }
 
 function Changes({ p }: { p: SnippetSuggestion }): JSX.Element {
-  const rows: { label: string; now: string; next: string }[] = []
+  const rows: { label: string; now: ReactNode; next: ReactNode }[] = []
   if ('song' in p.proposed_data) rows.push({ label: 'Song', now: songText(p.original_snapshot), next: songText(p.proposed_data) })
   if (p.proposed_data.kind) {
     const was = p.original_snapshot.kind
@@ -123,6 +124,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
               open={openId === p.id}
               onToggle={() => setOpenId(openId === p.id ? null : p.id)}
               status={p.status}
+              songId={p.proposed_data.song ?? p.snippet.song?.id}
               showStatus={status !== 'pending'}
               muted={p.status !== 'pending'}
               leading={(
@@ -136,7 +138,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
               eyebrow={<span>{'song' in p.proposed_data ? (p.proposed_data.song == null ? 'Unlink' : 'Song') : 'Kind'}</span>}
               title={title(p)}
               meta={<>
-                <span>by {p.username ?? 'someone'}</span>
+                <span>by <UserName id={p.user_id} name={p.username} /></span>
                 {p.status === 'pending' && <SubmitterBadge userId={p.user_id} />}
                 <span>{p.created_at ? relativeTime(p.created_at) : ''}</span>
               </>}

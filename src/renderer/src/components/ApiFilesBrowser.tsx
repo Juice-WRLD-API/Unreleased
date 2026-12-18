@@ -1324,6 +1324,11 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                         <span className="block text-text-muted text-[10px] truncate">{parentFolder(entry.path)}</span>
                       )}
                     </span>
+                    {entry.submitted_by && (
+                      <span className="shrink-0 max-w-[45%] truncate text-[11px] text-text-muted bg-surface-overlay px-2 py-0.5 rounded" title={`Submitted by ${entry.submitted_by}`}>
+                        Submitted by <span className="text-text-secondary">{entry.submitted_by}</span>
+                      </span>
+                    )}
                     {pending && <PendingMarker proposal={pending} />}
                     {isLiked && (
                       <button
@@ -1491,6 +1496,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                       <div className="flex-1 min-w-0">
                         <p className="text-text-primary text-xs font-medium truncate">{entry.name}</p>
                         {!isDir && <p className="text-text-muted text-[10px] uppercase tracking-wide mt-0.5">{ext}</p>}
+                        {entry.submitted_by && <p className="text-text-muted text-[10px] truncate mt-0.5" title={`Submitted by ${entry.submitted_by}`}>Submitted by {entry.submitted_by}</p>}
                       </div>
                       {pending && <PendingMarker proposal={pending} />}
                       {/* Same visible context-menu trigger as the list rows —

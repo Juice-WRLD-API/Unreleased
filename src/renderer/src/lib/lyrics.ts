@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { FullTrack, SyncedLyricLine, SyncedLyricWord, Track } from '../types'
-import { isBackgroundText, leadLineEnd, MAX_LAST_WORD, sungPastNext, WORD_PACE } from './lyricBackground'
+import { isBackgroundText, leadLineEnd, lyricsEnd, MAX_LAST_WORD, sungPastNext, WORD_PACE } from './lyricBackground'
 import type { ColorSpan } from './lyricColors'
 
 /**
@@ -155,7 +155,11 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
     // Still sung, itself or a background line under it, as the next line
     // starts.
     const end = background.has(i) ? 0 : Math.max(past ?? 0, ...(backing.get(i) ?? []).map(b => lines[b].until ?? 0))
-    return { ...rest, words, ...tie, ...(next !== undefined && end > next ? { heldUntil: end } : {}) }
+    if (next === undefined || end <= next) return { ...rest, words, ...tie }
+    // Held by an adlib alone, its lyrics are over sooner.
+    const sung = chunks.flatMap(c => c.text.trim().split(/\s+/).map((w, wi) => ({ text: w, start: wi ? null : c.at })))
+    const lyricsUntil = lyricsEnd(sung, until ?? null, next)
+    return { ...rest, words, ...tie, heldUntil: end, ...(lyricsUntil < end ? { lyricsUntil } : {}) }
   })
 }
 

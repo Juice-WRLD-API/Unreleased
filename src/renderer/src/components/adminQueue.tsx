@@ -12,6 +12,7 @@ import { GlassSegmented, SegCount } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton } from './glassControls'
 import { useListMotion } from '../hooks/useListMotion'
 import { STATUS_STYLE } from './adminShared'
+import { QueueMenusProvider, useQueueMenus, type UserMenuItems } from './queueMenus'
 
 // ── Open card ────────────────────────────────────────────────────────────────
 
@@ -84,8 +85,9 @@ export function useQueueKeys(ids: number[], openId: number | null, setOpen: (id:
 
 // ── Page ─────────────────────────────────────────────────────────────────────
 
-/** A queue's page: title row, toolbar, then the feed, in a centered column. */
-export function QueuePage({ title, description, actions, toolbar, wide = false, children, scrollRef }: {
+/** A queue's page: title row, toolbar, then the feed, in a centered column.
+ *  Also holds the song and user menus its cards open (queueMenus.tsx). */
+export function QueuePage({ title, description, actions, toolbar, wide = false, children, scrollRef, userMenuItems }: {
   title: string
   description?: ReactNode
   actions?: ReactNode
@@ -94,8 +96,11 @@ export function QueuePage({ title, description, actions, toolbar, wide = false, 
   wide?: boolean
   children: ReactNode
   scrollRef?: React.Ref<HTMLDivElement>
+  /** Extra rows for the menu on a person's name. */
+  userMenuItems?: UserMenuItems
 }): JSX.Element {
   return (
+    <QueueMenusProvider userMenuItems={userMenuItems}>
     <div ref={scrollRef} className="h-full overflow-y-auto">
       <div className={`mx-auto w-full ${wide ? 'max-w-4xl' : 'max-w-3xl'} px-5 md:px-8 pt-6 pb-12`}>
         <header className="flex items-start gap-3">
@@ -109,6 +114,7 @@ export function QueuePage({ title, description, actions, toolbar, wide = false, 
         <div className="mt-5">{children}</div>
       </div>
     </div>
+    </QueueMenusProvider>
   )
 }
 
@@ -217,7 +223,7 @@ export function LoadMore({ left, step, loading, onClick }: { left: number; step:
 }
 
 /** A heading between groups of cards (the song-edit queue's "by user" sort). */
-export function QueueGroupHeader({ flipKey, label, children }: { flipKey: string; label: string; children?: ReactNode }): JSX.Element {
+export function QueueGroupHeader({ flipKey, label, children }: { flipKey: string; label: ReactNode; children?: ReactNode }): JSX.Element {
   return (
     <div data-flip-key={flipKey} className="flex items-center gap-2 pt-3 first:pt-0 px-1">
       <span className="flex-1 min-w-0 truncate text-[11px] font-bold uppercase tracking-widest text-text-muted">{label}</span>
@@ -240,8 +246,8 @@ export function StatusDot({ status, label = false }: { status: string; label?: b
 
 /** One submission. The header is the toggle; `children` render only when open.
  *  Keep buttons out of `eyebrow`, `title` and `meta` (they sit inside the
- *  header button); put them in the open body. */
-export function QueueCard({ id, open, onToggle, status, showStatus, leading, eyebrow, title, mono = false, meta, summary, muted = false, onContextMenu, children }: {
+ *  header button); put them in the open body. UserName is the exception. */
+export function QueueCard({ id, open, onToggle, status, showStatus, leading, eyebrow, title, mono = false, meta, summary, muted = false, songId, onContextMenu, children }: {
   id: number | string
   open: boolean
   onToggle: () => void
@@ -258,15 +264,19 @@ export function QueueCard({ id, open, onToggle, status, showStatus, leading, eye
   summary?: ReactNode
   /** Already handled: drawn a little quieter. */
   muted?: boolean
-  /** Right-click on the header, e.g. the song menu for a card about a song. */
+  /** The song the card is about: right-click on the header opens its menu. */
+  songId?: number | null
+  /** Right-click on the header, when it isn't simply a song's menu. */
   onContextMenu?: (e: ReactMouseEvent) => void
   children?: ReactNode
 }): JSX.Element {
+  const menus = useQueueMenus()
+  const onMenu = onContextMenu ?? (menus && songId ? (e: ReactMouseEvent) => menus.openSong(songId, e) : undefined)
   return (
     <article data-flip-key={id} data-queue-card={id}
       className={`glass-pane rounded-2xl transition-opacity duration-300 ${muted && !open ? 'opacity-70 hover:opacity-100' : ''}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
-        onContextMenu={onContextMenu ? e => { e.preventDefault(); onContextMenu(e) } : undefined}
+        onContextMenu={onMenu ? e => { e.preventDefault(); onMenu(e) } : undefined}
         className="w-full flex items-start gap-3.5 p-4 text-left rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50">
         {leading}
         <div className="min-w-0 flex-1">
@@ -318,15 +328,19 @@ export function NoteQuote({ who, children }: { who: ReactNode; children: ReactNo
 }
 
 /** Chips for the side actions of an open card (Play, History, Show in Files…). */
-export function CardChip({ onClick, title, active, disabled, children }: {
+export function CardChip({ onClick, songId, title, active, disabled, children }: {
   onClick: () => void
+  /** A chip that stands for a song: right-click opens its menu. */
+  songId?: number | null
   title?: string
   active?: boolean
   disabled?: boolean
   children: ReactNode
 }): JSX.Element {
+  const menus = useQueueMenus()
   return (
     <button onClick={onClick} title={title} disabled={disabled}
+      onContextMenu={menus && songId ? e => menus.openSong(songId, e) : undefined}
       className={`inline-flex items-center gap-1.5 max-w-full h-8 px-3 rounded-full text-[11px] font-medium transition-colors disabled:opacity-40 ${
         active ? 'bg-accent/15 text-accent' : 'bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)] hover:text-text-primary'
       }`}>

@@ -2532,7 +2532,7 @@ const LyricsPanel = memo(function LyricsPanel({
                 }}
               >
                 {line.words ? (
-                  <WordLyricLine words={line.words} active={isLit} getTime={playingSeconds} offset={lyricsOffset} />
+                  <WordLyricLine words={line.words} active={isLit} getTime={playingSeconds} offset={lyricsOffset} lyricsUntil={line.lyricsUntil} />
                 ) : <LyricRunsText runs={lyricRuns(line.text, line.colors)} />}
                 {placedNotes && (
                   <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />

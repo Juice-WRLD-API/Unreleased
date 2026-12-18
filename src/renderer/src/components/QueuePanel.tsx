@@ -15,7 +15,10 @@ import { MotionDisclosure } from './MotionDisclosure'
 const MAX_HISTORY_SHOWN = 10
 const MAX_UPCOMING_SHOWN = 60
 
-export default function QueuePanel(): JSX.Element {
+export default function QueuePanel({ openKey }: {
+  /** Changes on every open, to replace the card's element (see SidePanels). */
+  openKey: number
+}): JSX.Element {
   const {
     queue, queueIndex, currentTrack, isPlaying, shuffle, queueFilter, queueLoadingMore,
     radioMode, radioNext, playHistory,
@@ -91,6 +94,7 @@ export default function QueuePanel(): JSX.Element {
 
   return (
     <div
+      key={openKey}
       // bg-surface on mobile, not bg-surface-raised: this is `position: fixed;
       // inset: 0` there, so Safari's Liquid Glass toolbar tinting samples this
       // element's background directly - bg-surface-raised made the status bar

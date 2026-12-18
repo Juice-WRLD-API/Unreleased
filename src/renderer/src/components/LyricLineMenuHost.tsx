@@ -5,7 +5,7 @@ import { ModalOverlay } from './Modal'
 import { AnnotationCard, AnnotationForm, SimilarInOtherSongs } from './LyricAnnotations'
 import { useStore } from '../store/useStore'
 import { canPropose, isTrusted } from '../lib/userApi'
-import { notesOnLine, showsAsNote, useSongAnnotations, writeAnnotation } from '../hooks/useSongAnnotations'
+import { notesOnLine, hasNoteText, useSongAnnotations, writeAnnotation } from '../hooks/useSongAnnotations'
 import { ANNOTATION_MAX_SPAN } from '../lib/annotationsApi'
 import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
 import { isLrcFormat, parseLrc } from '../lib/lyrics'
@@ -100,7 +100,7 @@ function LyricNotesDialog({ songId, title, rawLyrics, lines, line, onClose }: {
   const { notes, loaded } = useSongAnnotations(songId)
   const backing = useMemo(() => (isLrcFormat(rawLyrics) ? parseLrc(rawLyrics)[line]?.backing : undefined), [rawLyrics, line])
   const here = useMemo(
-    () => notesOnLine(placeAnnotations([...lines], notes.filter(showsAsNote)), line, backing),
+    () => notesOnLine(placeAnnotations([...lines], notes.filter(hasNoteText)), line, backing),
     [lines, notes, line, backing],
   )
   const quote = here[0]?.anchor_text ?? cleanLyricLine(lines[line] ?? '')
@@ -128,7 +128,7 @@ function LyricNotesDialog({ songId, title, rawLyrics, lines, line, onClose }: {
             <p className="text-xs text-text-muted italic whitespace-pre-line border-l-2 border-accent/50 pl-2.5">{quote}</p>
             {here.length ? (
               <div className="space-y-4">
-                {here.map((n) => <AnnotationCard key={n.id} note={n} onGone={here.length === 1 ? onClose : undefined} />)}
+                {here.map((n) => <AnnotationCard key={n.id} note={n} onGone={here.length === 1 ? onClose : undefined} onLeave={onClose} />)}
               </div>
             ) : (
               <p className="text-xs text-text-muted">{loaded ? 'No notes on this line any more.' : 'Loading…'}</p>

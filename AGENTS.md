@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.217** · updated 2026-12-17. Bump the version and date whenever you
+**Version 1.222** · updated 2026-12-18. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -31,7 +31,7 @@ checkout as a sibling.
 | `music-player-ios/` | iOS build (Capacitor, needs macOS + Xcode to build) | `ios` |
 | `music-player-beta/` | Beta-only features held back from stable (Session Maker) | `beta` line; check `git branch --show-current` |
 | `unreleased-cli/` | The site terminal as a command-line shell (npm + Ubuntu PPA) | `Juice-WRLD-API/unreleased-cli` |
-| `jwa-mcp/` | MCP server exposing the API as 37 tools (21 read-only; write and admin off by default) (stdio + HTTP) | `Juice-WRLD-API/jwa-mcp` |
+| `jwa-mcp/` | MCP server exposing the API as 38 tools (21 read-only; write and admin off by default) (stdio + HTTP) | `Juice-WRLD-API/jwa-mcp` |
 | `jwa-cdn-node/` | Desktop node for the distributed P2P CDN (Python, WebRTC). Has its own `AGENTS.md`, read it | `Juice-WRLD-API/jwa-cdn-node` |
 | `jwa-whisper/` | "WRLD Sync": generates synced lyrics with local Whisper | `Juice-WRLD-API/juicewrldapi-whisper` |
 | `support-bot/` | The Discord support bot (`run_bot.py`) plus the Django service that answers for it on a local model server, with help search and bug/suggestion tickets. Reaches the API only over HTTP, never the backend's database. Has its own `AGENTS.md` | `saint/support-bot` on git.tiddiebar.org |
@@ -407,6 +407,14 @@ backfill) "too similar" is 75%; against catalogue songs it is 95%, because a rem
 to sound like its song. Don't lower that one. A pending match from someone
 else is never named.
 
+**Community covers.** Approved cover art is filed in the `community` channel at
+`Cover Arts/Community-Made/<era>/<song>/<song>.png` (` (2)` for a later one; backend
+`accounts/cover_art.py`, `docs/22-cover-art.md`). `/files/browse/` and `/files/info/` add
+`submitted_by` to those files, which Files and the terminal's `ls` show. It is looked up by path from the
+submission (`filed_path`, else the upload's path), so a cover moved by hand in Files loses it.
+`manage.py refile_community_covers` moves covers from the old `<uuid>/` folders, and ones whose
+song or era was renamed.
+
 **Footage submissions.** Home → Tools → Submit footage (and the Tools menu)
 sends in a video of Juice for Files (`FootageSubmitModal`,
 `lib/footageSubmissionsApi.ts`, admin tab `footage-submissions` "New
@@ -635,7 +643,10 @@ cards from `components/adminQueue.tsx`: `QueuePage`, `QueueCard` (the
 header is a button, so no buttons in its eyebrow/title/meta), `ReviewBar`,
 `useQueueOpen` (one card open; the next one opens when the open card is
 reviewed out of the list) and `useQueueKeys` (j / k). Build a new queue
-from those, not a list-plus-detail split. A new admin tab goes into
+from those, not a list-plus-detail split. `QueuePage` also holds the song
+and user menus (`queueMenus.tsx`): pass `songId` to `QueueCard` (and to a
+`CardChip` that names a song), and write people with `UserName` and songs in
+the body with `SongRef`, never as plain text or a menu of the tab's own. A new admin tab goes into
 `GROUPS` and `ICONS` in `AdminSidebar.tsx` (otherwise it lands in System
 with a generic icon), and into `OWN_HEADER_TABS` in `AdminPage.tsx` only if
 it draws its own `QueuePage` header. Every submission queue shows the
@@ -870,8 +881,12 @@ A note can also color words of its lines (`colors`: `{line, from, to,
 color}`, offsets in the stored, whitespace-collapsed line), with or without
 text; colors go through review like text. The list call sends `?colors=1`,
 without which the server leaves out text-less notes (older players would
-show them empty). Others' color-only notes get no mark or pop-over entry
-(`showsAsNote`); your own do, so you can see them waiting and edit them.
+show them empty). Color-only notes get no mark or note button on
+playing lyrics and no entry in the line's note dialog, your own included
+(`hasNoteText`); only the song page still lists your own (`showsAsNote`),
+to edit or delete.
+Karaoke's note button is placed by `noteSpotOnRow`, from where the words end:
+a row's box is as wide as the column, not its text.
 The form's Color words painter (`WordPainter` in `LyricAnnotations.tsx`)
 colors whole words; the terminal colors any phrase (`annotate --color c
 --words "…"`, `annotation color <id> <c>|none ["words"]`).
@@ -1125,7 +1140,9 @@ finished becomes the current line at once, but `parseLrc` gives the line above
 own starting after the next line; or its background line's closing stamp) and the list views
 keep it lit until then (`getHeldLines`; Karaoke does it in `present`). A
 closing stamp over 12 s past its last word is a
-mistake and ignored. The sync tool can't set a closing stamp. The sync tool has the same rule for its
+mistake and ignored. When only an adlib holds the line, its lyrics
+go dark once the next line is in (`lyricsEnd`, the line's `lyricsUntil`) and the
+adlib alone stays lit. The sync tool can't set a closing stamp. The sync tool has the same rule for its
 own lines (`heldAt`). A line's last word is the last one *sung*, not written (`lastSung`,
 `wordAt`): an adlib ending a line can be stamped before the words ahead of it, so
 never read a line's end or lit word from its last index. The sync tool

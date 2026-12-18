@@ -1,5 +1,6 @@
 // The lyric styles beside the fisheye, each on LyricScene: they wake only as a word or a line is due, and every move
 // is the browser's own animation.
+import { bracketedWords, lyricsEnd } from '../../lib/lyricBackground'
 import { LyricScene, type SceneLine, type StageLook, type StageSong } from './scene'
 import { chance, cssColor, ink, rgbOf, spring, width, wrap, type Wrapped } from './type'
 
@@ -209,7 +210,16 @@ export class KaraokeScene extends LyricScene {
       const left = animated && this.current === previous + 1 ? this.leftOf(previous) : 0
       if (left > 0) {
         this.held.set(previous, before.lit)
-        before.lit.forEach((lit, i) => this.hold(lit, this.lines[previous].words[i].start - this.now!, left))
+        // Held by an adlib alone, its lyrics go as soon as they're over.
+        const { words } = this.lines[previous]
+        const marks = bracketedWords(words.map((w) => w.text))
+        const lyrics = marks.every(Boolean) ? words : words.filter((_, i) => !marks[i])
+        const closing = lyrics.reduce((a, b) => (b.start >= a.start ? b : a)).end
+        const own = Math.min(Math.max(lyricsEnd(words, closing, LyricScene.start(line!)) - this.now!, 0), left)
+        before.lit.forEach((lit, i) => {
+          const until = marks[i] ? left : own
+          if (until > 0) this.hold(lit, words[i].start - this.now!, until); else this.fadeAway(lit, 0.3)
+        })
       } else for (const lit of before.lit) { if (animated) this.fadeAway(lit, 0.3); else lit.remove() }
       before.lit = []
     }
@@ -445,6 +455,10 @@ export class KaraokeScene extends LyricScene {
     el.className = 'karaoke-row'
     // When it's sung, for the lyric line menu (LyricStageView) to find the line a right-click is on.
     if (line.words[0]) el.dataset.lyricTime = String(line.words[0].start)
+    // For the note button (noteSpot.ts): where the last row's words end, its middle, and the middle of the gap below.
+    el.dataset.textEnd = String(set.rows[set.rows.length - 1])
+    el.dataset.lastRow = String(height - this.rowHeight / 2)
+    el.dataset.rowGap = String(height + 9 * this.s)
     el.classList.toggle('can-seek', !!this.seek)
     Object.assign(el.style, { position: 'absolute', left: '0', top: `${this.tops[index]}px`, width: `${this.room}px`, height: `${height}px`, transformOrigin: 'left center' })
     const paint = (blur: number, detail: number): HTMLCanvasElement => {

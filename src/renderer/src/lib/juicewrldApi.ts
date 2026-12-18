@@ -171,6 +171,8 @@ export interface JWApiFileEntry {
   size?: number | null
   modified?: string | null
   duration?: string | null
+  /** Who sent in an approved community cover; other files don't have it. */
+  submitted_by?: string
 }
 
 // /files/browse/ may return { items: [...] } or a flat array

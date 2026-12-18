@@ -13,6 +13,9 @@ interface Props {
   getTime: () => number
   /** The lyrics offset, subtracted from getTime the way the line index is. */
   offset: number
+  /** When the line's lyrics are over though an adlib keeps it lit
+   *  (SyncedLyricLine.lyricsUntil): they dim then, the adlibs don't. */
+  lyricsUntil?: number
 }
 
 /** A line's runs (lyricRuns, plainLineRuns): ad-libs dimmed, colored words in their color. */
@@ -31,7 +34,7 @@ export function LyricRunsText({ runs }: { runs: LyricRun[] }): JSX.Element {
  * word lights up as it is sung. Only this line re-renders as words change;
  * the list around it keeps following lines.
  */
-const WordLyricLineMemo = memo(function WordLyricLine({ words, active, getTime, offset }: Props): JSX.Element {
+const WordLyricLineMemo = memo(function WordLyricLine({ words, active, getTime, offset, lyricsUntil }: Props): JSX.Element {
   const runs = useMemo(() => wordRuns(words), [words])
   // Each word's place in the order they're sung: an adlib at the end of a
   // line can come in over the words before it.
@@ -48,18 +51,22 @@ const WordLyricLineMemo = memo(function WordLyricLine({ words, active, getTime, 
   }
   const [sung, setSung] = useState(() => (active ? sungAt() : words.length))
 
+  const isOver = (): boolean => lyricsUntil !== undefined && getTime() - offset >= lyricsUntil
+  const [over, setOver] = useState(() => active && isOver())
+
   useLayoutEffect(() => {
-    if (!active) { setSung(words.length); return }
+    if (!active) { setSung(words.length); setOver(false); return }
     let raf = 0
     let last = -1
     const tick = (): void => {
       const n = sungAt()
       if (n !== last) { last = n; setSung(n) }
+      setOver(isOver())
       raf = requestAnimationFrame(tick)
     }
     tick()
     return () => cancelAnimationFrame(raf)
-  }, [active, words, offset, getTime]) // what sungAt reads
+  }, [active, words, offset, getTime, lyricsUntil]) // what sungAt and isOver read
 
   return (
     <>
@@ -68,7 +75,7 @@ const WordLyricLineMemo = memo(function WordLyricLine({ words, active, getTime, 
           {i > 0 && ' '}
           <span
             className="transition-opacity duration-200 ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
-            style={{ opacity: (place[i] < sung ? 1 : UNSUNG_OPACITY) * (run.adLib ? ADLIB_OPACITY : 1), color: run.color }}
+            style={{ opacity: (place[i] < sung && !(over && !run.adLib) ? 1 : UNSUNG_OPACITY) * (run.adLib ? ADLIB_OPACITY : 1), color: run.color }}
           >
             {run.text}
           </span>

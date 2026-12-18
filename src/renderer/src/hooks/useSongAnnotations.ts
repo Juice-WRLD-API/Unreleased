@@ -89,16 +89,20 @@ export function useSongAnnotations(songId: number | null): SongAnnotationsState 
   return state
 }
 
-/** Whether a note gets a mark and a place in the note pop-over: one with text, or your own that only colors words
- *  (so you can see it waiting for review, and edit or delete it). Others' color-only notes are just their colors. */
-export const showsAsNote = (n: LyricAnnotation): boolean => !!n.body.trim() || n.is_mine
+/** Whether a note says anything, so playing lyrics mark it and the line's note dialog lists it. One that only colors
+ *  words is just its colors there, your own too. */
+export const hasNoteText = (n: LyricAnnotation): boolean => !!n.body.trim()
+
+/** Whether a note is marked and listed on the song page: one with text, or your own that only
+ *  colors words (so you can see it waiting for review, and edit or delete it). */
+export const showsAsNote = (n: LyricAnnotation): boolean => hasNoteText(n) || n.is_mine
 
 /** A song's notes placed on lines a view draws itself (WRLD's lyric lists,
  *  which pass their synced line texts). null for no song or no notes. */
 export function usePlacedAnnotations(songId: number | null, lines: readonly string[]): PlacedAnnotations<LyricAnnotation> | null {
   const { notes } = useSongAnnotations(songId)
   return useMemo(() => {
-    const shown = notes.filter(showsAsNote)
+    const shown = notes.filter(hasNoteText)
     return shown.length ? placeAnnotations([...lines], shown) : null
   }, [notes, lines])
 }
