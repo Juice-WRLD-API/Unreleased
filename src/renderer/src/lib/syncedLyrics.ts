@@ -496,6 +496,11 @@ export function stampTarget(lines: SyncLine[], t: SyncTarget, time: number): Syn
  *  line alone is often sung another way. */
 const REPEAT_LINES = 2
 
+/** Seconds a time can be off from where a repeat puts it and still be taken
+ *  for the real one. Times made by a model can lose their place and put a
+ *  whole chorus minutes away. */
+const STRAY = 2
+
 /** A line's own words, leaving out adlibs; all of them on an adlib line. */
 function voiceOf(l: SyncLine): number[] {
   const marks = isAdlibLine(l) ? [] : adlibWords(l)
@@ -566,8 +571,10 @@ function moveCopied(l: SyncLine, d: number): SyncLine {
  * same spacing: only what has no time, up to the first line that has some.
  * `filled` is how many lines that was. Stamping the start of a line again
  * takes the times copied into it, and into the copied lines after it, along.
+ * One that was timed somewhere else altogether (STRAY) fills its section in
+ * too, over the lines that are as far off; `to` is then the last line filled.
  */
-export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mode: SyncMode, fill = true): { lines: SyncLine[]; filled: number } {
+export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mode: SyncMode, fill = true): { lines: SyncLine[]; filled: number; to?: number } {
   const l = lines[t.line]
   if (!l) return { lines, filled: 0 }
   const before = targetStart(lines, t)
@@ -577,6 +584,11 @@ export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mod
   if (before === null) return fill && !isAdlibLine(l) ? fillRepeat(out, t, mode) : { lines: out, filled: 0 }
 
   const d = cs(time) - before
+  const wasCopied = t.word === null ? l.copied : l.words?.[t.word]?.copied
+  if (fill && !wasCopied && !isAdlibLine(l) && Math.abs(d) > STRAY) {
+    const r = fillRepeat(out, t, mode, true)
+    if (r.filled) return r
+  }
   if (t.word !== null) {
     const rest = moveCopied(l, d)
     const at = out[t.line]
@@ -598,15 +610,18 @@ export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mod
   return { lines: out, filled: 0 }
 }
 
-function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode): { lines: SyncLine[]; filled: number } {
+/** `replace`: also over times that are nowhere near where the repeat puts them. */
+function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, replace = false): { lines: SyncLine[]; filled: number; to?: number } {
   const none = { lines, filled: 0 }
   const words = mode === 'words'
   const shown = lines.flatMap((l, i) => (wordy(l) && !isAdlibLine(l) ? [i] : []))
   const keys = shown.map((i) => sameText(lines[i], voiceOf(lines[i])))
   const voiced = (i: number): (number | null)[] => voiceOf(lines[i]).map((j) => wordsOf(lines[i])[j].start)
-  const timed = (i: number): boolean => (words ? voiced(i).every((s) => s !== null) : lineStart(lines[i]) !== null)
+  // Nothing is replaced by times that are out of order themselves.
+  const wrong = replace ? new Set([...outOfOrder(lines)].map((k) => parseInt(k))) : null
+  const timed = (i: number): boolean => !wrong?.has(i) && (words ? voiced(i).every((s) => s !== null) : lineStart(lines[i]) !== null)
   const here = shown.indexOf(t.line)
-  if (here < 0 || (words && voiced(t.line).slice(1).some((s) => s !== null))) return none
+  if (here < 0 || (!replace && words && voiced(t.line).slice(1).some((s) => s !== null))) return none
 
   // The longest earlier section that reads the same; the first of those.
   let from = -1
@@ -621,28 +636,59 @@ function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode): { lines: 
   const source = lines[shown[from]]
   const by = targetStart(lines, t)! - (words && t.word !== null ? voiceStart(source)! : lineStart(source)!)
   const out = lines.slice()
-  const give = (src: SyncLine, i: number, d: number): void => {
-    const dst = lines[i]
+  const give = (src: SyncLine, i: number, d: number, dst = lines[i]): void => {
     if (!words) { if (lineStart(dst) === null) out[i] = touch(dst, { start: cs(lineStart(src)! + d), copied: true }); return }
     const pairs = pairWords(src, dst, false)
     if (pairs) out[i] = respace(src, dst, pairs, d, false)
   }
+  const off = (a: number | null, b: number | null, d: number): boolean => a !== null && b !== null && Math.abs(a - b - d) > STRAY
+  const strayed = (s: number, i: number, d: number): boolean => off(lineStart(lines[i]), lineStart(lines[s]), d)
+    || (words && voiced(i).some((x, j) => off(x, voiced(s)[j], d)))
+  /** Line `i` timed over from `s`. An adlib `s` doesn't have keeps its time only where it's near the line. */
+  const retime = (s: number, i: number, d: number): void => {
+    const l = lines[i]
+    if (!words) { out[i] = { ...moveLine(l, lineStart(lines[s])! + d - lineStart(l)!), copied: i !== t.line }; return }
+    const times = wordsOf(lines[s]).flatMap((w) => (w.start === null ? [] : [w.start + d]))
+    const voice = new Set(voiceOf(l))
+    const near = (x: number | null): boolean => x !== null && x >= Math.min(...times) - STRAY && x <= Math.max(...times) + STRAY
+    give(lines[s], i, d, touch(l, {
+      start: i === t.line ? targetStart(lines, t) : null,
+      end: null,
+      words: wordsOf(l).map((w, j) => ((i === t.line && j === t.word) || (!voice.has(j) && near(w.start)) ? w : { text: w.text, start: null })),
+    }))
+  }
   let filled = 0
+  let to = t.line
+  let changed = 0
   for (let n = 0; n < count; n++) {
     const s = shown[from + n]
     const i = shown[here + n]
+    if (replace && strayed(s, i, by)) {
+      retime(s, i, by)
+      filled++
+      changed++
+      to = i
+      for (let k = 1; isAdlibLine(lines[s + k]) && isAdlibLine(lines[i + k]) && sameLine(lines[s + k], lines[i + k]); k++) {
+        if (lineStart(lines[s + k]) === null) continue
+        if (lineStart(lines[i + k]) === null) give(lines[s + k], i + k, by)
+        else if (strayed(s + k, i + k, by)) retime(s + k, i + k, by)
+      }
+      continue
+    }
     if (n > 0 && (words ? voiced(i).some((x) => x !== null) : lineStart(lines[i]) !== null)) break
     // A line that already has a time of its own keeps it; its words go from there.
     const own = n > 0 ? lineStart(lines[i]) : null
     const d = own === null ? by : own - lineStart(lines[s])!
     give(lines[s], i, d)
     filled++
+    to = i
     // The adlib lines under it, while they're the same ones.
     for (let k = 1; isAdlibLine(lines[s + k]) && isAdlibLine(lines[i + k]) && i + k < lines.length; k++) {
       if (!sameLine(lines[s + k], lines[i + k])) break
       if (lineStart(lines[s + k]) !== null && lineStart(lines[i + k]) === null) give(lines[s + k], i + k, d)
     }
   }
+  if (replace) return changed ? { lines: out, filled, to } : none
   const any = filled > 1 || (words && voiceOf(source).length > 1)
   return any ? { lines: out, filled } : none
 }

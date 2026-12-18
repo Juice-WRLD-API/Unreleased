@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.222** · updated 2026-12-18. Bump the version and date whenever you
+**Version 1.223** · updated 2026-12-18. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -1107,7 +1107,10 @@ stamping the first word (or line) of a section that repeats an earlier,
 fully timed one of at least two lines fills in the rest with the same
 spacing (`stampAndFill`), and a line's spacing pastes onto another
 (`pasteTiming`). Filled times are marked `copied`, and stamping the start of
-a copied line moves the copies after it. The dialog keeps the lines as LRC,
+a copied line moves the copies after it. Existing times are kept, except when
+the stamp moves the section's start over 2 s (`STRAY`): then lines as far from
+where the repeat puts them are timed over (Whisper can put a chorus minutes
+away). The dialog keeps the lines as LRC,
 which drops that mark, so the tool keeps it itself (`kept`, `copiedKeys` /
 `withCopied`); a new flag on `SyncLine` that must outlive a change needs the
 same.
