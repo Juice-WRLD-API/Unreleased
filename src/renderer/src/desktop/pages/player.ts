@@ -8,6 +8,7 @@ import '../cards/cards.css'
 import './player.css'
 import { CardStack, cardMetrics, lyricsLayout, metricsStyle, placements, type Card, type CardMetrics } from '../cards/ring'
 import { Aura } from '../cards/aura'
+import { noteSpotOnRow } from '../lyrics/noteSpot'
 import { LyricStage, type StageSong } from '../lyrics/stage'
 import { lyricFontFor } from '../lyrics/looks'
 import { clockTime } from '../lyrics/scene'
@@ -803,9 +804,7 @@ function followNotes(): void {
     const bw = noteButton.offsetWidth, bh = noteButton.offsetHeight
     let x = c.width - bw - 8, y = c.height - bh - 8
     if (row) {
-      const r = row.getBoundingClientRect()
-      x = Math.min(r.right - c.left + 6, c.width - bw - 4)
-      y = r.top - c.top + (r.height - bh) / 2
+      ({ x, y } = noteSpotOnRow(row, c, bw, bh))
     }
     noteButton.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }

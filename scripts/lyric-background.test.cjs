@@ -306,6 +306,26 @@ test('an adlib at the end of a line, timed over its words, leaves the line lit u
   assert.deepEqual(plain(lines[0].words.map(w => w.end)), [6, 7, 8, 8.45, 5.4, 5.6])
 })
 
+test('an adlib running over the next line keeps only itself lit, not the last lyric', () => {
+  for (const close of ['', '<0:21.90>']) {
+    const lrc = `[0:18.45] <0:18.45>a <0:19.50>Russian <0:21.50>(Okay)${close}\n[0:20.67] <0:20.67>bitch, <0:21.66>I'm\n[0:30.00] <0:30.00>Last`
+    const [line] = lyrics.parseLrc(lrc)
+    assert.equal(line.lyricsUntil, 20.67)
+    assert.ok(line.heldUntil > 21.8)
+    const tool = sync.parseSyncedLyrics(lrc)
+    const under = sync.backgroundLines(tool)
+    assert.deepEqual(plain(sync.heldAt(tool, 21.7, under, 1)), [0])
+    assert.equal(sync.lyricsHeldAt(tool, 0, 21.7, under), false)
+    assert.equal(sync.wordAt(tool[0], 21.7, 'adlibs'), 2)
+  }
+  // A lyric that itself runs on stays lit, up to its closing stamp.
+  const own = '[0:01.00] <0:01.00>Hold <0:01.50>(yeah) <0:02.00>on<0:04.00>\n[0:03.00] <0:03.00>Next'
+  assert.equal(lyrics.parseLrc(own)[0].heldUntil, 4)
+  assert.equal(lyrics.parseLrc(own)[0].lyricsUntil, undefined)
+  const tool = sync.parseSyncedLyrics(own)
+  assert.equal(sync.lyricsHeldAt(tool, 0, 3.5, sync.backgroundLines(tool)), true)
+})
+
 test('Fisheye: a word-timed adlib keeps its words\' times; a list of short ones comes apart', () => {
   const [line] = timing.timedFromLines(lyrics.parseLrc(
     '[0:01.00] <0:01.00>Go <0:01.50>(yeah, <0:02.00>yeah, <0:02.50>uh <0:02.70>huh, <0:03.20>yeah)<0:03.60>')).lines

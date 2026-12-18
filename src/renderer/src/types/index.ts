@@ -183,6 +183,9 @@ export interface SyncedLyricLine {
   /** Set when this line is still being sung as the next one starts: when it
    *  ends (seconds). Both are lit until then (lib/lyrics.ts getHeldLines). */
   heldUntil?: number
+  /** Set when only an adlib (in the line, or a background line) keeps it lit
+   *  that long: when its own lyrics are over (seconds). */
+  lyricsUntil?: number
   /** Stretches of `text` drawn in a color, from lyric notes (paintLine in
    *  lib/lyricColors.ts). parseLrc never sets it. */
   colors?: { from: number; to: number; color: string }[]

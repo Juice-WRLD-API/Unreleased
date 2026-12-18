@@ -4,6 +4,7 @@ import { getAdminApiKeys, setAdminApiKey, type AdminApiKey } from '../lib/apiKey
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
 import { relativeTime } from './adminShared'
+import { UserName } from './queueMenus'
 import { GlassSegmented } from './GlassSegmented'
 import { ADMIN_BTN, PageSection, Pane, QueuePage, QueueSearchField } from './adminQueue'
 
@@ -73,7 +74,7 @@ export default function ApiKeysAdminTab(): JSX.Element {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-text-primary truncate">
                       {k.name}
-                      <span className="font-normal text-text-muted"> · {k.user.username}</span>
+                      <span className="font-normal text-text-muted"> · <UserName id={k.user.id} name={k.user.username} /></span>
                     </p>
                     <p className="text-[11px] text-text-muted truncate">
                       <code className="font-mono">{k.key_prefix}…</code>

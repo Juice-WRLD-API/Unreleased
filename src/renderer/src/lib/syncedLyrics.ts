@@ -33,7 +33,7 @@
 // it too. The LRC can't hold the marks, so whoever keeps the lines as LRC
 // carries them over with copiedKeys and withCopied.
 import type { LyricsSegment } from './lyricsGenApi'
-import { bracketedWords, isBackgroundText, leadLineEnd, sungPastNext, WORD_PACE } from './lyricBackground'
+import { bracketedWords, isBackgroundText, leadLineEnd, lyricsEnd, sungPastNext, WORD_PACE } from './lyricBackground'
 
 export interface SyncWord {
   text: string
@@ -271,6 +271,16 @@ export function heldAt(lines: SyncLine[], t: number, background: { has: (line: n
     next = s
   }
   return out
+}
+
+/** Whether a held line's own lyrics are still sung at `t`, not just an adlib
+ *  in it: the players' rule (lyricsEnd). */
+export function lyricsHeldAt(lines: SyncLine[], i: number, t: number, background: { has: (line: number) => boolean }): boolean {
+  for (let n = i + 1; n < lines.length; n++) {
+    const next = visible(lines[n]) && !background.has(n) ? lineStart(lines[n]) : null
+    if (next !== null) return t < lyricsEnd(wordsOf(lines[i]), lines[i].end, next)
+  }
+  return true
 }
 
 /** Until when a background line counts as sung: the same rule as its lead's

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageSquareQuote } from 'lucide-react'
 import { getPendingAnnotations, reviewAnnotation, type LyricAnnotation } from '../lib/annotationsApi'
 import { loadSongAnnotations } from '../hooks/useSongAnnotations'
-import { openSongPage } from '../lib/songPage'
 import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
@@ -12,6 +11,7 @@ import {
 } from './adminQueue'
 import Markdown from './Markdown'
 import { NoteColorPreview } from './LyricAnnotations'
+import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
@@ -95,11 +95,12 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
                   open={openId === a.id}
                   onToggle={() => setOpenId(openId === a.id ? null : a.id)}
                   status={a.status}
+                  songId={a.song_id}
                   leading={<CardThumb><MessageSquareQuote size={18} /></CardThumb>}
                   eyebrow={<span>{a.song?.name ?? `Song ${a.song_id}`}</span>}
                   title={a.anchor_text.split('\n')[0]}
                   meta={<>
-                    <span>by {a.author?.display_name ?? 'someone'}</span>
+                    <span>by <UserName id={a.author?.id} name={a.author?.display_name} /></span>
                     {a.status === 'pending' && <SubmitterBadge userId={a.author?.id} />}
                     {a.span > 1 && <span>{a.span} lines</span>}
                     <span>{relativeTime(a.created_at)}</span>
@@ -131,9 +132,7 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
                     onApprove={() => { void review(a, 'approve') }}
                     onReject={() => { void review(a, 'reject') }}
                     extra={
-                      <button onClick={() => openSongPage(a.song_id)} className="h-8 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)]">
-                        Song page
-                      </button>
+                      <SongRef id={a.song_id} name="Song page" className="h-8 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)]" />
                     }
                   />
                 </QueueCard>

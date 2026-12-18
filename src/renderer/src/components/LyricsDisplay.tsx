@@ -9,7 +9,7 @@ import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
 import WordLyricLine, { BackingLyricLines, LyricRunsText } from './WordLyricLine'
 import { AnnotationMarker, AnnotationPopover, annotatedLineStyle } from './LyricAnnotations'
-import { showsAsNote, useNoteColors, usePaintedLines, useSongAnnotations } from '../hooks/useSongAnnotations'
+import { hasNoteText, useNoteColors, usePaintedLines, useSongAnnotations } from '../hooks/useSongAnnotations'
 import { lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
 import { lyricLineOfTarget, openLyricLineMenu, plainLineAtPoint } from '../lib/lyricLineMenu'
 import type { LyricAnnotation } from '../lib/annotationsApi'
@@ -72,7 +72,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   const annotationSongId = !override && !compact && currentTrackFull ? trackIdToSongId(currentTrackFull.id) : null
   const { notes: annotations } = useSongAnnotations(annotationSongId)
   const placed = useMemo(
-    () => (annotations.length ? placeAnnotations(lyricLinesOf(lyrics, syncedLyrics), annotations.filter(showsAsNote)) : null),
+    () => (annotations.length ? placeAnnotations(lyricLinesOf(lyrics, syncedLyrics), annotations.filter(hasNoteText)) : null),
     [annotations, lyrics, syncedLyrics],
   )
   const [openNotes, setOpenNotes] = useState<{ ids: number[]; rect: Element } | null>(null)
@@ -266,7 +266,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
                   would run on under the background lines below. */}
               <span style={annotatedLineStyle(placed?.byLine.get(i))}>
                 {line.words ? (
-                  <WordLyricLine words={line.words} active={isLit} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} />
+                  <WordLyricLine words={line.words} active={isLit} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} lyricsUntil={line.lyricsUntil} />
                 ) : <LyricRunsText runs={lyricRuns(line.text, line.colors)} />}
               </span>
               {marker(i, Math.round(14 * lyricsScale))}

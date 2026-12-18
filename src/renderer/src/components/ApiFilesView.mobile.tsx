@@ -91,7 +91,8 @@ function metaLine(entry: JWApiFileEntry, showParent: boolean): string {
   if (entry.type === 'directory') return 'Folder'
   const ext = getFileExt(entry.name).slice(1).toUpperCase()
   const size = entry.size != null ? formatBytes(entry.size) : ''
-  return [ext, size].filter(Boolean).join(' · ')
+  const by = entry.submitted_by ? `by ${entry.submitted_by}` : ''
+  return [ext, size, by].filter(Boolean).join(' · ')
 }
 
 // ─── Thumbnails ───────────────────────────────────────────────────────────────

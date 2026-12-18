@@ -10,7 +10,7 @@ import { exactSeekAudio } from '../lib/exactSeekAudio'
 import { useStore } from '../store/useStore'
 import { ADLIB_OPACITY, splitAdLibs } from '../lib/lyrics'
 import {
-  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, copiedKeys, hasSpacing, pasteTiming, stampAndFill, withCopied, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp,
+  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, copiedKeys, hasSpacing, pasteTiming, stampAndFill, withCopied, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp, lyricsHeldAt,
   nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, placeAdlib, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll,
   stepTarget, syncProgress, targetKey, targetStart, wordAt, wordsOf, wordTimes, type SyncLine, type SyncMode, type SyncPass, type SyncTarget,
 } from '../lib/syncedLyrics'
@@ -329,7 +329,7 @@ export default function SyncedLyricsTool({
       const bg = line >= 0 ? backgroundAt(ls_, t, under, line) : -1
       const bgWord = bg >= 0 && words ? wordAt(ls_[bg], t, 'lead') : -1
       const held = heldAt(ls_, t, under, line)
-        .map((i) => `${i}.${words ? wordAt(ls_[i], t, 'lead') : -1}.${words ? wordAt(ls_[i], t, 'adlibs') : -1}`).join(' ')
+        .map((i) => `${i}.${words && lyricsHeldAt(ls_, i, t, under) ? wordAt(ls_[i], t, 'lead') : -1}.${words ? wordAt(ls_[i], t, 'adlibs') : -1}`).join(' ')
       setLit((p) => (p.line === line && p.word === word && p.adlib === adlib && p.bg === bg && p.bgWord === bgWord && p.held === held
         ? p : { line, word, adlib, bg, bgWord, held }))
       raf = requestAnimationFrame(tick)

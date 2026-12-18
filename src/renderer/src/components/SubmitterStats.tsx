@@ -1,10 +1,10 @@
 // The submitter's record on a review card: a small badge in the card's header
 // (acceptance rate and trust level) and a panel in the open card with the
 // breakdown. Data: lib/submitterStatsApi.ts.
-import type { MouseEvent as ReactMouseEvent } from 'react'
 import { ShieldAlert, ShieldCheck, ShieldQuestion, Sparkles } from 'lucide-react'
 import { useSubmitterStats, type SubmitterStats, type TrustLevel } from '../lib/submitterStatsApi'
 import { CardLabel } from './adminQueue'
+import { UserName } from './queueMenus'
 
 const LEVEL: Record<TrustLevel, { label: string; text: string; dot: string; bg: string }> = {
   trusted: { label: 'Trusted', text: 'text-sky-400', dot: 'bg-sky-400', bg: 'bg-sky-500/10' },
@@ -74,11 +74,9 @@ function OutcomeBar({ approved, rejected, reversed }: { approved: number; reject
 }
 
 /** The submitter's record, for the open card. */
-export function SubmitterPanel({ userId, name, onNameMenu }: {
+export function SubmitterPanel({ userId, name }: {
   userId: number | null | undefined
   name?: string | null
-  /** Opens a menu for the submitter (click or right-click on the name). */
-  onNameMenu?: (e: ReactMouseEvent) => void
 }): JSX.Element | null {
   const s = useSubmitterStats(userId)
   if (!userId) return null
@@ -107,11 +105,7 @@ export function SubmitterPanel({ userId, name, onNameMenu }: {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs text-text-primary">
-              {onNameMenu ? (
-                <button type="button" onClick={onNameMenu}
-                  onContextMenu={(e) => { e.preventDefault(); onNameMenu(e) }}
-                  className="font-semibold hover:underline">{who}</button>
-              ) : <span className="font-semibold">{who}</span>}
+              <UserName id={userId} name={who} className="font-semibold" />
               <span className={`ml-2 font-semibold ${l.text}`}>{l.label}</span>
               <span className="ml-1.5 text-text-muted">· trust {s.trust.score}/100</span>
             </p>

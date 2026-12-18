@@ -19,6 +19,7 @@ import {
   removeAnnotation, saveAnnotation, showsAsNote, toggleAnnotationVote, useSongAnnotations, writeAnnotation,
 } from '../hooks/useSongAnnotations'
 import { PersonAvatar } from './PlaylistCollaborators'
+import { UserName } from './queueMenus'
 import Markdown from './Markdown'
 
 // Lyric annotations (docs/32-lyric-annotations.md): community notes on lyric
@@ -170,7 +171,7 @@ export function AnnotationPopover({ notes, anchor, onClose }: {
         </button>
       </div>
       <div className="space-y-3">
-        {notes.map((n) => <AnnotationCard key={n.id} note={n} onGone={notes.length === 1 ? onClose : undefined} />)}
+        {notes.map((n) => <AnnotationCard key={n.id} note={n} onGone={notes.length === 1 ? onClose : undefined} onLeave={onClose} />)}
       </div>
       <SimilarInOtherSongs lines={notes[0].anchor_text.split('\n')} songId={notes[0].song_id} onOpenSong={onClose} />
     </div>,
@@ -359,7 +360,12 @@ function StatusLine({ note }: { note: LyricAnnotation }): JSX.Element | null {
   )
 }
 
-export function AnnotationCard({ note, onGone }: { note: LyricAnnotation; onGone?: () => void }): JSX.Element {
+export function AnnotationCard({ note, onGone, onLeave }: {
+  note: LyricAnnotation
+  onGone?: () => void
+  /** Called when the author's name opens their profile. */
+  onLeave?: () => void
+}): JSX.Element {
   const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const account = useStore((s) => s.account)
@@ -404,7 +410,7 @@ export function AnnotationCard({ note, onGone }: { note: LyricAnnotation; onGone
       <div className="flex items-center gap-2 mt-2">
         {note.author && <PersonAvatar person={note.author} size={18} />}
         <span className="text-[11px] text-text-muted truncate min-w-0 flex-1">
-          {note.author?.display_name ?? 'Someone'} · {commentAge(note.created_at)}{note.edited_at ? ' · edited' : ''}
+          <UserName id={note.author?.id} name={note.author?.display_name} fallback="Someone" onOpen={onLeave} /> · {commentAge(note.created_at)}{note.edited_at ? ' · edited' : ''}
         </span>
         {note.status === 'approved' && (
           <button

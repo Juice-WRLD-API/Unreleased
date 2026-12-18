@@ -30,7 +30,7 @@ import { widgetMenu, type WidgetPart, type WidgetWhich } from '../desktop/widget
 import { lineStarts, lyricIndexAt, openLyricLineDialog, type LyricLineMenuRequest } from './lyricLineMenu'
 import { lyricLinesOf, noteColorSpans, placeAnnotations } from './annotationAnchors'
 import { paintLine } from './lyricColors'
-import { peekSongAnnotations, showsAsNote, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
+import { peekSongAnnotations, hasNoteText, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
 import type { LyricNoteSpot } from '../desktop/pages/page'
 import type { LyricAnnotation } from './annotationsApi'
 import { playingSeconds } from '../desktop/playClock'
@@ -224,7 +224,7 @@ function nowLyricNotes(s: AppStore): LyricNoteSpot[] | null {
   const timed = nowLyrics(s)
   if (notesFor && notesFor.lines === (timed?.lines ?? null) && notesFor.notes === notes) return notesMade
   notesFor = { lines: timed?.lines ?? null, notes }
-  const shown = notes.filter(showsAsNote)
+  const shown = notes.filter(hasNoteText)
   if (!raw?.trim() || !timed || !shown.length) { notesMade = null; return null }
   const placed = placeAnnotations(lyricLinesOf(raw, null), shown)
   const starts = lineStarts(raw, timed.lines, s.lyricsOffset)

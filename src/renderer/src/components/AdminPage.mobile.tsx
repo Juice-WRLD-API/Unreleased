@@ -42,6 +42,7 @@ import PersonSuggestionsTab from './PersonSuggestionsTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
 import SupportBotAdminTab from './SupportBotAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
+import { UserName } from './queueMenus'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -734,7 +735,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
             {p.song_public_id != null && (
               <span className="flex items-center gap-0.5 text-xs text-text-muted"><Hash size={10} />{p.song_public_id}</span>
             )}
-            <span className="text-xs text-text-muted">by {p.editor_username}</span>
+            <span className="text-xs text-text-muted">by <UserName id={p.editor_id} name={p.editor_username} /></span>
             {!!p.vote_count && <span className="text-xs text-text-muted">{p.vote_count} {p.vote_count === 1 ? 'vote' : 'votes'}</span>}
             <span className="flex items-center gap-1 text-xs text-text-muted"><Calendar size={10} />{shortDate(p.created_at)}</span>
             {p.reviewer_username && <span className="text-xs text-text-muted">reviewed by {p.reviewer_username}</span>}
