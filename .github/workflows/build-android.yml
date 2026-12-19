@@ -81,6 +81,27 @@ jobs:
       - name: Capacitor sync
         run: npx cap sync android
 
+      # A fresh runner has no debug key, so Gradle would make a new one for every
+      # release and phones would refuse the update (signatures do not match).
+      # Stop instead of publishing an APK nobody can update to.
+      - name: Set up signing key
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 or ANDROID_KEYSTORE_PASSWORD is not set"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > unreleased.jks
+          {
+            echo "storeFile=unreleased.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=unreleased"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > keystore.properties
+
       - name: Build debug APK
         working-directory: android
         run: |

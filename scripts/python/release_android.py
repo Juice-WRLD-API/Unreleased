@@ -30,8 +30,8 @@ for the desktop app's auto-updater or gets anywhere near the web deploy.
      `gradlew assembleDebug`, then install and launch it on whatever
      device/emulator adb sees, purely for local testing. (Same recipe
      scripts/run-android.bat runs interactively; see step_build for why this
-     script issues the commands itself.) Debug-signed; no release keystore
-     exists yet, see step_build's docstring before wiring in a real one.
+     script issues the commands itself.) Signed with the permanent key when
+     android/keystore.properties exists, see step_build's docstring.
      Without --install this step is skipped entirely — the release build now
      happens in CI (see below), so no local Android SDK is required for an
      ordinary release.
@@ -365,10 +365,10 @@ def step_build(skip_install):
 
     If you change these build steps, keep build-android.yml in sync by hand.
 
-    Debug-signed (assembleDebug) — there's no release-signing keystore for
-    this app yet. Fine for sideloading, not for a Play Store submission or an
-    auto-update feed — don't repurpose this step for either without adding
-    real signing first."""
+    Signed with the permanent key when android/keystore.properties exists (CI
+    writes it from the ANDROID_KEYSTORE_* secrets), else with this machine's
+    debug key. Android refuses to update between the two, so a locally keyed
+    build has to be uninstalled before a published one goes on."""
     section(6, TOTAL, "Build, sync, compile & deploy APK  (--install)")
     if skip_install:
         info("Skipped — CI builds the release APK now (pass --install to also build")
