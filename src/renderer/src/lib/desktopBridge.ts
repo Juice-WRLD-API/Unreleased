@@ -32,11 +32,11 @@ import { downloadTrack, filesLocation, openInFiles } from '../components/SongCon
 import type { DesktopPatch } from '../store/desktopSlice'
 import { widgetMenu, type WidgetPart, type WidgetWhich } from '../desktop/widgetMenu'
 import { lineStarts, lyricIndexAt, openLyricLineDialog, type LyricLineMenuRequest } from './lyricLineMenu'
-import { lyricLinesOf, noteColorSpans, placeAnnotations } from './annotationAnchors'
+import { lyricLinesOf, noteColorSpans } from './annotationAnchors'
 import { paintLine } from './lyricColors'
-import { peekSongAnnotations, hasNoteText, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
+import { peekSongAnnotations, hasNoteText, placeWithBorrowed, subscribeSongAnnotations } from '../hooks/useSongAnnotations'
 import type { LyricNoteSpot } from '../desktop/pages/page'
-import type { LyricAnnotation } from './annotationsApi'
+import type { BorrowedLine, LyricAnnotation } from './annotationsApi'
 import { playingSeconds } from '../desktop/playClock'
 import type { Track } from '../types'
 
@@ -239,20 +239,20 @@ function nowLyrics(s: AppStore): { id: string; lines: TimedLine[] } | null {
   return lyricsMade
 }
 
-let notesFor: { lines: TimedLine[] | null; notes: LyricAnnotation[] } | null = null
+let notesFor: { lines: TimedLine[] | null; notes: LyricAnnotation[]; borrowed: BorrowedLine[] } | null = null
 let notesMade: LyricNoteSpot[] | null = null
-/** Where the song's lyric notes are on the play clock, for the player widget's note button: each line that has a note
+const NOTHING: { notes: LyricAnnotation[]; borrowed: BorrowedLine[] } = { notes: [], borrowed: [] }
+/** Where the song's lyric notes (and the ones borrowed from other songs) are on the play clock, for the player widget's note button: each line that has a note
  *  (or whose background lines have one), from its start to the next line's. Null over 999 FM and without notes. */
 function nowLyricNotes(s: AppStore): LyricNoteSpot[] | null {
   const raw = rawLyrics(s)
   const songId = !s.radioFmActive && s.currentTrack ? userApi.trackIdToSongId(s.currentTrack.id) : null
-  const notes = songId == null ? [] : peekSongAnnotations(songId).notes
+  const { notes, borrowed } = songId == null ? NOTHING : peekSongAnnotations(songId)
   const timed = nowLyrics(s)
-  if (notesFor && notesFor.lines === (timed?.lines ?? null) && notesFor.notes === notes) return notesMade
-  notesFor = { lines: timed?.lines ?? null, notes }
-  const shown = notes.filter(hasNoteText)
-  if (!raw?.trim() || !timed || !shown.length) { notesMade = null; return null }
-  const placed = placeAnnotations(lyricLinesOf(raw, null), shown)
+  if (notesFor && notesFor.lines === (timed?.lines ?? null) && notesFor.notes === notes && notesFor.borrowed === borrowed) return notesMade
+  notesFor = { lines: timed?.lines ?? null, notes, borrowed }
+  const placed = raw?.trim() && timed ? placeWithBorrowed(lyricLinesOf(raw, null), notes.filter(hasNoteText), borrowed) : null
+  if (!raw || !timed || !placed) { notesMade = null; return null }
   const starts = lineStarts(raw, timed.lines, s.lyricsOffset)
   const spots: LyricNoteSpot[] = []
   starts.forEach((st, k) => {

@@ -487,12 +487,17 @@ export const ProposalDiff = memo(function ProposalDiff({ proposal, stacked = fal
   const entries = Object.entries(proposal.proposed_data || {})
   if (!entries.length) return <p className="text-text-muted text-xs italic p-4">No field data.</p>
   const snap = proposal.original_snapshot || {}
+  // Linked versions are song ids: show them by name.
+  const names = proposal.version_songs ?? {}
+  const shown = (k: string, v: unknown): unknown => (k === 'version_link_songs' && Array.isArray(v)
+    ? v.map((id) => (names[String(id)] ? `${names[String(id)]} (#${id})` : `#${id}`))
+    : v)
   return (
     <div className={className}>
       <p className="text-[10px] font-bold uppercase tracking-widest text-text-muted mb-3">
         Changes · {entries.length} field{entries.length !== 1 ? 's' : ''}
       </p>
-      {entries.map(([k, v]) => <FieldDiff key={k} fieldKey={k} before={snap[k]} after={v} stacked={stacked} />)}
+      {entries.map(([k, v]) => <FieldDiff key={k} fieldKey={k} before={shown(k, snap[k])} after={shown(k, v)} stacked={stacked} />)}
     </div>
   )
 })

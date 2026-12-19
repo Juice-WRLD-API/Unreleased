@@ -31,6 +31,7 @@ const BANNERS: Record<string, Banner> = {
   degraded: { text: 'Some services are slow', tone: 'bg-amber-500', icon: AlertTriangle },
   partial: { text: 'Partial outage', tone: 'bg-orange-500', icon: AlertTriangle },
   down: { text: `${API_HOST} is down`, tone: 'bg-red-600', icon: X },
+  blocked: { text: 'Your network is blocked', tone: 'bg-amber-600', icon: AlertTriangle },
   maintenance: { text: 'Maintenance in progress', tone: 'bg-sky-600', icon: Wrench },
   unknown: { text: 'Checking…', tone: 'bg-[var(--fill-strong)]', icon: Minus },
 }
@@ -359,8 +360,9 @@ export default function StatusView(): JSX.Element {
   }, [])
 
   const liveDown = live.state === 'down'
+  const liveBlocked = live.state === 'blocked'
   const maintenance = page?.active_incidents.some((i) => i.impact === 'maintenance')
-  const bannerKey = liveDown ? 'down' : !page ? 'unknown' : page.overall === 'up' && maintenance ? 'maintenance' : page.overall
+  const bannerKey = liveDown ? 'down' : liveBlocked ? 'blocked' : !page ? 'unknown' : page.overall === 'up' && maintenance ? 'maintenance' : page.overall
   const banner = BANNERS[bannerKey] ?? BANNERS.unknown
   const BannerIcon = banner.icon
 
@@ -368,6 +370,8 @@ export default function StatusView(): JSX.Element {
   if (liveDown) {
     const next = live.nextCheckAt ? Math.max(0, Math.ceil((live.nextCheckAt - now) / 1000)) : null
     bannerSub = `This device can't reach it since ${when(live.downSince ?? now)}.${live.checking ? ' Checking…' : next != null ? ` Checking again in ${next} s.` : ''}`
+  } else if (liveBlocked) {
+    bannerSub = `${API_HOST} is up but refuses this network. A VPN or shared network can cause this: try another connection, or ask on the Discord server to have it lifted.`
   } else if (live.state === 'offline') {
     bannerSub = 'This device has no connection, so this is the last saved copy.'
   }
@@ -425,13 +429,13 @@ export default function StatusView(): JSX.Element {
           {bannerSub && <p className="text-sm text-white/90 mt-1">{bannerSub}</p>}
         </section>
 
-        {(liveDown || live.state === 'offline') && (
+        {(liveDown || liveBlocked || live.state === 'offline') && (
           <section className="relative glass-pane rounded-2xl p-5 mt-4">
             <p className="text-text-primary text-sm font-semibold mb-2">What still works</p>
             <ul className="text-text-secondary text-sm space-y-1.5 list-disc pl-5">
               {IS_ELECTRON && <li>Downloaded playlists, songs kept by Sync, and your local library play as normal.</li>}
               <li>Pages you&rsquo;ve opened before show the last copy the app saved.</li>
-              <li>Signing in, playlist edits, chat and 999 FM wait until the server is back.</li>
+              <li>Signing in, playlist edits, chat and 999 FM wait until {liveBlocked ? 'the block is lifted' : 'the server is back'}.</li>
             </ul>
             <button onClick={openRunnerGame} className={`${glassPillButton(false)} mt-4`}>
               <Gamepad2 size={14} /> Play Offline Run while you wait

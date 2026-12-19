@@ -2808,7 +2808,7 @@ export default function Player(): JSX.Element {
         <div className="flex items-center px-3 py-2 gap-3 h-14">
           <button
             className="w-10 h-10 rounded bg-surface-overlay shrink-0 overflow-hidden"
-            onClick={() => setActiveView('wrld')}
+            onClick={expandToWrld}
           >
             {radioFmActive ? (
               radioFmMatchedSong?.imageUrl

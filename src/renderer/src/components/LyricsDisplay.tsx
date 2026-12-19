@@ -9,8 +9,8 @@ import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
 import WordLyricLine, { BackingLyricLines, LyricRunsText } from './WordLyricLine'
 import { AnnotationMarker, AnnotationPopover, annotatedLineStyle } from './LyricAnnotations'
-import { hasNoteText, useNoteColors, usePaintedLines, useSongAnnotations } from '../hooks/useSongAnnotations'
-import { lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
+import { currentNotes, hasNoteText, placeWithBorrowed, useNoteColors, usePaintedLines, useSongAnnotations } from '../hooks/useSongAnnotations'
+import { lyricLinesOf } from '../lib/annotationAnchors'
 import { lyricLineOfTarget, openLyricLineMenu, plainLineAtPoint } from '../lib/lyricLineMenu'
 import type { LyricAnnotation } from '../lib/annotationsApi'
 
@@ -70,23 +70,21 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   // Lyric annotations (docs/32-lyric-annotations.md) on the playing song's
   // lines. Not over 999 FM's lyrics or in the mini player.
   const annotationSongId = !override && !compact && currentTrackFull ? trackIdToSongId(currentTrackFull.id) : null
-  const { notes: annotations } = useSongAnnotations(annotationSongId)
+  const { notes: annotations, borrowed } = useSongAnnotations(annotationSongId)
   const placed = useMemo(
-    () => (annotations.length ? placeAnnotations(lyricLinesOf(lyrics, syncedLyrics), annotations.filter(hasNoteText)) : null),
-    [annotations, lyrics, syncedLyrics],
+    () => placeWithBorrowed(lyricLinesOf(lyrics, syncedLyrics), annotations.filter(hasNoteText), borrowed),
+    [annotations, borrowed, lyrics, syncedLyrics],
   )
-  const [openNotes, setOpenNotes] = useState<{ ids: number[]; rect: Element } | null>(null)
+  const [openNotes, setOpenNotes] = useState<{ notes: LyricAnnotation[]; rect: Element } | null>(null)
   useEffect(() => { setOpenNotes(null) }, [annotationSongId])
-  const popNotes = openNotes
-    ? openNotes.ids.map((id) => annotations.find((n) => n.id === id)).filter((n): n is LyricAnnotation => !!n)
-    : []
+  const popNotes = openNotes ? currentNotes(openNotes.notes, annotations) : []
   const notesPopover = popNotes.length > 0 && openNotes
     ? <AnnotationPopover notes={popNotes} anchor={openNotes.rect} onClose={() => setOpenNotes(null)} />
     : null
   const marker = (i: number, size: number): JSX.Element | null => {
     const starting = placed?.byStart.get(i)
     return starting
-      ? <AnnotationMarker notes={starting} size={size} onOpen={(rect) => setOpenNotes({ ids: starting.map((n) => n.id), rect })} />
+      ? <AnnotationMarker notes={starting} size={size} onOpen={(rect) => setOpenNotes({ notes: starting, rect })} />
       : null
   }
 

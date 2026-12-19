@@ -49,7 +49,7 @@ import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolder
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
 import { createDesktopSlice, type DesktopSlice } from './desktopSlice'
 import { DEFAULT_SKIN_ID, getSkin, setCustomSkinsCache, type Skin, type SkinId } from '../lib/skins'
-import { fadeIntoWrld } from '../lib/wrldExpand'
+import { collapseWrld, fadeIntoWrld, wrldOpenedFrom } from '../lib/wrldExpand'
 import type { GifResult } from '../lib/gifApi'
 import { getFont, syncedFontId } from '../lib/fonts'
 import {
@@ -707,6 +707,8 @@ interface AppActions {
 
   setActiveView: (view: ViewType) => void
   navigateHistory: (direction: 'back' | 'forward') => void
+  /** Slides WRLD back down into the player bar, onto the page it was opened from. */
+  minimizeWrld: () => void
   setActiveAdminTab: (tab: AdminTab | null) => void
   setShowNowPlaying: (show: boolean) => void
   setRadioFmActive: (active: boolean) => void
@@ -1684,7 +1686,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
     recordNav(get().activeView)
     // Keeps the page being left under WRLD while WRLD fades in over it
     // (lib/wrldExpand); the player bar's slide sets its own up first.
-    if (view === 'wrld') fadeIntoWrld(get().activeView)
+    if (view === 'wrld') {
+      const from = get().activeView
+      fadeIntoWrld(from, navReplaying || (from === 'terminal' && get().previousView === 'wrld'))
+    }
     const paths: Partial<Record<ViewType, string>> = {
       'home': '/home',
       'api-tracker': '/discography',
@@ -1726,6 +1731,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'charts': '/charts',
       'snippets': '/snippets',
       'footage': '/snippets/footage',
+      'covers': '/covers',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -1764,11 +1770,24 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (!target) return
     const current = get().activeView
     to.push(current)
-    navReplaying = true
-    try {
-      if (target === 'public-profile') get().openPublicProfile(get().publicProfileId ?? get().account?.id ?? 0)
-      else get().setActiveView(target)
-    } finally { navReplaying = false }
+    const go = (): void => {
+      navReplaying = true
+      try {
+        if (target === 'public-profile') get().openPublicProfile(get().publicProfileId ?? get().account?.id ?? 0)
+        else get().setActiveView(target)
+      } finally { navReplaying = false }
+    }
+    // Back out of a WRLD opened from the player bar slides it down, like its
+    // own arrow. Fullscreen WRLD sits in a portal and just closes.
+    if (direction === 'back' && current === 'wrld' && target === wrldOpenedFrom() && !get().wrldFullscreen) collapseWrld(target, go)
+    else go()
+  },
+  minimizeWrld: () => {
+    if (get().activeView !== 'wrld') return
+    const to = wrldOpenedFrom() ?? 'home'
+    // A step back when that's where Back goes, so Forward reopens WRLD.
+    if (navBack[navBack.length - 1] === to) get().navigateHistory('back')
+    else collapseWrld(to, () => get().setActiveView(to))
   },
   setActiveAdminTab: (tab) => {
     set({ activeAdminTab: tab })

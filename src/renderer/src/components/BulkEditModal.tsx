@@ -15,7 +15,7 @@ import type { LibraryTrack } from '../types'
 import * as userApi from '../lib/userApi'
 import { useCanContribute, useCanEdit, useCanManage } from '../hooks/useChannelRoles'
 import { broadcastLibraryTrackUpdate } from '../lib/windowSync'
-import { getVersionMetaForSongs, getOwnVersionMeta, setOwnVersionTitle, linkSongVersion, setGroupVersionTitle } from '../lib/versionsApi'
+import { getVersionMetaForSongs, getOwnVersionMeta, setOwnVersionTitle, linkSongVersion, setGroupVersionTitle, proposeVersionChange } from '../lib/versionsApi'
 import type { SongVersionMeta } from '../lib/versionsApi'
 import { invalidateCompactGroupsCache } from '../lib/compactGroups'
 import { cleanDate, errorMessage } from '../lib/format'
@@ -223,7 +223,7 @@ interface Target<T> {
 const API_GROUPS = ['Details', 'Versions', 'Credits', 'Dates']
 
 const VERSION_TITLE_NOTE =
-  "Retitles just this song. If it's currently linked with others, it's split into its own version group with the new title rather than renaming the shared one - same as the single-song editor. To rename a whole group in place, use that song's Versions card instead."
+  "Retitles just this song. If it's currently linked with others, it's split into its own version group with the new title rather than renaming the shared one - same as the single-song editor. To rename a whole group in place, use that song's Versions card instead. Without trusted access it goes into each song's proposal and changes once approved."
 
 /** Links every song in `songs` into one version group and sets its title,
  *  regardless of whatever groups they were each in before - the explicit,
@@ -244,6 +244,8 @@ function apiFields(
   eras: JWApiEra[],
   versionMeta: Map<number, SongVersionMeta> | null,
   refreshVersionMeta: () => Promise<void>,
+  trusted: boolean,
+  channel: string | undefined,
 ): BulkField<JWApiSong>[] {
   return [
     { key: 'category', label: 'Category', kind: 'select', group: 'Details', modes: ['set'], read: s => s.category || '',
@@ -276,8 +278,14 @@ function apiFields(
       // single group and write the title once.
       customAction: {
         minItems: 2,
-        label: n => `Link all ${n} as one group`,
+        label: n => (trusted ? `Link all ${n} as one group` : `Propose linking all ${n} as one group`),
         run: async (songs, value) => {
+          if (!trusted) {
+            // One proposal on the first song naming the rest (backend version_groups.py).
+            const [first, ...rest] = songs
+            await proposeVersionChange(first, { links: rest.map(s => s.id), ...(value ? { title: value } : {}) }, { channel })
+            return
+          }
           await linkAndTitle(songs, value)
           // Awaited: the "done" status this unblocks must not show until the
           // field's read() reflects the merge - otherwise a subsequent Submit
@@ -374,7 +382,8 @@ export default function BulkEditModal(): JSX.Element | null {
   )
   const canEdit = useCanEdit()
   const canContribute = useCanContribute()
-  // Version titles skip review (they write /versions/ directly): trusted only.
+  // Trusted accounts write version titles straight to /versions/; everyone
+  // else's go into each song's proposal.
   const canLinkVersions = useCanManage()
 
   // Comp files: their current tags, read in one request per 500 files. Null
@@ -455,7 +464,7 @@ export default function BulkEditModal(): JSX.Element | null {
     return {
       items: songs,
       groups: API_GROUPS,
-      fields: apiFields(eras, versionMeta, fetchVersionMeta).filter(f => canLinkVersions || f.group !== 'Versions'),
+      fields: apiFields(eras, versionMeta, fetchVersionMeta, canLinkVersions, activeChannel),
       keyOf: s => String(s.id),
       titleOf: s => s.name,
       noun: ['song', 'songs'],
@@ -472,13 +481,15 @@ export default function BulkEditModal(): JSX.Element | null {
         // above failed or is stale - the groupId passed here is only a hint
         // it uses when the song has no row at all yet.
         const { versionTitle, ...rest } = patch
-        if (versionTitle !== undefined) {
+        const proposed: Record<string, unknown> = {}
+        if (versionTitle !== undefined && canLinkVersions) {
           await setOwnVersionTitle(song.id, versionTitle || null, versionMeta?.get(song.id)?.groupId ?? null)
           invalidateCompactGroupsCache()
+        } else if (versionTitle !== undefined) {
+          proposed.version_group_title = versionTitle || ''
         }
-        if (Object.keys(rest).length === 0) return
+        if (Object.keys(rest).length === 0 && Object.keys(proposed).length === 0) return
 
-        const proposed: Record<string, unknown> = {}
         for (const [key, value] of Object.entries(rest)) {
           proposed[key] = key === 'era_id' ? (value ? Number(value) : null) : (value === '' ? null : value)
         }

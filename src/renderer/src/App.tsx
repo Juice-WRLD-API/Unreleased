@@ -15,7 +15,7 @@ import { preloadAllViews } from './lib/lazyViews'
 import { ViewType } from './types'
 import ViewFade from './components/ViewFade'
 import { captureLeaving, dashboardSwap, isWholePageSwap, reducedMotion } from './lib/dashboardSwap'
-import { useWrldExpandUnder } from './lib/wrldExpand'
+import { useWrldCollapsing, useWrldExpandUnder } from './lib/wrldExpand'
 
 // Views that stay mounted (hidden) underneath the terminal so their local
 // state survives opening and closing it. Only form-like views with no
@@ -35,7 +35,7 @@ const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'playlists', '
 // (`.nav-clear` on its header or scroller, or --nav-dock in WRLD's layout);
 // every other view's box is padded so it starts below the bar.
 const UNDER_TOP_NAV: ViewType[] = ['playlists', 'wrld']
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'library', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage', 'covers']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/' || pathname === '/discography' || pathname === '/tracker') return 'api-tracker'
@@ -73,6 +73,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/charts') return 'charts'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
+  if (pathname === '/covers') return 'covers'
   if (pathname === '/statistics') return 'statistics'
   if (pathname.startsWith('/u/')) return 'public-profile'
   if (pathname.startsWith('/chat')) return 'chat'
@@ -101,6 +102,7 @@ import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import CoverViewerHost from './components/CoverViewerHost'
 import LyricLineMenuHost from './components/LyricLineMenuHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
@@ -198,6 +200,7 @@ const CatalogueStatsView = lazyView(() => import('./components/CatalogueStatsVie
 const SongWebView = lazyView(() => import('./components/SongWebView'))
 const ChartsView = lazyView(() => import('./components/ChartsView'))
 const SnippetsView = lazyView(() => import('./components/SnippetsView'))
+const CoversView = lazyView(() => import('./components/CoversView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
 
 function WindowControls(): JSX.Element {
@@ -269,6 +272,7 @@ function renderView(v: ViewType): JSX.Element {
       : v === 'charts' ? <ChartsView />
       : v === 'snippets' ? <SnippetsView mode="snippets" />
       : v === 'footage' ? <SnippetsView mode="footage" />
+      : v === 'covers' ? <CoversView />
       : v === 'editor-profile' ? <EditorProfileView />
       : v === 'docs' ? <DocsPage />
       : v === 'albums' ? <AlbumsView />
@@ -313,11 +317,15 @@ export default function App(): JSX.Element {
   // the player bar (lib/wrldExpand.ts).
   const expandUnder = useWrldExpandUnder()
   const wrldUnder = activeView === 'wrld' ? expandUnder : null
+  // Minimized: WRLD stays mounted over the page it left to while it slides down.
+  const wrldCollapsing = useWrldCollapsing()
+  const wrldOver = activeView !== 'wrld' && wrldCollapsing
   // The WRLD skin's moving backdrop. Off with effects reduced: the blurred
   // cover stays, and WRLD draws its own visualizer only while it's open.
   const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
   const shownViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
+  if (wrldOver) shownViews.push('wrld')
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -721,7 +729,7 @@ export default function App(): JSX.Element {
             <ViewFade key={v} view={v} active swap={v === activeView ? swapDirRef.current : 0}
               wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
               {v === 'wrld' ? (
-                <div className={`absolute inset-0 flex ${wrldUnder ? 'z-10' : ''}`}>
+                <div className={`absolute inset-0 flex ${wrldUnder ? 'z-10' : wrldOver ? 'z-10 pointer-events-none' : ''}`}>
                   <Suspense fallback={null}><WrldView /></Suspense>
                 </div>
               ) : renderView(v)}
@@ -756,6 +764,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><CoverViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><LyricLineMenuHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>

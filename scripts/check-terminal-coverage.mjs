@@ -73,6 +73,7 @@ const NOT_APPLICABLE = {
   'commentsPanel.useCommentSummary': 'React hook over loadCommentSummary; comments post refreshes the same summary',
   'serviceStatus.startOutageMonitor': 'starts the background monitor in the main window; its /health/ check is `downtime retry`',
   'serviceStatus.noteApiResult': 'apiClient reports each request to the outage monitor; its /health/ check is `downtime retry`',
+  'serviceStatus.noteIpBlocked': 'apiClient reports an IP-blocklist refusal to the outage monitor; `downtime retry` asks again',
   'clientZip.*': 'client-side zipping behind get',
   'exactSeekAudio.*': 're-reads a stream URL the Synced lyrics tool already plays, to decode it for exact seeking (get downloads the same file)',
   'compactGroups.*': 'tracker compact-view loaders over /songs and /versions (versions all, find)',

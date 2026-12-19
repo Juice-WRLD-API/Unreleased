@@ -47,6 +47,7 @@ import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
 import SupportBotAdminTab from './SupportBotAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
+import CoverSuggestionsTab from './CoverSuggestionsTab'
 import AdminSidebar from './AdminSidebar'
 import {
   BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
@@ -77,7 +78,7 @@ type Tab = AdminTab
 
 // Sections that draw their own page header: every one but Logs, which runs the
 // full width under the plain title row.
-const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'footage-submissions', 'support-bot'])
+const OWN_HEADER_TABS = new Set<AdminTab>(['proposals', 'cover-art', 'community-edits', 'lore-suggestions', 'comp-proposals', 'comp-replace', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'cover-fixes', 'footage-submissions', 'support-bot'])
 const ICON_BTN = 'shrink-0 p-2 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
 
 // ── Main Page ─────────────────────────────────────────────────────────────────
@@ -148,7 +149,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     gateNonProposalTabs: true,
     activeChannel,
     initialTab: effectiveInitialTab ?? 'proposals',
-    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals', 'comp-replace'],
+    managerNavIds: ['proposals', 'cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'cover-fixes', 'footage-proposals', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
 
@@ -380,6 +381,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('snippet-fixes') && (
           <div className={tab === 'snippet-fixes' ? 'h-full' : 'hidden'}>
             <SnippetSuggestionsTab />
+          </div>
+        )}
+        {visited.has('cover-fixes') && (
+          <div className={tab === 'cover-fixes' ? 'h-full' : 'hidden'}>
+            <CoverSuggestionsTab />
           </div>
         )}
         {visited.has('wrld-footage') && (

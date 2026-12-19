@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.223** · updated 2026-12-18. Bump the version and date whenever you
+**Version 1.230** · updated 2026-12-19. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -197,7 +197,14 @@ fails silently.
   "Trusted"), globally (`is_manager`, honoured on the primary channel) or per
   comp channel through `account.memberships`, plus administrators. Nobody
   applies: people ask on the Discord server and an administrator grants it
-  (admin Users → Trusted, terminal `trust`). Gate propose actions on
+  (admin Users → Trusted, terminal `trust`).
+  Version groups follow the same rule since 2026-12-18: trusted accounts
+  write `/versions/` directly, everyone else sends `version_label`,
+  `version_group_title` and `version_link_songs` in a song proposal (backend
+  `juicewrld/version_groups.py`, docs/10 "Versions in a proposal"; client
+  `proposeVersionChange` in `lib/versionsApi.ts`). The editor's Versions card,
+  Link versions, the bulk editor and the `versions` command all choose by
+  `isTrusted`. Gate propose actions on
   `canPropose(account)` and review or direct catalogue writes (version links,
   version titles, report review) on `isTrusted` / `isChannelManager`, all in
   `lib/userApi.ts`. `is_editor` and `is_contributor` are retired: the server
@@ -502,7 +509,10 @@ the bars still show during an outage. What's true right now comes from
 or gateway errors (502/503/504, 52x) within a minute are confirmed with
 `/health/`, and while that fails `ServiceDownBanner` shows and `/health/` is
 polled (15 s, 30 s, then every 60 s). A raw `fetch` outside `apiClient`
-doesn't feed it.
+doesn't feed it. A 403 `ip_blocked` (the API's IP blocklist) sets the state
+`blocked` instead: the banner and the Status page say the network is blocked, not
+that the site is down, and `/health/` is polled the same way. Never treat a failed
+`recheck` as an outage without reading the state.
 
 **Listening parties.** A pop-up, not a page (the user's call, 2026-12-09):
 `PartyDialog.tsx`, mounted by App while `usePartyStore`'s `dialogOpen` is
@@ -721,6 +731,8 @@ block shows on the next load; keep blocklist state out of anything cached there.
 view (`IpBlockDetail`, `ipblock show`, `GET ip-blocklist/<id>/`) lists the requests from the 24 hours *before* the
 block: the log scan starts at `blocked_at`, not now, because 64 MB of log is only hours of traffic. The flag behind
 a block is found by the `(flag #N)` that ends its reason, so keep that wording in `block_places`.
+Administrators and trusted accounts are never blocked (backend `accounts/staff_access.py`): their token or API key
+passes, and so does any address they used in the last 24 hours, since audio, covers and websockets carry no token.
 
 **Security flags** (`app` and `web`; same tab, Flags view: `SecurityFlagsPanel.tsx`, badge `openSecurityFlags` in
 `useAdminQueue`; terminal `ipblock flags|flag|auto`; backend `accounts/ip_flags.py`, docs/11-admin.md "Admin: Security
@@ -733,7 +745,7 @@ authentication class `mark_bad_key`. `options` (`OPTIONS`: instant, escalate, ne
 blocking and are off at first too. An endpoint whose 404 is normal and takes an id (avatars) goes in `PICTURE_ROUTES`,
 or pages full of them look like `id_walking`; never name a real endpoint like a trap page (`_TRAP_PATHS`, tested).
 
-**WRLD skin** (`app` and `web`, the default since 2026-12-09). Skin `wrld` (`backdrop: 'wrld'` in `lib/skins.ts`) puts WRLD's background behind every page: `html.skin-wrld` restyles `AmbientBackdrop` to WRLD's blurred, dimmed cover, and `WrldSkinBackdrop` runs WRLD's visualizer over it with WRLD's settings. One engine serves both that backdrop and the WRLD tab (`lib/wrldSkinEngine.ts`), because building a second engine on the switch stuttered; don't give WRLD its own engine while the skin is on. In the tab WRLD only takes over the layout: its background is left out (`data-wrld-clear`) and the canvases stay in the backdrop, so the scene runs on unbroken. Fullscreen WRLD keeps its own background and moves the canvases into its portal. Every way into WRLD now has an entrance: the player bar's slide, or from anything else a cross-fade set up in `setActiveView` (`fadeIntoWrld` in `lib/wrldExpand.ts`), which keeps the page being left mounted under WRLD and, under the skin, fades it out. The cross-fade also leaves a fading copy of the player bar (`ghostPlayerBar`), and the visualizer eases its focus, intensity and protected areas toward each new layout (`easeLayout` in `lib/viz`), so the handover from the backdrop to WRLD doesn't snap. Feed layouts through `setLayoutProvider`; don't bypass the easing. WRLD's engine draws in a worker (`new Visualizer(…, { offThread: true })`; `lib/viz/core.ts` is the drawing, `worker.ts` hosts it, `index.ts` stays on the page with the audio taps, layout reads and artwork sampling, and posts them over), because a view mounting on the main thread (~70 ms for Home in a dev build) froze the always-moving scene into a hitch on every page switch. Profiled 2026-12-10 at 144 Hz over 8 switches: the page missed 21-26 frames, the worker 0-3. A 30 fps cap or a pause on switches helped nothing and 30 fps judders at 144 Hz; don't bring them back. The canvases are placeholders once transferred: never touch their size or context on the page, and move them in the DOM freely (fullscreen does). A worker that fails to load or throws drops back to drawing on the page with new canvases and the last state replayed (`dropWorker`). The Desktop curtain still draws on its page. Every device was moved to this skin once (`initialTheme` in `useStore`, localStorage `wrldSkinApplied`); the first account sync after that keeps it over the server's older theme unless `user_settings.wrld_skin_applied` says another device already did the switch. `web` differs: the page left for WRLD stays mounted under it (App's `bgView`), so WRLD keeps its own background there (`seeThrough` is false in `WrldView.desktop`) and `WrldVisualizer` moves the borrowed engine's canvases into WRLD, as fullscreen does on `app`; phones get the skin's backdrop colors but no backdrop visualizer, and `fadeIntoWrld` does nothing without the desktop player bar. Desktop Discography has no Lyrics tab any more (lyrics are searched from its search box), but the web phones keep theirs (`PHONE_TRACKER_TABS`, `isTrackerTab(v, true)`).
+**WRLD skin** (`app` and `web`, the default since 2026-12-09). Skin `wrld` (`backdrop: 'wrld'` in `lib/skins.ts`) puts WRLD's background behind every page: `html.skin-wrld` restyles `AmbientBackdrop` to WRLD's blurred, dimmed cover, and `WrldSkinBackdrop` runs WRLD's visualizer over it with WRLD's settings. One engine serves both that backdrop and the WRLD tab (`lib/wrldSkinEngine.ts`), because building a second engine on the switch stuttered; don't give WRLD its own engine while the skin is on. In the tab WRLD only takes over the layout: its background is left out (`data-wrld-clear`) and the canvases stay in the backdrop, so the scene runs on unbroken. Fullscreen WRLD keeps its own background and moves the canvases into its portal. Every way into WRLD now has an entrance: the player bar's slide, or from anything else a cross-fade set up in `setActiveView` (`fadeIntoWrld` in `lib/wrldExpand.ts`), which keeps the page being left mounted under WRLD and, under the skin, fades it out. The cross-fade also leaves a fading copy of the player bar (`ghostPlayerBar`), and the visualizer eases its focus, intensity and protected areas toward each new layout (`easeLayout` in `lib/viz`), so the handover from the backdrop to WRLD doesn't snap. Opened from the player bar, WRLD gets a down arrow (`minimizeWrld`; Back does the same) that slides it back into the bar (`collapseWrld`): `activeView` is already the page underneath while WRLD is still mounted over it, so don't take "WRLD is mounted" to mean it's the active view. Feed layouts through `setLayoutProvider`; don't bypass the easing. WRLD's engine draws in a worker (`new Visualizer(…, { offThread: true })`; `lib/viz/core.ts` is the drawing, `worker.ts` hosts it, `index.ts` stays on the page with the audio taps, layout reads and artwork sampling, and posts them over), because a view mounting on the main thread (~70 ms for Home in a dev build) froze the always-moving scene into a hitch on every page switch. Profiled 2026-12-10 at 144 Hz over 8 switches: the page missed 21-26 frames, the worker 0-3. A 30 fps cap or a pause on switches helped nothing and 30 fps judders at 144 Hz; don't bring them back. The canvases are placeholders once transferred: never touch their size or context on the page, and move them in the DOM freely (fullscreen does). A worker that fails to load or throws drops back to drawing on the page with new canvases and the last state replayed (`dropWorker`). The Desktop curtain still draws on its page. Every device was moved to this skin once (`initialTheme` in `useStore`, localStorage `wrldSkinApplied`); the first account sync after that keeps it over the server's older theme unless `user_settings.wrld_skin_applied` says another device already did the switch. `web` differs: the page left for WRLD stays mounted under it (App's `bgView`), so WRLD keeps its own background there (`seeThrough` is false in `WrldView.desktop`) and `WrldVisualizer` moves the borrowed engine's canvases into WRLD, as fullscreen does on `app`; the browser's own Back slides WRLD down too (`syncFromPath` in App), and WRLD only counts as opened from the bar when a bar is on screen, since phones' WRLD closes its own way; phones get the skin's backdrop colors but no backdrop visualizer, and `fadeIntoWrld` does nothing without the desktop player bar. Desktop Discography has no Lyrics tab any more (lyrics are searched from its search box), but the web phones keep theirs (`PHONE_TRACKER_TABS`, `isTrackerTab(v, true)`).
 
 **BPM and key.** `bpm`/`key` carry `bpm_source`/`key_source` (`editor`, `analysis`, `filename`, or `''` for old values) and confidences (backend `juicewrld/bpm_key.py`, `manage.py analyze_bpm_key`, `docs/40-bpm-and-key.md`; client `lib/bpmKey.ts`, `BpmKeyDetails`, terminal `bpm` / `key`). `bpm` is text on the server even though old forms send a number. The estimator never overwrites an `editor` value or a filled value with no source. Confirming an estimate is a song proposal with the same value plus `bpm_source: 'editor'` (the only value a proposal may send there); any approved change to `bpm`/`key` makes it `editor`. Without the beat's named tempo the audio estimate lands on the half or 2/3 pulse about one time in eight.
 
@@ -862,6 +874,15 @@ other songs' lines sharing a phrase that is rare across the catalogue's lyrics
 un-noted lines under the notes; terminal `annotation similar`. Rarity comes from
 an in-memory index of every song's lines, so test thresholds against the live
 `/songs/?all=true`, not a handful of songs.
+A line with no note of its own also gets marked when a note on another song is about
+something in it: `GET /library/songs/{id}/annotations/similar/` (whole song at once,
+`getSongSimilarAnnotations`), placed by `placeWithBorrowed` in `useSongAnnotations.ts`.
+Those notes carry `borrowed` and aren't the song's: never look them up in its `notes`,
+edit them or count them (`currentNotes` handles open popovers). A new lyrics view uses
+`placeWithBorrowed` / `usePlacedAnnotations`, not `placeAnnotations` alone. The match is
+stricter than the suggestions (`note_subjects`: names, colored or repeated words, the
+whole line), because sharing just any rare phrase marked "love to flirt" lines with a
+note on R. Kelly.
 Right-clicking a lyric line opens one menu everywhere (Add a note, Share
 lyrics from that line, plus a view's own entries such as Download synced
 lyrics): a view calls `openLyricLineMenu` (`lib/lyricLineMenu.ts`) and the
@@ -1000,6 +1021,27 @@ plus `publishSnippetChange` (which every list follows) for trusted accounts,
 a suggestion with a "sent for review" note for everyone else. The page sits in
 the side menu's Discography group (moved from Archive on 2026-12-12, the
 user's call); Footage is its second tab, not a menu row.
+
+**Cover gallery.** `CoverImage` rows (backend `juicewrld/cover_index.py`,
+`cover_views.py`, `docs/38-cover-gallery.md`; client `lib/coverGalleryApi.ts`,
+page `covers` at `/covers` in the Discography group, song section
+`SongCovers`, admin tab `cover-fixes`, terminal `cover` / alias `gallery`)
+index every image under `Cover Arts/` in every channel, keyed by
+`(channel, path)`; `channel` is `''` for the primary one.
+`manage.py index_covers` (hourly) cuts variant words (`No Text`, `Alt 2`,
+`v2`, `[Parental Advisory]`) off the file name and matches the rest with the
+snippet index's `SongMatcher`. Approved community covers take their song and
+artist from the submission, found by `filed_path(submission)`: never work the
+path out again with `community_path`, which returns the next *free* path.
+Anything new that adds, moves or removes covers calls `reindex_soon`.
+`covers <song>` is the older Files search behind the Personalize panel, and
+`coverart` is submissions; neither is the gallery. Cards load `thumb_url` (a
+WebP the indexer builds) then `small=1` through `coverThumbSources`, never
+the full file (some are 40 MB). "Use as my cover" writes
+`songPrefs.cover_url` with `coverPrefValue`: a bare path for the primary
+channel, the full stream URL for any other (a bare path carries no channel).
+Viewer and song fixes mirror snippets (`openCover`, `CoverViewerHost`,
+`publishCoverChange`, `linkCover`).
 
 ---
 
@@ -1382,6 +1424,17 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-19: A signed-out `curl` loop over `/library/annotations/1..60/` got the
+  user's own address blocked (`id_walking`: 40 different ids answered 404/403 within
+  10 minutes), which took the app down with it. Never walk ids against the live API;
+  use a list endpoint (`/library/songs/{id}/annotations/`, `/songs/?all=true`).
+
+- 2026-12-18: Linking or labelling a song with no version row failed with
+  `Method "POST" not allowed`: `versionsApi` posted to `/versions/`, which only
+  lists. Create with `POST /versions/{song_id}/` (`group_id`, `version`,
+  `title`; the song comes from the path). `title` and `version` are never null:
+  send `''`, and servers without this day's serializer change refuse `''` too.
 
 - 2026-12-16: A backend test made its Community channel with `root_dirname='community'`,
   but channel folders must match `^comp[A-Za-z0-9_]*$` (`juicewrld/channels.py`), so

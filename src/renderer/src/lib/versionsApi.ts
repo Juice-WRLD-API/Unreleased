@@ -10,16 +10,54 @@
 // or 1 result for that song), so single-song lookups go through that instead
 // of the full list.
 //
-// Writes (POST to create a row, PATCH /versions/{song_id}/{version_id}/ to
+// Writes (POST /versions/{song_id}/ to create a row, PATCH /versions/{song_id}/{version_id}/ to
 // update one - both the song id AND the row's own id are required in the
-// path, PATCH on /versions/{song_id}/ alone returns 405) require an
-// editor/admin auth token; there's no bulk-write endpoint, so group
+// path, PATCH on /versions/{song_id}/ and POST on /versions/ return 405) go
+// straight to the catalogue, not through proposals, so they need a trusted
+// account. The columns can't be null: an empty title or label is '' on the
+// server and null in here; there's no bulk-write endpoint, so group
 // merges/title changes touching multiple rows send one request per
 // affected song.
 import { routeUrl, apiFetch } from './juicewrldApi'
 import { authHeaders } from './apiClient'
-import { getToken } from './userApi'
+import { createProposal, getToken, type SongEditProposal } from './userApi'
 import { loadSessionSongIds } from './sessionEditsApi'
+
+/** What a song proposal can change about versions (backend
+ *  juicewrld/version_groups.py). Trusted accounts write the table directly
+ *  with the helpers below; everyone else sends these for review. `title`
+ *  alone moves only this song (into the group already called that, or out on
+ *  its own); with `links` it names the whole linked group. */
+export interface VersionChange {
+  label?: string | null
+  title?: string | null
+  /** Ids of songs to link with this one; their groups merge. */
+  links?: number[]
+}
+
+export const VERSION_PROPOSAL_FIELDS = ['version_label', 'version_group_title', 'version_link_songs'] as const
+
+export function versionProposalData(change: VersionChange): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  if (change.label !== undefined) out.version_label = change.label?.trim() ?? ''
+  if (change.title !== undefined) out.version_group_title = change.title?.trim() ?? ''
+  if (change.links?.length) out.version_link_songs = change.links
+  return out
+}
+
+/** Sends version changes to one song as a song proposal. */
+export async function proposeVersionChange(
+  song: { id: number; name: string },
+  change: VersionChange,
+  opts: { notes?: string; channel?: string } = {},
+): Promise<SongEditProposal> {
+  const proposed = versionProposalData(change)
+  if (Object.keys(proposed).length === 0) throw new Error('Nothing to change')
+  return createProposal({
+    song: song.id, change_type: 'update', title: song.name,
+    proposed_data: proposed, editor_notes: opts.notes, channel: opts.channel,
+  })
+}
 
 /** Always true now that this is core juicewrldapi functionality rather than
  *  optional Supabase config - kept as an export so existing call sites that
@@ -62,13 +100,18 @@ function toMeta(row: VersionRow): SongVersionMeta {
   return { songId: row.song_id, groupId: row.group_id, version: row.version, versionTitle: row.title, addedBy: row.created_by, isSession: row.is_session }
 }
 
+/** The server stores "no title" / "no label" as ''; everything here reads null. */
+function fromServer(row: VersionRow): VersionRow {
+  return { ...row, title: row.title || null, version: row.version || null }
+}
+
 async function getRow(songId: number): Promise<VersionRow | null> {
   const data = await apiFetch<VersionsPage>(`/versions/${songId}/`)
   const raw = data.results[0]
   if (!raw) return null
   // Use the title-unified copy so group_id comparisons match getAllRows
   const all = await getAllRows()
-  return all.find(r => r.id === raw.id) ?? raw
+  return all.find(r => r.id === raw.id) ?? fromServer(raw)
 }
 
 // Full-table fetch (via ?all=true, same as juicewrldApi's /songs/ bulk mode),
@@ -128,7 +171,7 @@ async function fetchAllRows(): Promise<VersionRow[]> {
     apiFetch<VersionRow[]>('/versions/', { all: 'true' }),
     loadSessionSongIds().catch(() => new Set<number>()),
   ])
-  return unifyByTitle(rows.map(r => (sessionIds.has(r.song_id) ? { ...r, is_session: true } : r)))
+  return unifyByTitle(rows.map(fromServer).map(r => (sessionIds.has(r.song_id) ? { ...r, is_session: true } : r)))
 }
 
 async function getAllRows(): Promise<VersionRow[]> {
@@ -157,6 +200,11 @@ async function writeVersions<T>(path: string, method: 'POST' | 'PATCH', body: Re
     try {
       const data = await res.json()
       if (data?.detail) message = data.detail
+      else if (data && typeof data === 'object') {
+        // Field errors: { title: ['This field may not be blank.'] }
+        const [field, errors] = Object.entries(data)[0] ?? []
+        if (field) message = `${field}: ${Array.isArray(errors) ? errors.join(' ') : String(errors)}`
+      }
     } catch {}
     throw new Error(message)
   }
@@ -166,11 +214,12 @@ async function writeVersions<T>(path: string, method: 'POST' | 'PATCH', body: Re
 }
 
 async function createRow(songId: number, groupId: number, version?: string | null, title?: string | null): Promise<void> {
-  await writeVersions('/', 'POST', { song_id: songId, group_id: groupId, version: version ?? null, title: title ?? null })
+  await writeVersions(`/${songId}/`, 'POST', { group_id: groupId, version: version ?? '', title: title ?? '' })
 }
 
 async function patchRow(songId: number, versionId: number, body: Record<string, unknown>): Promise<void> {
-  await writeVersions(`/${songId}/${versionId}/`, 'PATCH', body)
+  const clean = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, v ?? '']))
+  await writeVersions(`/${songId}/${versionId}/`, 'PATCH', clean)
 }
 
 /** All other songs grouped with this one (excluding itself), with their
@@ -310,21 +359,23 @@ export async function getOwnVersionMeta(songId: number): Promise<SongVersionMeta
  *  song within a group, unlike the shared version title below. If the song
  *  isn't linked to anything yet, this creates a standalone one-song group
  *  for it (group_id = its own song id) rather than silently no-op'ing.
- *  Returns the group id the song ends up in, for setting the shared title
- *  afterward. */
+ *  `newRowTitle` is the title for a row created here; an existing row keeps
+ *  its own. Returns the group id the song ends up in, for setting the shared
+ *  title afterward. */
 export async function setSongVersion(
   songId: number,
   version: string | null,
-  existingGroupId?: number | null
+  existingGroupId?: number | null,
+  newRowTitle?: string | null,
 ): Promise<number> {
   const groupId = existingGroupId ?? songId
   if (existingGroupId == null) {
-    await createRow(songId, groupId, version)
+    await createRow(songId, groupId, version, newRowTitle)
   } else {
     // PATCH needs the row's own id in the path alongside the song id
     const row = await getRow(songId)
     if (row) await patchRow(songId, row.id, { version, group_id: groupId })
-    else await createRow(songId, groupId, version)
+    else await createRow(songId, groupId, version, newRowTitle)
   }
   return groupId
 }
@@ -432,11 +483,13 @@ export async function searchVersionTitles(query: string, limit = 8): Promise<Ver
 
 /** Merges `songId` into an existing group (e.g. the one behind a title
  *  autocomplete suggestion), the same way linkSongVersion merges two songs'
- *  groups. Returns the group id the song ends up in. */
-export async function joinVersionGroup(songId: number, targetGroupId: number): Promise<number> {
+ *  groups. A song with no row yet gets one with the group's title and
+ *  `newRowVersion` as its label. Returns the group id the song ends up in. */
+export async function joinVersionGroup(songId: number, targetGroupId: number, newRowVersion?: string | null): Promise<number> {
   const row = await getRow(songId)
   if (!row) {
-    await createRow(songId, targetGroupId)
+    const title = (await getAllRows()).find(r => r.group_id === targetGroupId && r.title)?.title
+    await createRow(songId, targetGroupId, newRowVersion, title)
     return targetGroupId
   }
   if (row.group_id === targetGroupId) return targetGroupId

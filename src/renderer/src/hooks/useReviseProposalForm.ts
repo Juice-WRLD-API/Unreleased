@@ -61,6 +61,9 @@ export function useReviseProposalForm(proposal: SongEditProposal, channel: strin
       Object.entries(fields).forEach(([k, v]) => {
         if (k === 'track_titles') {
           revised_data[k] = v.split('\n').map(s => s.trim()).filter(Boolean)
+        } else if (k === 'version_link_songs') {
+          // Song ids, one per line (or comma separated).
+          revised_data[k] = v.split(/[\s,]+/).filter(Boolean).map(Number)
         } else {
           revised_data[k] = v
         }

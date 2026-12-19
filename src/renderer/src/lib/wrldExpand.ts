@@ -9,6 +9,9 @@ import type { ViewType } from '../types'
 // previous view mounted under WRLD until the entrance ends, and WRLD animates
 // its own page with transform and opacity. When WRLD's page is see-through
 // (the WRLD skin, `data-wrld-clear`), the page under it fades out alongside.
+// Minimizing it again (collapseWrld: WRLD's down arrow, or Back) is the slide
+// in reverse: the view switches at once and App keeps WRLD mounted over the
+// page until it has slid down to the bar.
 
 const DURATION_MS = 550
 /** The cross-fade from the menu: quicker than the sheet, it covers no distance. */
@@ -56,24 +59,87 @@ export function isExpandingToWrld(): boolean {
   return current !== null
 }
 
+/** The page WRLD was opened from with the player bar: where its down arrow
+ *  goes back to. Null when it was opened any other way. */
+let openedFrom: ViewType | null = null
+
+function setOpenedFrom(view: ViewType | null): void {
+  if (openedFrom === view) return
+  openedFrom = view
+  listeners.forEach((l) => l())
+}
+
+export function wrldOpenedFrom(): ViewType | null {
+  return openedFrom
+}
+
+export function useWrldOpenedFrom(): ViewType | null {
+  return useSyncExternalStore(subscribe, wrldOpenedFrom)
+}
+
+/** The page WRLD is sliding down off, or null. */
+let collapsing: { to: ViewType } | null = null
+let collapseTimer: ReturnType<typeof setTimeout> | null = null
+
+function setCollapsing(next: { to: ViewType } | null): void {
+  collapsing = next
+  if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null }
+  // Never leave WRLD over the page if the slide doesn't report its end.
+  if (next) collapseTimer = setTimeout(() => setCollapsing(null), DURATION_MS + 500)
+  listeners.forEach((l) => l())
+}
+
+const getCollapsing = (): { to: ViewType } | null => collapsing
+
+/** True while WRLD slides down: App keeps it mounted over the new page. */
+export function useWrldCollapsing(): boolean {
+  return useSyncExternalStore(subscribe, getCollapsing) !== null
+}
+
+/** The same, for the page coming back, which skips its usual fade. */
+export function isCollapsingWrld(): boolean {
+  return collapsing !== null
+}
+
+/** Calls `leave` (which switches from WRLD to `to`) and slides WRLD down to
+ *  the player bar over that page. Just leaves with reduced motion. */
+export function collapseWrld(to: ViewType, leave: () => void): void {
+  if (collapsing || document.visibilityState === 'hidden'
+    || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    leave()
+    return
+  }
+  // Minimized before it finished opening: the close picks up from there.
+  if (current) setCurrent(null)
+  setCollapsing({ to })
+  leave()
+}
+
 /** Calls `open` (which switches to WRLD) and slides WRLD up from the bar, or
  *  just opens it when there's no bar on screen or the user asked for reduced
  *  motion. `from` is the view being left, kept under the sheet. */
 export function expandToWrld(open: () => void, from: ViewType): void {
   const bar = document.querySelector<HTMLElement>('[data-wrld-expand="bar"]')
-  if (!bar || bar.offsetHeight === 0 || from === 'wrld' || current
-    || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    open()
-    return
+  if (from === 'wrld') return
+  if (bar && bar.offsetHeight > 0 && !current && !collapsing
+    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    setCurrent({ under: from, barTop: bar.getBoundingClientRect().top, started: false })
   }
-  setCurrent({ under: from, barTop: bar.getBoundingClientRect().top, started: false })
   open()
+  // After open: setActiveView forgets the last opener.
+  setOpenedFrom(from)
 }
 
 /** Called by setActiveView just before it switches to WRLD from `from`:
  *  keeps that page under WRLD for the cross-fade. Does nothing while the
- *  player bar's slide is already set up, or with reduced motion. */
-export function fadeIntoWrld(from: ViewType): void {
+ *  player bar's slide is already set up, or with reduced motion.
+ *  `returning`: WRLD is being come back to (Back/Forward, closing the
+ *  terminal), so it keeps the page its down arrow goes to. */
+export function fadeIntoWrld(from: ViewType, returning: boolean): void {
+  if (!returning) setOpenedFrom(null)
+  // Reopened while it was still sliding down: it's still mounted, so there's
+  // no entrance to run. Dropping the slide puts it back in place.
+  if (collapsing) { setCollapsing(null); return }
   if (from === 'wrld' || current || document.visibilityState === 'hidden'
     || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   setCurrent({ under: from, barTop: null, started: false })
@@ -113,6 +179,54 @@ function ghostPlayerBar(): void {
 function underPage(view: ViewType): HTMLElement | null {
   const el = document.querySelector(`[data-view="${view}"]`)?.firstElementChild
   return el instanceof HTMLElement ? el : null
+}
+
+/** WRLD calls this with its page element: slides it down to the player bar
+ *  once collapseWrld has switched to the page under it. */
+export function useWrldCollapseOut(ref: React.RefObject<HTMLElement>): void {
+  const run = useSyncExternalStore(subscribe, getCollapsing)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!run) return
+    if (!el) { setCollapsing(null); return }
+    // Where it is now, in case it was still on its way up.
+    const { transform, opacity } = getComputedStyle(el)
+    const box = el.getBoundingClientRect()
+    const shifted = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42
+    el.getAnimations().forEach((a) => a.cancel())
+    const under = underPage(run.to)
+    under?.getAnimations().forEach((a) => a.cancel())
+    // The bar is back in this same commit. Narrow windows have none: WRLD
+    // slides all the way out.
+    const bar = document.querySelector<HTMLElement>('[data-wrld-expand="bar"]')
+    const hasBar = !!bar && bar.offsetHeight > 0
+    const offset = hasBar ? Math.max(0, bar.getBoundingClientRect().top - (box.top - shifted)) : box.height
+    const late = (share: number): KeyframeAnimationOptions => ({
+      duration: DURATION_MS * share, delay: DURATION_MS * (1 - share), easing: EASING,
+    })
+    const slide = el.animate(
+      [
+        { transform, borderRadius: '0' },
+        { transform: `translateY(${offset}px)`, borderRadius: `${BAR_RADIUS}px ${BAR_RADIUS}px 0 0` },
+      ],
+      { duration: DURATION_MS, easing: EASING, fill: 'forwards' },
+    )
+    const others = [
+      el.animate([{ opacity }, { opacity: 0 }], { ...late(0.4), fill: 'both' }),
+      hasBar && bar.animate(
+        [{ opacity: 0, transform: `translateY(${RISE_PX}px)` }, { opacity: 1, transform: 'none' }],
+        { ...late(0.5), fill: 'backwards' },
+      ),
+      // A see-through WRLD would show the page whole from the first frame.
+      el.hasAttribute('data-wrld-clear') && under?.animate([{ opacity: 0 }, { opacity: 1 }], { ...late(0.7), fill: 'backwards' }),
+    ]
+    slide.onfinish = () => { if (collapsing === run) setCollapsing(null) }
+    return () => {
+      slide.onfinish = null
+      slide.cancel()
+      others.forEach((a) => { if (a) a.cancel() })
+    }
+  }, [ref, run])
 }
 
 /** WRLD calls this with its page element: on mount, runs the slide or the

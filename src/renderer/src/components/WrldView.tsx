@@ -2,7 +2,7 @@ import { SwapIcon } from './PlayerMotion'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Music, Radio, Search, X, ChevronDown, ChevronLeft, Play, Pause, SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume2, VolumeX, MoreHorizontal, Info, Heart, ListMusic, GripVertical, Trash2, Download, History, SlidersHorizontal, RefreshCw, TextQuote, Loader2, Settings2, Star, Ban } from 'lucide-react'
-import { useWrldExpandIn } from '../lib/wrldExpand'
+import { useWrldCollapseOut, useWrldExpandIn } from '../lib/wrldExpand'
 import { lazyOverlay } from '../lib/lazyView'
 import { ModalOverlay, LockToggle } from './Modal'
 import CoverEditor from './CoverEditor'
@@ -238,6 +238,7 @@ export default function WrldView(): JSX.Element {
   const pageRef = useRef<HTMLDivElement>(null)
   // Slides up from the player bar when opened from it (lib/wrldExpand.ts).
   useWrldExpandIn(pageRef)
+  useWrldCollapseOut(pageRef)
 
   const isElectronApp = navigator.userAgent.includes('Electron')
   const elFullscreen = (window as any).electron
@@ -2498,7 +2499,7 @@ const LyricsPanel = memo(function LyricsPanel({
                 // time, so that's where to land - seeking to the bare time
                 // left the previous line highlighted for `offset` seconds.
                 onClick={() => seekAudio(Math.max(0, line.time + lyricsOffset))}
-                className={`cursor-pointer select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
+                className={`relative cursor-pointer select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
                 style={{
                   // The active line grows via `scale()`, anchored at its left
                   // edge (`origin-left`) so it doesn't jump around - but scale

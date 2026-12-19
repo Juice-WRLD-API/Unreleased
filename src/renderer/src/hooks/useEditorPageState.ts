@@ -45,6 +45,9 @@ export function useEditorPageState(initialSongId: number | null = null) {
   backViewRef.current = backView
   const isAdmin  = !!account?.is_administrator
   const canEdit  = userApi.isChannelEditor(account, activeChannel, isPrimaryChannelSlug(channels, activeChannel))
+  // Trusted accounts save versions straight to the catalogue; everyone else's
+  // go into the proposal with the rest of the page.
+  const trusted  = userApi.isTrusted(account)
 
 
   const [song,    setSong]    = useState<JWApiSong | null>(null)
@@ -148,6 +151,12 @@ export function useEditorPageState(initialSongId: number | null = null) {
   // The title as loaded, so a save can tell "renamed" from "left alone" - only
   // a real change retitles (and possibly splits) the song.
   const [loadedTitle,  setLoadedTitle]  = useState('')
+  const [loadedLabel,  setLoadedLabel]  = useState('')
+  // Songs a proposal being edited links with this one; there is no field for
+  // picking them here, so they ride along until removed.
+  const [versionLinks, setVersionLinks] = useState<number[] | null>(null)
+  // A proposal's version values, laid over the song's own once they load.
+  const versionOverrideRef = useRef<{ songId: number; label?: string; title?: string } | null>(null)
   // Other songs sharing this song's group.
   const [linkedCount,  setLinkedCount]  = useState(0)
   const [versionSaveStatus, setVersionSaveStatus] = useState<VersionSaveStatus>('idle')
@@ -272,17 +281,23 @@ export function useEditorPageState(initialSongId: number | null = null) {
   useEffect(() => {
     if (!versionsEnabled || !song) {
       setVersionNum(''); setVersionTitle(''); setOwnGroupId(null)
-      setLoadedTitle(''); setLinkedCount(0)
+      setLoadedTitle(''); setLoadedLabel(''); setLinkedCount(0)
       return
     }
     // A late answer for the previous song would put its version label on this
     // one, and the next save would write it here.
     let stale = false
+    if (versionOverrideRef.current && versionOverrideRef.current.songId !== song.id) {
+      versionOverrideRef.current = null
+      setVersionLinks(null)
+    }
     getOwnVersionMeta(song.id).then(meta => {
       if (stale) return
-      setVersionNum(meta?.version ?? '')
-      setVersionTitle(meta?.versionTitle ?? '')
+      const over = versionOverrideRef.current?.songId === song.id ? versionOverrideRef.current : null
+      setVersionNum(over?.label ?? meta?.version ?? '')
+      setVersionTitle(over?.title ?? meta?.versionTitle ?? '')
       setLoadedTitle(meta?.versionTitle ?? '')
+      setLoadedLabel(meta?.version ?? '')
       setOwnGroupId(meta?.groupId ?? null)
     })
     // How many other songs share this song's group - decides whether a retitle
@@ -304,19 +319,21 @@ export function useEditorPageState(initialSongId: number | null = null) {
     setVersionSaveStatus('saving')
     setLinkError(null)
     try {
-      const groupId = await setSongVersion(song.id, versionNum.trim() || null, ownGroupId)
       const nextTitle = versionTitle.trim()
+      const groupId = await setSongVersion(song.id, versionNum.trim() || null, ownGroupId, nextTitle || null)
       // Only touch titles when the field actually changed - saving a version
       // number alone must not split the song out of its group. A changed title
       // retitles this song only: setOwnVersionTitle moves it to a group of its
       // own when it shares one, leaving the other members' title alone.
-      if (nextTitle !== loadedTitle) {
+      // A song with no group yet just got its row created with the title on it.
+      if (ownGroupId != null && nextTitle !== loadedTitle) {
         const nextGroupId = await setOwnVersionTitle(song.id, nextTitle || null, groupId)
         setOwnGroupId(nextGroupId)
         setLoadedTitle(nextTitle)
         if (nextGroupId !== groupId) setLinkedCount(0)
       } else {
         setOwnGroupId(groupId)
+        setLoadedTitle(nextTitle)
       }
       invalidateCompactGroupsCache()
       setVersionSaveStatus('saved')
@@ -335,10 +352,12 @@ export function useEditorPageState(initialSongId: number | null = null) {
     if (!song) return
     setVersionTitle(suggestion.title)
     setShowTitleSuggestions(false)
+    // Proposed, the title alone is enough: approval joins the group called that.
+    if (proposeVersions) return
     setVersionSaveStatus('saving')
     setLinkError(null)
     try {
-      const groupId = await joinVersionGroup(song.id, suggestion.groupId)
+      const groupId = await joinVersionGroup(song.id, suggestion.groupId, versionNum.trim() || null)
       await setGroupVersionTitle(groupId, suggestion.title)
       invalidateCompactGroupsCache()
       setOwnGroupId(groupId)
@@ -424,6 +443,13 @@ export function useEditorPageState(initialSongId: number | null = null) {
     const d = pendingEditProposal.proposedData ?? {}
     setPendingEditProposal(null)
     setEditingPropId(id)
+    const links = Array.isArray(d.version_link_songs) ? (d.version_link_songs as unknown[]).map(Number).filter(Number.isFinite) : []
+    versionOverrideRef.current = songId == null ? null : {
+      songId,
+      label: 'version_label' in d ? String(d.version_label ?? '') : undefined,
+      title: 'version_group_title' in d ? String(d.version_group_title ?? '') : undefined,
+    }
+    setVersionLinks(links.length ? links : null)
 
     const applyProposedData = (): void => {
       if ('name' in d)                   setName(String(d.name ?? ''))
@@ -455,6 +481,8 @@ export function useEditorPageState(initialSongId: number | null = null) {
       if ('instrumental_names' in d)     setInstrumentalNames(String(d.instrumental_names ?? ''))
       if ('session_titles' in d)         setSessionTitles(String(d.session_titles ?? ''))
       if ('session_tracking' in d)       setSessionTracking(String(d.session_tracking ?? ''))
+      if ('version_label' in d)          setVersionNum(String(d.version_label ?? ''))
+      if ('version_group_title' in d)    setVersionTitle(String(d.version_group_title ?? ''))
       setEdNotes(editorNotes)
     }
 
@@ -500,7 +528,16 @@ export function useEditorPageState(initialSongId: number | null = null) {
     session_titles: cat === 'recording_session' ? sessionTitles : '',
     session_tracking: cat === 'recording_session' ? sessionTracking : '',
   }
-  const patch        = diff(baseline(song), current)
+  // Version fields are proposed by anyone not trusted, and by a trusted
+  // account editing a proposal (which may already hold them).
+  const proposeVersions = !trusted || editingPropId != null
+  const versionPatch: Record<string, unknown> = {}
+  if (song && proposeVersions) {
+    if (versionNum.trim() !== loadedLabel) versionPatch.version_label = versionNum.trim()
+    if (versionTitle.trim() !== loadedTitle) versionPatch.version_group_title = versionTitle.trim()
+    if (versionLinks?.length) versionPatch.version_link_songs = versionLinks
+  }
+  const patch        = { ...diff(baseline(song), current), ...versionPatch }
   const changedCount = Object.keys(patch).length
   // True once changedCount > 0 has already been sent and nothing has been
   // edited since - see lastSubmittedPatchRef above.
@@ -513,6 +550,10 @@ export function useEditorPageState(initialSongId: number | null = null) {
 
   const cancelEditProposal = (): void => {
     setEditingPropId(null)
+    versionOverrideRef.current = null
+    setVersionLinks(null)
+    setVersionNum(loadedLabel)
+    setVersionTitle(loadedTitle)
     setIsNewSongDraft(false)
     lastSubmittedPatchRef.current = null
     if (song) populate(song)
@@ -652,6 +693,7 @@ export function useEditorPageState(initialSongId: number | null = null) {
     pickingFile, setPickingFile, pickingImage, setPickingImage,
 
     versionNum, setVersionNum, versionTitle, setVersionTitle, ownGroupId,
+    proposeVersions, versionLinks, setVersionLinks,
     loadedTitle, linkedCount, versionSaveStatus, linkError, saveVersionInfo,
     titleSuggestions, showTitleSuggestions, setShowTitleSuggestions, handlePickTitleSuggestion,
 
