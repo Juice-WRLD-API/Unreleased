@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react'
 import { MessageSquareQuote, LogIn, Share2, X } from 'lucide-react'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import { ModalOverlay } from './Modal'
-import { AnnotationCard, AnnotationForm, SimilarInOtherSongs } from './LyricAnnotations'
+import { AnnotationCard, AnnotationForm, BorrowedNotes, SimilarInOtherSongs } from './LyricAnnotations'
 import { useStore } from '../store/useStore'
 import { canPropose, isTrusted } from '../lib/userApi'
-import { notesOnLine, hasNoteText, useSongAnnotations, writeAnnotation } from '../hooks/useSongAnnotations'
+import { notesOnLine, hasNoteText, placeWithBorrowed, useSongAnnotations, writeAnnotation } from '../hooks/useSongAnnotations'
 import { ANNOTATION_MAX_SPAN } from '../lib/annotationsApi'
-import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../lib/annotationAnchors'
+import { cleanLyricLine, lyricLinesOf } from '../lib/annotationAnchors'
 import { isLrcFormat, parseLrc } from '../lib/lyrics'
 import { showAppToast } from '../lib/appToast'
 import { lazyOverlay } from '../lib/lazyView'
@@ -97,13 +97,14 @@ function LyricNotesDialog({ songId, title, rawLyrics, lines, line, onClose }: {
   line: number
   onClose: () => void
 }): JSX.Element {
-  const { notes, loaded } = useSongAnnotations(songId)
+  const { notes, borrowed, loaded } = useSongAnnotations(songId)
   const backing = useMemo(() => (isLrcFormat(rawLyrics) ? parseLrc(rawLyrics)[line]?.backing : undefined), [rawLyrics, line])
   const here = useMemo(
-    () => notesOnLine(placeAnnotations([...lines], notes.filter(hasNoteText)), line, backing),
-    [lines, notes, line, backing],
+    () => notesOnLine(placeWithBorrowed(lines, notes.filter(hasNoteText), borrowed), line, backing),
+    [lines, notes, borrowed, line, backing],
   )
-  const quote = here[0]?.anchor_text ?? cleanLyricLine(lines[line] ?? '')
+  const own = here.filter((n) => !n.borrowed)
+  const quote = own[0]?.anchor_text ?? here[0]?.borrowed?.line ?? cleanLyricLine(lines[line] ?? '')
 
   return (
     <ModalOverlay
@@ -126,14 +127,16 @@ function LyricNotesDialog({ songId, title, rawLyrics, lines, line, onClose }: {
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
             <p className="text-xs text-text-muted italic whitespace-pre-line border-l-2 border-accent/50 pl-2.5">{quote}</p>
-            {here.length ? (
+            {own.length ? (
               <div className="space-y-4">
-                {here.map((n) => <AnnotationCard key={n.id} note={n} onGone={here.length === 1 ? onClose : undefined} onLeave={onClose} />)}
+                {own.map((n) => <AnnotationCard key={n.id} note={n} onGone={own.length === 1 ? onClose : undefined} onLeave={onClose} />)}
               </div>
+            ) : here.length ? (
+              <BorrowedNotes notes={here} onOpenSong={onClose} />
             ) : (
               <p className="text-xs text-text-muted">{loaded ? 'No notes on this line any more.' : 'Loading…'}</p>
             )}
-            <SimilarInOtherSongs lines={quote.split('\n')} songId={songId} onOpenSong={onClose} />
+            {(own.length > 0 || !here.length) && <SimilarInOtherSongs lines={quote.split('\n')} songId={songId} onOpenSong={onClose} />}
           </div>
         </div>
       )}

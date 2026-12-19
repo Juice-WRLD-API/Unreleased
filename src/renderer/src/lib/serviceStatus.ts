@@ -4,7 +4,8 @@
 // reports every request to the API origin here; a run of network failures or
 // gateway errors is confirmed with /health/, and while that fails the app is
 // "down" (ServiceDownBanner, the Status page's banner) and /health/ is polled
-// with backoff until it answers again.
+// with backoff until it answers again. "blocked" is the server answering, but
+// refusing this network (403 `ip_blocked`, the API's IP blocklist).
 //
 // History lives on the server (lib/statusApi, the backend's status monitor).
 // This only knows what is true now, which the server can't say while it's down.
@@ -12,14 +13,14 @@ import { useSyncExternalStore } from 'react'
 import { API_HOST, JWAPI_BASE, routeUrl } from './apiServers'
 import { showAppToast } from './appToast'
 
-export type LiveState = 'unknown' | 'up' | 'down' | 'offline'
+export type LiveState = 'unknown' | 'up' | 'down' | 'offline' | 'blocked'
 
 export interface LiveStatus {
   state: LiveState
-  /** When this device first found it down, ms timestamp. */
+  /** When this device first found it down (or itself blocked), ms timestamp. */
   downSince: number | null
   checking: boolean
-  /** Next /health/ poll while down, ms timestamp. */
+  /** Next /health/ poll while down or blocked, ms timestamp. */
   nextCheckAt: number | null
 }
 
@@ -57,15 +58,22 @@ export function useServiceStatus(): LiveStatus {
   return useSyncExternalStore(subscribeStatus, getStatus, getStatus)
 }
 
-async function checkHealth(): Promise<boolean> {
+/** Whether a response is the IP blocklist's refusal. Reads a copy, so the caller can still use the body. */
+export async function isIpBlocked(res: Response): Promise<boolean> {
+  if (res.status !== 403) return false
+  return (await res.clone().json().catch(() => null))?.code === 'ip_blocked'
+}
+
+async function checkHealth(): Promise<'up' | 'down' | 'blocked'> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
     const res = await fetch(routeUrl('/health/'), { cache: 'no-store', signal: ctrl.signal })
-    if (!res.ok) return false
-    return (await res.json().catch(() => null))?.status === 'ok'
+    if (await isIpBlocked(res)) return 'blocked'
+    if (!res.ok) return 'down'
+    return (await res.json().catch(() => null))?.status === 'ok' ? 'up' : 'down'
   } catch {
-    return false
+    return 'down'
   } finally {
     clearTimeout(timer)
   }
@@ -93,7 +101,16 @@ function schedulePoll(): void {
 }
 
 function goDown(): void {
-  publish({ state: 'down', downSince: snap.downSince ?? Date.now() })
+  publish({ state: 'down', downSince: snap.state === 'blocked' ? Date.now() : snap.downSince ?? Date.now() })
+  schedulePoll()
+}
+
+function goBlocked(): void {
+  if (snap.state !== 'blocked') {
+    failures = []
+    pollStep = 0
+    publish({ state: 'blocked', downSince: Date.now() })
+  }
   schedulePoll()
 }
 
@@ -107,9 +124,10 @@ function goUp(): void {
   clearPoll()
   pollStep = 0
   failures = []
-  const wasDown = snap.state === 'down'
+  const was = snap.state
   publish({ state: 'up', downSince: null, nextCheckAt: null })
-  if (wasDown && monitoring) showAppToast(`${API_HOST} is back up`, { tone: 'info' })
+  if (was === 'down' && monitoring) showAppToast(`${API_HOST} is back up`, { tone: 'info' })
+  if (was === 'blocked' && monitoring) showAppToast(`Your network can reach ${API_HOST} again`, { tone: 'info' })
 }
 
 /** Asks /health/ now. Overlapping calls share one request. */
@@ -117,19 +135,31 @@ export function recheck(): Promise<boolean> {
   rechecking ??= (async () => {
     clearPoll()
     publish({ checking: true })
-    const ok = await checkHealth().finally(() => publish({ checking: false }))
-    if (ok) goUp()
+    const health = await checkHealth().finally(() => publish({ checking: false }))
+    if (health === 'up') goUp()
+    else if (health === 'blocked') goBlocked()
     else if (deviceOffline()) goOffline()
     else goDown()
-    return ok
+    return health === 'up'
   })().finally(() => { rechecking = null })
   return rechecking
+}
+
+/** Called by apiClient when a request was refused by the IP blocklist. */
+export function noteIpBlocked(url: string): void {
+  if (!monitoring || !apiOrigin || !url.startsWith(apiOrigin) || snap.state === 'blocked') return
+  goBlocked()
 }
 
 /** Called by apiClient for every request it sends. `status` is null for a
  *  network failure (no response at all); aborted requests are not reported. */
 export function noteApiResult(url: string, status: number | null): void {
   if (!monitoring || !apiOrigin || !url.startsWith(apiOrigin)) return
+  if (snap.state === 'blocked') {
+    // Only an answer that got through says the block is gone; /health/ confirms it.
+    if (status !== null && status < 400) void recheck()
+    return
+  }
   const failed = status === null || OUTAGE_STATUSES.has(status)
   if (!failed) {
     failures = []
@@ -147,7 +177,7 @@ export function noteApiResult(url: string, status: number | null): void {
 export function startOutageMonitor(): () => void {
   if (monitoring) return () => {}
   monitoring = true
-  const onOnline = (): void => { if (snap.state === 'offline' || snap.state === 'down') void recheck() }
+  const onOnline = (): void => { if (snap.state === 'offline' || snap.state === 'down' || snap.state === 'blocked') void recheck() }
   const onOffline = (): void => { if (snap.state !== 'down') goOffline() }
   window.addEventListener('online', onOnline)
   window.addEventListener('offline', onOffline)

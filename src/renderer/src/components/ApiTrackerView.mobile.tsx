@@ -28,7 +28,7 @@ import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useCanEdit, useCanManage, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { resolveSongFile } from '../lib/sessionEditsApi'
 import { triggerDownload } from '../lib/apiFilesShared'
-import { versionsEnabled, linkSongVersion, getOwnVersionMeta, setGroupVersionTitle } from '../lib/versionsApi'
+import { versionsEnabled, linkSongVersion, getOwnVersionMeta, setGroupVersionTitle, proposeVersionChange } from '../lib/versionsApi'
 import { fetchAllCompactGroups, filterCompactGroups, invalidateCompactGroupsCache, subscribeCompactGroupsInvalidation } from '../lib/compactGroups'
 import type { CompactGroup } from '../lib/compactGroups'
 import { parseSearchQuery, matchesFieldFilters, filterApiFields, filterWants, textMatches } from '../lib/trackerSearch'
@@ -660,22 +660,28 @@ function CompactGroupList({
 }
 
 // ─── Version title prompt ─────────────────────────────────────────────────────
-function VersionTitlePromptModal({ saving, onSave, onSkip }: {
+function VersionTitlePromptModal({ saving, onSave, onSkip, onCancel, propose = false }: {
   saving: boolean
   onSave: (title: string) => void
   onSkip: () => void
+  /** Backdrop tap or Back; Skip when not given. */
+  onCancel?: () => void
+  /** The link is a proposal still to send, not one already made. */
+  propose?: boolean
 }): JSX.Element {
   const [value, setValue] = useState('')
-  useBackToClose(onSkip)
+  useBackToClose(onCancel ?? onSkip)
   return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60" onClick={(e) => { if (e.target === e.currentTarget) onSkip() }}>
+    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/60" onClick={(e) => { if (e.target === e.currentTarget) (onCancel ?? onSkip)() }}>
       <div
         className="bg-surface rounded-t-[22px] border-t border-[var(--border)] shadow-2xl w-full px-5 pt-5"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 20px)' }}
       >
-        <h3 className="text-text-primary text-base font-semibold mb-1">Name this version group</h3>
+        <h3 className="text-text-primary text-base font-semibold mb-1">{propose ? 'Propose linking these versions' : 'Name this version group'}</h3>
         <p className="text-text-muted text-xs mb-4">
-          These songs are now linked as versions of each other, but the group has no title yet (e.g. "TV Mix", "Alternate").
+          {propose
+            ? 'A trusted account reviews the link before it shows. Give the group a title if it needs one (e.g. "She\'s The One"), or leave the title as it is.'
+            : 'These songs are now linked as versions of each other, but the group has no title yet (e.g. "TV Mix", "Alternate").'}
         </p>
         <input
           autoFocus
@@ -687,14 +693,14 @@ function VersionTitlePromptModal({ saving, onSave, onSkip }: {
         />
         <div className="flex gap-2">
           <button onClick={onSkip} disabled={saving} className="flex-1 h-12 rounded-full bg-surface-overlay text-text-primary text-[15px] font-semibold disabled:opacity-50">
-            Skip
+            {propose ? 'Send untitled' : 'Skip'}
           </button>
           <button
             onClick={() => value.trim() && onSave(value.trim())}
             disabled={!value.trim() || saving}
             className="flex-1 h-12 flex items-center justify-center gap-2 rounded-full bg-accent text-white text-[15px] font-semibold disabled:opacity-50"
           >
-            {saving && <Loader2 size={15} className="animate-spin" />} Save
+            {saving && <Loader2 size={15} className="animate-spin" />} {propose ? 'Send' : 'Save'}
           </button>
         </div>
       </div>
@@ -731,8 +737,11 @@ export default function ApiTrackerView(): JSX.Element {
   })))
 
   const canEdit = useCanEdit()
-  // Linking versions writes straight to the catalogue: trusted only.
+  // Trusted accounts link versions straight away; anyone else who can propose
+  // sends the link for review (linkProposalIds).
   const canLinkVersions = useCanManage()
+  const canProposeLinks = canEdit || canLinkVersions
+  const [linkProposalIds, setLinkProposalIds] = useState<number[] | null>(null)
   const playingId = currentTrack?.id ?? null
 
   // Full era names aren't in the offline cache seed for every session - fetch
@@ -1402,6 +1411,7 @@ export default function ApiTrackerView(): JSX.Element {
   const bulkLinkVersions = async (): Promise<void> => {
     const ids = selectedSongs.map(s => s.id)
     if (ids.length < 2) return
+    if (!canLinkVersions) { setLinkProposalIds(ids); return }
     setBulkLinkStatus('linking')
     try {
       const [first, ...rest] = ids
@@ -1414,6 +1424,23 @@ export default function ApiTrackerView(): JSX.Element {
       setBulkLinkStatus('error')
     }
     setTimeout(() => setBulkLinkStatus('idle'), 3000)
+  }
+
+  // One proposal on the first song, linking the rest with it.
+  const sendLinkProposal = async (title: string | null): Promise<void> => {
+    if (!linkProposalIds) return
+    const [first, ...rest] = linkProposalIds
+    const name = selectedSongs.find(s => s.id === first)?.name ?? ''
+    setSavingTitlePrompt(true)
+    try {
+      await proposeVersionChange({ id: first, name }, { links: rest, ...(title ? { title } : {}) })
+      setLinkProposalIds(null)
+      showAppToast(`Link of ${linkProposalIds.length} songs sent for review`)
+    } catch (e) {
+      showAppToast(`Couldn't send the link: ${(e as Error).message}`, { tone: 'error' })
+    } finally {
+      setSavingTitlePrompt(false)
+    }
   }
 
   const handleShowInFiles = useCallback(async (song: JWApiSong): Promise<void> => {
@@ -2139,7 +2166,7 @@ export default function ApiTrackerView(): JSX.Element {
                     sub="Across every selected song"
                     onClick={() => { openBulkEditor(selectedSongs); closeSheet() }}
                   />
-                  {versionsEnabled && canLinkVersions && (
+                  {versionsEnabled && canProposeLinks && (
                     <SheetItem
                       icon={bulkLinkStatus === 'linking' ? Loader2 : Link2}
                       label={
@@ -2187,6 +2214,16 @@ export default function ApiTrackerView(): JSX.Element {
           onSelect={() => toggleSelect(contextMenu.song)}
           liked={likedTrackIds.includes(`jw-${contextMenu.song.id}`)}
           onToggleLike={() => toggleLike(`jw-${contextMenu.song.id}`)}
+        />
+      )}
+
+      {linkProposalIds !== null && (
+        <VersionTitlePromptModal
+          propose
+          saving={savingTitlePrompt}
+          onCancel={() => setLinkProposalIds(null)}
+          onSkip={() => sendLinkProposal(null)}
+          onSave={(title) => sendLinkProposal(title)}
         />
       )}
 

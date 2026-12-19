@@ -1495,6 +1495,8 @@ export interface SongEditProposal {
   applied_data?: Record<string, unknown>
   revised_by_admin: boolean
   original_snapshot?: Record<string, unknown>
+  /** Names of the songs in `version_link_songs`, by id (full payloads only). */
+  version_songs?: Record<string, string>
   changed_fields?: string[]
   /** Members backing it (docs/45-community-editing.md); older servers omit it. */
   vote_count?: number

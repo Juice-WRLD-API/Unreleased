@@ -48,6 +48,8 @@ export interface LyricAnnotation {
   can_edit: boolean
   can_delete: boolean
   can_vote: boolean
+  /** Set on a note shown on another song's line (placeWithBorrowed): that line, and what the two share. */
+  borrowed?: { line: string; match: SimilarMatch }
   /** Only to the author and reviewers. */
   review_note?: string
   reviewed_at?: string | null
@@ -156,6 +158,15 @@ export function getSimilarAnnotations(
   if (opts.withLines) q.set('lines', '1')
   if (opts.limit) q.set('limit', String(opts.limit))
   return authedRequest<SimilarAnnotations>(`${LIBRARY_BASE}/annotations/similar/?${q}`, { signal }, getToken())
+}
+
+/** A line of a song that notes on other songs explain. `text` is the line as the server stores it (timing tags out,
+ *  spaces collapsed), so it stands for every line that reads the same. */
+export interface BorrowedLine { text: string; notes: SimilarNote[] }
+
+/** The lines of a song that share what another song's note is about ("R Kelly"), with those notes. */
+export function getSongSimilarAnnotations(songId: number, signal?: AbortSignal): Promise<{ song_id: number; lines: BorrowedLine[] }> {
+  return authedRequest<{ song_id: number; lines: BorrowedLine[] }>(`${songAnnotationsUrl(songId)}similar/`, { signal }, getToken())
 }
 
 /** The review queue, oldest first (trusted accounts only). */

@@ -15,6 +15,7 @@ import { useIsMobile, isMobileViewport } from './hooks/useIsMobile'
 import ViewSkeleton from './components/ViewSkeleton'
 import { ViewType } from './types'
 import { ADMIN_PATH_TABS } from './hooks/useAdminQueue'
+import { collapseWrld, useWrldCollapsing, wrldOpenedFrom } from './lib/wrldExpand'
 import ViewFade from './components/ViewFade'
 import { captureLeaving, dashboardSwap, isWholePageSwap, reducedMotion } from './lib/dashboardSwap'
 
@@ -47,7 +48,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage', 'covers']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/home') return 'home'
@@ -95,6 +96,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/charts') return 'charts'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
+  if (pathname === '/covers') return 'covers'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
   if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
@@ -118,6 +120,7 @@ import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import CoverViewerHost from './components/CoverViewerHost'
 import LyricLineMenuHost from './components/LyricLineMenuHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
@@ -148,7 +151,7 @@ import MoreNavSheet from './components/MoreNavSheet'
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
   DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, ContributorPage,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -195,6 +198,8 @@ export default function App(): JSX.Element {
   // wherever you were (Spotify-style "now playing" sheet), not a real nav
   // destination, so dragging it down should reveal that page like a curtain
   // instead of empty space. Everywhere else this is just activeView itself.
+  // Minimized: WRLD stays mounted over the page it left to while it slides down.
+  const wrldCollapsing = useWrldCollapsing()
   const bgView = activeView === 'wrld' ? (previousView ?? 'api-tracker') : activeView
   // Opening the terminal from a view that holds unsaved local state (the song
   // editor's draft, a half-filled submission, an open playlist...) must not
@@ -279,8 +284,15 @@ export default function App(): JSX.Element {
       }
       const view = getViewFromPath(path)
       // The song page reads its id from the store (see openSongPage).
-      if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
-      else useStore.setState({ activeView: view })
+      const show = (): void => {
+        if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
+        else useStore.setState({ activeView: view })
+      }
+      // The browser's Back out of a WRLD opened from the player bar slides it
+      // down, like its own arrow.
+      const s = useStore.getState()
+      if (s.activeView === 'wrld' && view === wrldOpenedFrom() && !s.wrldFullscreen) collapseWrld(view, show)
+      else show()
       // Playlists keeps its open playlist selected across tab switches (it
       // doesn't unmount cleanly otherwise), so a mount-time read of ?id=
       // alone can't catch a bare back/forward navigation while already on
@@ -642,6 +654,7 @@ export default function App(): JSX.Element {
               : bgView === 'charts' ? <ChartsView />
               : bgView === 'snippets' ? <SnippetsView mode="snippets" />
               : bgView === 'footage' ? <SnippetsView mode="footage" />
+              : bgView === 'covers' ? <CoversView />
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}
@@ -654,7 +667,7 @@ export default function App(): JSX.Element {
                 slot in that ternary - so bgView (whatever you had open before)
                 stays mounted and visible underneath while WRLD drags down,
                 curtain-style, instead of revealing empty space. */}
-            {activeView === 'wrld' && (
+            {(activeView === 'wrld' || (wrldCollapsing && !isMobile)) && (
               <ErrorBoundary>
                 <Suspense fallback={null}>
                   <div
@@ -678,7 +691,7 @@ export default function App(): JSX.Element {
                     // "compensate," which was wrong and clipped the top of
                     // WRLD - including its header row - behind `main`'s own
                     // overflow-hidden.)
-                    className={isMobile ? 'fixed inset-x-0 top-0 z-30' : 'absolute inset-0 z-30'}
+                    className={isMobile ? 'fixed inset-x-0 top-0 z-30' : `absolute inset-0 z-30 ${activeView === 'wrld' ? '' : 'pointer-events-none'}`}
                     style={isMobile ? { height: 'var(--app-height)' } : undefined}
                   >
                     <WrldView />
@@ -711,6 +724,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><CoverViewerHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><LyricLineMenuHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>

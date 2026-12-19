@@ -81,8 +81,8 @@ function OverviewTab() {
           <Endpoint method="GET" path="/versions/" description="All song-version rows (bulk mode via ?all=true)" />
           <Endpoint method="GET" path="/versions/{song_id}/" description="Version rows for one song, if linked" />
           <Endpoint method="GET" path="/versions/{song_id}/{id}/" description="A single version row by its own ID" />
-          <Endpoint method="POST" path="/versions/" description="Link a song into a version group (editor+)" />
-          <Endpoint method="PATCH" path="/versions/{song_id}/" description="Update a song's version label/title/group (editor+)" />
+          <Endpoint method="POST" path="/versions/{song_id}/" description="Link a song into a version group (trusted)" />
+          <Endpoint method="PATCH" path="/versions/{song_id}/{id}/" description="Update a song's version label/title/group (trusted)" />
           <Endpoint method="POST" path="/playlists/share/" description="Create a public shared playlist link" />
           <Endpoint method="GET" path="/playlists/shared/{share_id}/" description="Fetch a shared playlist by ID" />
           <Endpoint method="POST" path="/plays/" description="Record a play event (no auth required)" />
@@ -3384,13 +3384,12 @@ function VersionsTab() {
 ]`}</Pre>
       </Section>
 
-      <Section title="Create a Row (POST /versions/, editor+)">
-        <Pre>{`POST /versions/
+      <Section title="Create a Row (POST /versions/{song_id}/, trusted)">
+        <Pre>{`POST /versions/94112/
 Authorization: Token <token>
 Content-Type: application/json
 
 {
-  "song_id": 94112,
   "group_id": 94086,
   "version": "v2",
   "title": "She's The One"
@@ -3402,8 +3401,8 @@ Content-Type: application/json
         </p>
       </Section>
 
-      <Section title="Update a Row (PATCH /versions/{song_id}/, editor+)">
-        <Pre>{`PATCH /versions/{song_id}/
+      <Section title="Update a Row (PATCH /versions/{song_id}/{id}/, trusted)">
+        <Pre>{`PATCH /versions/{song_id}/{id}/
 Authorization: Token <token>
 Content-Type: application/json
 

@@ -165,6 +165,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Grails',
     description: 'The unsurfaced Juice WRLD songs fans want most, ranked by how many people are waiting on each.',
   },
+  covers: {
+    path: '/covers',
+    title: 'Covers',
+    description: 'Juice WRLD cover art from the archive, fan-made and official, by song and by artist. Download any cover or use it as a song\'s cover.',
+  },
   snippets: {
     path: '/snippets',
     title: 'Snippets',

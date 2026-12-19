@@ -26,6 +26,8 @@ const USAGE = [
   'downtime rm <id> [-y]',
 ].join('\n  ')
 
+const BLOCKED = `${API_HOST} is up but this network is blocked; ask on the Discord server to have it lifted`
+
 const SUBS = ['incidents', 'show', 'retry', 'open', 'new', 'update', 'resolve', 'edit', 'rm']
 const ADMIN_SUBS = new Set(['new', 'update', 'resolve', 'edit', 'rm'])
 
@@ -85,7 +87,7 @@ export const STATUS_COMMANDS: TermCommand[] = [
       if (sub === 'retry') {
         ctx.print('asking /health/…', 'dim')
         const ok = await recheck()
-        ctx.print(ok ? 'juicewrldapi.com answers' : getStatus().state === 'offline' ? 'this device is offline' : 'still down', ok ? 'ok' : 'error')
+        ctx.print(ok ? 'juicewrldapi.com answers' : getStatus().state === 'offline' ? 'this device is offline' : getStatus().state === 'blocked' ? BLOCKED : 'still down', ok ? 'ok' : 'error')
         return
       }
       if (sub === 'incidents') {
@@ -153,13 +155,14 @@ export const STATUS_COMMANDS: TermCommand[] = [
         result = await fetchStatusPage(ctx.signal)
       } catch (e) {
         await recheck()
+        if (getStatus().state === 'blocked') fail(BLOCKED)
         return fail(`${getStatus().state === 'down' ? `${API_HOST} is down` : 'no status history'}: ${(e as Error).message}`)
       }
       const { page, cached } = result
       if (asJson(ctx, bool.has('json'), { ...page, cached, this_device: getStatus().state })) return
       if (cached) {
         await recheck()
-        ctx.print(`juicewrldapi.com doesn't answer from this device. Saved copy from ${stamp(page.generated_at)}:`, 'error')
+        ctx.print(`${getStatus().state === 'blocked' ? BLOCKED : 'juicewrldapi.com doesn\'t answer from this device'}. Saved copy from ${stamp(page.generated_at)}:`, 'error')
       } else {
         const stale = page.monitor.stale ? `  (server checks last ran ${page.monitor.last_check ? stamp(page.monitor.last_check) : 'never'})` : ''
         ctx.print(`overall: ${page.overall}${stale}`, OVERALL_TONE[page.overall] ?? 'plain')

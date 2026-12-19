@@ -5,21 +5,24 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useStore } from '../store/useStore'
 import {
-  deleteAnnotation, editAnnotation, getSongAnnotations, postAnnotation, setAnnotationVoted,
-  type AnnotationColor, type LyricAnnotation,
+  deleteAnnotation, editAnnotation, getSongAnnotations, getSongSimilarAnnotations, postAnnotation, setAnnotationVoted,
+  type AnnotationColor, type BorrowedLine, type LyricAnnotation,
 } from '../lib/annotationsApi'
 import { showAppToast } from '../lib/appToast'
-import { noteColorSpans, placeAnnotations, type PlacedAnnotations } from '../lib/annotationAnchors'
+import { cleanLyricLine, lineKey, noteColorSpans, placeAnnotations, type PlacedAnnotations } from '../lib/annotationAnchors'
 import { paintLine, type ColorSpan } from '../lib/lyricColors'
 import type { SyncedLyricLine } from '../types'
 
 export interface SongAnnotationsState {
   notes: LyricAnnotation[]
+  /** Lines that notes on other songs explain; filled a moment after the song's own notes. */
+  borrowed: BorrowedLine[]
   canReview: boolean
   loaded: boolean
 }
 
-const EMPTY: SongAnnotationsState = { notes: [], canReview: false, loaded: false }
+const NO_LINES: BorrowedLine[] = []
+const EMPTY: SongAnnotationsState = { notes: [], borrowed: NO_LINES, canReview: false, loaded: false }
 const STALE_MS = 60 * 1000
 const KEEP = 40
 
@@ -55,12 +58,22 @@ export function loadSongAnnotations(songId: number, force = false): Promise<void
   if (entry?.loading) return entry.loading
   if (!force && entry && Date.now() - entry.at < STALE_MS) return Promise.resolve()
   const loading = getSongAnnotations(songId)
-    .then((res) => put(songId, { notes: res.results, canReview: res.can_review, loaded: true }))
+    .then((res) => put(songId, { notes: res.results, borrowed: entries.get(key)?.state.borrowed ?? NO_LINES, canReview: res.can_review, loaded: true }))
     .catch(() => {
       // Signed-out readers and network blips just see no notes.
       if (!entries.get(key)?.state.loaded) put(songId, { ...EMPTY, loaded: true })
     })
   entries.set(key, { state: entry?.state ?? EMPTY, at: entry?.at ?? 0, loading })
+  // Apart from the song's own notes, which shouldn't wait for it. A server without it, or any failure, marks nothing.
+  void loading
+    .then(() => getSongSimilarAnnotations(songId))
+    .then((res) => {
+      const held = entries.get(key)
+      if (!held || (!res.lines.length && !held.state.borrowed.length)) return
+      held.state = { ...held.state, borrowed: res.lines.length ? res.lines : NO_LINES }
+      emit()
+    })
+    .catch(() => {})
   return loading
 }
 
@@ -97,14 +110,35 @@ export const hasNoteText = (n: LyricAnnotation): boolean => !!n.body.trim()
  *  colors words (so you can see it waiting for review, and edit or delete it). */
 export const showsAsNote = (n: LyricAnnotation): boolean => hasNoteText(n) || n.is_mine
 
+/** `notes` placed on `lines`, plus the notes of other songs that explain a line with none of its own here. Those carry
+ *  `borrowed`, and start on every line that reads the same. Null when no line has any. */
+export function placeWithBorrowed(lines: readonly string[], notes: readonly LyricAnnotation[], borrowed: readonly BorrowedLine[]): PlacedAnnotations<LyricAnnotation> | null {
+  if (!notes.length && !borrowed.length) return null
+  const placed = placeAnnotations([...lines], notes)
+  if (!borrowed.length) return placed
+  const byText = new Map(borrowed.map((b) => [lineKey(b.text), b.notes]))
+  lines.forEach((text, i) => {
+    const found = placed.byLine.has(i) ? undefined : byText.get(lineKey(text))
+    if (!found?.length) return
+    const line = cleanLyricLine(text)
+    const here = found.map(({ match, ...n }): LyricAnnotation => ({ ...n, borrowed: { line, match } }))
+    placed.byLine.set(i, here)
+    placed.byStart.set(i, here)
+  })
+  return placed.byLine.size || placed.detached.length ? placed : null
+}
+
+/** The notes a popover was opened on, as they are now (votes, edits, deletions). Borrowed ones aren't the song's, so
+ *  they stay as opened. */
+export function currentNotes(opened: readonly LyricAnnotation[], notes: readonly LyricAnnotation[]): LyricAnnotation[] {
+  return opened.map((o) => (o.borrowed ? o : notes.find((n) => n.id === o.id))).filter((n): n is LyricAnnotation => !!n)
+}
+
 /** A song's notes placed on lines a view draws itself (WRLD's lyric lists,
- *  which pass their synced line texts). null for no song or no notes. */
+ *  which pass their synced line texts), borrowed ones too. null for no song or no notes. */
 export function usePlacedAnnotations(songId: number | null, lines: readonly string[]): PlacedAnnotations<LyricAnnotation> | null {
-  const { notes } = useSongAnnotations(songId)
-  return useMemo(() => {
-    const shown = notes.filter(hasNoteText)
-    return shown.length ? placeAnnotations([...lines], shown) : null
-  }, [notes, lines])
+  const { notes, borrowed } = useSongAnnotations(songId)
+  return useMemo(() => placeWithBorrowed(lines, notes.filter(hasNoteText), borrowed), [notes, borrowed, lines])
 }
 
 /** A song's note colors on the lines a view shows (as lyricLinesOf gives them): line index -> color stretches. null

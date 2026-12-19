@@ -8,7 +8,7 @@ import {
   type LyricAnnotation, type SimilarAnnotations, type SimilarLine, type SimilarMatch, type SimilarNote,
 } from '../lib/annotationsApi'
 import { openSongPage } from '../lib/songPage'
-import { cleanLyricLine, lyricLinesOf, noteColorSpans, placeAnnotations } from '../lib/annotationAnchors'
+import { cleanLyricLine, lyricLinesOf, noteColorSpans } from '../lib/annotationAnchors'
 import { LYRIC_COLORS, colorOfWord, colorsFromSpans } from '../lib/lyricColors'
 import { lyricRuns } from '../lib/lyrics'
 import { LyricRunsText } from './WordLyricLine'
@@ -16,7 +16,7 @@ import { commentAge } from '../lib/songCommentsApi'
 import { showAppToast } from '../lib/appToast'
 import { lyricLineOfTarget, openLyricLineMenu } from '../lib/lyricLineMenu'
 import {
-  removeAnnotation, saveAnnotation, showsAsNote, toggleAnnotationVote, useSongAnnotations, writeAnnotation,
+  currentNotes, placeWithBorrowed, removeAnnotation, saveAnnotation, showsAsNote, toggleAnnotationVote, useSongAnnotations, writeAnnotation,
 } from '../hooks/useSongAnnotations'
 import { PersonAvatar } from './PlaylistCollaborators'
 import { UserName } from './queueMenus'
@@ -52,7 +52,7 @@ export function AnnotationMarker({ notes, onOpen, size = 13 }: {
     <button
       type="button"
       onClick={(e) => { e.stopPropagation(); onOpen(e.currentTarget) }}
-      title={pending ? 'Your note (waiting for review)' : notes.length > 1 ? `${notes.length} notes` : 'Read the note'}
+      title={notes[0]?.borrowed ? 'Read the note from another song' : pending ? 'Your note (waiting for review)' : notes.length > 1 ? `${notes.length} notes` : 'Read the note'}
       aria-label="Show annotation"
       className={`inline-flex items-center justify-center align-middle ml-1.5 rounded-full transition-colors ${pending ? 'text-text-muted hover:text-text-primary' : 'text-accent hover:text-text-primary'}`}
       style={{ width: size + 10, height: size + 10, background: 'var(--fill)' }}
@@ -77,7 +77,7 @@ export function SungLineNote({ notes, active, size }: {
     <>
       <span
         aria-hidden={!active}
-        className="absolute transition-opacity duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
+        className="absolute right-0 bottom-0 transition-opacity duration-[400ms] ease-[cubic-bezier(0.4,0,0.2,1)] motion-reduce:transition-none"
         style={{ opacity: active ? 1 : 0, pointerEvents: active ? 'auto' : 'none', textShadow: 'none' }}
       >
         <AnnotationMarker notes={notes} size={size} onOpen={setRect} />
@@ -148,6 +148,8 @@ export function AnnotationPopover({ notes, anchor, onClose }: {
   }, [])
 
   if (!notes.length) return null
+  // A line with no note of its own shows the ones that explain it on other songs.
+  const own = notes.filter((n) => !n.borrowed)
   return createPortal(
     <div
       ref={ref}
@@ -165,15 +167,19 @@ export function AnnotationPopover({ notes, anchor, onClose }: {
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-start gap-2 mb-2">
-        <p className="flex-1 min-w-0 text-[11px] text-text-muted italic whitespace-pre-line line-clamp-4">{notes[0].anchor_text}</p>
+        <p className="flex-1 min-w-0 text-[11px] text-text-muted italic whitespace-pre-line line-clamp-4">{own[0]?.anchor_text ?? notes[0].borrowed?.line}</p>
         <button onClick={onClose} aria-label="Close" className="shrink-0 p-1 -m-1 rounded-full text-text-muted hover:text-text-primary">
           <X size={14} />
         </button>
       </div>
-      <div className="space-y-3">
-        {notes.map((n) => <AnnotationCard key={n.id} note={n} onGone={notes.length === 1 ? onClose : undefined} onLeave={onClose} />)}
-      </div>
-      <SimilarInOtherSongs lines={notes[0].anchor_text.split('\n')} songId={notes[0].song_id} onOpenSong={onClose} />
+      {own.length ? (
+        <>
+          <div className="space-y-3">
+            {own.map((n) => <AnnotationCard key={n.id} note={n} onGone={own.length === 1 ? onClose : undefined} onLeave={onClose} />)}
+          </div>
+          <SimilarInOtherSongs lines={own[0].anchor_text.split('\n')} songId={own[0].song_id} onOpenSong={onClose} />
+        </>
+      ) : <BorrowedNotes notes={notes} onOpenSong={onClose} />}
     </div>,
     document.body,
   )
@@ -282,6 +288,18 @@ function SimilarLineRow({ line, onOpenSong }: { line: SimilarLine; onOpenSong?: 
         {line.also > 0 && <span className="shrink-0 text-[10px] text-text-muted">+{line.also} more</span>}
       </div>
       <MatchedLine match={line} className="line-clamp-2" />
+    </div>
+  )
+}
+
+/** Notes on other songs that explain a line with no note of its own. */
+export function BorrowedNotes({ notes, onOpenSong }: { notes: LyricAnnotation[]; onOpenSong?: () => void }): JSX.Element {
+  return (
+    <div className="space-y-3">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-text-secondary">
+        <Link2 size={11} className="text-accent" /> From {notes.length === 1 ? 'a note' : 'notes'} on {notes.length === 1 ? 'another song' : 'other songs'}
+      </p>
+      {notes.map((n) => n.borrowed && <SimilarNoteRow key={n.id} note={{ ...n, match: n.borrowed.match }} onOpenSong={onOpenSong} />)}
     </div>
   )
 }
@@ -665,9 +683,9 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
   fold?: boolean
 }): JSX.Element | null {
   const account = useStore((s) => s.account)
-  const { notes } = useSongAnnotations(songId)
+  const { notes, borrowed } = useSongAnnotations(songId)
   const lines = useMemo(() => lyricLinesOf(lyrics, syncedLyrics), [lyrics, syncedLyrics])
-  const placed = useMemo(() => placeAnnotations(lines, notes.filter(showsAsNote)), [lines, notes])
+  const placed = useMemo(() => placeWithBorrowed(lines, notes.filter(showsAsNote), borrowed), [lines, notes, borrowed])
   const colors = useMemo(() => noteColorSpans(lines, notes), [lines, notes])
   const [open, setOpen] = useState<{ notes: LyricAnnotation[]; rect: Element } | null>(null)
   const [picking, setPicking] = useState(false)
@@ -676,7 +694,7 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
   const [expanded, setExpanded] = useState(false)
 
   // Keep an open popover's notes current (votes, edits) or close it when they're gone.
-  const openNotes = open ? open.notes.map((o) => notes.find((n) => n.id === o.id)).filter((n): n is LyricAnnotation => !!n) : []
+  const openNotes = open ? currentNotes(open.notes, notes) : []
   useEffect(() => { if (open && !openNotes.length) setOpen(null) }, [open, openNotes.length])
 
   if (!lines.some((l) => l.trim())) return null
@@ -697,33 +715,19 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
 
   const foldable = fold && lines.length > FOLDED_LINES + 3
   const shownLines = foldable && !expanded && !picking ? lines.slice(0, FOLDED_LINES) : lines
-  const marked = placed.startOf.size
-  const pill = 'shrink-0 flex items-center gap-1.5 h-7 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] hover:bg-[var(--fill-strong)] transition-colors'
+  const marked = placed?.startOf.size ?? 0
+  const explained = !!placed && placed.byLine.size > 0
+  const pill = 'shrink-0 flex items-center justify-center gap-1.5 h-9 px-4 rounded-full text-xs font-semibold transition-colors'
 
   return (
     <div className="cursor-auto">
-      <div className="flex items-center gap-2 mb-2">
-        <p className="flex-1 min-w-0 text-[11px] text-text-muted select-none">
-          {picking
-            ? !sel
-              ? 'Tap the line you want to explain or color.'
-              : writing ? '' : `${selected.length} of up to ${ANNOTATION_MAX_SPAN} lines picked. Tap another line to extend.`
-            : marked > 0 ? `${marked} ${marked === 1 ? 'note' : 'notes'}. Tap an underlined line to read.` : ''}
+      {explained && !picking && (
+        <p className="mb-2 text-[11px] text-text-muted select-none">
+          {marked > 0
+            ? `${marked} ${marked === 1 ? 'note' : 'notes'}. Tap an underlined line to read.`
+            : 'Notes on other songs explain the underlined lines. Tap one to read.'}
         </p>
-        {picking ? (
-          <button onClick={stopPicking} className={`${pill} text-text-secondary`}>{sel ? 'Cancel' : 'Done'}</button>
-        ) : account ? (
-          mayWrite && (
-            <button onClick={() => { setOpen(null); setPicking(true) }} className={`${pill} text-text-primary`}>
-              <MessageSquareQuote size={12} /> Annotate
-            </button>
-          )
-        ) : (
-          <button onClick={() => useStore.getState().setShowUserAuth(true)} className={`${pill} text-text-secondary`}>
-            <LogIn size={12} /> Sign in to annotate
-          </button>
-        )}
-      </div>
+      )}
 
       <div
         className={`text-xs leading-6 ${picking ? 'select-none' : ''}`}
@@ -747,8 +751,8 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
       >
         {shownLines.map((text, i) => {
           if (!text.trim()) return <div key={i} className="h-3" />
-          const covering = placed.byLine.get(i)
-          const starting = placed.byStart.get(i)
+          const covering = placed?.byLine.get(i)
+          const starting = placed?.byStart.get(i)
           const isSel = !!sel && i >= sel.from && i <= sel.to
           return (
             <div
@@ -779,30 +783,61 @@ export function AnnotatedLyrics({ songId, lyrics, syncedLyrics, fold = false, so
         </button>
       )}
 
-      {picking && sel && (
-        <div className="sticky bottom-0 sticky-dock mt-3 pt-3 pb-1 border-t border-[var(--border)] glass-bar">
-          {writing ? (
-            <AnnotationForm
-              lines={selected}
-              quote={selected.join('\n')}
-              songId={songId}
-              submitLabel={trusted ? 'Post' : 'Send for review'}
-              onCancel={() => setWriting(false)}
-              onSubmit={async (body, colors) => {
-                const made = await writeAnnotation(songId, selected, sel.from, body, colors)
-                showAppToast(made.status === 'approved' ? 'Note posted.' : 'Sent for review. Only you can see it until it\'s approved.', { tone: 'info' })
-                stopPicking()
-              }}
-            />
+      {/* One floating control for the whole flow, stuck to the bottom of the view while the lyrics run past it, so
+          Annotate is in reach from any line. The row itself lets clicks through to the lyrics under it; folded, it
+          shares its line with "Show all lyrics". */}
+      {(!account || mayWrite) && (
+        <div className={`sticky bottom-0 sticky-dock z-10 pb-3 flex justify-end pointer-events-none select-none ${foldable && !picking ? '-mt-[26px]' : 'mt-3'}`}>
+          {picking && sel && writing ? (
+            <div className="relative w-full rounded-[20px] glass-thick glass-specular pointer-events-auto">
+              <div className="max-h-[60vh] overflow-y-auto p-3">
+                <AnnotationForm
+                  lines={selected}
+                  quote={selected.join('\n')}
+                  songId={songId}
+                  submitLabel={trusted ? 'Post' : 'Send for review'}
+                  onCancel={() => setWriting(false)}
+                  onSubmit={async (body, colors) => {
+                    const made = await writeAnnotation(songId, selected, sel.from, body, colors)
+                    showAppToast(made.status === 'approved' ? 'Note posted.' : 'Sent for review. Only you can see it until it\'s approved.', { tone: 'info' })
+                    stopPicking()
+                  }}
+                />
+              </div>
+            </div>
+          ) : picking ? (
+            <div className="relative max-w-full flex items-center gap-1 p-1 pl-4 rounded-full glass-thick glass-specular pointer-events-auto">
+              <p className="min-w-0 truncate mr-2 text-xs text-text-secondary">
+                {!sel
+                  ? 'Pick a line to explain or color'
+                  : selected.length < ANNOTATION_MAX_SPAN
+                    ? `${selected.length} ${selected.length === 1 ? 'line' : 'lines'} picked, up to ${ANNOTATION_MAX_SPAN}`
+                    : `${selected.length} lines picked`}
+              </p>
+              <button onClick={stopPicking} className={`${pill} text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]`}>Cancel</button>
+              {sel && (
+                <button onClick={() => setWriting(true)} className={`${pill} bg-accent text-black hover:opacity-90`}>
+                  <Pencil size={12} /> Write note
+                </button>
+              )}
+            </div>
           ) : (
-            <button onClick={() => setWriting(true)} className="w-full h-9 rounded-full bg-accent text-black text-xs font-bold">
-              Write a note or color words on {selected.length === 1 ? 'this line' : `these ${selected.length} lines`}
-            </button>
+            <div className="relative rounded-full glass-thick glass-specular pointer-events-auto">
+              {account ? (
+                <button onClick={() => { setOpen(null); setPicking(true) }} className={`${pill} text-text-primary hover:bg-[var(--fill)]`}>
+                  <MessageSquareQuote size={13} /> Annotate
+                </button>
+              ) : (
+                <button onClick={() => useStore.getState().setShowUserAuth(true)} className={`${pill} text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]`}>
+                  <LogIn size={13} /> Sign in to annotate
+                </button>
+              )}
+            </div>
           )}
         </div>
       )}
 
-      {placed.detached.length > 0 && !picking && (
+      {!!placed?.detached.length && !picking && (
         <DetachedNotes notes={placed.detached} />
       )}
 

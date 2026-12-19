@@ -1,12 +1,12 @@
 import { useStore } from '../../store/useStore'
 import { getSongById, type JWApiSong } from '../juicewrldApi'
 import {
-  deleteAnnotation, editAnnotation, getAnnotation, getPendingAnnotations, getSimilarAnnotations, getSongAnnotations,
+  deleteAnnotation, editAnnotation, getAnnotation, getPendingAnnotations, getSimilarAnnotations, getSongAnnotations, getSongSimilarAnnotations,
   postAnnotation, reviewAnnotation, setAnnotationVoted, ANNOTATION_MAX_SPAN, type AnnotationColor, type LyricAnnotation,
   type SimilarMatch,
 } from '../annotationsApi'
 import { LYRIC_COLORS, lyricColorOf } from '../lyricColors'
-import { cleanLyricLine, lyricLinesOf, placeAnnotations } from '../annotationAnchors'
+import { cleanLyricLine, lineKey, lyricLinesOf, placeAnnotations } from '../annotationAnchors'
 import { commentAge } from '../songCommentsApi'
 import { loadSongAnnotations } from '../../hooks/useSongAnnotations'
 import { trackIdToSongId } from '../userApi'
@@ -124,7 +124,7 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
     name: 'annotations', group: 'Content',
     usage: 'annotations [<song>] [--lines] [--json]',
     description: `Community notes on a song's lyric lines: approved ones, plus your own waiting for review.\n  ${ANNOTATIONS_USAGE}\n  ${ANNOTATE_USAGE}\n  ${ANNOTATION_USAGE}`,
-    covers: ['annotationsApi.getSongAnnotations'],
+    covers: ['annotationsApi.getSongAnnotations', 'annotationsApi.getSongSimilarAnnotations'],
     complete: (before, partial) => completeSongs(before, partial),
     run: async (args, ctx) => {
       const { rest, bool } = parseArgs(args)
@@ -134,22 +134,30 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
       const full = song.lyrics === undefined ? await getSongById(song.id) : song
       const lines = lyricLinesOf(full.lyrics, full.synced_lyrics)
       const placed = placeAnnotations(lines, data.results)
+      // Lines that notes on other songs explain. A server without this lists none.
+      const borrowed = (await getSongSimilarAnnotations(song.id, ctx.signal).catch(() => null))?.lines ?? []
       if (bool.has('lines')) {
+        const elsewhere = new Set(borrowed.map((b) => lineKey(b.text)))
         if (!lines.length) ctx.print(`${song.name} has no lyrics`, 'dim')
         lines.forEach((l, i) => {
           if (!l.trim()) return
-          const mark = placed.byLine.has(i) ? '*' : ' '
+          const mark = placed.byLine.has(i) ? '*' : elsewhere.has(lineKey(l)) ? '+' : ' '
           ctx.print(`${String(i + 1).padStart(4)}${mark} ${l}`, placed.byLine.has(i) ? 'plain' : 'dim')
         })
-        ctx.print('* has a note · annotate <song> <line#> -- <text>', 'dim')
+        ctx.print('* has a note · + explained by a note on another song · annotate <song> <line#> -- <text>', 'dim')
         return
       }
       ctx.print(`${song.name} · ${data.results.length} note${data.results.length === 1 ? '' : 's'}`, 'plain')
-      if (!data.results.length) { ctx.print('no notes yet - annotations --lines, then annotate <line#> -- <text>', 'dim'); return }
+      if (!data.results.length) ctx.print('no notes yet - annotations --lines, then annotate <line#> -- <text>', 'dim')
       for (const a of data.results) {
         const start = placed.startOf.get(a.id)
         const where = start == null ? 'lines changed' : a.span > 1 ? `lines ${start + 1}-${start + a.span}` : `line ${start + 1}`
         printNote(ctx, a, where)
+      }
+      if (borrowed.length) ctx.print('explained by notes on other songs:', 'plain')
+      for (const b of borrowed) {
+        ctx.print(`  ${b.text}`, 'plain')
+        for (const n of b.notes) printNote(ctx, { ...n, anchor_text: markedLine(n.match) }, n.song?.name ?? `song ${n.song_id}`)
       }
     },
   },

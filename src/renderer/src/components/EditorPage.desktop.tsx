@@ -351,6 +351,7 @@ export default function EditorPage({ initialSongId = null }: {
     showMore, setShowMore,
     pickingFile, setPickingFile, pickingImage, setPickingImage,
     versionNum, setVersionNum, versionTitle, setVersionTitle,
+    proposeVersions, versionLinks, setVersionLinks,
     loadedTitle, linkedCount, versionSaveStatus, linkError, saveVersionInfo,
     titleSuggestions, showTitleSuggestions, setShowTitleSuggestions, handlePickTitleSuggestion,
     base, current, patch, changedCount, alreadySubmitted, confirmDiscard,
@@ -833,7 +834,10 @@ export default function EditorPage({ initialSongId = null }: {
                   </FieldGrid>
                 </Card>
 
-                {versionsEnabled && song && userApi.isTrusted(account) && (
+                {/* Trusted accounts save version links straight to the
+                    catalogue with the button; everyone else's go into the
+                    proposal (backend juicewrld/version_groups.py). */}
+                {versionsEnabled && song && (
                   <Card title="Versions" overflowVisible>
                     <div className="flex items-center gap-1.5">
                       <input
@@ -859,7 +863,7 @@ export default function EditorPage({ initialSongId = null }: {
                               <button
                                 key={s.groupId}
                                 onMouseDown={(e) => { e.preventDefault(); handlePickTitleSuggestion(s) }}
-                                title="Joins this song into that existing version group"
+                                title={proposeVersions ? 'Once approved, this song joins that version group' : 'Joins this song into that existing version group'}
                                 className="w-full text-left px-2.5 py-1.5 text-xs text-text-secondary hover:bg-[var(--fill)] hover:text-text-primary transition-colors truncate"
                               >
                                 {s.title}
@@ -868,7 +872,7 @@ export default function EditorPage({ initialSongId = null }: {
                           </div>
                         )}
                       </div>
-                      <button
+                      {!proposeVersions && <button
                         onClick={saveVersionInfo}
                         disabled={versionSaveStatus === 'saving'}
                         title="Save version info (writes directly, not part of the proposal)"
@@ -882,8 +886,19 @@ export default function EditorPage({ initialSongId = null }: {
                         {versionSaveStatus === 'saved'  && <Check size={13} />}
                         {versionSaveStatus === 'error'  && <AlertCircle size={13} />}
                         {versionSaveStatus === 'idle'    && <Check size={13} />}
-                      </button>
+                      </button>}
                     </div>
+                    {proposeVersions && (
+                      <p className="mt-1.5 text-[11px] text-text-muted opacity-75">
+                        Sent with the rest of your proposal and changed once it&apos;s approved.
+                      </p>
+                    )}
+                    {proposeVersions && versionLinks && versionLinks.length > 0 && (
+                      <p className="mt-1.5 flex items-center gap-2 text-[11px] text-text-secondary">
+                        Also links {versionLinks.length} other song{versionLinks.length === 1 ? '' : 's'} with this one.
+                        <button onClick={() => setVersionLinks(null)} className="text-accent/80 hover:text-accent">Remove</button>
+                      </p>
+                    )}
                     {linkError && (
                       <p className="mt-1.5 text-red-400 text-xs">{linkError}</p>
                     )}
@@ -892,7 +907,7 @@ export default function EditorPage({ initialSongId = null }: {
                     {linkedCount > 0 && (
                       <p className="mt-1.5 text-[11px] text-text-muted opacity-75">
                         {versionTitle.trim() !== loadedTitle
-                          ? `Saving moves this song out of its group of ${linkedCount + 1} under the new title. The others keep "${loadedTitle || '—'}".`
+                          ? `${proposeVersions ? 'Once approved, this' : 'Saving'} moves this song out of its group of ${linkedCount + 1} under the new title. The others keep "${loadedTitle || '—'}".`
                           : `Linked with ${linkedCount} other song${linkedCount === 1 ? '' : 's'} under this title.`}
                       </p>
                     )}

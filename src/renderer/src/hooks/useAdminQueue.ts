@@ -31,7 +31,7 @@ import { getFootageProposals } from '../lib/wrldFootageApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'annotations' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'support-bot' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'annotations' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'cover-fixes' | 'footage-submissions' | 'support-bot' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -67,6 +67,7 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   'api-keys': '/admin-api-keys',
   'support-bot': '/admin-support-bot',
   'snippet-fixes': '/admin-snippet-fixes',
+  'cover-fixes': '/admin-cover-fixes',
   'footage-submissions': '/admin-footage-submissions',
   logs: '/logs',
 }
@@ -82,7 +83,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'annotations' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'support-bot' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'annotations' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'cover-fixes' | 'footage-submissions' | 'support-bot' | 'logs'
   badge?: number
 }
 
@@ -299,6 +300,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       { id: 'annotations' as const, label: 'Lyric notes', iconKey: 'annotations' as const },
       { id: 'person-fixes' as const, label: 'People fixes', iconKey: 'person-fixes' as const },
       { id: 'snippet-fixes' as const, label: 'Snippet fixes', iconKey: 'snippet-fixes' as const },
+      { id: 'cover-fixes' as const, label: 'Cover fixes', iconKey: 'cover-fixes' as const },
     ] : []),
     ...(CONTRIBUTOR_ENABLED ? [
       { id: 'comp-proposals' as const, label: 'Comp files', iconKey: 'comp-proposals' as const },

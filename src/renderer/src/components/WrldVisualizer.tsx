@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
-import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users, MessageCircle } from 'lucide-react'
+import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users, MessageCircle, ChevronDown } from 'lucide-react'
 import { Visualizer, VISUALIZERS, needsWebGL, type VizLayout } from '../lib/viz'
 import { getAnalysisTap, resumeEffectsContext } from '../lib/audioEffects'
 import { smallCoverUrl } from '../lib/juicewrldApi'
@@ -21,6 +21,7 @@ import { ls } from '../lib/persist'
 import { desktopWindowsSupported } from '../desktop/api'
 import { eraAssetPath } from '../desktop/artColors'
 import { acquireWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
+import { useWrldOpenedFrom } from '../lib/wrldExpand'
 import { getSkin } from '../lib/skins'
 import { effectsReduced } from '../lib/reduceEffects'
 
@@ -435,6 +436,8 @@ export default function WrldVisualizer({
   const commentsCardShown = useVizStore((s) => s.wrldCommentsOpen)
   const commentsSongId = useStore((s) => (s.currentTrack && !s.radioFmActive ? trackIdToSongId(s.currentTrack.id) : null))
   const commentTotal = useCommentSummary(commentsCardAvailable ? commentsSongId : null)?.total ?? 0
+  // Opened from the player bar: the down arrow slides WRLD back into it.
+  const openedFromBar = useWrldOpenedFrom() !== null
   const tool = 'w-9 h-9 flex items-center justify-center rounded-[10px] transition-colors disabled:opacity-30 disabled:pointer-events-none'
   const toolIdle = 'text-white/60 hover:text-white hover:bg-white/10'
   const toolOn = 'text-[var(--accent)] bg-[rgb(var(--accent-rgb)/0.16)]'
@@ -602,6 +605,11 @@ export default function WrldVisualizer({
             <button className={`${tool} ${toolIdle}`} onClick={onEnter} title="Fullscreen" aria-label="Fullscreen">
               <Maximize2 size={16} />
             </button>
+            {openedFromBar && (
+              <button className={`${tool} ${toolIdle}`} onClick={() => useStore.getState().minimizeWrld()} title="Minimize WRLD" aria-label="Minimize WRLD">
+                <ChevronDown size={19} />
+              </button>
+            )}
           </>
         )}
         {showSettings && (

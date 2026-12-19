@@ -70,6 +70,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'community', label: 'Contribute', icon: <Users size={18} />, defaultHidden: true },
   { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
+  { view: 'covers', label: 'Covers', icon: <ImageIcon size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →
   // Menu items; desktop only (mobile's bottom bar already carries the profile button).
@@ -117,7 +118,7 @@ const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | 
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['charts', 'community-works', 'snippets', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
+  discography: ['charts', 'community-works', 'snippets', 'covers', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
   'community-group': ['community', 'grails', 'groupbuys', 'news', 'statistics'],
   me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }

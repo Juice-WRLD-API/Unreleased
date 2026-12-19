@@ -405,6 +405,13 @@ export default function HomeViewMobile(): JSX.Element {
                 />
               )}
               <GroupedRow
+                icon={ImageIcon}
+                iconColor={PURPLE}
+                label="Covers"
+                sub="Cover art by song and artist"
+                onClick={() => setActiveView('covers')}
+              />
+              <GroupedRow
                 icon={TrendingUp}
                 iconColor={BLUE}
                 label="Charts"

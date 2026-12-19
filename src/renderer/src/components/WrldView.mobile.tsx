@@ -2323,7 +2323,7 @@ const LyricsPanel = memo(function LyricsPanel({
                 ref={isActive ? activeRef : undefined}
                 data-lyric-line={i}
                 onClick={() => { if (longPressFiredRef.current) return; seekAudio(line.time) }}
-                className={`select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
+                className={`relative select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
                 style={{
                   // scale() is purely visual and doesn't reflow layout, so a
                   // line already near the container's full width would have

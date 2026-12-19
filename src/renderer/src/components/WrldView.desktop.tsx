@@ -1,4 +1,4 @@
-import { useWrldExpandIn } from '../lib/wrldExpand'
+import { useWrldCollapseOut, useWrldExpandIn } from '../lib/wrldExpand'
 import { setTermFullscreen } from '../lib/terminal/fullscreenStore'
 import { SwapIcon } from './PlayerMotion'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, useCallback } from 'react'
@@ -236,6 +236,7 @@ export default function WrldView(): JSX.Element {
   const pageRef = useRef<HTMLDivElement>(null)
   // Slides up from the player bar when opened from it (lib/wrldExpand.ts).
   useWrldExpandIn(pageRef)
+  useWrldCollapseOut(pageRef)
 
   const enterFullscreen = (): void => {
     document.documentElement.requestFullscreen?.().catch(() => {})
@@ -2410,7 +2411,7 @@ const LyricsPanel = memo(function LyricsPanel({
                 // time, so that's where to land - seeking to the bare time
                 // left the previous line highlighted for `offset` seconds.
                 onClick={() => seekAudio(Math.max(0, line.time + lyricsOffset))}
-                className={`cursor-pointer select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
+                className={`relative cursor-pointer select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
                 style={{
                   // The active line grows via `scale()`, anchored at its left
                   // edge (`origin-left`) so it doesn't jump around - but scale
