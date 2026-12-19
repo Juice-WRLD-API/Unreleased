@@ -242,7 +242,8 @@ function IdPicker({ label, ids, options, onChange, hint }: {
   }
   const left = options.filter((o) => !ids.includes(o.id))
   return (
-    <PaneField label={label}>
+    <div>
+      <span className="block text-[11px] font-semibold text-text-muted mb-1.5">{label}</span>
       <div className="flex flex-wrap gap-1.5 mb-2">
         {!ids.length && <span className="text-[11px] text-text-muted">None</span>}
         {ids.map((id) => (
@@ -251,14 +252,14 @@ function IdPicker({ label, ids, options, onChange, hint }: {
       </div>
       <div className="flex gap-2">
         {left.length > 0 && (
-          <ThemedSelect className={`${ADMIN_FIELD} max-w-[50%] text-left`} value="" placeholder="Add…" searchable
+          <ThemedSelect className={`${ADMIN_FIELD} !w-1/2 text-left`} value="" placeholder="Add…" searchable
             title={`Add to ${label}`} onChange={add} options={left.map((o) => ({ value: o.id, label: o.name }))} />
         )}
         <input className={ADMIN_FIELD} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or paste an id"
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); add(typed) } }} />
       </div>
       <p className="mt-1.5 text-[11px] text-text-muted">{hint}</p>
-    </PaneField>
+    </div>
   )
 }
 
@@ -282,7 +283,7 @@ function TuningRow({ row, value, onChange }: {
       {row.type === 'bool' ? (
         <ThemedCheckbox variant="switch" checked={Boolean(shown)} onChange={(v) => onChange(v)} />
       ) : (
-        <input className={`${ADMIN_FIELD} w-28 text-right`} value={String(shown)}
+        <input className={`${ADMIN_FIELD} !w-28 shrink-0 text-right`} value={String(shown)}
           inputMode={row.type === 'rate' ? 'text' : 'decimal'}
           onChange={(e) => {
             const raw = e.target.value
