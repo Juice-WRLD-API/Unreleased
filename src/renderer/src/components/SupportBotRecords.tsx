@@ -128,7 +128,7 @@ function TicketRow({ ticket: t, open, onToggle, onStatus, onSaved }: {
             {' · '}{relativeTime(t.created_at)}
           </p>
         </button>
-        <ThemedSelect className={`${ADMIN_FIELD} w-40 text-left`} value={t.status} options={STATUS_OPTIONS}
+        <ThemedSelect className={`${ADMIN_FIELD} !w-40 shrink-0 text-left`} value={t.status} options={STATUS_OPTIONS}
           onChange={(v) => onStatus(v as SupportTicketStatus)} title="Status" />
       </div>
       {open && (
@@ -139,7 +139,7 @@ function TicketRow({ ticket: t, open, onToggle, onStatus, onSaved }: {
           {detail('Actual', t.actual)}
           <textarea className={ADMIN_AREA} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Staff notes (only staff see these)" />
           <div className="flex flex-wrap items-center gap-2">
-            <input className={`${ADMIN_FIELD} w-40`} value={dup} onChange={(e) => setDup(e.target.value)} placeholder="Duplicate of #" />
+            <input className={`${ADMIN_FIELD} !w-40`} value={dup} onChange={(e) => setDup(e.target.value)} placeholder="Duplicate of #" />
             <button className={ADMIN_BTN.primary} disabled={busy || (notes === t.staff_notes && dup === (t.duplicate_of ? String(t.duplicate_of) : ''))} onClick={() => void save()}>
               {busy && <Loader2 size={13} className="animate-spin" />} Save
             </button>
