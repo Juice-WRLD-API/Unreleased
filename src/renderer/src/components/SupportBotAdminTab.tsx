@@ -319,7 +319,7 @@ function SettingsSection({ settings, onSettings, guilds }: {
       return { ...d, tuning }
     })
   const dirty = Object.keys(draft).some((k) => k !== 'tuning') || Object.keys(draft.tuning ?? {}).length > 0
-  const channels = guilds.flatMap((g) => g.channels.map((c) => ({ id: c.id, name: `${c.kind === 'forum' ? 'forum ' : '#'}${c.name}` })))
+  const channels = guilds.flatMap((g) => g.channels.map((c) => ({ id: c.id, name: c.kind === 'category' ? `${c.name} (category)` : `${c.kind === 'forum' ? 'forum ' : '#'}${c.name}` })))
   const roles = guilds.flatMap((g) => g.roles.map((r) => ({ id: r.id, name: `@${r.name}` })))
 
   const save = async (): Promise<void> => {
@@ -358,7 +358,7 @@ function SettingsSection({ settings, onSettings, guilds }: {
 
       <PageSection title="Where it answers">
         <Pane>
-          <IdPicker label="Support channels and forums" ids={value('support_channel_ids')} options={channels}
+          <IdPicker label="Support channels, forums and categories" ids={value('support_channel_ids')} options={channels}
             onChange={(ids) => set({ support_channel_ids: ids })}
             hint="Every message there is answered without a mention. Added to the ones in the bot's .env." />
           <IdPicker label="Staff roles" ids={value('staff_role_ids')} options={roles}

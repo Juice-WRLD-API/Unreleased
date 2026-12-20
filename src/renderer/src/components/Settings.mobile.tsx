@@ -143,7 +143,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   // Appearance
   { tab: 'appearance', label: 'Skin', sub: 'Custom skin colors and presets' },
   { tab: 'appearance', label: 'Accent color' },
-  { tab: 'appearance', label: 'App gradients', sub: 'Accent-tinted gradients behind the app and nav' },
+  { tab: 'appearance', label: 'App gradients', sub: 'Accent and cover colors washed behind the app and nav' },
   { tab: 'appearance', label: 'Control gradients', sub: 'Accent-tinted gradients on the player bar, toggle groups, search bars, badges, and menus' },
   { tab: 'appearance', label: 'Reduce effects', sub: 'Fewer blurs and animated backgrounds, for slow or laggy devices' },
   { tab: 'appearance', label: 'Theme background in WRLD', sub: "Use the app's theme behind the WRLD tab instead of the playing song's cover" },
@@ -1304,7 +1304,7 @@ export default function Settings(): JSX.Element {
                     icon={Waves}
                     iconColor="#8b5cf6"
                     label="App gradients"
-                    sub="Accent-tinted gradients behind the app and nav"
+                    sub="Accent and cover colors washed behind the app and nav"
                   >
                     <Toggle on={gradientsEnabled} onClick={() => setGradientsEnabled(!gradientsEnabled)} />
                   </Row>
