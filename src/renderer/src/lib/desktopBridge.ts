@@ -7,6 +7,7 @@ import { useStore, type AppStore } from '../store/useStore'
 import { desktopApi, desktopWindowsSupported } from '../desktop/api'
 import { watchPlayClock } from '../desktop/playClock'
 import { listenToMeter } from '../desktop/meter'
+import { effectsReduced } from './reduceEffects'
 import { albumColorsFor } from '../desktop/artColors'
 import { timedFromLines, pacedFromText, type TimedLine } from '../desktop/lyrics/timing'
 import { downloadSyncedLyrics, isLrcFormat, parseLrc } from './lyrics'
@@ -627,6 +628,7 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       lyrics: nowLyrics(s),
       lyricNotes: nowLyricNotes(s),
       lyricTune: { size: s.lyricsScale, active: s.lyricsColorActive, inactive: s.lyricsColorInactive },
+      lightEffects: effectsReduced(s.reduceEffects),
       listsVersion,
     })
     if (track?.cover !== colorsFor) {
@@ -662,7 +664,8 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       || s.radioFmMatchedSong !== p.radioFmMatchedSong || s.playlists !== p.playlists || s.playHistory !== p.playHistory || s.radioFmIsLive !== p.radioFmIsLive
       || s.eqEnabled !== p.eqEnabled || s.playbackSpeed !== p.playbackSpeed || s.eqBalance !== p.eqBalance || s.eqMono !== p.eqMono
       || s.eqBoost !== p.eqBoost || s.skipSilence !== p.skipSilence || s.reverbEnabled !== p.reverbEnabled || s.audioFx !== p.audioFx
-      || s.lyricsScale !== p.lyricsScale || s.lyricsColorActive !== p.lyricsColorActive || s.lyricsColorInactive !== p.lyricsColorInactive) later()
+      || s.lyricsScale !== p.lyricsScale || s.lyricsColorActive !== p.lyricsColorActive || s.lyricsColorInactive !== p.lyricsColorInactive
+      || s.reduceEffects !== p.reduceEffects) later()
   })
   // Lyric notes arriving or changing recolor the words.
   const unsubscribeNotes = subscribeSongAnnotations(later)

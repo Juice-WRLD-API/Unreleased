@@ -24,6 +24,29 @@ export function lyricColorOf(name: string): string | null {
   return LYRIC_COLORS[v === 'grey' ? 'gray' : v] ?? null
 }
 
+/** Color words the note dialog doesn't offer, each light enough to read over a dark picture. Black is left out: it
+ *  couldn't be seen there. */
+const MORE_COLOR_WORDS: Record<string, string> = {
+  grey: LYRIC_COLORS.gray,
+  golden: LYRIC_COLORS.gold,
+  silver: '#c9ced6',
+  brown: '#b5743f',
+  violet: '#9a6bff',
+  lavender: '#c9b0ff',
+  magenta: '#ff4fd8',
+  crimson: '#f0304f',
+  scarlet: '#ff4a2e',
+  maroon: '#c23a52',
+  turquoise: '#36dcc8',
+  teal: '#23b8b0',
+}
+const COLOR_WORDS = new Map([...Object.entries(LYRIC_COLORS), ...Object.entries(MORE_COLOR_WORDS)])
+
+/** The color a sung word names, "Purple," or "red's" say, as a hex color; undefined when it names none. */
+export function colorNamedBy(word: string): string | undefined {
+  return COLOR_WORDS.get(word.toLowerCase().replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '').replace(/['’]s$/, ''))
+}
+
 /** A stretch of a line's text drawn in a color: `from` up to, not including, `to`. */
 export interface ColorSpan { from: number; to: number; color: string }
 

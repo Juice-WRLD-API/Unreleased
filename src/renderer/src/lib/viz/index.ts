@@ -1,7 +1,7 @@
 import { AudioEngine, listAudioInputs, packFrame, PACKED_LENGTH, type Boost } from "./audio";
 import { VizCore, frameCap, type VizCoreCall, type VizCoreHost } from "./core";
 import { EDGE_PREFIX, VISUALIZERS, needsWebGL, normalizeMode, type VisualizerOption } from "./modes";
-import { extractPalette, paletteFromAccent, parseColor } from "./palette";
+import { extractPalette, paletteFromAccent, parseColor, shadesOf } from "./palette";
 import type { Quality, RGB, VizLayout } from "./types";
 import type { FromWorker, ToWorker } from "./worker";
 
@@ -207,6 +207,16 @@ export class Visualizer {
   setArtworkPalette(pal: RGB[] | null) {
     ++this.artToken; // a setArtwork still in flight is for the previous track
     this.call("setArtPalette", pal);
+  }
+
+  /** A lyric slamming in: the scene jumps as on a beat. */
+  hit(strength: number) {
+    this.call("hit", strength);
+  }
+
+  /** The scene in one colour for a moment, then back to its own. */
+  tint(color: string, seconds: number) {
+    this.call("tint", shadesOf(parseColor(color)), seconds);
   }
 
   start() {

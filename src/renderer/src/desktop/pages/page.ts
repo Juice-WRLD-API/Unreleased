@@ -39,6 +39,8 @@ export interface DesktopState {
   lyricNotes?: LyricNoteSpot[] | null
   /** The app's lyric size and colors, for the lyric styles that follow them. */
   lyricTune?: LyricTune
+  /** The app's Reduce effects is on. */
+  lightEffects?: boolean
   listsVersion?: number
 }
 
