@@ -120,6 +120,37 @@ test('stamping a filled line again moves the rest of the fill with it, and nothi
   assert.deepEqual(starts(sync.stampAndFill(lines, { line: 0, word: 0 }, 10.1, 'words').lines[0]), [10.1, 10.5])
 })
 
+test('a repeat of a section timed this session fills over times that were only read in', () => {
+  // A model's guesses everywhere; the listener stamps the first chorus word by word.
+  const guess = ['[0:10.10] <0:10.10>All <0:10.70>girls', '[0:12.10] <0:12.10>are <0:12.30>the <0:12.60>same<0:13.00>']
+  const read = parse(...guess, VERSE, '[0:30.10] <0:30.10>All <0:30.90>girls', '[0:32.30] <0:32.30>are <0:32.50>the <0:32.70>same<0:33.20>', '[0:40.00] <0:40.00>After')
+  let lines = read
+  ;[[0, 0, 10], [0, 1, 10.5], [1, 0, 12], [1, 1, 12.4], [1, 2, 12.9]].forEach(([line, word, at]) => {
+    const r = sync.stampAndFill(lines, { line, word }, at, 'words')
+    assert.equal(r.filled, 0)
+    // The tool reads its lines back from the LRC and puts the marks back on.
+    lines = sync.withCopied(sync.parseSyncedLyrics(sync.serializeSyncedLyrics(r.lines)), sync.copiedKeys(r.lines))
+  })
+  const r = sync.stampAndFill(lines, { line: 3, word: 0 }, 30.2, 'words')
+  assert.equal(r.filled, 2)
+  assert.equal(r.to, 4)
+  assert.deepEqual(starts(r.lines[3]), [30.2, 30.7])
+  assert.deepEqual(starts(r.lines[4]), [32.2, 32.6, 33.1])
+  assert.equal(r.lines[4].start, 32.2)
+  assert.equal(r.lines[4].end, 33.2)
+  assert.deepEqual(starts(r.lines[5]), [40])
+  // Times made this session stay, and the fill stops at them.
+  const own = sync.stampAndFill(lines, { line: 4, word: 1 }, 32.55, 'words').lines
+  assert.deepEqual(starts(sync.stampAndFill(own, { line: 3, word: 0 }, 30.2, 'words').lines[4]), [32.3, 32.55, 32.7])
+  // Nothing made this session to copy: read-in times stay.
+  assert.equal(sync.stampAndFill(read, { line: 3, word: 0 }, 30.2, 'words').filled, 0)
+  // Lines mode moves the read-in line whole.
+  let lm = read
+  for (const [line, at] of [[0, 10], [1, 12]]) lm = sync.stampAndFill(lm, { line, word: null }, at, 'lines').lines
+  const whole = sync.stampAndFill(lm, { line: 3, word: null }, 30.2, 'lines')
+  assert.deepEqual([whole.lines[3].start, whole.lines[4].start], [30.2, 32.2])
+})
+
 test('pasting gives a line another one\'s spacing, from its own start or the playhead', () => {
   const lines = parse(...CHORUS, 'Are the same', '[0:40.00] are the same', '[0:45.00] <0:45.00>are <0:46.00>the <0:47.00>same', 'too short', 'not those words')
   const src = lines[1]

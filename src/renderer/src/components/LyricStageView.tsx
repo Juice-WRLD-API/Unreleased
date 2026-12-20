@@ -13,6 +13,8 @@ import { lyricLinesOf } from '../lib/annotationAnchors'
 import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
 import { buildImageUrl } from '../lib/juicewrldApi'
 import { usePlayClock } from '../desktop/playClock'
+import { latestMeter, listenToMeter } from '../desktop/meter'
+import { onStageCue } from '../lib/wrldCues'
 import { clockTime } from '../desktop/lyrics/scene'
 import { lineStarts, lyricIndexAt, type LineStart } from '../lib/lyricLineMenu'
 import { seekAudio } from './Player'
@@ -124,9 +126,13 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
       shownSong.current = null
       return
     }
-    stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek })
+    stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek, meter: latestMeter, cue: onStageCue })
     shownSong.current = song.id
   }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek])
+
+  // The fisheye kicks with the bass: the meter runs only while it's in sight and the song plays.
+  const hears = look === 'fisheye' && seen && !!clock?.running
+  useEffect(() => (hears ? listenToMeter(() => {}) : undefined), [hears])
 
   // Lyric notes: the styles draw no marks, so a note button floats beside the line being sung (Karaoke's row; the
   // stage's corner in the styles without rows), as WRLD's list shows one on its sung line.

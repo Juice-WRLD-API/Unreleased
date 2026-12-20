@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.230** · updated 2026-12-19. Bump the version and date whenever you
+**Version 1.235** · updated 2026-12-20. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -604,6 +604,16 @@ detail payloads carry URL avatars only (custom avatars are 500 KB data URIs);
 the collaborators endpoint has the full ones.
 
 
+**Reply notices** (backend `library/reply_notices.py`, docs/26 "Reply
+notices"; client `lib/replyNoticesApi.ts`, `SongCommentNotifier`, terminal
+`comments inbox`). A reply to a comment or a review is stored for 30 days and
+pushed. The notifier fetches the unseen ones on the socket's `authenticated`
+frame (not `onOpen`, which fires before sign-in) and marks everything it shows
+seen, which counts for every device. To answer a reply, post with that
+reply's id as `parent_id`, not the thread's: the server moves it into the
+thread itself, and that id is how it knows who to notify. A review opens
+through `openReview` (`lib/reviewFocus.ts`).
+
 A top-level comment can carry `position_ms`. Only Now Playing's composer
 offers one (`allowTime`: the playhead when the box gets focus, removable);
 the track page and Song info post without. The count and the timed comments
@@ -1152,8 +1162,12 @@ spacing (`stampAndFill`), and a line's spacing pastes onto another
 a copied line moves the copies after it. Existing times are kept, except when
 the stamp moves the section's start over 2 s (`STRAY`): then lines as far from
 where the repeat puts them are timed over (Whisper can put a chorus minutes
-away). The dialog keeps the lines as LRC,
-which drops that mark, so the tool keeps it itself (`kept`, `copiedKeys` /
+away). Times stamped or nudged in the dialog are marked `hand`; once the
+earlier section is timed that way (or filled), stamping the start of its
+repeat replaces every time that was only read in (Whisper's guesses) up to
+the first `hand` or `copied` one, so a chorus is tapped once even when the
+whole song already has rough times. The dialog keeps the lines as LRC,
+which drops those marks, so the tool keeps them itself (`kept`, `copiedKeys` /
 `withCopied`); a new flag on `SyncLine` that must outlive a change needs the
 same.
 
@@ -1207,7 +1221,8 @@ take painted lines from `usePaintedLines` (WRLD paints once, in
 `plainLineRuns` / `pacedFromText`; the desktop bridge reads notes through
 `peekSongAnnotations` and re-sends on `subscribeSongAnnotations`. A new
 lyrics view draws through `lyricRuns` / `LyricRunsText` with those colors.
-Never over 999 FM (another song's lyrics).
+Never over 999 FM (another song's lyrics). One exception, Fisheye only: a word that
+names a color ("purple") is drawn in it (`colorNamedBy`), unless a note colors it.
 
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in
@@ -1345,7 +1360,9 @@ Node 22.
   live in `index.css` under "Glass chrome". Behind everything is
   `AmbientBackdrop` (the playing cover, blurred and tinted), fixed at
   z-index -1, so `body`, `#root` and `.app-shell` stay transparent and a view
-  must not paint an opaque full-size background. Sidebar,
+  must not paint an opaque full-size background. With App gradients off (no
+  `html.gradients`) that backdrop is hidden on every skin but WRLD (the mini player
+  keeps its cover); a new accent wash must check the class too. Sidebar,
   side panels and Home tiles are translucent `.glass-pane`s over it. Glass
   fills mix from `--glass-base` (the surface with a hint of the accent,
   lifted toward white on light skins); mix new ones from it too. Docked
@@ -1424,6 +1441,15 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-19: Long listening histories kept dropping to exactly 2,000 plays: the
+  players PATCH only their newest 2,000 and the server deleted whatever the list left
+  out. A `listening_plays` PATCH now only adds (an empty list clears), and a
+  `user_preferences` PATCH never lowers or drops a `playcount`. Never treat a device's
+  list as the whole truth. The row cap for `user_preferences` is the payload's
+  `preferences_limit` (500 when absent); sending more than the server takes fails the
+  whole profile PATCH. Also, `setInfoSongId` goes straight to the song page while
+  `SONG_INFO_ENABLED` is false; through the modal host it reopened the sandbox.
 
 - 2026-12-19: A signed-out `curl` loop over `/library/annotations/1..60/` got the
   user's own address blocked (`id_walking`: 40 different ids answered 404/403 within

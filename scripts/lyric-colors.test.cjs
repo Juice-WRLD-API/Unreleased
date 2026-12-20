@@ -13,7 +13,7 @@ const compile = source => ts.transpileModule(source, {
 const load = (file, deps = {}) => {
   const mod = { exports: {} }
   const req = p => (p in deps ? deps[p] : p.startsWith('.') ? {} : require(p))
-  vm.runInNewContext(compile(fs.readFileSync(file, 'utf8')), { module: mod, exports: mod.exports, require: req })
+  vm.runInNewContext(compile(fs.readFileSync(file, 'utf8')), { module: mod, exports: mod.exports, require: req, TextEncoder })
   return mod.exports
 }
 const plain = x => JSON.parse(JSON.stringify(x))
@@ -22,6 +22,9 @@ const colors = load('src/renderer/src/lib/lyricColors.ts')
 const lyrics = load('src/renderer/src/lib/lyrics.ts', { './lyricBackground': background, './lyricColors': colors })
 const anchors = load('src/renderer/src/lib/annotationAnchors.ts', { './lyrics': lyrics, './lyricColors': colors })
 const timing = load('src/renderer/src/desktop/lyrics/timing.ts', { '../../lib/lyricColors': colors })
+const fisheye = load('src/renderer/src/desktop/lyrics/wordblock.ts', {
+  '../../lib/lyricColors': colors, './timing': timing, './looks': { STANDARD_FACE: 'Georgia' }, './type': { measure: text => text.length * 20 },
+})
 const YELLOW = colors.LYRIC_COLORS.yellow
 const RED = colors.LYRIC_COLORS.red
 
@@ -87,4 +90,22 @@ test('plain lyrics run line by line, colored by line index', () => {
   const runs = lyrics.plainLineRuns('a b\nc (d)', new Map([[1, [{ from: 0, to: 1, color: RED }]]]))
   assert.deepEqual(plain(runs.map(r => [r.text, r.color ?? null, r.adLib])), [['a b', null, false], ['\n', null, false], ['c', RED, false], [' ', null, false], ['(d)', null, true]])
   assert.deepEqual(plain(lyrics.plainLineRuns('a (b)')), plain(lyrics.splitAdLibs ? lyrics.splitAdLibs('a (b)') : lyrics.plainLineRuns('a (b)')))
+})
+
+test('colorNamedBy: a word that names a color, whatever its case and punctuation', () => {
+  const { purple, red, gray, gold } = colors.LYRIC_COLORS
+  assert.deepEqual(['purple', 'Purple,', '(RED)', "red's", 'grey', 'golden'].map(colors.colorNamedBy), [purple, purple, red, red, gray, gold])
+  // Words that only hold a color's name, black (unseen over a dark picture) and no word at all name none.
+  assert.ok(['bored', 'greenhouse', 'black', '...', '', 'constructor'].every(w => colors.colorNamedBy(w) === undefined))
+})
+
+test('Fisheye: a word that names a color is in it, unless a note colors it', () => {
+  const block = Object.create(fisheye.WordBlock.prototype)
+  Object.assign(block, { s: 1, face: 'Georgia', fontSize: 64 })
+  const cuesOf = spans => {
+    const [line] = lyrics.parseLrc('[0:01.00] Purple sky tonight')
+    return plain(block.typeset(timing.timedFromLines([colors.paintLine(line, spans)])).map(c => [c.text, c.color ?? null]))
+  }
+  assert.deepEqual(cuesOf(undefined), [['Purple', colors.LYRIC_COLORS.purple], ['sky', null], ['tonight', null]])
+  assert.deepEqual(cuesOf([{ from: 0, to: 6, color: YELLOW }]), [['Purple', YELLOW], ['sky', null], ['tonight', null]])
 })

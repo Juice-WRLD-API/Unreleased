@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { Monitor, Minimize2, Maximize2, Radio, Settings2, PictureInPicture2, Dices, MessagesSquare, Clapperboard, Users, MessageCircle, ChevronDown } from 'lucide-react'
 import { Visualizer, VISUALIZERS, needsWebGL, type VizLayout } from '../lib/viz'
+import { setCueTarget } from '../lib/wrldCues'
 import { getAnalysisTap, resumeEffectsContext } from '../lib/audioEffects'
 import { smallCoverUrl } from '../lib/juicewrldApi'
 import { ERA_PALETTES } from '../lib/eraPalettes'
@@ -177,8 +178,10 @@ export default function WrldVisualizer({
       const viz = acquireWrldEngine({ home: host, priority: 1, hostsCanvas: fullscreen, layout: () => readLayout(rootRef.current) })
       vizRef.current = viz
       glFallback(viz)
+      const stopCues = setCueTarget(viz)
       resumeEffectsContext()
       return () => {
+        stopCues()
         vizRef.current = null
         releaseWrldEngine(host)
       }
@@ -196,12 +199,14 @@ export default function WrldVisualizer({
     viz.setLayoutProvider(() => readLayout(rootRef.current))
     vizRef.current = viz
     glFallback(viz)
+    const stopCues = setCueTarget(viz)
     // Entering fullscreen is a click, which is the one moment a suspended
     // context is allowed to resume.
     resumeEffectsContext()
     const tap = getAnalysisTap()
     if (tap) viz.enableAudioNode(tap.ctx, tap.node)
     return () => {
+      stopCues()
       viz.dispose()
       vizRef.current = null
       host.replaceChildren()

@@ -88,6 +88,8 @@ export interface AccountUser {
   // Rows arrive as stored: fields a row carries no value for are absent
   // rather than null (see songPrefs' WireSongPreference/normalizeSongPref).
   user_preferences?: WireSongPreference[]
+  // Most rows a `user_preferences` PATCH may carry; older servers omit it.
+  preferences_limit?: number
   listening_plays?: ListeningPlayEvent[]
   playlist_folders?: ServerPlaylistFolder[]
   // Channel ids the user follows for news notifications (see lib/newsNotifications).

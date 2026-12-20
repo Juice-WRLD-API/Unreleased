@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { FormEvent, KeyboardEvent } from 'react'
 import { Loader2, LogIn, MessageSquare, Pencil, Star, ThumbsUp, Trash2 } from 'lucide-react'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import {
   REVIEW_MAX_CHARS, RATING_REPLY_MAX_CHARS, deleteReviewReply, deleteSongReview, formatStars, getReviewReplies,
-  getSongReviews, putReviewReply, setReviewHelpful,
+  getSongReview, getSongReviews, putReviewReply, setReviewHelpful,
   type RatingHistogram, type RatingReply, type RatingSort, type SongReview,
 } from '../lib/ratingsApi'
 import { noteRatingSummary, rateSong, unrateSong, useLiveRating } from '../lib/songRatings'
 import { commentAge } from '../lib/songCommentsApi'
+import { clearReviewFocus, reviewFocusFor, subscribeReviewFocus } from '../lib/reviewFocus'
 import { showAppToast } from '../lib/appToast'
 import { PersonAvatar } from './PlaylistCollaborators'
 import { GlassSegmented } from './GlassSegmented'
@@ -160,8 +161,9 @@ function ReplyRow({ reply, onDelete, onOpenProfile }: {
   )
 }
 
-function ReviewRow({ review, signedIn, myId, onHelpful, onDelete, onReplied, onDeleteReply, onOpenProfile }: {
+function ReviewRow({ review, highlight, signedIn, myId, onHelpful, onDelete, onReplied, onDeleteReply, onOpenProfile }: {
   review: SongReview
+  highlight: boolean
   signedIn: boolean
   myId: number | undefined
   onHelpful: (r: SongReview) => void
@@ -185,7 +187,7 @@ function ReviewRow({ review, signedIn, myId, onHelpful, onDelete, onReplied, onD
   }
 
   return (
-    <div className="group/review py-2.5">
+    <div id={`song-review-${review.id}`} className={`group/review py-2.5 -mx-2 px-2 rounded-lg transition-colors duration-700 ${highlight ? 'bg-[var(--fill-strong)]' : ''}`}>
       <div className="flex gap-2.5">
         <button
           type="button"
@@ -298,6 +300,8 @@ export default function SongRatings({ songId, base, onLeave, className = '' }: {
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
   const [writing, setWriting] = useState(false)
+  const focus = useSyncExternalStore(subscribeReviewFocus, () => reviewFocusFor(songId))
+  const [highlight, setHighlight] = useState<number | null>(null)
 
   const load = useCallback(async (nextPage: number, signal?: AbortSignal): Promise<void> => {
     try {
@@ -327,6 +331,38 @@ export default function SongRatings({ songId, base, onLeave, className = '' }: {
     void load(1, ctrl.signal).finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
   }, [load, account?.id])
+
+  // Open on a review (a reply notice). Always fetched, since the list on
+  // screen can predate the reply; put first, so the preview can't hide it.
+  useEffect(() => {
+    if (!focus || loading) return
+    let cancelled = false
+    getSongReview(focus.reviewId)
+      .then((review) => {
+        if (cancelled) return
+        setReviews((prev) => [review, ...prev.filter((r) => r.id !== review.id)])
+        setHighlight(review.id)
+        // Two frames: the row renders before the scroll.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          document.getElementById(`song-review-${review.id}`)?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+        }))
+        clearReviewFocus(focus)
+      })
+      .catch(() => {
+        if (cancelled) return
+        showAppToast('That review is gone.', { tone: 'error' })
+        clearReviewFocus(focus)
+      })
+    return () => { cancelled = true }
+  }, [focus, loading])
+
+  // The flash fades on its own, after the focus is cleared.
+  useEffect(() => {
+    if (highlight == null) return
+    const t = window.setTimeout(() => setHighlight(null), 2200)
+    return () => window.clearTimeout(t)
+  }, [highlight])
 
   // Keep the histogram in step with your own stars as they change.
   const lastMine = useRef(live.mine)
@@ -505,6 +541,7 @@ export default function SongRatings({ songId, base, onLeave, className = '' }: {
               <ReviewRow
                 key={r.id}
                 review={r}
+                highlight={highlight === r.id}
                 signedIn={signedIn}
                 myId={account?.id}
                 onHelpful={helpful}

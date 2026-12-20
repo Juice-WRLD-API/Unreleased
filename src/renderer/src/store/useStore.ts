@@ -21,7 +21,9 @@ import type { JWApiSong, JWApiChannel } from '../lib/juicewrldApi'
 import { resolveSongFile } from '../lib/sessionEditsApi'
 import {
   emptySongPref, isEmptySongPref, normalizePrefText, setSongPrefsCache, normalizeSongPref, songPrefsMatchServer,
+  setServerPrefsLimit,
 } from '../lib/songPrefs'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import type { SongPreference, SongPrefMap, SongPrefPatch, WireSongPreference } from '../lib/songPrefs'
 import { getVersionGroup } from '../lib/versionsApi'
 import type { AdminTab } from '../hooks/useAdminQueue'
@@ -870,6 +872,9 @@ interface AppActions {
   /** Same shape as syncSongPrefs, but a union rather than a per-key merge �
    *  play events are immutable, so the two sides just get deduped. */
   syncListeningPlays: (serverPlays?: ListeningPlayEvent[]) => Promise<void>
+  /** Takes in plays the account's other devices logged since launch (Wrapped
+   *  calls it on open), so every device shows the same numbers. */
+  refreshListening: () => Promise<void>
   /** Resolves whatever of the newest `listeningPlays` ids aren't already in
    *  this device's local recent-tracks ring (Home's "Recently played") and
    *  merges them in - the ring is per-device local storage, so a play
@@ -1276,6 +1281,8 @@ function recordNav(from: ViewType): void {
 
 const PROFILE_PUSH_DEBOUNCE_MS = 1500
 let _profilePushTimer: ReturnType<typeof setTimeout> | null = null
+const LISTENING_REFRESH_MS = 60_000
+let _listeningRefreshedAt = 0
 let _profilePushDirty = { songPrefs: false, listeningPlays: false, folders: false, userSettings: false }
 
 // One-time move to the WRLD skin, whatever skin was picked before: the first
@@ -1994,6 +2001,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
     set({ showEqPanel: !showEqPanel })
   },
   setInfoSongId: (infoSongId) => {
+    // Straight to the page while Song info is off: going through the modal
+    // host would pop the sandbox open with whatever else is docked in it.
+    if (infoSongId != null && !SONG_INFO_ENABLED) { openSongPage(infoSongId); return }
     // Mirrors setShowSettings/openConvert: re-opening while already docked
     // wouldn't otherwise re-expand a collapsed sandbox notch.
     if (infoSongId != null) useSandboxStore.getState().expand()
@@ -2519,6 +2529,31 @@ export const useStore = create<AppStore>((set, get, store) => ({
     } catch {}
   },
 
+  refreshListening: async () => {
+    const id = get().account?.id
+    if (id == null || !preferencesApi.preferencesApiEnabled) return
+    if (Date.now() - _listeningRefreshedAt < LISTENING_REFRESH_MS) return
+    _listeningRefreshedAt = Date.now()
+    try {
+      const me = await userApi.getMe()
+      if (me.id !== id || get().account?.id !== id) return
+      // Counts only. Titles, covers and versions merge at login; doing that
+      // here could undo an edit that hasn't been pushed yet.
+      const prefs = get().songPrefs
+      const next = { ...prefs }
+      let changed = false
+      for (const wire of me.user_preferences ?? []) {
+        const row = normalizeSongPref(wire)
+        const mine = next[row.song]
+        if (row.playcount <= (mine?.playcount ?? 0)) continue
+        next[row.song] = mine ? { ...mine, playcount: row.playcount } : row
+        changed = true
+      }
+      if (changed) get()._setSongPrefs(next)
+      await get().syncListeningPlays(me.listening_plays)
+    } catch { /* keeps what this device has */ }
+  },
+
   _backfillRecentTracks: async () => {
     const orderedIds = sortListeningPlays(get().listeningPlays).map((e) => e.song).slice(0, RECENT_TRACKS_LIMIT)
     if (orderedIds.length === 0) return
@@ -2918,6 +2953,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       await get().syncUserSettings(profile?.user_settings)
       // Needs the synced donor_playlists from the line above.
       void migrateDonorPlaylists()
+      setServerPrefsLimit(profile?.preferences_limit)
       await get().syncSongPrefs(profile?.user_preferences)
       await get().syncListeningPlays(profile?.listening_plays)
       get()._backfillRecentTracks()

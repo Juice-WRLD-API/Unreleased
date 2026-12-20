@@ -7,6 +7,7 @@ import type { Track } from '../types'
 import { FRAME_MARK, isOurs, type FromFrame, type ToFrame } from '../desktop/frame'
 import { DEFAULT_PLACES, fitOf, playerMetrics, playlistMetrics } from '../desktop/metrics'
 import { listenToMeter } from '../desktop/meter'
+import { sendLyricCue } from '../lib/wrldCues'
 import { SHARE_LYRICS_EVENT, answerDesktopRequest, lyricLineNow, lyricLineWords, runDesktopCommand, watchDesktopState, widgetMenuOf } from '../lib/desktopBridge'
 import { WIDGET_TITLES, type WidgetMenuEntry, type WidgetPart } from '../desktop/widgetMenu'
 import { setEqAnchor } from '../lib/eqAnchor'
@@ -297,6 +298,8 @@ export default function WrldWidgets(): JSX.Element {
         case 'command':
           // No desk to clear in the tab, and the app it would open is this one.
           if (message.cmd === 'clear' || message.cmd === 'open-app') break
+          // The words sung, to the visualizer behind the widgets.
+          if (message.cmd === 'lyric-cue') { if (which === 'player') sendLyricCue(message.arg); break }
           // The app's own equalizer, over the tab, beside the button pressed.
           if (message.cmd === 'equalizer') {
             const r = kept[which]?.getBoundingClientRect()

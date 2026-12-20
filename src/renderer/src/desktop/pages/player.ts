@@ -831,7 +831,10 @@ function drawLyrics(open: boolean): void {
   const song = songForStage()
   if (!song) return
   watchNotes()
-  stage.show(song, { clock: live.state.clock ?? null, isSeen: !live.unseen, colors: live.state.colors ?? null, face: lyricFontFor(live.settings?.lyrics.fonts, stage.look), scale: m.s, tune: live.state.lyricTune,
+  // The app's Reduce effects, where the lyric styles look for it.
+  document.documentElement.classList.toggle('reduce-effects', !!live.state.lightEffects)
+  stage.show(song, { clock: live.state.clock ?? null, isSeen: !live.unseen, colors: live.state.colors ?? null, face: lyricFontFor(live.settings?.lyrics.fonts, stage.look), scale: m.s, tune: live.state.lyricTune, meter: () => live.meter,
+    cue: IN_WRLD ? (cue) => page.command('lyric-cue', cue) : undefined,
     seek: live.state.fm ? undefined : seekToLine })
 }
 function seekToLine(seconds: number): void { page.command('seek-to', seconds) }

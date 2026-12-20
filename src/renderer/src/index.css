@@ -1369,6 +1369,11 @@ body, #root, .app-shell {
 @media (prefers-reduced-motion: reduce) {
   .app-ambient-art { transition-duration: 0.01s; }
 }
+/* App gradients off (Settings → Appearance): no wash behind the app, just the
+   skin's plain surface from <html>. The WRLD skin keeps its backdrop, which is
+   the skin itself, and the mini player keeps its cover but not the glow. */
+html:not(.gradients):not(.skin-wrld) .app-ambient:not(.mini-player *),
+html:not(.gradients):not(.skin-wrld) .app-ambient-glow { display: none; }
 /* The WRLD skin (lib/skins.ts `backdrop: 'wrld'`): WRLD's own background
    behind every page. Same numbers as WrldView's art layer - 60 px blur,
    dimmed to 0.22 and saturated, scaled 1.2 - on black, with WRLD's top and

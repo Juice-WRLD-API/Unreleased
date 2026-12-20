@@ -45,6 +45,8 @@ export interface DesktopState {
   waveform?: { key: string; bars: number[] | null } | null
   /** The app's lyric size and colors, for the lyric styles that follow them. */
   lyricTune?: LyricTune
+  /** The app's Reduce effects is on. */
+  lightEffects?: boolean
   listsVersion?: number
   /** WRLD's videos for the song (music videos, visualizers, lyric videos): the one on screen and the pick, a path,
    *  'none' for the visualizer or null for automatic. Null without any. */

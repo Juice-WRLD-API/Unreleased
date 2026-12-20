@@ -8,6 +8,7 @@ import { useVizStore } from '../store/vizStore'
 import { desktopApi, desktopWindowsSupported } from '../desktop/api'
 import { watchPlayClock } from '../desktop/playClock'
 import { listenToMeter } from '../desktop/meter'
+import { effectsReduced } from './reduceEffects'
 import { followDeskViz } from '../desktop/deskViz'
 import { albumColorsFor } from '../desktop/artColors'
 import { timedFromLines, pacedFromText, type TimedLine } from '../desktop/lyrics/timing'
@@ -704,6 +705,7 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       lyrics: nowLyrics(s),
       lyricNotes: nowLyricNotes(s),
       lyricTune: { size: s.lyricsScale, active: s.lyricsColorActive, inactive: s.lyricsColorInactive },
+      lightEffects: effectsReduced(s.reduceEffects),
       listsVersion,
       videos: videoState(),
     })
@@ -762,7 +764,7 @@ export function watchDesktopState(send: (patch: Record<string, unknown>) => void
       || s.eqEnabled !== p.eqEnabled || s.playbackSpeed !== p.playbackSpeed || s.eqBalance !== p.eqBalance || s.eqMono !== p.eqMono
       || s.eqBoost !== p.eqBoost || s.skipSilence !== p.skipSilence || s.reverbEnabled !== p.reverbEnabled || s.audioFx !== p.audioFx
       || s.lyricsScale !== p.lyricsScale || s.lyricsColorActive !== p.lyricsColorActive || s.lyricsColorInactive !== p.lyricsColorInactive
-      || s.waveformSeek !== p.waveformSeek) later()
+      || s.waveformSeek !== p.waveformSeek || s.reduceEffects !== p.reduceEffects) later()
     // A song with no listed length gets one when its audio loads, which no store key says.
     else if (s.currentTime !== p.currentTime && !s.radioFmActive && playingLength(s) !== sentLength) later()
   })
