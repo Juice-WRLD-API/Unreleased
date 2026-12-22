@@ -1,7 +1,7 @@
 // Community remixes and edits (backend docs/23-community-edits.md). Anyone
 // signed in can send one in; managers of the primary channel and admins
 // approve it into the community channel in Files, at
-// Remixes & Edits/Community-Made/<uuid>/<title>.<ext>.
+// <Type>/<Era>/<title> by <name>.<ext>.
 //
 // The server turns away a file that is too much like one it already has (409)
 // and says which one, so the app can send the user there instead.
@@ -14,12 +14,30 @@ const ADMIN_BASE = routeUrl('/accounts/admin/community-edits')
 
 export type CommunityEditStatus = 'pending' | 'approved' | 'rejected' | 'reversed'
 export const COMMUNITY_EDIT_STATUSES: CommunityEditStatus[] = ['pending', 'approved', 'rejected', 'reversed']
-export type CommunityEditKind = 'remix' | 'stem_edit' | 'other'
-export const COMMUNITY_EDIT_KINDS: { id: CommunityEditKind; label: string }[] = [
-  { id: 'remix', label: 'Remix' },
-  { id: 'stem_edit', label: 'Stem edit' },
-  { id: 'other', label: 'Other edit' },
+export type CommunityEditKind = 'remix' | 'session_edit' | 'stem_edit' | 'other' | 'studio_edit' | 'remaster'
+/** The kinds anyone picks from in the dialog. `hint` is the one line it shows under the picked kind. */
+export const COMMUNITY_EDIT_KINDS: { id: CommunityEditKind; label: string; hint: string }[] = [
+  { id: 'remix', label: 'Remix', hint: "Juice's vocals over a new beat or production." },
+  { id: 'session_edit', label: 'Session edit', hint: 'The song made longer from its own session.' },
+  { id: 'stem_edit', label: 'Stem edit', hint: 'A new song put together from the stems of one or more sessions.' },
+  { id: 'other', label: 'Other edit', hint: 'Anything else: slowed, sped up, mashups, fixes.' },
 ]
+/** Kinds only Studio posts: a mix made in Studio, and a fan remaster of an unsurfaced song
+ *  (the server adds "(Fan Remaster)" to its title when it doesn't say so). */
+export const STUDIO_EDIT_KINDS: { id: CommunityEditKind; label: string; hint: string }[] = [
+  { id: 'studio_edit', label: 'Studio edit', hint: "A session's takes mixed in Studio." },
+  { id: 'remaster', label: 'Fan remaster', hint: 'An unsurfaced song mixed again in Studio. "(Fan Remaster)" is added to its title.' },
+]
+/** Every kind, for review and editing (an approved Studio post keeps its kind). */
+export const ALL_COMMUNITY_EDIT_KINDS = [...COMMUNITY_EDIT_KINDS, ...STUDIO_EDIT_KINDS]
+
+/** What Studio hands the submit dialog: the rendered mix and what it is. */
+export interface CommunityEditPrefill {
+  file: File
+  title: string
+  kind: CommunityEditKind
+  song?: { id: number; name: string } | null
+}
 
 export interface CommunityEdit {
   id: number
@@ -180,6 +198,8 @@ export interface PublicCommunityEditParams {
   kinds?: string[]
   /** Internal song id. */
   song?: number
+  /** The submitter's user id (a profile's Studio edits). */
+  user?: number
   q?: string
   limit?: number
   offset?: number
@@ -191,6 +211,7 @@ export async function listPublicCommunityEdits(params: PublicCommunityEditParams
   const url = new URL(`${BASE}/public/`)
   if (params.kinds?.length) url.searchParams.set('kind', params.kinds.join(','))
   if (params.song != null) url.searchParams.set('song', String(params.song))
+  if (params.user != null) url.searchParams.set('user', String(params.user))
   if (params.q?.trim()) url.searchParams.set('q', params.q.trim())
   if (params.limit != null) url.searchParams.set('limit', String(params.limit))
   if (params.offset) url.searchParams.set('offset', String(params.offset))
@@ -236,5 +257,23 @@ export async function adminReverseCommunityEdit(id: number): Promise<CommunityEd
   return authedRequest<CommunityEdit>(`${ADMIN_BASE}/${id}/reverse/`, { method: 'POST' }, getToken())
 }
 
+export interface CommunityEditChanges {
+  title?: string
+  kind?: CommunityEditKind
+  /** Internal song id, or null to unlink. */
+  song?: number | null
+  notes?: string
+}
+
+/** Changes a pending or approved edit (trusted accounts). An approved edit
+ *  whose name, kind or song changes is moved in Files to match, so its
+ *  `comp_path` in the answer is where it is now. */
+export async function adminUpdateCommunityEdit(id: number, changes: CommunityEditChanges): Promise<CommunityEdit> {
+  return authedRequest<CommunityEdit>(`${ADMIN_BASE}/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(changes),
+  }, getToken())
+}
+
 export const communityEditKindLabel = (kind: string): string =>
-  COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.label ?? 'Edit'
+  ALL_COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.label ?? 'Edit'

@@ -6,6 +6,7 @@ import { useChatStore } from '../store/chatStore'
 import { useStore } from '../store/useStore'
 import type { NotificationTarget } from './notificationHistory'
 import { openComments } from './commentsPanel'
+import { openReview } from './reviewFocus'
 import { getSongById, songToTrack } from './juicewrldApi'
 
 export function openNotificationTarget(target: NotificationTarget): void {
@@ -15,6 +16,8 @@ export function openNotificationTarget(target: NotificationTarget): void {
     return
   }
   if (target.view === 'song') {
+    // A reply to a review: the song's page, at that review.
+    if (target.reviewId != null) { openReview(target.songId, target.reviewId); return }
     // A reply to a song comment: play the song (unless it's on already) and
     // open Now Playing's comments on that thread. Older entries carry no
     // comment and open Song info, where the comments also are.

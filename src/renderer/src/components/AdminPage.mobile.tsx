@@ -37,9 +37,13 @@ import GroupBuyProposalsTab from './GroupBuyProposalsTab'
 import FootageProposalsTab from './FootageProposalsTab'
 import IpBlocklistAdminTab from './IpBlocklistAdminTab'
 import SongLinksAdminTab from './SongLinksAdminTab'
+import LyricAnnotationsAdminTab from './LyricAnnotationsAdminTab'
 import PersonSuggestionsTab from './PersonSuggestionsTab'
 import ApiKeysAdminTab from './ApiKeysAdminTab'
+import SupportBotAdminTab from './SupportBotAdminTab'
 import SnippetSuggestionsTab from './SnippetSuggestionsTab'
+import CoverSuggestionsTab from './CoverSuggestionsTab'
+import { UserName } from './queueMenus'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { useStaffRoles } from '../hooks/useStaffRoles'
 import { useCanManage } from '../hooks/useChannelRoles'
@@ -131,7 +135,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     // strand a manager on a tab their nav bar no longer offers a button for.
     // Cover art stays when it's in that nav (see useAdminQueue).
     forceTab: { when: managerOnly, tab: 'comp-proposals' },
-    managerNavIds: ['cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'comp-proposals'],
+    managerNavIds: ['cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'cover-fixes', 'footage-proposals', 'comp-proposals'],
     canReviewCoverArt,
   })
 
@@ -192,7 +196,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           {/* A tab's data loads once per visit (see the sig comment in
               useAdminQueue) rather than refetching every time it's reselected -
               this is the explicit way back to fresh data instead. */}
-          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'snippet-fixes' && tab !== 'logs' ? (
+          {tab !== 'cover-art' && tab !== 'community-edits' && tab !== 'footage-submissions' && tab !== 'lore-suggestions' && tab !== 'comp-proposals' && tab !== 'channels' && tab !== 'news-channels' && tab !== 'eras' && tab !== 'cdn-nodes' && tab !== 'lyrics' && tab !== 'thanks' && tab !== 'wrld-footage' && tab !== 'group-buys' && tab !== 'person-fixes' && tab !== 'annotations' && tab !== 'ip-blocklist' && tab !== 'api-keys' && tab !== 'support-bot' && tab !== 'snippet-fixes' && tab !== 'cover-fixes' && tab !== 'logs' ? (
             <BarButton label="Refresh" onClick={() => { if (!loading) refresh() }}>
               <RefreshCw size={18} className={loading ? 'animate-spin opacity-60' : ''} />
             </BarButton>
@@ -337,6 +341,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <SnippetSuggestionsTab />
           </div>
         )}
+        {visited.has('cover-fixes') && canReviewCoverArt && (
+          <div className={tab === 'cover-fixes' ? 'h-full' : 'hidden'}>
+            <CoverSuggestionsTab />
+          </div>
+        )}
         {visited.has('wrld-footage') && (
           <div className={tab === 'wrld-footage' ? 'h-full' : 'hidden'}>
             <WrldFootageAdminTab />
@@ -362,6 +371,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
             <SongLinksAdminTab />
           </div>
         )}
+        {visited.has('annotations') && canReviewCoverArt && (
+          <div className={tab === 'annotations' ? 'h-full' : 'hidden'}>
+            <LyricAnnotationsAdminTab />
+          </div>
+        )}
         {visited.has('person-fixes') && canReviewCoverArt && (
           <div className={tab === 'person-fixes' ? 'h-full' : 'hidden'}>
             <PersonSuggestionsTab />
@@ -370,6 +384,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         {visited.has('api-keys') && (
           <div className={tab === 'api-keys' ? 'h-full' : 'hidden'}>
             <ApiKeysAdminTab />
+          </div>
+        )}
+        {visited.has('support-bot') && (
+          <div className={tab === 'support-bot' ? 'h-full' : 'hidden'}>
+            <SupportBotAdminTab />
           </div>
         )}
         {visited.has('logs') && (
@@ -722,7 +741,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
             {p.song_public_id != null && (
               <span className="flex items-center gap-0.5 text-xs text-text-muted"><Hash size={10} />{p.song_public_id}</span>
             )}
-            <span className="text-xs text-text-muted">by {p.editor_username}</span>
+            <span className="text-xs text-text-muted">by <UserName id={p.editor_id} name={p.editor_username} /></span>
             {!!p.vote_count && <span className="text-xs text-text-muted">{p.vote_count} {p.vote_count === 1 ? 'vote' : 'votes'}</span>}
             <span className="flex items-center gap-1 text-xs text-text-muted"><Calendar size={10} />{shortDate(p.created_at)}</span>
             {p.reviewer_username && <span className="text-xs text-text-muted">reviewed by {p.reviewer_username}</span>}

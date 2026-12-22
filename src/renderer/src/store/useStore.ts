@@ -9,6 +9,7 @@ import { clearDonorCoverCache } from '../lib/donorCoverArt'
 import { clearCoverArtImageCache } from '../lib/coverArtImages'
 import type { CoverArtTarget } from '../lib/coverArtApi'
 import { APP_VERSION } from '../lib/appVersion'
+import type { ReduceEffectsMode } from '../lib/reduceEffects'
 import { ls } from '../lib/persist'
 import * as userApi from '../lib/userApi'
 import { signInWithPasskey } from '../lib/passkeyApi'
@@ -25,7 +26,9 @@ import type { JWApiSong, JWApiChannel } from '../lib/juicewrldApi'
 import { resolveSongFile } from '../lib/sessionEditsApi'
 import {
   emptySongPref, isEmptySongPref, normalizePrefText, setSongPrefsCache, normalizeSongPref, songPrefsMatchServer,
+  setServerPrefsLimit,
 } from '../lib/songPrefs'
+import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import type { SongPreference, SongPrefMap, SongPrefPatch, WireSongPreference } from '../lib/songPrefs'
 import { getVersionGroup } from '../lib/versionsApi'
 import { advanceRotatedCover, resetCoverRotation, resetCoverCandidates } from '../lib/coverSuggestions'
@@ -48,12 +51,13 @@ import type {
 import * as foldersApi from '../lib/foldersApi'
 import { ADMIN_TAB_PATHS } from '../hooks/useAdminQueue'
 import type { AdminTab } from '../hooks/useAdminQueue'
+import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { foldersMatchServer, newFolderId, normalizeFolderName, pruneFolders } from '../lib/playlistFolders'
 import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolders'
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
 import { createDesktopSlice, type DesktopSlice } from './desktopSlice'
 import { DEFAULT_SKIN_ID, getSkin, setCustomSkinsCache, type Skin, type SkinId } from '../lib/skins'
-import { fadeIntoWrld } from '../lib/wrldExpand'
+import { collapseWrld, fadeIntoWrld, wrldOpenedFrom } from '../lib/wrldExpand'
 import { getFont, syncedFontId } from '../lib/fonts'
 import {
   sanitizeFieldKeys, DEFAULT_DETAIL_FIELDS, DEFAULT_MOBILE_DETAIL_FIELDS, DEFAULT_LIST_COLUMNS,
@@ -147,6 +151,9 @@ export interface UploadItem {
 // horizontal bar above/below the content. Mobile always uses the bottom tab bar.
 export type SidebarPosition = 'left' | 'right' | 'top' | 'bottom'
 // 'classic' = the docked menu; 'pill' = a floating, rounded, icon-only bar.
+/** What the one "Submit" picker can hand off to. */
+export type SubmitKind = 'cover-art' | 'remix' | 'footage'
+
 export type NavStyle = 'classic' | 'pill'
 
 // The Settings dialog's tabs - the union Settings.tsx keys its content off, and
@@ -383,6 +390,10 @@ interface AppState {
   // Per device: it costs GPU time, and only Chromium draws it.
   glassRefraction: boolean
   setGlassRefraction: (enabled: boolean) => void
+  // Reduce effects (lib/reduceEffects): solid fills instead of backdrop blurs,
+  // no lens, no moving skin backdrop. Per device; 'auto' follows the hardware.
+  reduceEffects: ReduceEffectsMode
+  setReduceEffects: (mode: ReduceEffectsMode) => void
   // WRLD tab only. Off (the default) it paints itself from the playing song's
   // cover - blurred art behind, text color picked from the art's brightness.
   // On, it drops both and uses the app's own skin instead: theme surface
@@ -502,6 +513,13 @@ interface AppState {
   communityEditModal: boolean
   // Whether the "Submit footage" dialog is open. See components/FootageSubmitModal.
   footageSubmitModal: boolean
+  // Whether the one "Submit" picker is open (Home → Tools), and whether the
+  // open submit dialog came from it, so it can step back.
+  // See components/SubmitChooserModal.
+  submitChooser: boolean
+  submitViaChooser: boolean
+  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
+  communityEditPrefill: CommunityEditPrefill | null
   // Whether ErrorBoundary auto-submits a crash report the moment it catches
   // an error, through the same feedback pipeline (submitFeedback) the manual
   // "Report this error" button uses. On by default; Settings can turn it off
@@ -683,6 +701,8 @@ interface AppActions {
 
   setActiveView: (view: ViewType) => void
   navigateHistory: (direction: 'back' | 'forward') => void
+  /** Slides WRLD back down into the player bar, onto the page it was opened from. */
+  minimizeWrld: () => void
   /** Sets which section the standalone admin console should show, and - when
    *  it's the active view - updates the address bar to that section's own
    *  deep-link path (via replaceState, not pushState: switching sections
@@ -852,6 +872,9 @@ interface AppActions {
   /** Same shape as syncSongPrefs, but a union rather than a per-key merge -
    *  play events are immutable, so the two sides just get deduped. */
   syncListeningPlays: (serverPlays?: ListeningPlayEvent[]) => Promise<void>
+  /** Takes in plays the account's other devices logged since launch (Wrapped
+   *  calls it on open), so every device shows the same numbers. */
+  refreshListening: () => Promise<void>
   /** Resolves whatever of the newest `listeningPlays` ids aren't already in
    *  this device's local recent-tracks ring (Home's "Recently played") and
    *  merges them in - the ring is per-device local storage, so a play
@@ -965,11 +988,16 @@ interface AppActions {
   /** Opens / closes the "Submit cover art" dialog for a song. */
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
-  openCommunityEditSubmit: () => void
+  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
   closeCommunityEditSubmit: () => void
   /** Opens / closes the "Submit footage" dialog. */
   openFootageSubmit: () => void
   closeFootageSubmit: () => void
+  /** Opens / closes the "Submit" picker, which hands off to one of the three dialogs above. */
+  openSubmitChooser: () => void
+  closeSubmitChooser: () => void
+  /** Closes the picker and opens the dialog for `kind`, with a way back. */
+  chooseSubmit: (kind: SubmitKind) => void
 
 
   setLibraryTracks: (tracks: LibraryTrack[]) => void
@@ -1171,6 +1199,8 @@ function recordNav(from: ViewType): void {
 
 const PROFILE_PUSH_DEBOUNCE_MS = 1500
 let _profilePushTimer: ReturnType<typeof setTimeout> | null = null
+const LISTENING_REFRESH_MS = 60_000
+let _listeningRefreshedAt = 0
 let _profilePushDirty = { songPrefs: false, listeningPlays: false, folders: false, userSettings: false }
 
 // loadAccount's sync* merges used to end by pushing the merged copy back
@@ -1313,6 +1343,24 @@ type M3uImportResult =
   | { ok: true; playlistId: string; name: string; matched: number; total: number; unmatched: string[] }
   | { ok: false; canceled?: boolean; error?: string }
 
+// Several can be made within one millisecond (restoring a backup does), and two
+// playlists sharing an id would be edited and deleted together.
+let _lastLocalPlaylistStamp = 0
+function newLocalPlaylistId(): string {
+  _lastLocalPlaylistStamp = Math.max(Date.now(), _lastLocalPlaylistStamp + 1)
+  return `lp-${_lastLocalPlaylistStamp}`
+}
+
+// Whether the saved local playlists have been read yet. They're saved as one
+// whole list, so writing before that would replace the ones already on disk.
+let _localPlaylistsRead = false
+
+function saveLocalPlaylists(get: () => AppStore): void {
+  if (_localPlaylistsRead) void localLibrary.savePlaylists(get().localPlaylists)
+  // Reads the saved list, adds what was made before it arrived and saves both.
+  else void get().loadLibrary()
+}
+
 // Shared tail for both import paths: takes whatever the main process returned
 // ({ ok, name, entries } | { canceled } | { error }), builds a local playlist,
 // persists it, and returns the summary the UI reports.
@@ -1325,10 +1373,10 @@ function commitM3uImport(
   if (res.error || !Array.isArray(res.entries)) return { ok: false, error: res.error || 'Import failed' }
   const entries = res.entries
   const { trackIds, unmatched } = matchM3uEntries(get().libraryTracks, entries)
-  const playlist: LocalPlaylist = { id: `lp-${Date.now()}`, name: res.name || 'Imported Playlist', trackIds, createdAt: Date.now() }
+  const playlist: LocalPlaylist = { id: newLocalPlaylistId(), name: res.name || 'Imported Playlist', trackIds, createdAt: Date.now() }
   const next = [...get().localPlaylists, playlist]
   set({ localPlaylists: next, activeLocalPlaylistId: playlist.id })
-  localLibrary.savePlaylists(next)
+  saveLocalPlaylists(get)
   return { ok: true, playlistId: playlist.id, name: playlist.name, matched: trackIds.length, total: entries.length, unmatched }
 }
 
@@ -1570,13 +1618,18 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // The contributor profile merged into My proposals (anyone proposes now);
     // old links and saved views land there.
     if (view === 'contributor-profile') view = 'editor-profile'
+    // Album editing moved onto the Albums page itself.
+    if (view === 'albums-admin') view = 'albums'
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
     recordNav(get().activeView)
     // Keeps the page being left under WRLD while WRLD fades in over it
     // (lib/wrldExpand); the player bar's slide sets its own up first.
-    if (view === 'wrld') fadeIntoWrld(get().activeView)
+    if (view === 'wrld') {
+      const from = get().activeView
+      fadeIntoWrld(from, navReplaying || (from === 'terminal' && get().previousView === 'wrld'))
+    }
     const paths: Partial<Record<ViewType, string>> = {
       library: '/library',
       'home': '/home',
@@ -1587,7 +1640,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'admin': '/admin',
       'editor-profile': '/editor-profile',
       'contributor-profile': '/contributor-profile',
-      'albums-admin': '/albums-admin',
       'liked': '/liked',
       'playlists': '/playlists',
       'albums': '/albums',
@@ -1597,6 +1649,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'heardle': '/heardle',
       'wordle': '/wordle',
       'tierlist': '/tierlist',
+      'studio': '/studio',
+      'games': '/games',
+      'hilo': '/hilo',
+      'leakedfirst': '/leaked-first',
+      'beatcredit': '/beat-credit',
+      'buyin': '/buy-in',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
@@ -1611,10 +1669,13 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'grails': '/grails',
       'lore': '/lore',
       'socials': '/socials',
+      'terms': '/terms',
+      'privacy': '/privacy',
       'community': '/contribute',
       'charts': '/charts',
       'snippets': '/snippets',
       'footage': '/snippets/footage',
+      'covers': '/covers',
       'settings': '/settings',
       'chat': '/chat',
       'terminal': '/terminal',
@@ -1653,11 +1714,24 @@ export const useStore = create<AppStore>((set, get, store) => ({
     if (!target) return
     const current = get().activeView
     to.push(current)
-    navReplaying = true
-    try {
-      if (target === 'public-profile') get().openPublicProfile(Number(lastPathParamUrl['public-profile']?.match(/\/u\/(\d+)/)?.[1]) || get().account?.id || 0)
-      else get().setActiveView(target)
-    } finally { navReplaying = false }
+    const go = (): void => {
+      navReplaying = true
+      try {
+        if (target === 'public-profile') get().openPublicProfile(Number(lastPathParamUrl['public-profile']?.match(/\/u\/(\d+)/)?.[1]) || get().account?.id || 0)
+        else get().setActiveView(target)
+      } finally { navReplaying = false }
+    }
+    // Back out of a WRLD opened from the player bar slides it down, like its
+    // own arrow. Fullscreen WRLD sits in a portal and just closes.
+    if (direction === 'back' && current === 'wrld' && target === wrldOpenedFrom() && !get().wrldFullscreen) collapseWrld(target, go)
+    else go()
+  },
+  minimizeWrld: () => {
+    if (get().activeView !== 'wrld') return
+    const to = wrldOpenedFrom() ?? 'home'
+    // A step back when that's where Back goes, so Forward reopens WRLD.
+    if (navBack[navBack.length - 1] === to) get().navigateHistory('back')
+    else collapseWrld(to, () => get().setActiveView(to))
   },
   setActiveAdminTab: (tab) => {
     set({ activeAdminTab: tab })
@@ -1762,6 +1836,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setShowEqPanel: (showEqPanel) => set({ showEqPanel }),
   toggleEqPanel: () => set((s) => ({ showEqPanel: !s.showEqPanel })),
   setInfoSongId: (infoSongId) => {
+    // Straight to the page while Song info is off: going through the modal
+    // host would pop the sandbox open with whatever else is docked in it.
+    if (infoSongId != null && !SONG_INFO_ENABLED) { openSongPage(infoSongId); return }
     // Mirrors setShowSettings: re-opening while already docked wouldn't
     // otherwise re-expand a collapsed sandbox notch.
     if (infoSongId != null) useSandboxStore.getState().expand()
@@ -1873,6 +1950,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   gradientsEnabled: ls.get<boolean>('gradientsEnabled') ?? true,
   surfaceGradientsEnabled: ls.get<boolean>('surfaceGradientsEnabled') ?? false,
   glassRefraction: ls.get<boolean>('glassRefraction') ?? true,
+  reduceEffects: ((m) => (m === 'on' || m === 'off' ? m : 'auto'))(ls.get<string>('reduceEffects')),
   wrldThemeBackground: ls.get<boolean>('wrldThemeBackground') ?? false,
   playlistHeroEnabledDark: ls.get<boolean>('playlistHeroEnabledDark') ?? true,
   playlistHeroEnabledLight: ls.get<boolean>('playlistHeroEnabledLight') ?? false,
@@ -2014,6 +2092,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setGradientsEnabled: (gradientsEnabled) => { set({ gradientsEnabled }); ls.set('gradientsEnabled', gradientsEnabled); get()._scheduleProfilePush(['userSettings']) },
   setSurfaceGradientsEnabled: (surfaceGradientsEnabled) => { set({ surfaceGradientsEnabled }); ls.set('surfaceGradientsEnabled', surfaceGradientsEnabled); get()._scheduleProfilePush(['userSettings']) },
   setGlassRefraction: (enabled) => { set({ glassRefraction: enabled }); ls.set('glassRefraction', enabled) },
+  setReduceEffects: (mode) => { set({ reduceEffects: mode }); ls.set('reduceEffects', mode) },
   setWrldThemeBackground: (wrldThemeBackground) => { set({ wrldThemeBackground }); ls.set('wrldThemeBackground', wrldThemeBackground); get()._scheduleProfilePush(['userSettings']) },
   setPlaylistHeroEnabled: (enabled) => {
     if (getSkin(get().theme).dark) {
@@ -2455,6 +2534,31 @@ export const useStore = create<AppStore>((set, get, store) => ({
     } catch {}
   },
 
+  refreshListening: async () => {
+    const id = get().account?.id
+    if (id == null || !preferencesApi.preferencesApiEnabled) return
+    if (Date.now() - _listeningRefreshedAt < LISTENING_REFRESH_MS) return
+    _listeningRefreshedAt = Date.now()
+    try {
+      const me = await userApi.getMe()
+      if (me.id !== id || get().account?.id !== id) return
+      // Counts only. Titles, covers and versions merge at login; doing that
+      // here could undo an edit that hasn't been pushed yet.
+      const prefs = get().songPrefs
+      const next = { ...prefs }
+      let changed = false
+      for (const wire of me.user_preferences ?? []) {
+        const row = normalizeSongPref(wire)
+        const mine = next[row.song]
+        if (row.playcount <= (mine?.playcount ?? 0)) continue
+        next[row.song] = mine ? { ...mine, playcount: row.playcount } : row
+        changed = true
+      }
+      if (changed) get()._setSongPrefs(next)
+      await get().syncListeningPlays(me.listening_plays)
+    } catch { /* keeps what this device has */ }
+  },
+
   _backfillRecentTracks: async () => {
     const orderedIds = sortListeningPlays(get().listeningPlays).map((e) => e.song).slice(0, RECENT_TRACKS_LIMIT)
     if (orderedIds.length === 0) return
@@ -2791,6 +2895,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       await get().syncUserSettings(profile?.user_settings)
       // Needs the synced donor_playlists from the line above.
       void migrateDonorPlaylists()
+      setServerPrefsLimit(profile?.preferences_limit)
       await get().syncSongPrefs(profile?.user_preferences)
       await get().syncListeningPlays(profile?.listening_plays)
       get()._backfillRecentTracks()
@@ -3026,14 +3131,29 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
   closeLyricsGen: () => set({ lyricsGenModal: null }),
   coverArtModal: null,
-  openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' } }),
-  closeCoverArtSubmit: () => set({ coverArtModal: null }),
+  openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' }, submitViaChooser: false }),
+  closeCoverArtSubmit: () => set({ coverArtModal: null, submitViaChooser: false }),
   communityEditModal: false,
-  openCommunityEditSubmit: () => set({ communityEditModal: true }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false }),
+  communityEditPrefill: null,
+  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null, submitViaChooser: false }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null, submitViaChooser: false }),
   footageSubmitModal: false,
-  openFootageSubmit: () => set({ footageSubmitModal: true }),
-  closeFootageSubmit: () => set({ footageSubmitModal: false }),
+  openFootageSubmit: () => set({ footageSubmitModal: true, submitViaChooser: false }),
+  closeFootageSubmit: () => set({ footageSubmitModal: false, submitViaChooser: false }),
+  submitChooser: false,
+  submitViaChooser: false,
+  openSubmitChooser: () => set({
+    submitChooser: true, submitViaChooser: false,
+    coverArtModal: null, communityEditModal: false, communityEditPrefill: null, footageSubmitModal: false,
+  }),
+  closeSubmitChooser: () => set({ submitChooser: false }),
+  chooseSubmit: (kind) => set({
+    submitChooser: false, submitViaChooser: true,
+    coverArtModal: kind === 'cover-art' ? { songId: null, songName: '' } : null,
+    communityEditModal: kind === 'remix',
+    communityEditPrefill: null,
+    footageSubmitModal: kind === 'footage',
+  }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),
   setPendingEditorSongId: (pendingEditorSongId) => set({ pendingEditorSongId }),
   openSongEditor: (songId, field) => {
@@ -3278,26 +3398,26 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
 
   createLocalPlaylist: (name) => {
-    const playlist: LocalPlaylist = { id: `lp-${Date.now()}`, name, trackIds: [], createdAt: Date.now() }
+    const playlist: LocalPlaylist = { id: newLocalPlaylistId(), name, trackIds: [], createdAt: Date.now() }
     const next = [...get().localPlaylists, playlist]
     set({ localPlaylists: next, activeLocalPlaylistId: playlist.id })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   deleteLocalPlaylist: (id) => {
     const next = get().localPlaylists.filter((p) => p.id !== id)
     const active = get().activeLocalPlaylistId
     set({ localPlaylists: next, activeLocalPlaylistId: active === id ? null : active })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   renameLocalPlaylist: (id, name) => {
     const next = get().localPlaylists.map((p) => p.id === id ? { ...p, name } : p)
     set({ localPlaylists: next })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   updateLocalPlaylist: (id, updates) => {
     const next = get().localPlaylists.map((p) => p.id === id ? { ...p, ...updates } : p)
     set({ localPlaylists: next })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   addToLocalPlaylist: (playlistId, trackId) => {
     const next = get().localPlaylists.map((p) =>
@@ -3305,19 +3425,19 @@ export const useStore = create<AppStore>((set, get, store) => ({
         ? { ...p, trackIds: [...p.trackIds, trackId] } : p
     )
     set({ localPlaylists: next })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   removeFromLocalPlaylist: (playlistId, trackId) => {
     const next = get().localPlaylists.map((p) =>
       p.id === playlistId ? { ...p, trackIds: p.trackIds.filter((id) => id !== trackId) } : p
     )
     set({ localPlaylists: next })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   reorderLocalPlaylist: (playlistId, trackIds) => {
     const next = get().localPlaylists.map((p) => p.id === playlistId ? { ...p, trackIds } : p)
     set({ localPlaylists: next })
-    localLibrary.savePlaylists(next)
+    saveLocalPlaylists(get)
   },
   createGuestPlaylist: (name) => {
     const id = `gp-${Date.now()}`
@@ -3388,7 +3508,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // Already have the list in memory — skip the read and the full re-set.
     // The store is authoritative in-session (scans and local-playlist edits
     // write it directly), which is what makes tab revisits instant.
-    if (!force && get().libraryLoaded) return
+    if (!force && get().libraryLoaded && _localPlaylistsRead) return
     try {
       const [libData, playlists] = await Promise.all([
         localLibrary.loadLibrary(),
@@ -3397,9 +3517,17 @@ export const useStore = create<AppStore>((set, get, store) => ({
       // Cover art lives in libraryArt (keyed by track id) and is left untouched
       // here, so loaded covers survive a Library-tab remount without any
       // per-track merge — just swap in the fresh metadata list.
-      if (libData?.tracks) set({ libraryTracks: libData.tracks })
-      if (playlists) set({ localPlaylists: playlists })
+      // A scan that finished in the meantime has the newer list.
+      if (libData?.tracks && (force || !get().libraryLoaded)) set({ libraryTracks: libData.tracks })
       set({ libraryLoaded: true })
+      // Another load got here first, and the store may have moved on since.
+      if (_localPlaylistsRead && !force) return
+      // Made before the saved list was read: keep them, and save them now.
+      const early = _localPlaylistsRead ? [] : get().localPlaylists
+      const saved: LocalPlaylist[] = playlists ?? []
+      _localPlaylistsRead = true
+      set({ localPlaylists: early.length ? [...saved, ...early.filter((p) => !saved.some((s) => s.id === p.id))] : saved })
+      if (early.length) saveLocalPlaylists(get)
     } catch (e) { console.error('loadLibrary error:', e) }
   },
 

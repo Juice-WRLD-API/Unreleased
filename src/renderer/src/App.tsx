@@ -1,8 +1,11 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
 import { useStore, useStorePick } from './store/useStore'
 import { getSkin } from './lib/skins'
+import { effectsReduced } from './lib/reduceEffects'
 import { useRadioChatStore } from './store/radioChatStore'
+import { useLibraryTools } from './store/libraryToolsStore'
 import { setToken, getToken, trackIdToSongId } from './lib/userApi'
+import { claimAppLoginStart, readAppLogin } from './lib/appLogin'
 import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, isStandalonePWA } from './lib/platform'
@@ -15,6 +18,7 @@ import ViewSkeleton from './components/ViewSkeleton'
 import { ViewType } from './types'
 import { ADMIN_PATH_TABS } from './hooks/useAdminQueue'
 import { useAndroidBackButton } from './hooks/useAndroidBackButton'
+import { collapseWrld, useWrldCollapsing, wrldOpenedFrom } from './lib/wrldExpand'
 import ViewFade from './components/ViewFade'
 import { captureLeaving, dashboardSwap, isWholePageSwap, reducedMotion } from './lib/dashboardSwap'
 
@@ -26,7 +30,7 @@ const FOCUS_REFRESH_MIN_INTERVAL_MS = 60 * 1000
 // state survives opening and closing it. Only form-like views with no
 // route-driven side effects - Admin pushes its own history entries and Heardle/
 // Wordle play audio, so those are left to remount.
-const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'albums-admin', 'playlists', 'settings', 'chat']
+const HOLD_UNDER_TERMINAL: ViewType[] = ['editor', 'contributor', 'playlists', 'settings', 'chat']
 
 // Mobile views that run their scrollers under the floating glass dock (tab bar
 // + mini player) and pad their own ends for it (.pb-dock). Every other view
@@ -47,7 +51,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage', 'covers']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/library') return 'library'
@@ -69,16 +73,21 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/admin' || pathname in ADMIN_PATH_TABS) return 'admin'
   if (pathname === '/editor-profile') return 'editor-profile'
   if (pathname === '/contributor-profile') return 'contributor-profile'
-  if (pathname === '/albums-admin') return 'albums-admin'
   if (pathname === '/liked') return 'liked'
   if (pathname === '/playlists' || pathname.startsWith('/playlists/join/')) return 'playlists'
-  if (pathname === '/albums') return 'albums'
+  if (pathname === '/albums' || pathname === '/albums-admin') return 'albums'
   if (pathname === '/docs') return 'docs'
   if (pathname === '/wrld') return 'wrld'
   if (pathname === '/news' || pathname.startsWith('/news/')) return 'news'
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
+  if (pathname === '/games') return 'games'
+  if (pathname === '/hilo') return 'hilo'
+  if (pathname === '/leaked-first') return 'leakedfirst'
+  if (pathname === '/beat-credit') return 'beatcredit'
+  if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
+  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
   if (pathname === '/wrapped' || pathname === '/dna') return 'stats'
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
@@ -93,10 +102,13 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/web') return 'song-web'
   if (pathname === '/lore') return 'lore'
   if (pathname === '/socials') return 'socials'
+  if (pathname === '/terms') return 'terms'
+  if (pathname === '/privacy') return 'privacy'
   if (pathname === '/contribute' || pathname === '/community') return 'community'
   if (pathname === '/charts') return 'charts'
   if (pathname === '/snippets/footage') return 'footage'
   if (pathname === '/snippets') return 'snippets'
+  if (pathname === '/covers') return 'covers'
   // Desktop shows Settings as a modal over Home (the store opens it from the URL).
   if (pathname === '/settings') return isMobileViewport() ? 'settings' : 'home'
   if (pathname === '/chat' || pathname.startsWith('/chat/')) return 'chat'
@@ -120,6 +132,8 @@ import NewsNotifier from './components/NewsNotifier'
 import SongCommentNotifier from './components/SongCommentNotifier'
 import LoreSuggestionNotifier from './components/LoreSuggestionNotifier'
 import SnippetViewerHost from './components/SnippetViewerHost'
+import CoverViewerHost from './components/CoverViewerHost'
+import LyricLineMenuHost from './components/LyricLineMenuHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
 import DevicesPanel from './components/DevicesPanel'
@@ -149,8 +163,8 @@ import MoreNavSheet from './components/MoreNavSheet'
 // chunk on hover/tap without importing this file; preloadView is the warmer.
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
-  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, AlbumsAdminView, ContributorPage,
+  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView, SessionMakerView,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, LegalView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, LibraryTab, preloadView,
 } from './lib/lazyViews'
@@ -172,11 +186,14 @@ const DebugLogViewer = lazyView(() => import('./components/DebugLogViewer'))
 const RecognitionModal = lazyView(() => import('./components/RecognitionModal'))
 const PartyDialog = lazyView(() => import('./components/PartyDialog'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
+const AppLoginPrompt = lazyView(() => import('./components/AppLoginPrompt'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
 const FootageSubmitModal = lazyOverlay(() => import('./components/FootageSubmitModal'))
+const SubmitChooserModal = lazyOverlay(() => import('./components/SubmitChooserModal'))
+const LibraryToolsModal = lazyOverlay(() => import('./components/LibraryToolsModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
@@ -218,6 +235,8 @@ export default function App(): JSX.Element {
   // wherever you were (Spotify-style "now playing" sheet), not a real nav
   // destination, so dragging it down should reveal that page like a curtain
   // instead of empty space. Everywhere else this is just activeView itself.
+  // Minimized: WRLD stays mounted over the page it left to while it slides down.
+  const wrldCollapsing = useWrldCollapsing()
   const bgView = activeView === 'wrld' ? (previousView ?? 'api-tracker') : activeView
   // Opening the terminal from a view that holds unsaved local state (the song
   // editor's draft, a half-filled submission, an open playlist...) must not
@@ -232,7 +251,9 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
-  const wrldSkin = useStore((s) => getSkin(s.theme).backdrop === 'wrld')
+  // The WRLD skin's moving backdrop. Off with effects reduced: the blurred
+  // cover stays, and WRLD draws its own visualizer only while it's open.
+  const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -264,7 +285,9 @@ export default function App(): JSX.Element {
   const debugLogOpen = useDebugLogViewer((s) => s.log !== null)
   const partyOpen = usePartyStore((s) => s.dialogOpen)
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
-  const coverArtOpen = useStore((s) => s.coverArtModal !== null)
+  // Any submit dialog, or the Submit picker that leads to them.
+  const submitOpen = useStore((s) => s.coverArtModal !== null || s.communityEditModal || s.footageSubmitModal || s.submitChooser)
+  const libraryToolsOpen = useLibraryTools((s) => s.open !== null)
   useThemeEffects()
   useChatBootstrap()
   // Seed auth token from env in local dev only - import.meta.env.DEV is false in production
@@ -299,8 +322,15 @@ export default function App(): JSX.Element {
       }
       const view = getViewFromPath(path)
       // The song page reads its id from the store (see openSongPage).
-      if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
-      else useStore.setState({ activeView: view })
+      const show = (): void => {
+        if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
+        else useStore.setState({ activeView: view })
+      }
+      // The browser's Back out of a WRLD opened from the player bar slides it
+      // down, like its own arrow.
+      const s = useStore.getState()
+      if (s.activeView === 'wrld' && view === wrldOpenedFrom() && !s.wrldFullscreen) collapseWrld(view, show)
+      else show()
       // Playlists keeps its open playlist selected across tab switches (it
       // doesn't unmount cleanly otherwise), so a mount-time read of ?id=
       // alone can't catch a bare back/forward navigation while already on
@@ -472,6 +502,16 @@ export default function App(): JSX.Element {
   // loadAccount returns early. No-op until the reporting endpoints exist.
   useEffect(() => { useStore.getState()._flushReports() }, [])
 
+  const account = useStore((s) => s.account)
+  // Desktop app sign-in through the browser (lib/appLogin): the app opens this
+  // site and waits. Signed out, start the Discord sign-in; once signed in,
+  // AppLoginPrompt asks before anything is handed over.
+  const [appLogin, setAppLogin] = useState(readAppLogin)
+  useEffect(() => {
+    if (!appLogin || account || getToken() || !claimAppLoginStart()) return
+    void useStore.getState().loginWithDiscord().catch(() => setShowUserAuth(true))
+  }, [appLogin, account, setShowUserAuth])
+
   const scrollUnder = !isMobile && SCROLL_UNDER.includes(bgView)
   // On WRLD a docked left/right sidebar floats over <main> instead of sitting
   // beside it, so WRLD's scene runs behind it; --nav-side-l / --nav-side-r say
@@ -504,7 +544,7 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>
       {/* WRLD skin: WRLD's visualizer over that. Stays mounted on WRLD, which
           borrows its engine (lib/wrldSkinEngine) instead of building one. */}
-      {wrldSkin && !isMobile && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
+      {wrldSkinViz && !isMobile && <ErrorBoundary fallback={null}><WrldSkinBackdrop /></ErrorBoundary>}
       {/* Sidebar stays first in the DOM; reverse variants place it visually
           on the right/bottom without reordering focus/tab order. */}
       <div className={`relative flex flex-1 overflow-hidden ${
@@ -574,7 +614,6 @@ export default function App(): JSX.Element {
                 swap={!isMobile && v === bgView ? swapDirRef.current : 0} wholePageSwap={isWholePageSwap(fromViewRef.current, v)}>
                 {v === 'editor' ? <EditorPage />
                   : v === 'contributor' ? <ContributorPage />
-                  : v === 'albums-admin' ? <AlbumsAdminView />
                   : v === 'playlists' ? <PlaylistsView />
                   : v === 'settings' ? <Settings />
                   : <ChatView />}
@@ -600,6 +639,7 @@ export default function App(): JSX.Element {
               : bgView === 'heardle' ? <HeardleView />
               : bgView === 'wordle' ? <WordleView />
               : bgView === 'tierlist' ? <TierlistView />
+              : bgView === 'studio' ? <SessionMakerView />
               : bgView === 'games' ? <GamesHomeView />
               : bgView === 'hilo' ? <CatalogueGameView game="hilo" />
               : bgView === 'leakedfirst' ? <CatalogueGameView game="leaks" />
@@ -619,10 +659,13 @@ export default function App(): JSX.Element {
               : bgView === 'grails' ? <GrailsView />
               : bgView === 'lore' ? <LoreView />
               : bgView === 'socials' ? <SocialsView />
+              : bgView === 'terms' ? <LegalView doc="terms" />
+              : bgView === 'privacy' ? <LegalView doc="privacy" />
               : bgView === 'community' ? <CommunityView />
               : bgView === 'charts' ? <ChartsView />
               : bgView === 'snippets' ? <SnippetsView mode="snippets" />
               : bgView === 'footage' ? <SnippetsView mode="footage" />
+              : bgView === 'covers' ? <CoversView />
               : bgView === 'terminal' ? <TerminalPage />
               : bgView === 'not-found' ? <NotFoundView />
               : <ApiTrackerView />}
@@ -635,7 +678,7 @@ export default function App(): JSX.Element {
                 slot in that ternary - so bgView (whatever you had open before)
                 stays mounted and visible underneath while WRLD drags down,
                 curtain-style, instead of revealing empty space. */}
-            {activeView === 'wrld' && (
+            {(activeView === 'wrld' || (wrldCollapsing && !isMobile)) && (
               <ErrorBoundary>
                 <Suspense fallback={null}>
                   <div
@@ -659,7 +702,7 @@ export default function App(): JSX.Element {
                     // "compensate," which was wrong and clipped the top of
                     // WRLD - including its header row - behind `main`'s own
                     // overflow-hidden.)
-                    className={isMobile ? 'fixed inset-x-0 top-0 z-30' : 'absolute inset-0 z-30'}
+                    className={isMobile ? 'fixed inset-x-0 top-0 z-30' : `absolute inset-0 z-30 ${activeView === 'wrld' ? '' : 'pointer-events-none'}`}
                     style={isMobile ? { height: 'var(--app-height)' } : undefined}
                   >
                     <WrldView />
@@ -693,6 +736,8 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LoreSuggestionNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RatePrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><SnippetViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><CoverViewerHost /></ErrorBoundary>
+      <ErrorBoundary fallback={null}><LyricLineMenuHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DevicesPanel /></ErrorBoundary>
@@ -744,6 +789,7 @@ export default function App(): JSX.Element {
         </ErrorBoundary>
       )}
       <ErrorBoundary fallback={null}><Suspense fallback={null}><LoginApprovalPrompt /></Suspense></ErrorBoundary>
+      {appLogin && account && <ErrorBoundary fallback={null}><Suspense fallback={null}><AppLoginPrompt request={appLogin} onClose={() => setAppLogin(null)} /></Suspense></ErrorBoundary>}
       <ErrorBoundary variant="overlay"><ReportModal /></ErrorBoundary>
       {bulkEdit && <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>}
       {lyricsGenOpen && (
@@ -751,14 +797,20 @@ export default function App(): JSX.Element {
           <LyricsGenModal />
         </ErrorBoundary>
       )}
-      {coverArtOpen && (
-        <ErrorBoundary variant="overlay" onDismiss={() => useStore.getState().closeCoverArtSubmit()}>
+      {submitOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => { const s = useStore.getState(); s.closeCoverArtSubmit(); s.closeCommunityEditSubmit(); s.closeFootageSubmit(); s.closeSubmitChooser() }}>
           <CoverArtSubmitModal />
           <CommunityEditSubmitModal />
           <FootageSubmitModal />
+          <SubmitChooserModal />
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}
+      {libraryToolsOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useLibraryTools.getState().close()}>
+          <LibraryToolsModal />
+        </ErrorBoundary>
+      )}
       <ErrorBoundary fallback={null}><InstallPrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><CookieNotice /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DonationNotice /></ErrorBoundary>

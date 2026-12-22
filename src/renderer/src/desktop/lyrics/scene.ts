@@ -3,7 +3,7 @@
 // opacity and transforms, which run off the page's thread), never redrawn frame by frame. A style says what a line
 // looks like (present) and how a word comes in (sing); this does the rest: which line is sung now, catching up after
 // a jump, holding still while the song is paused, and the song's name before the first line and through long breaks.
-import { hsbToRgb, type AlbumColors } from '../light/engine'
+import { hsbToRgb, type AlbumColors, type Meter } from '../light/engine'
 import { faceCSS } from './looks'
 import { cssColor, matchedSize, metricsOf, wrap, type FaceMetrics, type Picture, type RGB } from './type'
 import { InterludeMark } from './interlude'
@@ -22,6 +22,8 @@ export interface StageClock { seconds: number; at: number; running: boolean; rat
 /** The song's time now, by its clock. */
 export const clockTime = (clock: StageClock): number =>
   clock.running ? clock.seconds + (epochNow() - clock.at) * (clock.rate ?? 1) : clock.seconds
+/** A moment in the lyrics for what's drawn behind them: a word slamming in, or one that names a color. */
+export type StageCue = { kind: 'slam'; strength: number } | { kind: 'color'; color: string }
 export interface StageLook {
   clock: StageClock | null
   isSeen: boolean
@@ -30,6 +32,10 @@ export interface StageLook {
   scale: number
   /** The app's own lyric settings: the text size for every style, the colors for one that follows them (Karaoke). */
   tune?: LyricTune
+  /** What the meter hears now, for a style that moves with the music (the fisheye). */
+  meter?: () => Meter
+  /** Told of those moments as they come, so the scene behind can answer them (the fisheye). */
+  cue?: (cue: StageCue) => void
   /** Moves the song to `seconds`, for a style whose lines take a click (Karaoke); none, and they don't. */
   seek?: (seconds: number) => void
 }

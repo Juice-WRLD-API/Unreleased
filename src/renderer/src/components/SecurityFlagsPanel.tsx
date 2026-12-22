@@ -1,9 +1,9 @@
 // The Flags view of Admin -> IP blocklist: traffic the server thinks is an attack (backend accounts/ip_flags.py), each
 // with the addresses behind it to block or dismiss. Automatic blocking is per rule and off until switched on here.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Ban, Globe, Loader2, Route, ShieldAlert, UserRound } from 'lucide-react'
+import { Ban, Globe, Loader2, LogOut, Route, ShieldAlert, SlidersHorizontal, UserRound } from 'lucide-react'
 import {
-  BLOCK_DURATIONS, getSecurityFlag, getSecurityFlags, reviewSecurityFlag, updateSecurityFlagSettings,
+  BLOCK_DURATIONS, getSecurityFlag, getSecurityFlags, reviewSecurityFlag, updateSecurityFlagSettings, windowText,
   type SecurityFlag, type SecurityFlagList, type SecurityFlagSettings, type SecurityFlagStatus,
 } from '../lib/ipBlocklistApi'
 import { errorMessage } from '../lib/format'
@@ -56,6 +56,8 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [hours, setHours] = useState<string | null>(null)
+  /** The flag whose "Sign out everywhere" waits for a second click. */
+  const [confirmId, setConfirmId] = useState<number | null>(null)
   const root = useRef<HTMLDivElement>(null)
   // Only the newest request may set the list: a slow refresh must not bring back a flag reviewed meanwhile.
   const turn = useRef(0)
@@ -150,6 +152,22 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
     }
   }
 
+  const endSessions = async (flag: SecurityFlag): Promise<void> => {
+    if (busy) return
+    if (confirmId !== flag.id) { setConfirmId(flag.id); return }
+    setConfirmId(null)
+    setBusy(`${flag.id}:sessions`)
+    turn.current++
+    try {
+      const r = await reviewSecurityFlag(flag.id, { action: 'end_sessions' })
+      turn.current++
+      replace(r.flag)
+      showAppToast(`Signed ${flag.subject} out of ${plural(r.sessions ?? 0, 'session', 'sessions')}.`, { tone: 'info' })
+    } catch (e) {
+      showAppToast(`Couldn't sign them out: ${errorMessage(e, 'request failed')}`, { tone: 'error' })
+    } finally { setBusy(null); setLoading(false) }
+  }
+
   const expand = async (flag: SecurityFlag): Promise<void> => {
     setBusy(`${flag.id}:expand`)
     try { replace(await getSecurityFlag(flag.id)) }
@@ -157,11 +175,12 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
     finally { setBusy(null) }
   }
 
-  const saveSettings = async (change: Partial<Pick<SecurityFlagSettings, 'auto_block' | 'block_hours'>>): Promise<void> => {
+  const saveSettings = async (change: Parameters<typeof updateSecurityFlagSettings>[0]): Promise<void> => {
     if (!settings) return
     const before = settings
     const put = (s: SecurityFlagSettings): void => setData((d) => d && { ...d, settings: s })
-    put({ ...settings, ...change })
+    const { options, ...rest } = change
+    put({ ...settings, ...rest, ...(options ? { options: settings.options?.map((o) => ({ ...o, on: options.includes(o.id) })) } : {}) })
     try { put(await updateSecurityFlagSettings(change)) }
     catch (e) {
       put(before)
@@ -235,12 +254,13 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
                       <span className={`font-semibold ${tone.tone}`}>{tone.label}</span>
                       <span>{f.label}</span>
                       {f.auto_blocked && <span className="text-accent">Blocked automatically</span>}
+                      {f.sessions_ended && <span>Signed out everywhere</span>}
                     </>
                   )}
                   title={f.subject}
                   meta={(
                     <>
-                      <span>{num(f.count)} in {settings?.window_minutes ?? 10} minutes{f.usual != null ? ` (usually ${num(f.usual)})` : ''}</span>
+                      <span>{num(f.count)} in {windowText(f.window_minutes ?? settings?.window_minutes)}{f.usual != null ? ` (usually ${num(f.usual)})` : ''}</span>
                       {many && <span>{plural(f.addresses, 'address', 'addresses')}</span>}
                       <span>Seen {relativeTime(f.last_seen)}</span>
                     </>
@@ -259,6 +279,13 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
                       </ul>
                     </div>
                   )}
+                  {f.wider?.map((w) => (
+                    <div key={w.network}>
+                      <CardLabel>Whole neighbourhood blocked</CardLabel>
+                      <p className="font-mono text-xs text-text-primary">{w.network}</p>
+                      <p className="mt-1 text-[11px] text-text-muted">Because of {w.places.join(', ')}</p>
+                    </div>
+                  ))}
                   {many && f.places.length > 0 && places(f)}
                   {f.status === 'open' ? (
                     <div className="flex flex-wrap items-center justify-end gap-2">
@@ -267,6 +294,13 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
                         <ThemedSelect value={duration} onChange={setHours} options={durationOptions(settings?.block_hours ?? 24, true)}
                           title="How long the block lasts" className={`${field} w-32 flex items-center justify-between`} />
                       </div>
+                      {f.subject_type === 'account' && f.sessions_ended !== undefined && (
+                        <button onClick={() => void endSessions(f)} onBlur={() => setConfirmId(null)} disabled={!!busy}
+                          title="Ends every session of this account. The owner has to sign in again too." className={ADMIN_BTN.quiet}>
+                          {busy === `${f.id}:sessions` ? <Loader2 size={13} className="animate-spin" /> : <LogOut size={13} />}
+                          {confirmId === f.id ? 'Click again to sign out' : 'Sign out everywhere'}
+                        </button>
+                      )}
                       <button onClick={() => void move(f, 'dismiss')} title="Not a problem. Stays quiet for 24 hours." className={ADMIN_BTN.quiet}>Dismiss</button>
                       {f.blockable && free > 0 && (
                         <button onClick={() => void block(f)} disabled={!!busy} className={ADMIN_BTN.danger}>
@@ -304,7 +338,7 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
                   <div className="min-w-0 flex-1">
                     <p className="text-sm text-text-primary">{r.label}</p>
                     <p className="text-[11px] text-text-muted">
-                      {r.about} Flags at {num(r.count)} in {settings.window_minutes} minutes{r.addresses ? ` from ${r.addresses} addresses` : ''}.
+                      {r.about} Flags at {num(r.count)} in {windowText(r.window_minutes ?? settings.window_minutes)}{r.addresses ? ` from ${r.addresses} addresses` : ''}.
                     </p>
                   </div>
                   <Toggle on={on} onClick={() => void saveSettings({
@@ -313,6 +347,22 @@ export default function SecurityFlagsPanel({ onOpenCount, onBlocked }: {
                 </div>
               )
             })}
+            {!!settings.options?.length && (
+              <div className="space-y-3 border-t border-[var(--border)] pt-3">
+                {settings.options.map((o) => (
+                  <div key={o.id} className="flex items-center gap-3">
+                    <SlidersHorizontal size={15} className="shrink-0 text-text-muted" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-text-primary">{o.label}</p>
+                      <p className="text-[11px] text-text-muted">{o.about}</p>
+                    </div>
+                    <Toggle on={o.on} onClick={() => void saveSettings({
+                      options: (settings.options ?? []).filter((x) => (x.id === o.id ? !x.on : x.on)).map((x) => x.id),
+                    })} />
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="flex items-center gap-3 border-t border-[var(--border)] pt-3">
               <p className="flex-1 text-sm text-text-primary">Block for</p>
               <ThemedSelect value={String(settings.block_hours)} onChange={(v) => void saveSettings({ block_hours: Number(v) })}

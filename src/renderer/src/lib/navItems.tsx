@@ -48,6 +48,9 @@ export const NAV_ITEMS: NavItemDef[] = [
   // MOBILE_HIDDEN_VIEWS) - Home's Games section already covers it directly.
   { view: 'heardle', label: 'Games', icon: <Gamepad2 size={18} />, defaultHidden: true },
   { view: 'playlists', label: 'Playlists', icon: <ListMusic size={18} /> },
+  // Mix studio-session takes, remaster unsurfaced songs. Computers only: it's a
+  // timeline editor (MOBILE_HIDDEN_VIEWS in useMobileNavTabs).
+  { view: 'studio', label: 'Studio', icon: <AudioWaveform size={18} />, defaultHidden: true },
   { view: 'chat', label: 'Chat', icon: <ChatNavIcon size={18} />, staffOnly: true },
   // Off by default, addable from Settings → Menu items - same as Liked/Docs
   // below. (No mobileOverflow: that flag forces a tab into the "More" sheet
@@ -72,6 +75,7 @@ export const NAV_ITEMS: NavItemDef[] = [
   { view: 'song-web', label: 'Song web', icon: <Waypoints size={18} />, defaultHidden: true },
   { view: 'community', label: 'Contribute', icon: <Users size={18} />, defaultHidden: true },
   { view: 'snippets', label: 'Snippets', icon: <Clapperboard size={18} />, defaultHidden: true },
+  { view: 'covers', label: 'Covers', icon: <ImageIcon size={18} />, defaultHidden: true },
   // My proposals (the sidebar's profile entry, see openProfile), with the
   // review queues for trusted accounts. Off by default, addable from Settings →
   // Menu items; desktop only (mobile's bottom bar already carries the profile button).
@@ -113,13 +117,13 @@ export const NAV_GROUPS: NavGroupDef[] = [
 const NAV_SECTIONS: { id: NavSectionId; label: string | null; rows: (ViewType | NavGroupId)[] }[] = [
   { id: 'main', label: null, rows: ['wrld', 'home'] },
   { id: 'archive', label: 'Archive', rows: ['discography', 'api-files'] },
-  { id: 'listen', label: 'Listen', rows: ['playlists'] },
+  { id: 'listen', label: 'Listen', rows: ['playlists', 'studio'] },
   { id: 'community', label: 'Social', rows: ['community-group'] },
   { id: 'more', label: 'More', rows: ['me'] },
 ]
 
 const GROUP_PAGES: Record<NavGroupId, ViewType[]> = {
-  discography: ['charts', 'community-works', 'snippets', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
+  discography: ['charts', 'community-works', 'snippets', 'covers', 'people', 'collabs', 'catalogue-stats', 'song-web', 'lore', 'socials'],
   'community-group': ['community', 'grails', 'groupbuys', 'news', 'statistics'],
   me: ['stats', 'editor-profile', 'terminal', 'heardle', 'chat'],
 }

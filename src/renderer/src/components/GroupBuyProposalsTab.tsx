@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { HandCoins } from 'lucide-react'
 import {
   formatBuyDate, formatUsd, getGroupBuyProposals, groupBuysChanged, OG_LABEL, OUTCOME_LABEL, reviewGroupBuyProposal,
@@ -11,6 +11,7 @@ import {
   CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage, RefreshButton,
   ReviewBar, ReviewedLine, useQueueOpen,
 } from './adminQueue'
+import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
@@ -33,15 +34,24 @@ const FIELD_LABEL: Record<keyof GroupBuyInput, string> = {
   notes: 'Notes',
 }
 
-function show(key: keyof GroupBuyInput, value: unknown): string {
+function show(key: keyof GroupBuyInput, value: unknown): ReactNode {
   if (value == null || value === '') return '—'
   if (key === 'goal_usd' || key === 'raised_usd') return formatUsd(Number(value))
   if (key === 'started_on' || key === 'ended_on') return formatBuyDate(String(value))
   if (key === 'outcome') return OUTCOME_LABEL[value as keyof typeof OUTCOME_LABEL] ?? String(value)
   if (key === 'og_surfaced') return OG_LABEL[value as keyof typeof OG_LABEL] ?? String(value)
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (Array.isArray(value)) return value.length ? value.map((id) => `#${id}`).join(', ') : '—'
+  if (Array.isArray(value)) {
+    if (!value.length) return '—'
+    return (value as number[]).map((id, i) => <Fragment key={id}>{i > 0 && ', '}<SongRef id={id} /></Fragment>)
+  }
   return String(value)
+}
+
+/** The song, when the buy is for a single one. */
+function onlySong(p: GroupBuyProposal): number | null {
+  const songs = p.proposed_data.songs ?? p.original_snapshot?.songs
+  return songs?.length === 1 ? songs[0] : null
 }
 
 function Changes({ p }: { p: GroupBuyProposal }): JSX.Element {
@@ -133,12 +143,13 @@ export default function GroupBuyProposalsTab(): JSX.Element {
               open={openId === p.id}
               onToggle={() => setOpenId(openId === p.id ? null : p.id)}
               status={p.status}
+              songId={onlySong(p)}
               showStatus={status !== 'pending'}
               muted={p.status !== 'pending'}
               leading={<CardThumb><HandCoins size={18} /></CardThumb>}
               eyebrow={<span className="capitalize">{p.change_type === 'create' ? 'New buy' : p.change_type === 'update' ? 'Edit' : 'Removal'}</span>}
               title={p.group_buy_title || p.proposed_data.title || (p.proposed_data.songs?.length ? `${p.proposed_data.songs.length} song(s)` : 'Group buy')}
-              meta={<><span>by {p.editor_username ?? 'someone'}</span>{p.status === 'pending' && <SubmitterBadge userId={p.editor_id} />}<span>{relativeTime(p.created_at)}</span></>}
+              meta={<><span>by <UserName id={p.editor_id} name={p.editor_username} /></span>{p.status === 'pending' && <SubmitterBadge userId={p.editor_id} />}<span>{relativeTime(p.created_at)}</span></>}
             >
               <div>
                 <CardLabel>Changes</CardLabel>

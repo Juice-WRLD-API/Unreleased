@@ -43,7 +43,7 @@ export function Movement({ value }: { value: number | 'new' | null }): JSX.Eleme
 }
 
 function Chip({ children, title, onClick }: { children: React.ReactNode; title?: string; onClick?: () => void }): JSX.Element {
-  const cls = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border border-[var(--border)] bg-surface-raised text-text-secondary shrink-0'
+  const cls = 'inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[var(--fill)] text-text-secondary shrink-0'
   return onClick
     ? <button type="button" title={title} onClick={(e) => { e.stopPropagation(); onClick() }} className={`${cls} hover:text-text-primary hover:border-accent transition-colors`}>{children}</button>
     : <span title={title} className={cls}>{children}</span>
@@ -75,7 +75,7 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
       </div>
 
       <div className="flex items-center gap-3 min-w-0">
-        <span className="relative w-10 h-10 rounded-md overflow-hidden bg-surface-raised flex items-center justify-center shrink-0">
+        <span className="relative w-10 h-10 rounded-md overflow-hidden bg-[var(--fill)] flex items-center justify-center shrink-0">
           {full
             ? <AlbumArtThumbnail track={statsSongToTrack(full)} size={40} className="rounded-md" />
             : <Music2 size={15} className="text-text-muted" />}
@@ -106,7 +106,7 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
         </div>
       </div>
 
-      <div className="hidden lg:block h-1.5 rounded-full bg-surface-raised overflow-hidden">
+      <div className="hidden lg:block h-1.5 rounded-full bg-[var(--fill)] overflow-hidden">
         <div
           className="h-full rounded-full bg-text-muted group-hover:bg-accent transition-colors"
           style={{ width: `${max > 0 ? Math.max(2, (song[barMetric] / max) * 100) : 0}%` }}
@@ -168,7 +168,7 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
   const eraPhrase = era ? ` from ${eraLabel(era, true)}` : ''
 
   return (
-    <section className="rounded-xl border border-[var(--border)] bg-surface-overlay/40">
+    <section className="glass-card relative rounded-xl">
       <div className="flex items-center gap-3 flex-wrap px-4 pt-3 pb-2 border-b border-[var(--border)]">
         <h2 className="sr-only">Most played songs</h2>
         <div role="tablist" className="flex items-center flex-wrap gap-1 flex-1 min-w-0">
@@ -201,7 +201,7 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
             onChange={(v) => { setEra(v); setExpanded(false) }}
             options={eraOptions}
             title="Filter by era"
-            className="w-40 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-surface-raised text-sm text-text-primary"
+            className="w-40 px-3 py-1.5 rounded-lg bg-[var(--fill)] text-sm text-text-primary"
           />
           <button
             onClick={() => tracks.length && playTrack(tracks[0], tracks)}
@@ -211,14 +211,14 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
           <button
             onClick={() => void shufflePlay(tracks)}
             disabled={tracks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-raised text-text-primary text-sm font-medium hover:bg-surface-raised disabled:opacity-50 transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fill)] text-text-primary text-sm font-medium hover:bg-[var(--fill-strong)] disabled:opacity-50 transition-colors"
           ><Shuffle size={13} /> Shuffle</button>
           <button
             onClick={() => { tracks.forEach((t) => addToQueue(t)); showAppToast(`Added ${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'} to the queue`) }}
             disabled={tracks.length === 0}
             aria-label="Add all to queue"
             title="Add all to queue"
-            className="p-2 rounded-lg bg-surface-raised text-text-primary hover:bg-surface-raised disabled:opacity-50 transition-colors"
+            className="p-2 rounded-lg bg-[var(--fill)] text-text-primary hover:bg-[var(--fill-strong)] disabled:opacity-50 transition-colors"
           ><ListEnd size={15} /></button>
         </div>
       </div>
@@ -238,7 +238,7 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
 
       <div ref={listRef} className={`px-2 pb-2 pt-1 transition-opacity duration-300 ${refreshing ? 'opacity-60' : ''}`}>
         {loading ? (
-          Array.from({ length: 8 }, (_, i) => <div key={i} className="h-14 my-0.5 rounded-lg bg-surface-raised animate-pulse" />)
+          Array.from({ length: 8 }, (_, i) => <div key={i} className="h-14 my-0.5 rounded-lg bg-[var(--fill)] animate-pulse" />)
         ) : rows.length === 0 ? (
           <p className="py-10 text-center text-sm text-text-muted">
             {sort === 'likes' ? 'No liked songs' : 'No plays'}{eraPhrase}{sort === 'likes' ? '' : ` ${chartRangePhrase(range)}`}.
@@ -262,7 +262,7 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
         {rows.length > COLLAPSED_ROWS && (
           <button
             onClick={() => setExpanded((v) => !v)}
-            className="w-full mt-1 py-2 rounded-lg text-xs font-medium text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
+            className="w-full mt-1 py-2 rounded-lg text-xs font-medium text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
           >{expanded ? 'Show fewer' : `Show all ${rows.length}`}</button>
         )}
       </div>

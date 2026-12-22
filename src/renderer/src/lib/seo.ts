@@ -93,6 +93,12 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description:
       'Guess the listed goal of finished Juice WRLD group buys. The closer your guess, the more points you score.',
   },
+  studio: {
+    path: '/studio',
+    title: 'Studio - mix Juice WRLD studio sessions',
+    description:
+      'Open a Juice WRLD studio session, line the vocal takes up over the beat, add effects and post your own version of the song.',
+  },
   tierlist: {
     path: '/tierlist',
     title: 'Tier List - rank Juice WRLD songs',
@@ -137,6 +143,16 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     title: 'Official socials',
     description: "Juice WRLD's official accounts, run by his estate, and the Live Free 999 foundation's, with follower counts and the newest posts.",
   },
+  terms: {
+    path: '/terms',
+    title: 'Terms of Service',
+    description: 'The terms for using unreleased, the Juice WRLD music player: acceptable use, accounts, copyright complaints and liability.',
+  },
+  privacy: {
+    path: '/privacy',
+    title: 'Privacy Policy',
+    description: 'What unreleased stores on your device and on your account, what it sends to the Juice WRLD API, and how to delete your account.',
+  },
   people: {
     path: '/people',
     title: 'People',
@@ -166,6 +182,11 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     path: '/grails',
     title: 'Grails',
     description: 'The unsurfaced Juice WRLD songs fans want most, ranked by how many people are waiting on each.',
+  },
+  covers: {
+    path: '/covers',
+    title: 'Covers',
+    description: 'Juice WRLD cover art from the archive, fan-made and official, by song and by artist. Download any cover or use it as a song\'s cover.',
   },
   snippets: {
     path: '/snippets',

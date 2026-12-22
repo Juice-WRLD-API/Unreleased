@@ -29,7 +29,7 @@ import { eventToCombo, resolveAction, registerHotkeyDispatch } from '../lib/hotk
 import { formatDuration } from '../lib/format'
 import { takeEqAnchor } from '../lib/eqAnchor'
 import { useHostSound } from '../lib/partyEq'
-import { getSongById, fullCoverUrl, smallCoverUrl, fileStem, apiFileIdToRef } from '../lib/juicewrldApi'
+import { coverCrossOrigin, forgetSongById, getSongById, fullCoverUrl, smallCoverUrl, fileStem, apiFileIdToRef } from '../lib/juicewrldApi'
 import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
@@ -413,7 +413,7 @@ export function getAudioTrackId(): string | null { return _getAudioTrackId?.() ?
 // within a bounded time instead of staying stale for the rest of the session.
 const LYRICS_CACHE_TTL_MS = 2 * 60 * 1000
 const lyricsCache = new Map<number, { lyrics: string | null; syncedLyrics: string | null; ts: number }>()
-export function invalidateLyricsCache(songId: number): void { lyricsCache.delete(songId) }
+export function invalidateLyricsCache(songId: number): void { lyricsCache.delete(songId); forgetSongById(songId) }
 // Module-level, not a ref: dedupes the /songs/{id}/ fetch below across a
 // synchronous double-invoke of its effect (React StrictMode's dev-only
 // mount→cleanup→mount), where both invocations' closures still see the same
@@ -2062,7 +2062,8 @@ export default function Player(): JSX.Element {
     // Only pass HTTP URLs to MediaMetadata - data URIs crash Windows media transport
     // The browser fetches artwork itself, so a raw /files/download/ cover would
     // pull the whole original (often several MB) - cap it like every other cover.
-    const artSrc = rawArt?.startsWith('http') ? fullCoverUrl(rawArt) : undefined
+    // A cover that isn't a web address (a local file's) shows the API's instead.
+    const artSrc = fullCoverUrl([rawArt, radioFmActive ? null : currentTrack?.imageUrl].find((u) => u?.startsWith('http')))
     navigator.mediaSession.metadata = new MediaMetadata({
       title,
       artist,
@@ -2789,6 +2790,7 @@ export default function Player(): JSX.Element {
       if (!url) return []
       const img = new Image()
       img.decoding = 'async'
+      img.crossOrigin = coverCrossOrigin(url) ?? null
       img.src = url
       return [img]
     })
@@ -2836,7 +2838,8 @@ export default function Player(): JSX.Element {
   // above it. 0 while it's hidden: WRLD, and narrow windows (display: none
   // reads as height 0).
   const dockRef = useRef<HTMLDivElement>(null)
-  const barShown = activeView !== 'wrld'
+  // Studio has its own transport.
+  const barShown = activeView !== 'wrld' && activeView !== 'studio'
   // Rows scroll under the bar in most views, so its rim bends them.
   useLiquidLens(dockRef, 'lens-player', PLAYER_LENS)
   useLayoutEffect(() => {

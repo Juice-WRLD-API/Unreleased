@@ -36,6 +36,8 @@ export type VizCoreCall =
   | "setBox"
   | "setSize"
   | "feedAudio"
+  | "hit"
+  | "tint"
   | "start"
   | "stop"
   | "dispose";
@@ -53,6 +55,8 @@ export const VIZ_CORE_CALLS: readonly VizCoreCall[] = [
   "setBox",
   "setSize",
   "feedAudio",
+  "hit",
+  "tint",
   "start",
   "stop",
   "dispose",
@@ -134,6 +138,12 @@ export class VizCore {
   private size = { w: 0, h: 0 };
   private dpr = 1;
 
+  /** A hit from outside the music, falling away as a beat does, and the ripple it is still to drop. */
+  private struck = 0;
+  private struckDrop = 0;
+  private tintPal: RGB[] | null = null;
+  private tintUntil = 0;
+
   private prevBeat = 0;
   private drops: { born: number; angle: number; dist: number; strength: number }[] = [];
   private ripples = new Float32Array(RIPPLE_SLOTS * 4);
@@ -206,6 +216,20 @@ export class VizCore {
     this.audio.feed(packed);
   }
 
+  /** Makes the scene jump as a beat does, with a ripple of its own: a lyric slammed in. Not kept for later. */
+  hit(strength: number) {
+    if (!this.running || this.hidden || this.mode === "none") return;
+    this.struck = Math.max(this.struck, Math.min(1, strength));
+    this.struckDrop = this.struck;
+  }
+
+  /** Turns the scene these colours for `seconds`, then lets it melt back to its own. */
+  tint(pal: RGB[], seconds: number) {
+    if (!this.running || this.hidden || this.mode === "none") return;
+    this.tintPal = pal;
+    this.tintUntil = this.time + seconds;
+  }
+
   setGlCanvas(canvas: AnyCanvas) {
     this.gl.dispose();
     this.gl = new GLRenderer<AnyCanvas>(canvas);
@@ -242,8 +266,9 @@ export class VizCore {
 
   /** Cross-fade toward the target palette so track changes melt, not snap. */
   private stepPalette(dt: number) {
-    const target = this.usePalette && this.artPal ? this.artPal : this.accentPal;
-    const k = 1 - Math.exp(-dt * 2.5);
+    if (this.time >= this.tintUntil) this.tintPal = null;
+    const target = this.tintPal ?? (this.usePalette && this.artPal ? this.artPal : this.accentPal);
+    const k = 1 - Math.exp(-dt * (this.tintPal ? 6 : 2.5));
     for (let i = 0; i < this.pal.length; i++) {
       const t = target[i % target.length];
       const c = this.pal[i];
@@ -266,6 +291,8 @@ export class VizCore {
     const dt = Math.min(0.05, elapsed / 1000); // clamp after stalls
     this.time += dt;
     const frame = this.audio.analyze(dt, this.playing);
+    frame.beat = Math.max(frame.beat, this.struck);
+    this.struck = Math.max(0, this.struck - dt * 3.6);
     this.flow += dt * (0.4 + frame.energy * 1.1 + frame.beat * 0.8);
     this.trackRipples(frame);
     this.stepPalette(dt);
@@ -341,7 +368,7 @@ export class VizCore {
    */
   private trackRipples(frame: AudioFrame) {
     // beat jumps to 1 on an onset and decays after, so a jump marks a new one.
-    const onset = frame.beat > this.prevBeat + 0.3;
+    const onset = frame.beat > this.prevBeat + 0.3 || this.struckDrop > 0;
     // Beats only come from bass onsets, so an intro or breakdown with no low
     // end would leave the pond still. After a pause a softer drop falls anyway.
     const last = this.drops.length ? this.drops[this.drops.length - 1].born : -Infinity;
@@ -350,8 +377,9 @@ export class VizCore {
         born: this.time,
         angle: Math.random() * Math.PI * 2,
         dist: 0.9 + Math.random() * 0.5,
-        strength: onset ? Math.min(1.3, 0.45 + frame.bass * 0.9) : 0.3 + frame.energy * 0.6,
+        strength: onset ? Math.min(1.3, Math.max(0.45 + frame.bass * 0.9, this.struckDrop * 1.3)) : 0.3 + frame.energy * 0.6,
       });
+      this.struckDrop = 0;
       if (this.drops.length > RIPPLE_SLOTS) this.drops.shift();
     }
     this.prevBeat = frame.beat;

@@ -81,8 +81,8 @@ function OverviewTab() {
           <Endpoint method="GET" path="/versions/" description="All song-version rows (bulk mode via ?all=true)" />
           <Endpoint method="GET" path="/versions/{song_id}/" description="Version rows for one song, if linked" />
           <Endpoint method="GET" path="/versions/{song_id}/{id}/" description="A single version row by its own ID" />
-          <Endpoint method="POST" path="/versions/" description="Link a song into a version group (editor+)" />
-          <Endpoint method="PATCH" path="/versions/{song_id}/" description="Update a song's version label/title/group (editor+)" />
+          <Endpoint method="POST" path="/versions/{song_id}/" description="Link a song into a version group (trusted)" />
+          <Endpoint method="PATCH" path="/versions/{song_id}/{id}/" description="Update a song's version label/title/group (trusted)" />
           <Endpoint method="POST" path="/playlists/share/" description="Create a public shared playlist link" />
           <Endpoint method="GET" path="/playlists/shared/{share_id}/" description="Fetch a shared playlist by ID" />
           <Endpoint method="POST" path="/plays/" description="Record a play event (no auth required)" />
@@ -517,6 +517,7 @@ function FilesTab() {
             [<Code>channel</Code>, 'No', 'Comp channel slug. Defaults to the primary channel'],
           ]}
         />
+        <p className="text-sm text-text-secondary">Approved community covers carry <Code>submitted_by</Code>, the submitter's display name, here and in <Code>/files/browse/</Code> items.</p>
       </Section>
 
       <Section title="Audio Tags (POST /files/tags/)" defaultOpen={false}>
@@ -1716,6 +1717,22 @@ POST /accounts/account/password/
           The token is released exactly once: the request flips to consumed on the first approved poll, so a replay gets{' '}
           <Code>expired</Code>. Requests live for 2 minutes from creation.
         </p>
+      </Section>
+
+      <Section title="App Login (sign the desktop app in from the website)" defaultOpen={false}>
+        <p className="text-xs text-text-muted">
+          The website is already signed in, so it vouches for the desktop app, which gets a session of its own.
+          The app opens the website with a challenge: the SHA-256 of a random <Code>verifier</Code>, in base64url
+          without padding. Once the user agrees, the website gets a one-time code for it and sends that to the
+          app&apos;s loopback server. A code works once, lasts 2 minutes and is no use without the verifier.
+        </p>
+        <Table
+          headers={['Method', 'Path', 'Auth', 'Description']}
+          rows={[
+            ['POST', '/accounts/account/app-login/', 'token', <><Code>{'{ challenge }'}</Code> to <Code>{'{ code, expires_in }'}</Code></>],
+            ['POST', '/accounts/auth/app-login/', 'none', <><Code>{'{ code, verifier }'}</Code> to <Code>{'{ token, user }'}</Code></>],
+          ]}
+        />
       </Section>
 
       <Section title="Passkeys" defaultOpen={false}>
@@ -3383,13 +3400,12 @@ function VersionsTab() {
 ]`}</Pre>
       </Section>
 
-      <Section title="Create a Row (POST /versions/, editor+)">
-        <Pre>{`POST /versions/
+      <Section title="Create a Row (POST /versions/{song_id}/, trusted)">
+        <Pre>{`POST /versions/94112/
 Authorization: Token <token>
 Content-Type: application/json
 
 {
-  "song_id": 94112,
   "group_id": 94086,
   "version": "v2",
   "title": "She's The One"
@@ -3401,8 +3417,8 @@ Content-Type: application/json
         </p>
       </Section>
 
-      <Section title="Update a Row (PATCH /versions/{song_id}/, editor+)">
-        <Pre>{`PATCH /versions/{song_id}/
+      <Section title="Update a Row (PATCH /versions/{song_id}/{id}/, trusted)">
+        <Pre>{`PATCH /versions/{song_id}/{id}/
 Authorization: Token <token>
 Content-Type: application/json
 
@@ -4217,11 +4233,10 @@ function ChatTab() {
         />
         <p className="text-xs text-text-muted mt-2"><Code>server_role</Code> is <Code>admin</Code> or <Code>member</Code> (owner can&apos;t be assigned). <Code>allowed_members</Code> only applies when <Code>is_private</Code> is true.</p>
         <p className="text-xs text-text-muted mt-2">
-          <Code>Channel.is_private</Code>/<Code>allowed_members</Code> still exist and are returned, but no
-          longer gate access — that&apos;s driven entirely by permissions + channel overrides now (see below).
-          Migrate any private-channel UI to overrides: deny <Code>view_channels</Code> on the{' '}
-          <Code>@everyone</Code> role override for that channel, then allow it on the roles/members who
-          should see it.
+          A channel with <Code>is_private</Code> is visible only to the people in <Code>allowed_members</Code>{' '}
+          (user ids), anyone an override for one of their roles or for them lets in, server administrators, the
+          owner and platform administrators. Everyone else gets a <Code>404</Code>. <Code>PATCH</Code> replaces{' '}
+          <Code>allowed_members</Code> as a whole, so send back the list you got plus your change.
         </p>
         <p className="text-xs text-text-muted font-semibold mt-3">Server object, new fields:</p>
         <Table
@@ -4385,9 +4400,9 @@ function ChatTab() {
 
       <Section title="Channel Permission Overrides">
         <p className="text-sm text-text-secondary">
-          Overrides let a channel grant or revoke specific permissions for a role or a single member. This
-          replaces the old <Code>is_private</Code>/<Code>allowed_members</Code> mechanism as the source of
-          truth for channel access.
+          Overrides let a channel grant or revoke specific permissions for a role or a single member. They work
+          together with <Code>is_private</Code>/<Code>allowed_members</Code>: a private channel is closed to
+          anyone it isn&apos;t shared with, whatever <Code>@everyone</Code> may do.
         </p>
         <p className="text-xs text-text-muted font-semibold mt-3">Override shape:</p>
         <Pre>{`{
@@ -4429,7 +4444,12 @@ function ChatTab() {
    b. Apply @everyone channel override:  perms = (perms & ~deny) | allow
    c. Apply combined role overrides:      perms = (perms & ~deny) | allow
    d. Apply member channel override:      perms = (perms & ~deny) | allow
-6. If perms has administrator -> ALL permissions.`}</Pre>
+6. If perms has administrator -> ALL permissions.
+7. If the channel is private:
+   a. on allowed_members, and their own override doesn't deny view_channels
+                                         -> perms | view_channels
+   b. a role or member override (not @everyone's) allows view_channels -> perms
+   c. otherwise                          -> no permissions`}</Pre>
         <p className="text-xs text-text-muted">
           Member overrides beat role overrides; role overrides beat the base. <Code>my_permissions</Code> on
           the server object is the result of steps 1-4 (server-level, no channel).
@@ -5655,18 +5675,19 @@ Node -> Browser:  { "t": "done", "size": 8432100 }`}</Pre>
           <p className="text-sm text-text-secondary leading-relaxed">Every library file has a BLAKE2b-256 (32-byte digest) hash in the master list. After <Code>{"done"}</Code>, hash the assembled Blob and compare with <Code>{"expected_hash"}</Code>. A mismatch means corrupted or tampered data: report it, then move on.</p>
           <p className="text-sm font-medium text-text-primary mt-2"><Code>{"POST /cdn/report-violation/"}</Code></p>
           <Pre>{`{ "node_id": "550e8400-…", "filepath": "path/to/file.mp3", "reported_hash": "deadbeef…" }`}</Pre>
-          <p className="text-sm text-text-secondary leading-relaxed"><Code>{"reported_hash"}</Code> is optional.</p>
+          <p className="text-sm text-text-secondary leading-relaxed"><Code>{"reported_hash"}</Code> is required: the 64 hex characters you computed. Send <Code>{"Authorization: Token <key>"}</Code> when the user is signed in, or the report won&apos;t count.</p>
           <Table
             headers={["Status", "Body"]}
             rows={[
               ["400", <><Code>{"{ \"error\": \"node_id and filepath required\" }"}</Code></>],
               ["404", <><Code>{"{ \"error\": \"node not found\" }"}</Code></>],
               ["200", <><Code>{"{ \"accepted\": false, \"reason\": \"hash matches master\" }"}</Code> when <Code>{"reported_hash"}</Code> equals the master hash</>],
-              ["200", <><Code>{"{ \"accepted\": true, \"node_active\": <bool> }"}</Code></>],
+              ["200", <><Code>{"{ \"accepted\": false, \"reason\": \"reported_hash required\" }"}</Code> or <Code>{"\"file has no master hash\""}</Code></>],
+              ["200", <><Code>{"{ \"accepted\": true, \"counted\": <bool>, \"node_active\": <bool> }"}</Code></>],
             ]}
           />
-          <p className="text-sm text-text-secondary leading-relaxed">An accepted report records a violation, subtracts <strong className="text-text-primary">25</strong> from the node&apos;s <Code>{"trust_score"}</Code> and adds 1 to <Code>{"hash_violations"}</Code>. At <Code>{"trust_score <= 0"}</Code> or <Code>{"hash_violations >= 5"}</Code> the node is set <Code>{"is_approved=false, is_active=false"}</Code> and disappears from resolution until an admin restores it.</p>
-          <p className="text-sm text-text-secondary leading-relaxed">Caveats: <Code>{"node_active"}</Code> in the response is read before the deactivation is applied, so it can say <Code>{"true"}</Code> for the report that just disabled the node. Re-fetch the node if you need the truth. Reports are accepted even if the file has no master entry or <Code>{"reported_hash"}</Code> is omitted, and are not throttled or tied to a completed session, so only send them on a real hash mismatch, never on a timeout, stall or failed handshake.</p>
+          <p className="text-sm text-text-secondary leading-relaxed">Every accepted report is recorded. One that counts also subtracts <strong className="text-text-primary">25</strong> from the node&apos;s <Code>{"trust_score"}</Code> and adds 1 to <Code>{"hash_violations"}</Code>. At <Code>{"trust_score <= 0"}</Code> or <Code>{"hash_violations >= 5"}</Code> the node is set <Code>{"is_approved=false, is_active=false"}</Code> and disappears from resolution until an admin restores it.</p>
+          <p className="text-sm text-text-secondary leading-relaxed">A report counts only when it comes from a signed-in account, and each account and each address counts once per node per 24 hours. Send one only on a real hash mismatch, never on a timeout, stall or failed handshake.</p>
         </div>
       </Section>
 
@@ -5970,7 +5991,7 @@ function CoverArtTab() {
           <p className="text-sm text-text-secondary leading-relaxed">
             Anyone with an account can send in cover art for a song. A manager or administrator reviews it, and
             approving it adds the image to Files in the <Code>community</Code> channel at{' '}
-            <Code>{'Cover Arts/Community-Made/<uuid>/<song name>.png'}</Code>.{' '}
+            <Code>{'Cover Arts/Community-Made/<era>/<song>/<song>.png'}</Code>.{' '}
             <strong className="text-text-primary">Approving never changes the song</strong>: its{' '}
             <Code>image_url</Code> stays as it is, and only staff editing the song can change it.
           </p>
@@ -6073,7 +6094,7 @@ notes=Artwork from the official SoundCloud upload   (optional)`}</Pre>
               [<Code>song_image_url</Code>, <>What the song shows right now, to compare against. <Code>null</Code> once the song is deleted</>],
               [<Code>status</Code>, <><Code>pending</Code>, <Code>approved</Code>, <Code>rejected</Code> or <Code>reversed</Code></>],
               [<Code>comp_channel</Code>, <>Set on approval: the channel the cover was filed in, <Code>community</Code></>],
-              [<Code>comp_path</Code>, <>Set on approval: where the cover is in that channel, e.g. <Code>{'Cover Arts/Community-Made/3f2a.../Lucid Dreams.png'}</Code>. Its file URLs need <Code>{'&channel=community'}</Code></>],
+              [<Code>comp_path</Code>, <>Set on approval: where the cover is in that channel, e.g. <Code>{'Cover Arts/Community-Made/Goodbye & Good Riddance/Lucid Dreams/Lucid Dreams.png'}</Code>. Its file URLs need <Code>{'&channel=community'}</Code></>],
               [<Code>comp_proposal_id</Code>, "Set on approval: the comp upload proposal that put it there, so it shows in the file's history"],
               [<Code>submitter_username</Code>, <>Discord name when linked, like proposals. <Code>null</Code> once the account is deleted</>],
               [<Code>submitter_is_editor</Code>, <><Code>true</Code> when the sender is an editor or admin, globally or through an editor membership on any channel</>],
@@ -6128,7 +6149,8 @@ Content-Type: application/json
           <ul className="list-disc pl-5 space-y-1 text-sm text-text-secondary leading-relaxed">
             <li>
               <strong className="text-text-primary">approve</strong> files the image in the <Code>community</Code>{' '}
-              channel at <Code>{'Cover Arts/Community-Made/<uuid>/<song name>.png'}</Code>, always as a PNG (a JPEG or
+              channel at <Code>{'Cover Arts/Community-Made/<era>/<song>/<song>.png'}</Code> (a later cover of the same song
+              gets <Code>{' (2)'}</Code>), always as a PNG (a JPEG or
               WebP is converted). It is an upload comp proposal, created already approved and credited to the
               submitter, so it gets a revision, a commit and a CDN manifest entry like any other upload. The song is
               not touched and the image becomes public. If the upload fails, or the server has no active{' '}
@@ -6185,12 +6207,14 @@ Content-Type: application/json
         </div>
       </Section>
 
-      <Section title="Community Edits (remixes and stem edits)">
+      <Section title="Community Edits (remixes, session edits and stem edits)">
         <div className="space-y-3">
           <p className="text-sm text-text-secondary leading-relaxed">
-            Anyone with an account can send in a remix or stem edit. A manager or administrator reviews it, and
+            Anyone with an account can send in a remix, session edit or stem edit. A manager or administrator reviews it, and
             approving it files it in the <Code>community</Code> channel at{' '}
-            <Code>{'Remixes & Edits/Community-Made/<uuid>/<title>.<ext>'}</Code>. Before an upload is stored it is
+            <Code>{'<Type>/<Era>/<title> by <name>.<ext>'}</Code> (type folders <Code>Remixes</Code>, <Code>Session Edits</Code>,
+            <Code>Stem Edits</Code>, <Code>Other Edits</Code>; the era of the song it was made from, else <Code>Unknown Era</Code>).
+            Before an upload is stored it is
             compared with the audio already here, and one that is too similar gets a 409 naming what it matched.
           </p>
           <Table
@@ -6218,7 +6242,7 @@ notes=Made from the session stems   (optional)`}</Pre>
             rows={[
               [<Code>file</Code>, 'MP3, M4A, FLAC, WAV, Ogg, Opus or AIFF, at most 95 MB, 10 seconds to 20 minutes. The container has to match the extension. Stored as sent, not re-encoded'],
               [<Code>title</Code>, 'Required, at most 200 characters'],
-              [<Code>kind</Code>, <><Code>remix</Code> (default), <Code>stem_edit</Code> or <Code>other</Code></>],
+              [<Code>kind</Code>, <><Code>remix</Code> (default), <Code>session_edit</Code> (the song made longer from its own session), <Code>stem_edit</Code> (a new song from the stems of one or more sessions) or <Code>other</Code></>],
               [<Code>song</Code>, <>Optional internal song id it was made from (<Code>song.id</Code>, not <Code>public_id</Code>)</>],
               [<Code>notes</Code>, 'Optional, at most 1000 characters'],
             ]}

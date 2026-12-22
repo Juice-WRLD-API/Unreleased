@@ -9,6 +9,7 @@ export const ALL_SONG_FIELDS = [
   'file_names', 'instrumentals', 'instrumental_names', 'preview_date', 'release_date',
   'dates', 'session_titles', 'session_tracking', 'lyrics', 'synced_lyrics',
   'album', 'date_leaked', 'leak_type',
+  'version_label', 'version_group_title', 'version_link_songs',
 ]
 
 export type ProposalSort = 'date' | 'user' | 'votes'

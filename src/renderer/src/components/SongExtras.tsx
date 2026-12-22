@@ -12,6 +12,7 @@ import {
 } from '../lib/songExtrasApi'
 import { showAppToast } from '../lib/appToast'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
+import { UserName } from './queueMenus'
 
 // The song page extras (docs/33-song-page-extras.md): how many people are on
 // the song right now, what its listeners also play, what was recorded the same
@@ -136,7 +137,7 @@ function RelatedCard({ song, onPick }: { song: JWApiSong; onPick: () => void }):
       title={playable ? `Play ${song.name}` : `${song.name} (no audio)`}
       className="group w-28 shrink-0 text-left"
     >
-      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-surface-overlay">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-[var(--fill)]">
         <AlbumArtThumbnail track={track} fill res={256} className="h-full w-full" />
         {playable && (
           <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-0 transition-opacity group-hover:opacity-100">
@@ -238,7 +239,8 @@ function LinkRow({ link, canReview, onReview, onRemove }: {
           {link.status === 'pending' && <span className="text-amber-400">{link.mine ? 'Waiting for review' : 'Pending'}{stats || link.submitted_by ? ' · ' : ''}</span>}
           {link.status === 'rejected' && <span className="text-red-400">Not added{link.review_notes ? `: ${link.review_notes}` : ''}{stats ? ' · ' : ''}</span>}
           {stats || (link.status === 'approved' ? PLATFORM_LABELS[link.platform] : '')}
-          {canReview && link.status === 'pending' && link.submitted_by?.username ? `from ${link.submitted_by.username}` : ''}
+          {canReview && link.status === 'pending' && link.submitted_by?.username
+            ? <>from <UserName id={link.submitted_by.id} name={link.submitted_by.username} /></> : ''}
         </p>
       </a>
       {canReview && link.status === 'pending' && (

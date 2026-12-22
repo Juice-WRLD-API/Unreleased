@@ -336,7 +336,7 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
   const [open, setOpen] = useState<Set<number>>(new Set())
-  const [replyTo, setReplyTo] = useState<{ threadId: number; mention: string } | null>(null)
+  const [replyTo, setReplyTo] = useState<{ threadId: number; answering: number; mention: string } | null>(null)
   const [highlight, setHighlight] = useState<number | null>(null)
   // The composer's time: taken from the playhead when the box gets focus.
   const [stampMs, setStampMs] = useState<number | null>(null)
@@ -450,7 +450,9 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
 
   // Optimistic post: the comment shows at once, greyed, and is swapped for the
   // server's copy. A failure takes it back out and returns the text.
-  const post = async (text: string, parentId: number | null): Promise<boolean> => {
+  // `answering` is the comment replied to, which the server notifies; the reply
+  // itself always lands in the thread (`parentId`).
+  const post = async (text: string, parentId: number | null, answering = parentId): Promise<boolean> => {
     if (!me) return false
     const positionMs = parentId ? null : stamp
     const temp: SongComment = {
@@ -469,7 +471,7 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
     }
     setTotal((n) => n + 1)
     try {
-      const saved = await postSongComment(songId, text, parentId, positionMs)
+      const saved = await postSongComment(songId, text, answering, positionMs)
       setThreads((prev) => mapComments(prev, temp.id, () => saved))
       if (!parentId) { setStampMs(null); setStampOff(false) }
       refreshCommentSummary(songId)
@@ -546,7 +548,7 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
     const threadId = c.parent_id ?? c.id
     // Replying to a reply starts with their name, since the thread is flat.
     const mention = c.parent_id && c.author && c.author.id !== account?.id ? `@${c.author.display_name} ` : ''
-    setReplyTo({ threadId, mention })
+    setReplyTo({ threadId, answering: c.id, mention })
     setOpen((prev) => new Set(prev).add(threadId))
   }
 
@@ -679,7 +681,7 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
                     {replyTo?.threadId === t.id && signedIn && (
                       <div className="pb-2">
                         <Composer
-                          key={`${t.id}:${replyTo.mention}`}
+                          key={`${replyTo.answering}:${replyTo.mention}`}
                           compact
                           autoFocus
                           initial={replyTo.mention}
@@ -687,10 +689,11 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
                           busyLabel="Reply"
                           onCancel={() => setReplyTo(null)}
                           onSubmit={async (text) => {
+                            const { answering } = replyTo
                             setReplyTo(null)
-                            const ok = await post(text, t.id)
+                            const ok = await post(text, t.id, answering)
                             // Bring the text back so a failed reply isn't lost.
-                            if (!ok) setReplyTo({ threadId: t.id, mention: text })
+                            if (!ok) setReplyTo({ threadId: t.id, answering, mention: text })
                             return ok
                           }}
                         />

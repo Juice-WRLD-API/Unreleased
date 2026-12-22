@@ -41,6 +41,7 @@ import EraCoversSection from './EraCoversSection'
 import ThemedSelect from './ThemedSelect'
 import ThemedColorPicker from './ThemedColorPicker'
 import { Row, Toggle, SettingsGroup, SettingsLink, SettingsTitle } from './SettingsRow'
+import { LOW_END_DEVICE, effectsReduced } from '../lib/reduceEffects'
 import DesktopSettings from './DesktopSettings'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { MotionDisclosure } from './MotionDisclosure'
@@ -107,6 +108,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too', page: 'security' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code', page: 'security' },
   { tab: 'account', label: 'Passkeys', sub: 'Sign in with your face, fingerprint, PIN, a security key or your phone', page: 'security' },
+  { tab: 'account', label: 'Delete account', sub: 'Delete your account and everything on it for good', page: 'security' },
   { tab: 'account', label: 'Chat online status and read receipts', page: 'chat' },
   { tab: 'account', label: 'My cover art', sub: 'Cover art you submitted', page: 'uploads' },
   { tab: 'account', label: 'Artist folder', sub: 'Upload covers to your own folder, or apply to be an artist', page: 'uploads' },
@@ -118,8 +120,9 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   // Appearance
   { tab: 'appearance', label: 'Skin', sub: 'Custom skin colors and presets' },
   { tab: 'appearance', label: 'Accent color' },
-  { tab: 'appearance', label: 'App gradients', sub: 'Accent-tinted gradients behind the app and sidebar' },
+  { tab: 'appearance', label: 'App gradients', sub: 'Accent and cover colors washed behind the app and sidebar' },
   { tab: 'appearance', label: 'Control gradients', sub: 'Accent-tinted gradients on the player bar, toggle groups, search bars, badges, and menus' },
+  { tab: 'appearance', label: 'Reduce effects', sub: 'Fewer blurs and animated backgrounds, for slow or laggy computers. Better performance on low-end machines' },
   { tab: 'appearance', label: 'Glass refraction', sub: 'The player bar and pill nav bend what passes under their edges, like real glass' },
   { tab: 'lyrics', label: 'Theme background in WRLD', sub: "Use the app's theme behind the WRLD tab instead of the playing song's cover" },
   { tab: 'lyrics', label: 'Old WRLD style', sub: "WRLD's own player and lyrics instead of the widgets" },
@@ -512,13 +515,14 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     gradientsEnabled, setGradientsEnabled,
     surfaceGradientsEnabled, setSurfaceGradientsEnabled,
     glassRefraction, setGlassRefraction,
+    reduceEffects, setReduceEffects,
     wrldThemeBackground, setWrldThemeBackground,
     playlistHeroEnabledDark, playlistHeroEnabledLight, setPlaylistHeroEnabled,
     refreshPlaylists, fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings, ratePrompts, setRatePrompts,
     autoReportErrors, setAutoReportErrors,
     embedSongInfoOnDownload, setEmbedSongInfoOnDownload,
     uploads,
-  } = useStorePick('navStyle', 'setNavStyle', 'setShowSettings', 'setActiveView', 'account', 'logoutAccount', 'setShowUserAuth', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'flatNav', 'setFlatNav', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'resetSideNav', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload', 'uploads')
+  } = useStorePick('navStyle', 'setNavStyle', 'setShowSettings', 'setActiveView', 'account', 'logoutAccount', 'setShowUserAuth', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'flatNav', 'setFlatNav', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'resetSideNav', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'reduceEffects', 'setReduceEffects', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload', 'uploads')
   const wrldWidgets = useVizStore(s => s.wrldWidgets)
   const setWrldWidgets = useVizStore(s => s.setWrldWidgets)
   const wrldFm = useVizStore(s => s.wrldFm)
@@ -1163,10 +1167,38 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                 </SettingsGroup>
                 <SettingsGroup title="Effects">
                   <Row
+                    icon={Zap}
+                    iconColor="#f59e0b"
+                    label="Reduce effects"
+                    sub={reduceEffects === 'auto'
+                      ? (LOW_END_DEVICE ? 'On: this computer looks low-end. No blurs, glass bending or moving backdrop' : 'Off: this computer can handle the blurs and moving backdrop')
+                      : 'No blurs, glass bending or moving backdrop behind pages, for slower computers'}
+                  >
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {([
+                        { id: 'auto' as const, label: 'Auto' },
+                        { id: 'on' as const, label: 'On' },
+                        { id: 'off' as const, label: 'Off' },
+                      ]).map(({ id, label }) => (
+                        <button
+                          key={id}
+                          onClick={() => setReduceEffects(id)}
+                          className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                            reduceEffects === id
+                              ? 'bg-accent/15 text-accent border-[var(--accent)]'
+                              : 'text-text-secondary border-transparent bg-[var(--fill)] hover:text-text-primary hover:bg-[var(--fill-strong)]'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </Row>
+                  <Row
                     icon={Waves}
                     iconColor="#8b5cf6"
                     label="App gradients"
-                    sub="Accent-tinted gradients behind the app and sidebar"
+                    sub="Accent and cover colors washed behind the app and sidebar"
                   >
                     <Toggle on={gradientsEnabled} onClick={() => setGradientsEnabled(!gradientsEnabled)} />
                   </Row>
@@ -1185,7 +1217,12 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       label="Glass refraction"
                       sub="The player bar and pill nav bend what passes under their edges, like real glass"
                     >
-                      <Toggle on={glassRefraction} onClick={() => setGlassRefraction(!glassRefraction)} />
+                      <Toggle
+                        on={glassRefraction && !effectsReduced(reduceEffects)}
+                        locked={effectsReduced(reduceEffects)}
+                        lockedReason="Off while effects are reduced"
+                        onClick={() => setGlassRefraction(!glassRefraction)}
+                      />
                     </Row>
                   )}
                   <Row
@@ -1665,13 +1702,9 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="pl-[34px] space-y-1.5">
                         {([
-                          // Albums admin is administrator-only on the server; the
-                          // profile tab keys off the same helpers BottomNav routes
-                          // with, so the toggle can't end up pointing at a
+                          // The profile tab keys off the same helpers BottomNav
+                          // routes with, so the toggle can't end up pointing at a
                           // different view than the tab it's meant to hide.
-                          ...(account?.is_administrator
-                            ? [{ view: 'albums-admin' as ViewType, label: 'Albums', icon: <Disc size={18} /> }]
-                            : []),
                           { view: staffProfileView(account), label: staffProfileLabel(account), icon: <ShieldCheck size={18} /> },
                         ]).map((item) => {
                           const shown = navVisibility[item.view] ?? true

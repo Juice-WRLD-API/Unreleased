@@ -90,16 +90,6 @@ export interface CommentSummary {
   timed: TimedComment[]
 }
 
-/** The `song_comment.reply` frame on the notifications socket. */
-export interface CommentReplyFrame {
-  song_id: number
-  song_name: string
-  comment_id: number
-  parent_id: number
-  by: string
-  text: string
-}
-
 const songCommentsUrl = (songId: number): string => `${LIBRARY_BASE}/songs/${songId}/comments/`
 const commentUrl = (id: number): string => `${LIBRARY_BASE}/comments/${id}/`
 
@@ -139,7 +129,8 @@ export function getCommentSummary(songId: number, signal?: AbortSignal): Promise
   return authedRequest<CommentSummary>(`${songCommentsUrl(songId)}summary/`, { signal }, null)
 }
 
-/** `positionMs` pins a top-level comment to a moment in the song. */
+/** `parentId` is the comment being answered. A reply's id joins its thread
+ *  and notifies that reply's author. `positionMs` pins a top-level comment to a moment in the song. */
 export function postSongComment(songId: number, body: string, parentId?: number | null, positionMs?: number | null): Promise<SongComment> {
   const payload: Record<string, unknown> = { body }
   if (parentId) payload.parent_id = parentId

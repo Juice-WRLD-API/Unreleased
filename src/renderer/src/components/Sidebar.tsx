@@ -1,5 +1,5 @@
 ﻿import React, { useState, useEffect, useRef } from 'react'
-import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare, Compass } from 'lucide-react'
+import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare, Compass, LogOut, Shield, User } from 'lucide-react'
 import logo from '../assets/logo.png'
 import { useStore, useStorePick } from '../store/useStore'
 import { ViewType } from '../types'
@@ -11,11 +11,13 @@ import type { PlaylistContextMenuState } from './PlaylistContextMenu'
 import { lazyOverlay } from '../lib/lazyView'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import NavPillGrip from './NavPillGrip'
-import { accountDisplayName, initial } from '../lib/format'
+import { accountDisplayName, errorMessage, initial } from '../lib/format'
+import { showAppToast } from '../lib/appToast'
 import { useSlidingIndicator } from '../hooks/useSlidingIndicator'
 import { MotionDisclosure } from './MotionDisclosure'
 import { useLiquidLens } from '../hooks/useLiquidLens'
 import { useRadioChatStore } from '../store/radioChatStore'
+import { reducedMotion } from '../lib/dashboardSwap'
 
 const NAV_LENS = { bezel: 16, strength: 12, coreBlur: 14 }
 import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
@@ -24,6 +26,9 @@ import { useUnreadNotificationCount } from '../hooks/useNotificationHistory'
 const PlaylistContextMenu = lazyOverlay(() => import('./PlaylistContextMenu'))
 
 const LS_COLLAPSED = 'sidebar:collapsed'
+// Collapse/expand: contents fade out, then the width moves, then they fade back.
+const SIDEBAR_FADE_MS = 100
+const SIDEBAR_WIDTH_MS = 220
 const LS_PLAYLISTS_EXPANDED = 'sidebar:playlistsExpanded'
 const LS_GROUPS_OPEN = 'sidebar:groupsOpen'
 
@@ -65,24 +70,28 @@ export default function Sidebar(): JSX.Element {
   const [collapsed, setCollapsed] = useState<boolean>(
     () => localStorage.getItem(LS_COLLAPSED) === 'true'
   )
-  // showExpanded trails collapsed: hides immediately on collapse, appears
-  // after ~120ms on expand so content doesn't pop in before the sidebar widens.
-  const [showExpanded, setShowExpanded] = useState<boolean>(!collapsed)
-
-  useEffect(() => {
-    if (collapsed) {
-      setShowExpanded(false)
-    } else {
-      const t = setTimeout(() => setShowExpanded(true), 120)
-      return () => clearTimeout(t)
-    }
-  }, [collapsed])
+  // Collapsing changes the whole list at once (groups fold out into icons,
+  // rules appear, the logo goes, labels truncate as the width moves), so
+  // doing it in view looked cluttered. Instead the contents fade out, the
+  // switch and the width change happen while they're hidden, and the new
+  // layout fades in once the width has settled.
+  const [veiled, setVeiled] = useState(false)
+  const toggleTimers = useRef<number[]>([])
+  useEffect(() => () => toggleTimers.current.forEach((t) => window.clearTimeout(t)), [])
 
   const toggle = (): void => {
     const next = !collapsed
-    setCollapsed(next)
     localStorage.setItem(LS_COLLAPSED, String(next))
+    toggleTimers.current.forEach((t) => window.clearTimeout(t))
+    toggleTimers.current = []
+    if (reducedMotion()) { setVeiled(false); setCollapsed(next); return }
+    setVeiled(true)
+    toggleTimers.current.push(
+      window.setTimeout(() => setCollapsed(next), SIDEBAR_FADE_MS),
+      window.setTimeout(() => setVeiled(false), SIDEBAR_FADE_MS + SIDEBAR_WIDTH_MS),
+    )
   }
+  const veilCls = `transition-opacity ease-[cubic-bezier(0.4,0,0.2,1)] ${veiled ? 'opacity-0 duration-100' : 'opacity-100 duration-200'}`
 
   const [playlistsExpanded, setPlaylistsExpanded] = useState<boolean>(
     () => localStorage.getItem(LS_PLAYLISTS_EXPANDED) === 'true'
@@ -139,6 +148,36 @@ export default function Sidebar(): JSX.Element {
       zIndex={61}
       className="min-w-[170px]"
       items={[{ icon: EyeOff, label: `Hide "${navMenu.label}"`, onSelect: navMenu.hide }]}
+    />
+  )
+
+  // The avatar opens a small account menu: your public profile, My proposals
+  // and Log out. Right-click still copies the sign-in token.
+  const accountBtnRef = useRef<HTMLButtonElement>(null)
+  const [accountMenu, setAccountMenu] = useState<{ x: number; y: number; anchor: { top: number; bottom: number } } | null>(null)
+  const toggleAccountMenu = (e: React.MouseEvent<HTMLElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setAccountMenu((m) => (m ? null : { x: r.left, y: r.bottom + 6, anchor: { top: r.top, bottom: r.bottom } }))
+  }
+  const logOut = (): void => {
+    useStore.getState().logoutAccount().catch((err: unknown) => showAppToast(errorMessage(err, "Couldn't log out"), { tone: 'error' }))
+  }
+  const accountContextMenu = accountMenu && account && (
+    <ContextMenu
+      x={accountMenu.x}
+      y={accountMenu.y}
+      anchor={accountMenu.anchor}
+      ignoreRef={accountBtnRef}
+      onClose={() => setAccountMenu(null)}
+      zIndex={61}
+      className="min-w-[210px]"
+      title={accountDisplayName(account)}
+      items={[
+        { icon: User, label: 'Your profile', onSelect: openOwnPublicProfile },
+        { icon: Shield, label: 'My proposals', active: activeView === 'editor-profile', onSelect: openProfile },
+        'divider',
+        { icon: LogOut, label: 'Log out', onSelect: logOut },
+      ]}
     />
   )
 
@@ -262,7 +301,7 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" onClick={openOwnPublicProfile} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} className={rowCls}>
+          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} aria-haspopup="menu" aria-expanded={!!accountMenu} className={rowCls}>
             <span className={`${iconWrap} relative`}>
               {account.avatar
                 ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
@@ -338,7 +377,7 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" onClick={openOwnPublicProfile} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
+          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} aria-haspopup="menu" aria-expanded={!!accountMenu} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
             {account.avatar
               ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
               : <div className="w-6 h-6 rounded-full bg-accent/20 text-accent flex items-center justify-center text-[10px] font-semibold">{initial(accountDisplayName(account))}</div>}
@@ -390,7 +429,7 @@ export default function Sidebar(): JSX.Element {
   // `nested`: a page inside an open group, under the group's rule.
   const renderSideItem = (item: NavItemDef, nested = false): JSX.Element => {
     const { view, label, icon } = item
-    const playlistTree = view === 'playlists' && showExpanded && playlists.length > 0
+    const playlistTree = view === 'playlists' && !collapsed && playlists.length > 0
     return (
       <div key={view} onContextMenu={item.alwaysVisible ? undefined : openNavMenu(view, label)}>
         <div data-indicator-key={view} className={sideRowCls(activeTab === view)}>
@@ -561,6 +600,7 @@ export default function Sidebar(): JSX.Element {
         {controls.map((c) => renderControlIcon(c.id))}
         <div ref={navIndicatorRef} className="nav-indicator rounded-full bg-accent/20" aria-hidden />
         {navContextMenu}
+        {accountContextMenu}
         {exploreContextMenu}
       </aside>
     )
@@ -630,6 +670,7 @@ export default function Sidebar(): JSX.Element {
           </div>
         </div>
         {navContextMenu}
+        {accountContextMenu}
         {exploreContextMenu}
       </aside>
     )
@@ -641,14 +682,16 @@ export default function Sidebar(): JSX.Element {
       // stretched to the row's height rather than h-full so the margins fit.
       // The flat menu instead runs the full height, flush with the window
       // edge, with a hairline border toward the page.
-      className={`app-sidebar relative hidden md:flex flex-col shrink-0 ${flat ? `bg-sidebar border-[var(--border)] ${sidebarPosition === 'right' ? 'border-l' : 'border-r'}` : `glass-pane rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'}`} transition-[width] duration-200 ${collapsed ? 'w-16' : 'w-60'}`}
+      className={`app-sidebar relative hidden md:flex flex-col shrink-0 ${flat ? `bg-sidebar border-[var(--border)] ${sidebarPosition === 'right' ? 'border-l' : 'border-r'}` : `glass-pane rounded-2xl my-2 ${sidebarPosition === 'right' ? 'mr-2' : 'ml-2'}`} transition-[width] duration-[220ms] ease-[cubic-bezier(0.4,0,0.2,1)] ${collapsed ? 'w-16' : 'w-60'}`}
     >
-      {/* Logo - collapses to zero height when the sidebar is collapsed. The
-          open cap is in rem like its contents (11.75rem), so a larger app
-          text size doesn't clip the wordmark. */}
+      {/* Everything below fades out while the menu collapses or expands
+          (see toggle), so the layout switch happens out of sight. */}
+      <div className={`flex flex-col flex-1 min-h-0 ${veilCls}`}>
+      {/* Logo - gone when the sidebar is collapsed. The switch happens while
+          the contents are faded out, so it needs no animation of its own. */}
       <div
-        className="flex flex-col items-center gap-1 shrink-0 px-5 overflow-hidden transition-[max-height,opacity] duration-200 ease-in-out"
-        style={{ maxHeight: collapsed ? '0px' : '13rem', opacity: collapsed ? 0 : 1 }}
+        className="flex flex-col items-center gap-1 shrink-0 px-5 overflow-hidden"
+        style={{ maxHeight: collapsed ? '0px' : '13rem' }}
       >
         <div className="pt-5 pb-4 flex flex-col items-center gap-1">
           <img src={logo} alt="unreleased" className="object-contain h-32 w-auto" />
@@ -713,11 +756,13 @@ export default function Sidebar(): JSX.Element {
           <span aria-hidden={collapsed} className={`truncate transition-opacity duration-200 ${collapsed ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>Collapse</span>
         </button>
       </div>
+      </div>
 
       {playlistMenu && (
         <PlaylistContextMenu state={playlistMenu} onClose={() => setPlaylistMenu(null)} />
       )}
       {navContextMenu}
+      {accountContextMenu}
     </aside>
   )
 }

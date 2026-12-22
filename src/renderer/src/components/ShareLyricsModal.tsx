@@ -5,12 +5,15 @@ import { toBlob, toPng } from 'html-to-image'
 import { X, Download, Share2, Copy, Loader2, Music2, ImagePlus, ChevronDown, Check, MessagesSquare } from 'lucide-react'
 import ThemedColorPicker from './ThemedColorPicker'
 import { ModalOverlay } from './Modal'
-import { parseLrc, isLrcFormat, getCurrentLineIndex, splitColorWords } from '../lib/lyrics'
+import { parseLrc, isLrcFormat, getCurrentLineIndex, lyricRuns } from '../lib/lyrics'
+import { paintLine, type ColorSpan } from '../lib/lyricColors'
+import { useNoteColors } from '../hooks/useSongAnnotations'
 import { fetchImageDataUrl } from '../lib/coverImage'
 import { getAudioCurrentTime } from './Player'
 import { useStore } from '../store/useStore'
 import { hasChatAccess } from '../lib/chatAccess'
 import { lazyOverlay } from '../lib/lazyView'
+import { lyricLinesOf } from '../lib/annotationAnchors'
 import { allFonts, getFont } from '../lib/fonts'
 import logo from '../assets/logo.png'
 
@@ -26,6 +29,11 @@ interface Props {
   /** Plain or LRC-format lyrics text - callers already have this computed
    *  (from the current track, or a 999 FM matched song) as a single blob. */
   rawLyrics: string | null
+  /** A line to start from (its index in lyricLinesOf(rawLyrics), as the
+   *  lyric line menu gives it); without one, the lines being sung. */
+  startLine?: number | null
+  /** The catalogue song, for its lyric notes' colors; none for files. */
+  songId?: number | null
   onClose: () => void
 }
 
@@ -62,10 +70,20 @@ const TEXT_COLOR_VALUE: Record<TextColor, string> = {
 }
 const JUSTIFY_FOR_POS: Record<TextPos, string> = { top: 'flex-start', center: 'center', bottom: 'flex-end' }
 
-function shareableLines(rawLyrics: string | null): string[] {
+/** The lines that can be shared, each with its colored stretches (from the song's lyric notes, by line index). */
+function shareableLines(rawLyrics: string | null, byLine: ReadonlyMap<number, ColorSpan[]> | null): { text: string; colors?: ColorSpan[] }[] {
   if (!rawLyrics) return []
-  if (isLrcFormat(rawLyrics)) return parseLrc(rawLyrics).map(l => l.text).filter(Boolean)
-  return rawLyrics.split(/\r?\n/).map(l => l.trim()).filter(Boolean)
+  if (isLrcFormat(rawLyrics)) {
+    return parseLrc(rawLyrics).map((l, i) => paintLine(l, byLine?.get(i))).filter(l => l.text).map(l => ({ text: l.text, colors: l.colors }))
+  }
+  return rawLyrics.split(/\r?\n/).map((text, i) => {
+    const lead = text.length - text.trimStart().length
+    const trimmed = text.trim()
+    const spans = (byLine?.get(i) ?? [])
+      .map(s => ({ ...s, from: Math.max(0, s.from - lead), to: Math.min(trimmed.length, s.to - lead) }))
+      .filter(s => s.to > s.from)
+    return spans.length ? { text: trimmed, colors: spans } : { text: trimmed }
+  }).filter(l => l.text)
 }
 
 function baseFontSize(lineCount: number): number {
@@ -149,8 +167,11 @@ function SegmentedControl<T extends string>({ label, value, options, onChange }:
   )
 }
 
-export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, onClose }: Props): JSX.Element {
-  const lines = useMemo(() => shareableLines(rawLyrics), [rawLyrics])
+export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, startLine, songId = null, onClose }: Props): JSX.Element {
+  const noteLines = useMemo(() => lyricLinesOf(rawLyrics, null), [rawLyrics])
+  const noteColors = useNoteColors(songId, noteLines)
+  const shareable = useMemo(() => shareableLines(rawLyrics, noteColors), [rawLyrics, noteColors])
+  const lines = useMemo(() => shareable.map(l => l.text), [shareable])
 
   // Sorted line indices - a plain toggle set rather than a [start, end] range,
   // so a selection can skip lines in the middle (e.g. a verse's 1st, 2nd and
@@ -194,7 +215,15 @@ export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, o
   // Default the selection to whatever line is currently playing (± context),
   // for synced lyrics, so sharing mid-song starts from the relevant line.
   useEffect(() => {
-    if (!rawLyrics || !isLrcFormat(rawLyrics)) return
+    if (!rawLyrics) return
+    if (startLine != null && startLine >= 0) {
+      // A line picked from the lyrics: that line alone. `lines` drops the
+      // empty ones, so count the lines with words before it.
+      const flat = lyricLinesOf(rawLyrics, null).slice(0, startLine).filter(l => l.trim()).length
+      if (flat < lines.length) setSelected([flat])
+      return
+    }
+    if (!isLrcFormat(rawLyrics)) return
     const synced = parseLrc(rawLyrics)
     const idx = getCurrentLineIndex(synced, getAudioCurrentTime() - useStore.getState().lyricsOffset)
     if (idx < 0 || !synced[idx].text) return
@@ -654,7 +683,7 @@ export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, o
                           textShadow: '0 2px 14px rgba(0,0,0,0.55)',
                         }}
                       >
-                        {splitColorWords(line).map((seg, si) => (
+                        {lyricRuns(line, shareable[selected[i]]?.colors).map((seg, si) => (
                           seg.color
                             ? <span key={si} style={{ color: seg.color }}>{seg.text}</span>
                             : seg.text

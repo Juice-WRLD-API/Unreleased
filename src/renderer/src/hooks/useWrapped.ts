@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useStorePick } from '../store/useStore'
+import { useStore, useStorePick } from '../store/useStore'
 import { useGrailsStore } from '../store/grailsStore'
 import { buildListeningDna, dnaCounts, dnaEvents, type DnaPeriod, type ListeningDna } from '../lib/listeningDna'
 import { buildListeningStats, type ListeningStats, type PlayedSong } from '../lib/listeningStats'
@@ -44,6 +44,7 @@ export function useWrapped(): {
 
   const grailCount = useGrailsStore((s) => (s.mineLoaded ? Object.keys(s.grailed).length : null))
   useEffect(() => { void useGrailsStore.getState().loadMine() }, [account?.id])
+  useEffect(() => { void useStore.getState().refreshListening() }, [account?.id])
 
   // Resolve every song ever played at once, so switching periods never waits.
   // Only the set of ids drives this: a new play bumps a count, not the list.

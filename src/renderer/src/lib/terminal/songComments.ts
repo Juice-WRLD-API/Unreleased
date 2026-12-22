@@ -5,6 +5,7 @@ import {
   getCommentThread, getSongComments, parseCommentTime, postSongComment, replyToComment, setCommentLiked,
   type SongComment,
 } from '../songCommentsApi'
+import { getReplyNotices, markReplyNoticesSeen, replyNoticeTitle } from '../replyNoticesApi'
 import { openComments, playSongAt, refreshCommentSummary } from '../commentsPanel'
 import { forgetSongComments } from '../../components/SongComments'
 import { getWaveform, waveformSource } from '../waveformApi'
@@ -20,6 +21,7 @@ const USAGE = [
   'comments replies <id> [--json]                 every reply in a thread',
   'comments thread <id> [--json]                  the thread a comment is in',
   'comments summary [<song>] [--json]             the count and the timed comments (seek-bar markers)',
+  'comments inbox [--seen] [--json]               replies to your comments and reviews not shown on any device yet; --seen marks them',
   'comments post [--at 1:23] <text> [-- <song>]   comment on the playing song, or the one after --; --at pins it to a time',
   'comments reply <id> <text>',
   'comments edit <id> <text>                      your own comment, up to 5 min after posting',
@@ -30,7 +32,7 @@ const USAGE = [
   'comments play <id>                             play a timed comment\'s song from its time',
 ].join('\n  ')
 
-const SUBS = ['replies', 'thread', 'summary', 'post', 'reply', 'edit', 'delete', 'rm', 'like', 'unlike', 'open', 'panel', 'play']
+const SUBS = ['inbox', 'replies', 'thread', 'summary', 'post', 'reply', 'edit', 'delete', 'rm', 'like', 'unlike', 'open', 'panel', 'play']
 
 async function songFor(arg: string): Promise<JWApiSong> {
   if (arg) return songFromArg(arg)
@@ -70,13 +72,14 @@ function needText(text: string, usage: string): string {
 export const SONG_COMMENT_COMMANDS: TermCommand[] = [
   {
     name: 'comments', aliases: ['comment'], group: 'Content',
-    usage: 'comments [<song>] [--new] · replies|thread <id> · summary [<song>] · post [--at m:ss] <text> [-- <song>] · reply <id> <text> · edit <id> <text> · delete <id> · like|unlike <id> · open [<song>] · panel [<id>] · play <id>',
+    usage: 'comments [<song>] [--new] · replies|thread <id> · summary [<song>] · inbox [--seen] · post [--at m:ss] <text> [-- <song>] · reply <id> <text> · edit <id> <text> · delete <id> · like|unlike <id> · open [<song>] · panel [<id>] · play <id>',
     description: `Comments on a song, like Spotify's: read the threads (top first, --new for newest), post (optionally pinned to a time in the song), reply, like, edit or delete your own. The playing song unless one is named.\n  ${USAGE}`,
     covers: [
       'songCommentsApi.getSongComments', 'songCommentsApi.getCommentReplies', 'songCommentsApi.postSongComment',
       'songCommentsApi.replyToComment', 'songCommentsApi.editSongComment', 'songCommentsApi.deleteSongComment',
       'songCommentsApi.setCommentLiked', 'songCommentsApi.getCommentThread', 'songCommentsApi.getCommentSummary',
       'commentsPanel.playSongAt', 'commentsPanel.refreshCommentSummary', 'commentsPanel.loadCommentSummary',
+      'replyNoticesApi.getReplyNotices', 'replyNoticesApi.markReplyNoticesSeen',
     ],
     complete: (before, partial) => (before.length === 0
       ? SUBS.filter((s) => s.startsWith(partial.toLowerCase()))
@@ -122,6 +125,23 @@ export const SONG_COMMENT_COMMANDS: TermCommand[] = [
         if (asJson(ctx, bool.has('json'), t)) return
         line(ctx, t, '')
         for (const r of t.replies ?? []) line(ctx, r, '    ↳ ')
+        return
+      }
+
+      if (sub === 'inbox') {
+        needSignIn()
+        const { bool } = parseArgs(tail)
+        const rows = await getReplyNotices(ctx.signal)
+        const ids = rows.flatMap((n) => (n.notice_id != null ? [n.notice_id] : []))
+        if (bool.has('seen') && ids.length) await markReplyNoticesSeen(ids)
+        if (asJson(ctx, bool.has('json'), rows)) return
+        if (!rows.length) { ctx.print('no new replies - ones already shown are in: notifications', 'dim'); return }
+        for (const n of rows) {
+          ctx.print(`${replyNoticeTitle(n)}${n.created_at ? ` · ${commentAge(n.created_at)}` : ''}`, 'plain')
+          ctx.print(`  ${n.text.replace(/\n/g, '\n  ')}`, 'plain')
+          ctx.print(`  ${n.type === 'song_comment' ? `comments thread ${n.comment_id}` : `rating show ${n.rating_id}`}`, 'dim')
+        }
+        if (bool.has('seen')) ctx.print(`marked ${ids.length} seen`, 'ok')
         return
       }
 

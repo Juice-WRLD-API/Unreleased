@@ -89,7 +89,7 @@ export default function CoverEditor({
                   key={c.url}
                   onClick={() => applyCover(c.raw)}
                   title={c.title}
-                  className={`relative aspect-square rounded-md overflow-hidden bg-surface-overlay border transition-colors ${active ? 'border-accent' : 'border-transparent hover:border-[var(--border)]'}`}
+                  className={`relative aspect-square rounded-md overflow-hidden bg-[var(--fill)] border transition-colors ${active ? 'border-accent' : 'border-transparent hover:border-[var(--border)]'}`}
                 >
                   <img src={smallCoverUrl(c.url)} alt={c.title} className="w-full h-full object-cover"
                     onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />
@@ -120,7 +120,7 @@ export default function CoverEditor({
                   key={c.url}
                   onClick={() => applyCover(c.url)}
                   title={c.channel ? `${channels.find((ch) => ch.slug === c.channel)?.name ?? c.channel}: ${c.path}` : c.path}
-                  className={`relative aspect-square rounded-md overflow-hidden bg-surface-overlay border transition-colors ${active ? 'border-accent' : 'border-transparent hover:border-[var(--border)]'}`}
+                  className={`relative aspect-square rounded-md overflow-hidden bg-[var(--fill)] border transition-colors ${active ? 'border-accent' : 'border-transparent hover:border-[var(--border)]'}`}
                 >
                   <img src={smallCoverUrl(c.url)} alt="" className="w-full h-full object-cover"
                     onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = 'hidden' }} />
@@ -147,7 +147,7 @@ export default function CoverEditor({
           </button>
         </div>
         <div className="flex items-center gap-1.5">
-          <div className="shrink-0 w-8 h-8 rounded-md overflow-hidden bg-surface-overlay flex items-center justify-center">
+          <div className="shrink-0 w-8 h-8 rounded-md overflow-hidden bg-[var(--fill)] flex items-center justify-center">
             {coverDraftPreview ? (
               <img key={coverDraftPreview} src={smallCoverUrl(coverDraftPreview)} alt="" className="w-full h-full object-cover"
                 onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none' }} />
@@ -160,7 +160,7 @@ export default function CoverEditor({
             onChange={(e) => setCoverDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && coverDraft.trim()) applyCover(coverDraft.trim()) }}
             placeholder="https://…  or  Covers/song.jpg"
-            className="flex-1 min-w-0 bg-surface-overlay border border-[var(--border)] rounded-md px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent/50"
+            className="flex-1 min-w-0 bg-[var(--fill)] border border-transparent rounded-md px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted/50 focus:outline-none focus:border-accent/50"
           />
           <button
             onClick={() => coverDraft.trim() && applyCover(coverDraft.trim())}

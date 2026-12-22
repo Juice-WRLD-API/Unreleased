@@ -8,6 +8,7 @@ import {
   CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueList, QueuePage, QueueSearchField, RefreshButton,
   ReverseButton, ReviewBar, ReviewedLine, useQueueOpen,
 } from './adminQueue'
+import { SongRef } from './queueMenus'
 import { useReportsTabState, REPORT_FILTERS } from '../hooks/useReportsTabState'
 
 // User-submitted song issue reports (wrong/missing info or lyrics). The app's
@@ -145,6 +146,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
               open={open}
               onToggle={() => setOpen(open ? null : item.id)}
               status={item.status}
+              songId={reportsApi.reportSongId(item)}
               showStatus={status === ''}
               muted={item.status !== 'pending'}
               leading={
@@ -179,6 +181,9 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
                   busy={actionId === item.id}
                   onApprove={() => doReview(item, 'resolved')}
                   approveLabel="Resolve"
+                  extra={reportsApi.reportSongId(item) != null && (
+                    <SongRef id={reportsApi.reportSongId(item)!} name="Song page" className="h-8 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)]" />
+                  )}
                 />
               ) : (
                 <div className="flex items-center gap-3">

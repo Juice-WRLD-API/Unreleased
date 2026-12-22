@@ -105,10 +105,12 @@ class CdnService {
 
   reportViolation(nodeId: string, filepath: string, reportedHash?: string): void {
     // Fire-and-forget - a failed report shouldn't block falling through to
-    // the next node or to the API download.
+    // the next node or to the API download. Only a signed-in report counts
+    // against the node.
+    const token = getToken()
     fetch(`${CDN_BASE}/report-violation/`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Token ${token}` } : {}) },
       body: JSON.stringify({ node_id: nodeId, filepath, reported_hash: reportedHash }),
     }).catch(() => {})
   }

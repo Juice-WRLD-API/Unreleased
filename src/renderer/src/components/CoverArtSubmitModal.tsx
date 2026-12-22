@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { X, ImagePlus, Loader2, AlertCircle, Send, ImageOff, Search } from 'lucide-react'
 import { ModalOverlay, LockToggle } from './Modal'
+import { SubmitBackButton } from './SubmitChooserModal'
 import { useStore } from '../store/useStore'
 import { buildImageUrl, searchSongs, type JWApiSong } from '../lib/juicewrldApi'
 import {
@@ -132,7 +133,7 @@ function CoverArtSubmitDialog({ initial, onClose }: { initial: CoverArtTarget; o
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
-            <ImagePlus size={15} className="text-accent" /> Submit cover art
+            <SubmitBackButton /><ImagePlus size={15} className="text-accent" /> Submit cover art
           </h2>
           <div className="flex items-center gap-1">
             {canLock && <LockToggle locked={locked} onClick={toggleLock} />}

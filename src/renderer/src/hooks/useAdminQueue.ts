@@ -31,7 +31,7 @@ import { getFootageProposals } from '../lib/wrldFootageApi'
 import { useStrictModeSafeEffect } from './useStrictModeSafeEffect'
 import { errorMessage } from '../lib/format'
 
-export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'logs'
+export type AdminTab = 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'annotations' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'cover-fixes' | 'footage-submissions' | 'support-bot' | 'logs'
 
 // Deep-link paths for the standalone (non-embedded) admin console - each
 // section its own top-level URL instead of one flat "/admin" for every tab.
@@ -62,9 +62,12 @@ export const ADMIN_TAB_PATHS: Partial<Record<AdminTab, string>> = {
   'group-buys': '/admin-group-buys',
   'ip-blocklist': '/admin-ip-blocklist',
   'song-links': '/admin-song-links',
+  annotations: '/admin-annotations',
   'person-fixes': '/admin-person-fixes',
   'api-keys': '/admin-api-keys',
+  'support-bot': '/admin-support-bot',
   'snippet-fixes': '/admin-snippet-fixes',
+  'cover-fixes': '/admin-cover-fixes',
   'footage-submissions': '/admin-footage-submissions',
   logs: '/logs',
 }
@@ -80,7 +83,7 @@ export type FeedbackFilter = 'human' | 'automated' | ''
 export interface AdminNavItem {
   id: AdminTab
   label: string
-  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'footage-submissions' | 'logs'
+  iconKey: 'proposals' | 'cover-art' | 'community-edits' | 'lore-suggestions' | 'comp-proposals' | 'comp-replace' | 'applications' | 'reports' | 'feedback' | 'users' | 'stats' | 'channels' | 'news-channels' | 'eras' | 'cdn-nodes' | 'beta' | 'lyrics' | 'thanks' | 'wrld-footage' | 'footage-proposals' | 'group-buys' | 'person-fixes' | 'annotations' | 'song-links' | 'ip-blocklist' | 'api-keys' | 'snippet-fixes' | 'cover-fixes' | 'footage-submissions' | 'support-bot' | 'logs'
   badge?: number
 }
 
@@ -294,8 +297,10 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
       { id: 'group-buys' as const, label: 'Group buys', iconKey: 'group-buys' as const },
       { id: 'footage-proposals' as const, label: 'Footage clips', iconKey: 'footage-proposals' as const, badge: pendingFootage || undefined },
       { id: 'song-links' as const, label: 'Song links', iconKey: 'song-links' as const },
+      { id: 'annotations' as const, label: 'Lyric notes', iconKey: 'annotations' as const },
       { id: 'person-fixes' as const, label: 'People fixes', iconKey: 'person-fixes' as const },
       { id: 'snippet-fixes' as const, label: 'Snippet fixes', iconKey: 'snippet-fixes' as const },
+      { id: 'cover-fixes' as const, label: 'Cover fixes', iconKey: 'cover-fixes' as const },
     ] : []),
     ...(CONTRIBUTOR_ENABLED ? [
       { id: 'comp-proposals' as const, label: 'Comp files', iconKey: 'comp-proposals' as const },
@@ -319,6 +324,7 @@ export function useAdminQueue(opts: UseAdminQueueOptions) {
     { id: 'wrld-footage', label: 'WRLD footage', iconKey: 'wrld-footage' },
     { id: 'ip-blocklist', label: 'IP blocklist', iconKey: 'ip-blocklist', badge: openSecurityFlags || undefined },
     { id: 'api-keys',     label: 'API keys',     iconKey: 'api-keys' },
+    { id: 'support-bot',  label: 'Support bot',  iconKey: 'support-bot' },
     { id: 'logs',         label: 'Logs',         iconKey: 'logs' },
   ]
   const nav = isFullAdmin ? fullNav : fullNav.filter(n => managerNavIds.includes(n.id))

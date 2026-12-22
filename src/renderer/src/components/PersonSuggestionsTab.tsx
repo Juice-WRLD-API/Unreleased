@@ -8,6 +8,7 @@ import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import { PersonAvatar } from './discoveryShared'
+import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import {
@@ -53,7 +54,7 @@ function Credits({ label, list }: { label: string; list: NonNullable<Data['add_c
       <ul className="text-xs space-y-0.5">
         {list.map((c) => (
           <li key={`${c.song}-${c.role}`} className="text-text-primary">
-            {c.song_name ?? `#${c.song}`} <span className="text-text-muted">· {ROLE_LABELS[c.role] ?? c.role}</span>
+            <SongRef id={c.song} name={c.song_name} /> <span className="text-text-muted">· {ROLE_LABELS[c.role] ?? c.role}</span>
           </li>
         ))}
       </ul>
@@ -137,7 +138,7 @@ export default function PersonSuggestionsTab(): JSX.Element {
                 eyebrow={<span>{changedKeys(d).join(', ') || 'Change'}</span>}
                 title={p.person.name}
                 meta={<>
-                  <span>by {p.username ?? 'someone'}</span>
+                  <span>by <UserName id={p.user_id} name={p.username} /></span>
                   {p.status === 'pending' && <SubmitterBadge userId={p.user_id} />}
                   <span>{p.created_at ? relativeTime(p.created_at) : ''}</span>
                 </>}

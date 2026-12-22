@@ -230,9 +230,11 @@ export async function savePlaylists(playlists: LocalPlaylist[]): Promise<void> {
 export async function loadPlaylists(): Promise<LocalPlaylist[] | null> {
   const p = plugin()
   if (!p) return null
+  // A failed read rejects instead of answering "none", or the next save would
+  // replace the playlists that are still on disk.
+  const { json } = await p.loadPlaylists()
+  if (!json) return null
   try {
-    const { json } = await p.loadPlaylists()
-    if (!json) return null
     const parsed = JSON.parse(json) as LocalPlaylist[]
     return Array.isArray(parsed) ? parsed : null
   } catch {

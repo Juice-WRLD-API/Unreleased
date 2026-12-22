@@ -3,7 +3,7 @@ import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, L
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useStore, useStorePick } from '../store/useStore'
 import * as albumsApi from '../lib/albumsApi'
-import type { Album, AlbumSongEntry } from '../lib/albumsApi'
+import type { Album, AlbumSongEntry, Artist } from '../lib/albumsApi'
 import { loadAllSongs, songToTrack, parseDuration, type JWApiSong } from '../lib/juicewrldApi'
 import { errorMessage, formatDuration } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
@@ -13,6 +13,7 @@ import { useMultiSelect } from '../hooks/useMultiSelect'
 import { useLongPress } from '../hooks/useLongPress'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
+import AlbumEditor, { CreatePanel } from './AlbumEditor'
 import type { Track } from '../types'
 
 // Albums laid out like Apple Music: a cover grid, and an album page with the
@@ -20,6 +21,9 @@ import type { Track } from '../types'
 // release details underneath.
 
 const year = (a: Album): string => a.release_date?.slice(0, 4) ?? ''
+
+/** Newest first, the grid's order. */
+const byDate = (a: Album, b: Album): number => (b.release_date ?? '').localeCompare(a.release_date ?? '')
 
 /** "Album · 2018", or just the year for plain albums, as Apple's shelves do. */
 const cardSubtitle = (a: Album): string =>
@@ -138,12 +142,21 @@ export default function AlbumsView(): JSX.Element {
   // Right-click on an album card (grid or shelf).
   const [cardMenu, setCardMenu] = useState<{ x: number; y: number; id: number } | null>(null)
   const isAdmin = !!account?.is_administrator
+  // Administrators edit an album in place of its page, and add albums from
+  // the grid (there is no separate admin page any more).
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [artists, setArtists] = useState<Artist[]>([])
+  // The admin list's copy of the album being edited: the public list is
+  // cached for 15 minutes, so the editor opens on that copy and takes this
+  // one when it comes.
+  const [adminRow, setAdminRow] = useState<Album | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     albumsApi.fetchAlbums()
-      .then((list) => setAlbums([...list].sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? ''))))
+      .then((list) => setAlbums([...list].sort(byDate)))
       .catch(() => setError(true))
     // Album rows only carry paths (and, on newer servers, a name and length);
     // playing needs the full song, so resolve paths against the catalogue.
@@ -167,6 +180,24 @@ export default function AlbumsView(): JSX.Element {
 
   const album = albums?.find((a) => a.id === selectedId) ?? null
 
+  // Leaving the album (Back, another album, browser history) ends editing.
+  useEffect(() => { setEditingId((id) => (id === selectedId ? id : null)) }, [selectedId])
+
+  const wantArtists = isAdmin && (editingId != null || creating) && artists.length === 0
+  useEffect(() => {
+    if (wantArtists) albumsApi.fetchArtists().then(setArtists).catch(() => undefined)
+  }, [wantArtists])
+
+  useEffect(() => {
+    setAdminRow(null)
+    if (editingId == null) return
+    let live = true
+    albumsApi.adminFetchAlbums()
+      .then((list) => { if (live) setAdminRow(list.find((a) => a.id === editingId) ?? null) })
+      .catch(() => undefined)
+    return () => { live = false }
+  }, [editingId])
+
   useContentMotion(contentRef, album ? `a${album.id}` : 'grid', albums !== null)
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
@@ -174,7 +205,7 @@ export default function AlbumsView(): JSX.Element {
 
   const coverOf = (a: Album): string | undefined => albumsApi.albumCoverUrl(a, songIndex, songPrefs)
 
-  const rowsOf = (a: Album): Row[] => albumsApi.albumTracks(a).map((entry) => {
+  const rowOf = (entry: AlbumSongEntry): Row => {
     const song = songIndex.get(entry.path) ?? null
     const songId = song?.id ?? entry.song?.id ?? null
     const apiName = song?.name ?? entry.song?.name ?? entry.path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? entry.path
@@ -183,7 +214,8 @@ export default function AlbumsView(): JSX.Element {
       name: (songId != null && songPrefs[songId]?.name) || apiName,
       seconds: parseDuration(song?.length ?? entry.song?.length),
     }
-  })
+  }
+  const rowsOf = (a: Album): Row[] => albumsApi.albumTracks(a).map(rowOf)
 
   const tracksOf = (a: Album): Track[] => rowsOf(a).flatMap((r) => (r.song ? [songToTrack(r.song)] : []))
 
@@ -194,10 +226,17 @@ export default function AlbumsView(): JSX.Element {
     if (queue.length > 0) playTrack(queue[Math.min(startAt, queue.length - 1)], queue)
   }
 
+  // Tracks only the album's other versions have. They get a section of their
+  // own, so Play, Shuffle and the album menu keep to the album itself.
+  const bonus = useMemo(() => (album ? albumsApi.bonusTracks(album, albums ?? []) : []), [album, albums])
+  const bonusRows = bonus.map((b) => rowOf(b.entry))
+  const bonusQueue = bonusRows.flatMap((r) => (r.song ? [songToTrack(r.song)] : []))
+
   // ── multi-select ───────────────────────────────────────────────────────────
   // Keyed by row index, since an album can list the same path twice. Only
-  // rows with a catalogue song can be selected.
-  const albumRows = album ? rowsOf(album) : []
+  // rows with a catalogue song can be selected. Bonus tracks follow the
+  // album's own rows.
+  const albumRows = album ? [...rowsOf(album), ...bonusRows] : []
   const longPress = useLongPress()
   const selectAnchor = useRef<number | null>(null)
   const {
@@ -205,7 +244,7 @@ export default function AlbumsView(): JSX.Element {
   } = useMultiSelect<number>({
     onExit: () => { selectAnchor.current = null },
     ctrlA: {
-      enabled: album !== null,
+      enabled: album !== null && editingId !== album.id,
       getAll: () => new Map(albumRows.flatMap((r, i): [number, number][] => (r.song ? [[i, i]] : []))),
     },
   })
@@ -273,15 +312,25 @@ export default function AlbumsView(): JSX.Element {
   const duplicate = (o: Album): void => {
     if (!albums) return
     albumsApi.duplicateAlbum(o, albums).then((copy) => {
-      setAlbums((prev) => [...(prev ?? []).filter((x) => x.id !== copy.id), copy].sort((a, b) => (b.release_date ?? '').localeCompare(a.release_date ?? '')))
+      addAlbum(copy)
       setSelectedId(copy.id)
       showAppToast(`Duplicated as "${copy.title}"`)
     }, (e) => showAppToast(errorMessage(e, "Couldn't duplicate the album")))
   }
-  // Opens the Albums admin editor on this album; its Back returns here.
+  const addAlbum = (a: Album): void =>
+    setAlbums((prev) => [...(prev ?? []).filter((x) => x.id !== a.id), a].sort(byDate))
+  // The album admin endpoints need two-factor sign-in on the account.
+  const canEditAlbums = (): boolean => {
+    if (account?.otp_enabled) return true
+    showAppToast('Editing albums needs two-factor sign-in. Turn it on from Admin first.', { tone: 'error' })
+    return false
+  }
+  // Shows the editor in place of the album's page; its Back returns there.
   const editAlbum = (o: Album): void => {
-    albumsApi.requestAlbumEdit(o.id)
-    setActiveView('albums-admin')
+    if (!canEditAlbums()) return
+    setCreating(false)
+    setSelectedId(o.id)
+    setEditingId(o.id)
   }
   const versionItems = (o: Album): ContextMenuEntry[] => (!isAdmin || !albums ? [] : [
     'divider',
@@ -310,10 +359,54 @@ export default function AlbumsView(): JSX.Element {
     else setActiveView(previousView && previousView !== 'albums' ? previousView : 'home')
   }
 
+  // ── editor (administrators) ──────────────────────────────────────────────────
+  if (album && editingId === album.id && albums) {
+    const base = adminRow?.id === album.id ? adminRow : album
+    return (
+      <AlbumEditor
+        key={album.id}
+        album={base}
+        artists={artists}
+        pathIndex={songIndex}
+        groupSize={albums.filter((x) => albumsApi.albumGroupId(x) === albumsApi.albumGroupId(album)).length}
+        onBack={() => setEditingId(null)}
+        onSaved={(updated) => {
+          setAdminRow(updated)
+          // Versions share one play count, so the others follow the saved one.
+          setAlbums((prev) => (prev ?? []).map((x) => (x.id === updated.id
+            ? { ...updated, edition_of: x.edition_of }
+            : albumsApi.albumGroupId(x) === albumsApi.albumGroupId(album) ? { ...x, play_count: updated.play_count } : x)).sort(byDate))
+        }}
+        onDeleted={() => {
+          // Its versions become defaults of their own.
+          setAlbums((prev) => (prev ?? []).filter((x) => x.id !== album.id).map((x) => (x.edition_of === album.id ? { ...x, edition_of: null } : x)))
+          setEditingId(null)
+          setSelectedId(null)
+        }}
+        onDuplicate={async () => {
+          const copy = await albumsApi.duplicateAlbum(base, albums)
+          addAlbum(copy)
+          setSelectedId(copy.id)
+          setEditingId(copy.id)
+        }}
+      />
+    )
+  }
+
   // ── grid ───────────────────────────────────────────────────────────────────
   const grid = (
     <>
-      <h1 className="text-text-primary text-[28px] md:text-[32px] font-bold leading-tight">Albums</h1>
+      <div className="flex items-center gap-3">
+        <h1 className="flex-1 min-w-0 text-text-primary text-[28px] md:text-[32px] font-bold leading-tight">Albums</h1>
+        {isAdmin && albums !== null && (
+          <button
+            onClick={() => { if (creating || canEditAlbums()) setCreating((c) => !c) }}
+            className="flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-surface-raised text-accent text-[13px] font-semibold hover:bg-surface-overlay transition-colors"
+          >
+            {creating ? <><X size={14} /> Cancel</> : <><Plus size={14} /> New album</>}
+          </button>
+        )}
+      </div>
       {types.length > 0 && (
         <div className="flex gap-1.5 mt-4 overflow-x-auto no-scrollbar">
           {types.map((t) => (
@@ -333,6 +426,19 @@ export default function AlbumsView(): JSX.Element {
       {error && <p className="text-text-muted text-sm py-24 text-center">Couldn't load albums. Check your connection and try again.</p>}
       {albums !== null && (
         <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-5 gap-y-7 mt-6">
+          {creating && (
+            <div className="col-span-2 sm:col-span-1">
+              <CreatePanel
+                artists={artists}
+                onCreated={(created) => {
+                  addAlbum(created)
+                  setCreating(false)
+                  setSelectedId(created.id)
+                  setEditingId(created.id)
+                }}
+              />
+            </div>
+          )}
           {shown.map((a) => (
             <AlbumCard key={a.id} album={a} cover={coverOf(a)} onOpen={() => setSelectedId(a.id)} onPlay={() => playAlbum(a)} onMenu={(x, y) => openCardMenu(a, x, y)} />
           ))}
@@ -354,6 +460,81 @@ export default function AlbumsView(): JSX.Element {
     const waiting = !catalogReady && playable === 0 && rows.length > 0
 
     const playButton = 'flex items-center justify-center gap-2 h-9 px-6 rounded-lg text-[13px] font-semibold transition-[opacity,background-color] disabled:opacity-40'
+
+    // `i` is the row's place in albumRows (selection), `at` its place in its
+    // own list. Bonus rows name the edition they come from.
+    const trackRow = (r: Row, i: number, at: number, play: () => void, edition?: Album): JSX.Element => {
+      const active = r.songId != null && currentTrack?.id === `jw-${r.songId}`
+      const isSelected = selected.has(i)
+      const openMenu = (x: number, y: number): void => {
+        if (!r.song) return
+        // Right-clicking one of several selected rows acts on all of them.
+        if (isSelected && selected.size > 1) { setCtxMenu(null); setAlbumMenu({ x, y, scope: 'selection' }); return }
+        const track = songToTrack(r.song)
+        setCtxMenu((prev) => (prev?.track.id === track.id ? null : { track, songId: r.song!.id, x, y }))
+      }
+      const activate = (e: React.MouseEvent | React.KeyboardEvent): void => {
+        if (!r.song) return
+        if (e.shiftKey && (selectMode || selectAnchor.current != null)) { selectRange(i); return }
+        if (e.ctrlKey || e.metaKey || selectMode) { toggleRow(i); return }
+        play()
+      }
+      return (
+        <li key={`${r.entry.path}-${i}`}>
+          <div
+            role="button"
+            tabIndex={r.song ? 0 : -1}
+            aria-disabled={!r.song}
+            aria-pressed={selectMode ? isSelected : undefined}
+            {...(r.song ? longPress.bind(() => toggleRow(i)) : {})}
+            onClick={(e) => { if (longPress.consumeFired()) return; activate(e) }}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e) } }}
+            onContextMenu={(e) => { e.preventDefault(); openMenu(e.clientX, e.clientY) }}
+            className={`group flex items-center gap-3 h-11 px-2 md:px-3 md:rounded-md select-none ${isSelected ? 'bg-accent/10 md:bg-accent/10' : at % 2 === 0 ? 'md:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)]' : ''} ${r.song ? `cursor-default ${isSelected ? '' : 'hover:bg-[var(--fill)] md:hover:bg-[var(--fill)]'}` : 'opacity-45'} transition-colors`}
+          >
+            <span className="w-6 shrink-0 flex items-center justify-center text-[13px] tabular-nums">
+              {selectMode && r.song ? (
+                isSelected ? <CheckSquare2 size={16} className="text-accent" /> : <Square size={16} className="text-text-muted opacity-50" />
+              ) : active ? (
+                <span className={`flex items-end gap-[2px] h-3 text-accent ${isPlaying ? 'album-eq-playing' : ''}`} aria-label="Now playing">
+                  <span className="album-eq-bar" /><span className="album-eq-bar" /><span className="album-eq-bar" />
+                </span>
+              ) : (
+                <>
+                  <span className={`text-text-muted ${r.song ? 'group-hover:hidden' : ''}`}>{edition ? at + 1 : r.entry.order || at + 1}</span>
+                  {r.song && <Play size={12} className="hidden group-hover:block text-text-primary" fill="currentColor" />}
+                </>
+              )}
+            </span>
+            <span className={`flex-1 min-w-0 truncate text-[13px] border-b border-[var(--border)] md:border-0 h-full flex items-center ${active ? 'text-accent font-medium' : 'text-text-primary'}`} title={r.name}>
+              <span className="truncate">{r.name}</span>
+            </span>
+            {edition && (
+              <button
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => { if (selectMode) return; e.stopPropagation(); setSelectedId(edition.id) }}
+                onKeyDown={(e) => e.stopPropagation()}
+                title={edition.title}
+                className="shrink-0 max-w-[40%] truncate text-text-muted text-[12px] hover:text-text-primary hover:underline transition-colors"
+              >
+                {albumsApi.editionName(edition)}
+              </button>
+            )}
+            {r.song && !selectMode && (
+              <button
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); openMenu(e.clientX, e.clientY) }}
+                aria-label="More options"
+                className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-accent opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-highest transition-opacity"
+              >
+                <MoreHorizontal size={16} />
+              </button>
+            )}
+            <span className="w-12 shrink-0 text-right text-text-muted text-[13px] tabular-nums">{r.seconds ? formatDuration(r.seconds) : ''}</span>
+          </div>
+        </li>
+      )
+    }
 
     return (
       <>
@@ -388,68 +569,7 @@ export default function AlbumsView(): JSX.Element {
 
           {/* Tracklist: zebra rows on desktop, hairlines on narrow windows. */}
           <ol className="mt-7 md:mt-8 -mx-2 md:mx-0">
-            {rows.map((r, i) => {
-              const active = r.songId != null && currentTrack?.id === `jw-${r.songId}`
-              const startIndex = rows.slice(0, i).filter((x) => x.song).length
-              const isSelected = selected.has(i)
-              const openMenu = (x: number, y: number): void => {
-                if (!r.song) return
-                // Right-clicking one of several selected rows acts on all of them.
-                if (isSelected && selected.size > 1) { setCtxMenu(null); setAlbumMenu({ x, y, scope: 'selection' }); return }
-                const track = songToTrack(r.song)
-                setCtxMenu((prev) => (prev?.track.id === track.id ? null : { track, songId: r.song!.id, x, y }))
-              }
-              const activate = (e: React.MouseEvent | React.KeyboardEvent): void => {
-                if (!r.song) return
-                if (e.shiftKey && (selectMode || selectAnchor.current != null)) { selectRange(i); return }
-                if (e.ctrlKey || e.metaKey || selectMode) { toggleRow(i); return }
-                playAlbum(a, startIndex)
-              }
-              return (
-                <li key={`${r.entry.path}-${i}`}>
-                  <div
-                    role="button"
-                    tabIndex={r.song ? 0 : -1}
-                    aria-disabled={!r.song}
-                    aria-pressed={selectMode ? isSelected : undefined}
-                    {...(r.song ? longPress.bind(() => toggleRow(i)) : {})}
-                    onClick={(e) => { if (longPress.consumeFired()) return; activate(e) }}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e) } }}
-                    onContextMenu={(e) => { e.preventDefault(); openMenu(e.clientX, e.clientY) }}
-                    className={`group flex items-center gap-3 h-11 px-2 md:px-3 md:rounded-md select-none ${isSelected ? 'bg-accent/10 md:bg-accent/10' : i % 2 === 0 ? 'md:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)]' : ''} ${r.song ? `cursor-default ${isSelected ? '' : 'hover:bg-[var(--fill)] md:hover:bg-[var(--fill)]'}` : 'opacity-45'} transition-colors`}
-                  >
-                    <span className="w-6 shrink-0 flex items-center justify-center text-[13px] tabular-nums">
-                      {selectMode && r.song ? (
-                        isSelected ? <CheckSquare2 size={16} className="text-accent" /> : <Square size={16} className="text-text-muted opacity-50" />
-                      ) : active ? (
-                        <span className={`flex items-end gap-[2px] h-3 text-accent ${isPlaying ? 'album-eq-playing' : ''}`} aria-label="Now playing">
-                          <span className="album-eq-bar" /><span className="album-eq-bar" /><span className="album-eq-bar" />
-                        </span>
-                      ) : (
-                        <>
-                          <span className={`text-text-muted ${r.song ? 'group-hover:hidden' : ''}`}>{r.entry.order || i + 1}</span>
-                          {r.song && <Play size={12} className="hidden group-hover:block text-text-primary" fill="currentColor" />}
-                        </>
-                      )}
-                    </span>
-                    <span className={`flex-1 min-w-0 truncate text-[13px] border-b border-[var(--border)] md:border-0 h-full flex items-center ${active ? 'text-accent font-medium' : 'text-text-primary'}`} title={r.name}>
-                      <span className="truncate">{r.name}</span>
-                    </span>
-                    {r.song && !selectMode && (
-                      <button
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onClick={(e) => { e.stopPropagation(); openMenu(e.clientX, e.clientY) }}
-                        aria-label="More options"
-                        className="shrink-0 w-7 h-7 rounded-full flex items-center justify-center text-accent opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-surface-highest transition-opacity"
-                      >
-                        <MoreHorizontal size={16} />
-                      </button>
-                    )}
-                    <span className="w-12 shrink-0 text-right text-text-muted text-[13px] tabular-nums">{r.seconds ? formatDuration(r.seconds) : ''}</span>
-                  </div>
-                </li>
-              )
-            })}
+            {rows.map((r, i) => trackRow(r, i, i, () => playAlbum(a, rows.slice(0, i).filter((x) => x.song).length)))}
           </ol>
           {rows.length === 0 && <p className="text-text-muted text-sm mt-8">No tracks listed for this album yet.</p>}
 
@@ -461,6 +581,19 @@ export default function AlbumsView(): JSX.Element {
             </p>
             {a.release_date && <p>℗ {year(a)} {a.artist?.name || 'Juice WRLD'}</p>}
           </footer>
+
+          {bonusRows.length > 0 && (
+            <section className="mt-10">
+              <h2 className="text-text-primary text-xl font-bold mb-3">Bonus tracks</h2>
+              <ol className="-mx-2 md:mx-0">
+                {bonusRows.map((r, n) => trackRow(
+                  r, rows.length + n, n,
+                  () => { const at = bonusRows.slice(0, n).filter((x) => x.song).length; playTrack(bonusQueue[at], bonusQueue) },
+                  bonus[n].edition,
+                ))}
+              </ol>
+            </section>
+          )}
 
           <Shelf title="Other Versions" albums={versions} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
           <Shelf title={`More by ${a.artist?.name || 'Juice WRLD'}`} albums={more} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
@@ -488,8 +621,8 @@ export default function AlbumsView(): JSX.Element {
         {/* Artwork tint behind the header, the way Apple Music washes the
             page top in the cover's colors. */}
         {album && coverOf(album) && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
-            <img src={coverOf(album)} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+          <div className="cover-wash pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
+            <img src={coverOf(album)} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
           </div>
         )}
         <div ref={contentRef} className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1400px] mx-auto">
@@ -569,8 +702,10 @@ export default function AlbumsView(): JSX.Element {
           onInfo={() => ctxMenu.songId != null && useStore.getState().setInfoSongId(ctxMenu.songId)}
           onPlay={() => {
             if (!album) return
-            const tracks = tracksOf(album)
-            const at = tracks.findIndex((t) => t.id === ctxMenu.track.id)
+            const id = ctxMenu.track.id
+            const own = tracksOf(album)
+            const tracks = own.some((t) => t.id === id) ? own : bonusQueue
+            const at = tracks.findIndex((t) => t.id === id)
             if (at >= 0) playTrack(tracks[at], tracks)
           }}
         />

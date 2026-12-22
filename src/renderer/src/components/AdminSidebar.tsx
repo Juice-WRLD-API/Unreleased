@@ -3,7 +3,7 @@
 // with pending counts on the queues. Collapses to icons below `lg`.
 import type { ReactNode } from 'react'
 import {
-  BarChart2, Captions, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
+  BarChart2, Bot, Captions, Clock, FileCheck, FilePen, Film, Flag, FlaskConical, FolderSync, Heart,
   Image as ImageIcon, AudioLines, KeyRound, MessageSquare, Newspaper, Radio, ScrollText, Server, ShieldBan, UserCheck, Users, Clapperboard, Video, Contact, HandCoins, Link2, MessageSquareQuote, BookOpenText,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,18 +33,21 @@ const ICONS: Partial<Record<AdminTab, LucideIcon>> = {
   'group-buys': HandCoins,
   'ip-blocklist': ShieldBan,
   'song-links': Link2,
+  annotations: MessageSquareQuote,
   'person-fixes': Contact,
   'api-keys': KeyRound,
+  'support-bot': Bot,
   'snippet-fixes': Clapperboard,
+  'cover-fixes': ImageIcon,
   'footage-submissions': Video,
   logs: ScrollText,
 }
 
 // A tab missing from every group (a new one) lands in System.
 const GROUPS: { label: string; ids: AdminTab[] }[] = [
-  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'footage-submissions', 'lore-suggestions', 'comp-proposals', 'group-buys', 'song-links', 'person-fixes', 'snippet-fixes', 'footage-proposals', 'applications', 'reports', 'feedback'] },
+  { label: 'Review', ids: ['proposals', 'cover-art', 'community-edits', 'footage-submissions', 'lore-suggestions', 'comp-proposals', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'cover-fixes', 'footage-proposals', 'applications', 'reports', 'feedback'] },
   { label: 'Manage', ids: ['users', 'channels', 'news-channels', 'eras', 'comp-replace', 'beta', 'thanks', 'wrld-footage'] },
-  { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'ip-blocklist', 'api-keys', 'logs'] },
+  { label: 'System', ids: ['stats', 'cdn-nodes', 'lyrics', 'ip-blocklist', 'api-keys', 'support-bot', 'logs'] },
 ]
 
 export function adminTabIcon(id: AdminTab): LucideIcon {
