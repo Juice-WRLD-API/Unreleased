@@ -262,6 +262,9 @@ html.gradients #root {
    to blend, and always closer than the theme surface color it replaces. */
 html.wrld-active,
 html.wrld-active body,
+/* Studio timeline: the horizontal bar starts after the sticky track-header column (--track-header-w) */
+.timeline-scroll::-webkit-scrollbar-track:horizontal { margin-left: var(--track-header-w, 0px); }
+
 html.wrld-active #root {
   background: #000;
 }
@@ -1115,6 +1118,18 @@ input[type='range']:active::-moz-range-thumb {
   }
 }
 
+/* The cover tint washed over the top of an album or song page. It fades out
+   at the sides as well as the bottom: a hard edge where the view starts showed
+   as a darker frame around the docked sidebar's rounded corners. */
+.cover-wash {
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent),
+    linear-gradient(to right, transparent, #000 160px, #000 calc(100% - 160px), transparent);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000, transparent),
+    linear-gradient(to right, transparent, #000 160px, #000 calc(100% - 160px), transparent);
+  mask-composite: intersect;
+}
+
 /* ─── Glass chrome ────────────────────────────────────────────────────────────
    The iOS 26 / Apple Music look, on every skin and at every width (phones
    included, since 2026-11-13): chrome floats as rounded panes
@@ -1466,6 +1481,11 @@ body, #root, .app-shell {
 @media (prefers-reduced-motion: reduce) {
   .app-ambient-art { transition-duration: 0.01s; }
 }
+/* App gradients off (Settings → Appearance): no wash behind the app, just the
+   skin's plain surface from <html>. The WRLD skin keeps its backdrop, which is
+   the skin itself, and the mini player keeps its cover but not the glow. */
+html:not(.gradients):not(.skin-wrld) .app-ambient:not(.mini-player *),
+html:not(.gradients):not(.skin-wrld) .app-ambient-glow { display: none; }
 /* The WRLD skin (lib/skins.ts `backdrop: 'wrld'`): WRLD's own background
    behind every page. Same numbers as WrldView's art layer - 60 px blur,
    dimmed to 0.22 and saturated, scaled 1.2 - on black, with WRLD's top and
@@ -1638,6 +1658,35 @@ html.skin-wrld .app-ambient-tint {
   }
 }
 
+/* Reduce effects (lib/reduceEffects; Settings → Appearance → Effects, on by
+   itself on low-end machines). Every backdrop blur goes: each one re-blurs
+   what's under it on every frame anything there moves, which basic
+   integrated graphics can't keep up with. The glass keeps its look over the
+   ambient backdrop (already blurred, and drawn once) but gets denser, so
+   page content scrolling under the player bar or a dialog stays readable.
+   The lens (useLiquidLens) and the WRLD skin's moving backdrop (App) are
+   turned off in code. */
+html.reduce-effects *,
+html.reduce-effects *::before,
+html.reduce-effects *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html.reduce-effects .glass,
+html.reduce-effects .glass-bar { background: color-mix(in srgb, var(--glass-base) 94%, transparent); }
+html.reduce-effects .glass-thick { background: color-mix(in srgb, var(--glass-base) 97%, transparent); }
+html.reduce-effects .glass-button { background: color-mix(in srgb, var(--glass-base) 90%, transparent); }
+html.reduce-effects .glass-backdrop::before { background-color: color-mix(in srgb, var(--glass-base) 94%, transparent); }
+html.reduce-effects .glass-scrim { background-color: rgb(0 0 0 / 0.55); }
+html.reduce-effects :is(.modal-glass, .modal-frost) {
+  --surface-raised: var(--solid-raised);
+  --surface-overlay: var(--solid-overlay);
+  --surface-highest: var(--solid-highest);
+  background-color: var(--solid-surface) !important;
+}
+html.reduce-effects :is(.modal-glass, .modal-frost) .sticky:is(.bg-surface, .bg-\[var\(--surface\)\]) {
+  background-color: var(--solid-surface);
+}
 
 /* The copy a closing modal or menu leaves behind to animate out on
    (hooks/useExitGhost). Inert, and frozen in the state it closed in: as a

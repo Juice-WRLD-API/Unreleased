@@ -19,6 +19,7 @@ import { ListeningPill, MissingFacts, SongRelatedRows } from './SongExtras'
 import { SongFacts, SongLyrics, SongReportButtons, altTitlesOf } from './SongDetails'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 import SongSnippets from './SongSnippets'
+import SongCovers from './SongCovers'
 
 // A song's page: everything Song info shows, laid out as a page, plus a real
 // shareable URL (/track/<id>; unlike an in-app chat share card, which only
@@ -133,8 +134,8 @@ export default function TrackView(): JSX.Element {
       <div className="flex-1 min-h-0 overflow-y-auto relative isolate pb-player">
         {/* The cover's colors washed over the page top, as on an album's page. */}
         {coverUrl && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
-            <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
+          <div className="cover-wash pointer-events-none absolute inset-x-0 top-0 h-[460px] overflow-hidden" aria-hidden>
+            <img src={coverUrl} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
           </div>
         )}
         <div className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1200px] mx-auto">
@@ -216,6 +217,7 @@ export default function TrackView(): JSX.Element {
               <h2 className="flex items-center gap-1.5 text-text-primary text-[17px] font-semibold mb-2"><Info size={16} className="text-text-muted" /> About</h2>
               <SongFacts song={song} onLeave={() => {}} onOpenVersion={openSongPage} />
               <SongSnippets songId={song.id} count={song.snippet_count} className={`mt-6 ${CARD}`} />
+              <SongCovers songId={song.id} className={`mt-6 ${CARD}`} />
               {/* Comments before the lyrics: a whole song's words above them was a long scroll. */}
               <SongComments key={song.id} songId={song.id} className={`mt-6 mb-3 ${CARD}`} />
               <SongLyrics song={song} fold />

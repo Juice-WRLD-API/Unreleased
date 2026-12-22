@@ -5,6 +5,7 @@ import {
   type HistoryChange, type HistoryEntry, type PublicProposal,
 } from '../lib/communityApi'
 import { relativeTime } from './adminShared'
+import { UserName } from './queueMenus'
 import { SuggestionVote } from './SuggestionVote'
 import { diffLines, LineDiff, type DiffLine } from './ChangeDiff'
 import { SuggestionChanges } from './SuggestionChanges'
@@ -86,7 +87,7 @@ function EntryRow({ songId, entry }: { songId: number; entry: HistoryEntry }): J
       <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-start gap-2 px-2.5 py-2 text-left">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5 text-xs">
-            <span className="font-semibold text-text-primary">{entry.author?.name ?? 'Someone'}</span>
+            <span className="font-semibold text-text-primary"><UserName id={entry.author?.id} name={entry.author?.name} fallback="Someone" /></span>
             <span className="text-text-muted">{ACTION_WORD[entry.action].toLowerCase()}</span>
             {entry.status === 'reversed' && <span className="rounded bg-amber-500/15 px-1 text-[10px] font-semibold text-amber-400">undone</span>}
             {entry.revised && <span className="text-[10px] text-text-muted" title="A reviewer adjusted it before applying">· adjusted in review</span>}
@@ -119,7 +120,7 @@ function PendingRow({ p }: { p: PublicProposal }): JSX.Element {
       <div className="flex items-center gap-2">
         <button onClick={() => setOpen((v) => !v)} aria-expanded={open} title={open ? 'Hide the change' : 'See what this edit changes'} className="flex min-w-0 flex-1 items-center gap-2 text-left">
           <div className="min-w-0 flex-1">
-            <span className="font-semibold text-text-primary">{p.mine ? 'You' : p.author?.name ?? 'Someone'}</span>
+            <span className="font-semibold text-text-primary">{p.mine ? 'You' : <UserName id={p.author?.id} name={p.author?.name} fallback="Someone" />}</span>
             <span className="text-text-muted"> · {p.changed_fields.length ? p.changed_fields.map(fieldLabel).join(', ') : p.change_type}</span>
             {p.summary && <p className="truncate text-[11px] italic text-text-muted">“{p.summary}”</p>}
           </div>

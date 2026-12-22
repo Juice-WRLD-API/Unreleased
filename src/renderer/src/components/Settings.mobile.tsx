@@ -14,6 +14,7 @@ import OfflineDownloadsSettings from './OfflineDownloadsSettings'
 import { BackButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
 import { Segmented } from './mobile/Segmented'
 import { SearchField } from './mobile/SearchField'
+import { effectsReduced } from '../lib/reduceEffects'
 import { useStore, useStorePick } from '../store/useStore'
 import { SKINS, getSkin } from '../lib/skins'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
@@ -31,6 +32,7 @@ import MyCommunityEdits from './MyCommunityEdits'
 import MyFootage from './MyFootage'
 import ApiKeys from './ApiKeys'
 import Passkeys from './Passkeys'
+import DeleteAccount from './DeleteAccount'
 import AccountSignIn from './AccountSignIn'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
 import { HOME_SECTIONS, DEFAULT_HOME_SECTION_VISIBILITY, isHomeSectionVisible } from '../lib/homeSections'
@@ -146,8 +148,9 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   // Appearance
   { tab: 'appearance', label: 'Skin', sub: 'Custom skin colors and presets' },
   { tab: 'appearance', label: 'Accent color' },
-  { tab: 'appearance', label: 'App gradients', sub: 'Accent-tinted gradients behind the app and nav' },
+  { tab: 'appearance', label: 'App gradients', sub: 'Accent and cover colors washed behind the app and nav' },
   { tab: 'appearance', label: 'Control gradients', sub: 'Accent-tinted gradients on the player bar, toggle groups, search bars, badges, and menus' },
+  { tab: 'appearance', label: 'Reduce effects', sub: 'Fewer blurs and animated backgrounds, for slow or laggy devices' },
   { tab: 'appearance', label: 'Theme background in WRLD', sub: "Use the app's theme behind the WRLD tab instead of the playing song's cover" },
   { tab: 'appearance', label: 'Playlist header art', sub: "Blurred cover art behind a playlist's header" },
   { tab: 'appearance', label: 'App font' },
@@ -209,6 +212,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'account', label: 'Username', sub: 'Choose or change the name you sign in with' },
   { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too' },
   { tab: 'account', label: 'Passkeys', sub: 'Sign in with your face, fingerprint, PIN, a security key or your phone' },
+  { tab: 'account', label: 'Delete account', sub: 'Delete your account and everything on it for good' },
   { tab: 'account', label: 'API keys', sub: 'Keys for scripts and integrations' },
   { tab: 'about', label: 'Auth Token', sub: 'View and copy your account token' },
   { tab: 'about', label: 'API Docs' },
@@ -570,12 +574,13 @@ export default function Settings(): JSX.Element {
     lyricsFont, setLyricsFont,
     gradientsEnabled, setGradientsEnabled,
     surfaceGradientsEnabled, setSurfaceGradientsEnabled,
+    reduceEffects, setReduceEffects,
     wrldThemeBackground, setWrldThemeBackground,
     playlistHeroEnabledDark, playlistHeroEnabledLight, setPlaylistHeroEnabled,
     fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings, ratePrompts, setRatePrompts,
     autoReportErrors, setAutoReportErrors,
     embedSongInfoOnDownload, setEmbedSongInfoOnDownload,
-  } = useStorePick('setShowSettings', 'setActiveView', 'openProfile', 'account', 'setShowUserAuth', 'logoutAccount', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'seekBarComments', 'setSeekBarComments', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
+  } = useStorePick('setShowSettings', 'setActiveView', 'openProfile', 'account', 'setShowUserAuth', 'logoutAccount', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'seekBarComments', 'setSeekBarComments', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'reduceEffects', 'setReduceEffects', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload')
 
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const {
@@ -1141,6 +1146,9 @@ export default function Settings(): JSX.Element {
                     <SettingsCard title="API keys">
                       <ApiKeys />
                     </SettingsCard>
+                    <SettingsCard title="Delete account">
+                      <DeleteAccount />
+                    </SettingsCard>
 
                     {showStaffProfile(account) && (
                       <SettingsCard>
@@ -1320,7 +1328,7 @@ export default function Settings(): JSX.Element {
                     icon={Waves}
                     iconColor="#8b5cf6"
                     label="App gradients"
-                    sub="Accent-tinted gradients behind the app and nav"
+                    sub="Accent and cover colors washed behind the app and nav"
                   >
                     <Toggle on={gradientsEnabled} onClick={() => setGradientsEnabled(!gradientsEnabled)} />
                   </Row>
@@ -1331,6 +1339,14 @@ export default function Settings(): JSX.Element {
                     sub="Accent-tinted gradients on the player bar, toggle groups, search bars, badges, and menus"
                   >
                     <Toggle on={surfaceGradientsEnabled} onClick={() => setSurfaceGradientsEnabled(!surfaceGradientsEnabled)} />
+                  </Row>
+                  <Row
+                    icon={Zap}
+                    iconColor="#f59e0b"
+                    label="Reduce effects"
+                    sub="No blurs behind bars and menus, for slower phones"
+                  >
+                    <Toggle on={effectsReduced(reduceEffects)} onClick={() => setReduceEffects(effectsReduced(reduceEffects) ? 'off' : 'on')} />
                   </Row>
                   <Row
                     icon={Disc}

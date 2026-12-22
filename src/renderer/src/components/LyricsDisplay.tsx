@@ -1,13 +1,18 @@
 import React, { memo, useEffect, useRef, useMemo, useState } from 'react'
 import { Download, Sparkles } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
-import { parseLrc, getCurrentLineIndex, isLrcFormat, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY } from '../lib/lyrics'
+import { parseLrc, getCurrentLineIndex, getHeldLines, sameHeldLines, isLrcFormat, downloadSyncedLyrics, lyricRuns, plainLineRuns } from '../lib/lyrics'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { canPropose, trackIdToSongId } from '../lib/userApi'
 import { isDonorStreamUrl } from '../lib/donorPlayback'
 import { seekAudio, getAudioCurrentTime } from './Player'
 import ContextMenu from './ContextMenu'
-import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
+import WordLyricLine, { BackingLyricLines, LyricRunsText } from './WordLyricLine'
+import { AnnotationMarker, AnnotationPopover, annotatedLineStyle } from './LyricAnnotations'
+import { currentNotes, hasNoteText, placeWithBorrowed, useNoteColors, usePaintedLines, useSongAnnotations } from '../hooks/useSongAnnotations'
+import { lyricLinesOf } from '../lib/annotationAnchors'
+import { lyricLineOfTarget, openLyricLineMenu, plainLineAtPoint } from '../lib/lyricLineMenu'
+import type { LyricAnnotation } from '../lib/annotationsApi'
 
 interface LyricsDisplayProps {
   /** Playback-clock source for synced-line highlighting. Defaults to the live
@@ -52,10 +57,36 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   const rawLyrics = syncedLyrics || lyrics
   const isSynced = rawLyrics ? isLrcFormat(rawLyrics) : false
 
-  const syncedLines = useMemo(() => {
+  const parsedLines = useMemo(() => {
     if (rawLyrics && isSynced) return parseLrc(rawLyrics)
     return []
   }, [rawLyrics, isSynced])
+  // Words colored by lyric notes, in the mini player too. Not over 999 FM's lyrics.
+  const colorSongId = !override && currentTrackFull ? trackIdToSongId(currentTrackFull.id) : null
+  const syncedLines = usePaintedLines(colorSongId, parsedLines)
+  const plainLines = useMemo(() => (rawLyrics && !isSynced ? lyricLinesOf(rawLyrics, null) : []), [rawLyrics, isSynced])
+  const plainColors = useNoteColors(colorSongId, plainLines)
+
+  // Lyric annotations (docs/32-lyric-annotations.md) on the playing song's
+  // lines. Not over 999 FM's lyrics or in the mini player.
+  const annotationSongId = !override && !compact && currentTrackFull ? trackIdToSongId(currentTrackFull.id) : null
+  const { notes: annotations, borrowed } = useSongAnnotations(annotationSongId)
+  const placed = useMemo(
+    () => placeWithBorrowed(lyricLinesOf(lyrics, syncedLyrics), annotations.filter(hasNoteText), borrowed),
+    [annotations, borrowed, lyrics, syncedLyrics],
+  )
+  const [openNotes, setOpenNotes] = useState<{ notes: LyricAnnotation[]; rect: Element } | null>(null)
+  useEffect(() => { setOpenNotes(null) }, [annotationSongId])
+  const popNotes = openNotes ? currentNotes(openNotes.notes, annotations) : []
+  const notesPopover = popNotes.length > 0 && openNotes
+    ? <AnnotationPopover notes={popNotes} anchor={openNotes.rect} onClose={() => setOpenNotes(null)} />
+    : null
+  const marker = (i: number, size: number): JSX.Element | null => {
+    const starting = placed?.byStart.get(i)
+    return starting
+      ? <AnnotationMarker notes={starting} size={size} onOpen={(rect) => setOpenNotes({ notes: starting, rect })} />
+      : null
+  }
 
   // Driven by requestAnimationFrame against the LIVE audio.currentTime rather
   // than the Zustand-stored value (which only updates on the native
@@ -63,17 +94,28 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   // line snap every ~250ms instead of transitioning smoothly.
   const [currentLineIdx, setCurrentLineIdx] = useState(-1)
   const lineIdxRef = useRef(-1)
+  // Lines above the current one that are still being sung over it.
+  const [heldLines, setHeldLines] = useState<readonly number[]>([])
+  const heldRef = useRef(heldLines)
 
   useEffect(() => {
     if (!isSynced || syncedLines.length === 0) {
       setCurrentLineIdx(-1)
       lineIdxRef.current = -1
+      heldRef.current = []
+      setHeldLines(heldRef.current)
       return
     }
     let raf = 0
     const timeSource = getTime ?? getAudioCurrentTime
     const tick = (): void => {
-      const idx = getCurrentLineIndex(syncedLines, timeSource() - lyricsOffset)
+      const now = timeSource() - lyricsOffset
+      const idx = getCurrentLineIndex(syncedLines, now)
+      const held = getHeldLines(syncedLines, idx, now)
+      if (!sameHeldLines(held, heldRef.current)) {
+        heldRef.current = held
+        setHeldLines(held)
+      }
       if (idx !== lineIdxRef.current) {
         lineIdxRef.current = idx
         setCurrentLineIdx(idx)
@@ -98,13 +140,38 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   const canGenerate = !!account?.is_donor && !IS_FLOAT_WINDOW && !override && !!currentTrackFull && !currentTrackFull.lyricsPending
     && !!currentTrackFull.streamUrl && (!!currentTrackFull.path || isDonorStreamUrl(currentTrackFull.streamUrl))
 
-  // Right-click → "Download synced lyrics" - only offered for LRC-format
-  // lyrics (the .lrc file needs the timestamps; plain unsynced text has
-  // nothing worth exporting in that format).
-  const handleContextMenu = (e: React.MouseEvent): void => {
-    if (!isSynced || !rawLyrics) return
+  // Right-click a line: the lyric line menu (add a note, share lyrics), with
+  // "Download synced lyrics" under it for LRC-format lyrics (the .lrc file
+  // needs the timestamps; plain text has nothing worth exporting in that
+  // format). 999 FM's lyrics and pop-outs keep the download alone: FM's song
+  // isn't the playing track, and the line menu's dialogs live in the main
+  // window.
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>): void => {
+    if (!rawLyrics) return
+    if (override || IS_FLOAT_WINDOW || !currentTrackFull) {
+      if (!isSynced) return
+      e.preventDefault()
+      setMenuPos({ x: e.clientX, y: e.clientY })
+      return
+    }
     e.preventDefault()
-    setMenuPos({ x: e.clientX, y: e.clientY })
+    const track = currentTrackFull
+    const hit = lyricLineOfTarget(e.target)
+    openLyricLineMenu({
+      x: e.clientX,
+      y: e.clientY,
+      songId: trackIdToSongId(track.id),
+      title: track.title,
+      artist: track.artist,
+      imageUrl: track.albumArt ?? track.imageUrl,
+      rawLyrics,
+      lineIndex: hit ? hit.index : isSynced ? null : plainLineAtPoint(e.currentTarget, e.clientX, e.clientY),
+      extra: isSynced ? [{
+        icon: Download,
+        label: 'Download synced lyrics',
+        onSelect: () => downloadSyncedLyrics(track.title, track.artist, rawLyrics),
+      }] : undefined,
+    })
   }
   const downloadMenu = menuPos && rawLyrics && (
     <ContextMenu
@@ -154,6 +221,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
         {syncedLines.map((line, i) => {
           const isActive = i === currentLineIdx
           const isPast = i < currentLineIdx
+          const isLit = isActive || heldLines.includes(i)
 
           if (!line.text) {
             return <div key={i} className="h-4" />
@@ -161,11 +229,11 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
           // Shown under the line it's sung over.
           if (line.background) return null
 
-          // Every line except the one playing - played and upcoming alike.
-          const isBlurred = !isActive && lyricsBlur
+          // Every line except the ones being sung - played and upcoming alike.
+          const isBlurred = !isLit && lyricsBlur
           const lineStyle: React.CSSProperties = {
-            opacity: isActive ? 1 : isPast ? 0.35 : 0.2,
-            color: isActive ? activeColor : inactiveColor,
+            opacity: isLit ? 1 : isPast ? 0.35 : 0.2,
+            color: isLit ? activeColor : inactiveColor,
             filter: isBlurred ? `blur(${lyricsBlurAmount.toFixed(2)}px)` : 'none',
             transition: 'opacity 0.35s ease, color 0.35s ease, filter 0.35s ease',
             fontSize: `${(compact ? 1.125 : 1.5) * lyricsScale}rem`,
@@ -187,34 +255,34 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
             <div
               key={i}
               ref={isActive ? activeRef : undefined}
+              data-lyric-line={i}
               onClick={() => (onSeek ?? seekAudio)(line.time)}
               className="lyric-line leading-snug cursor-pointer font-bold"
               style={lineStyle}
             >
-              {line.words ? (
-                <WordLyricLine words={line.words} active={isActive} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} />
-              ) : splitAdLibs(line.text).map((seg, si) => (
-                <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
-                  {splitColorWords(seg.text).map((cseg, ci) => (
-                    cseg.color
-                      ? <span key={ci} style={{ color: cseg.color }}>{cseg.text}</span>
-                      : cseg.text
-                  ))}
-                </span>
-              ))}
+              {/* The underline goes on the words alone: on the line's own box it
+                  would run on under the background lines below. */}
+              <span style={annotatedLineStyle(placed?.byLine.get(i))}>
+                {line.words ? (
+                  <WordLyricLine words={line.words} active={isLit} getTime={getTime ?? getAudioCurrentTime} offset={lyricsOffset} lyricsUntil={line.lyricsUntil} />
+                ) : <LyricRunsText runs={lyricRuns(line.text, line.colors)} />}
+              </span>
+              {marker(i, Math.round(14 * lyricsScale))}
               <BackingLyricLines
                 lines={syncedLines}
                 backing={line.backing}
-                active={isActive}
+                active={isLit}
                 getTime={getTime ?? getAudioCurrentTime}
                 offset={lyricsOffset}
                 onSeek={onSeek ?? seekAudio}
+                extra={(b) => marker(b, Math.round(11 * lyricsScale))}
               />
             </div>
           )
         })}
         <div className="h-32" />
         {downloadMenu}
+        {notesPopover}
       </div>
     )
   }
@@ -223,6 +291,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
     <div className={`h-full overflow-y-auto ${compact ? 'py-6 px-5' : 'py-8 px-8'}`}>
       <pre
         className="whitespace-pre-wrap"
+        onContextMenu={handleContextMenu}
         style={{
           // Unsynced lyrics have no "sung yet" state, so they follow the
           // upcoming/played color (auto keeps the old secondary text tone).
@@ -235,10 +304,20 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
           textAlign: lyricsAlign,
         }}
       >
-        {splitAdLibs(rawLyrics).map((seg, si) => (
-          <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
-        ))}
+        {placed && placed.byLine.size > 0 ? (
+          // Line by line, so annotated lines can be marked.
+          rawLyrics.split(/\r?\n/).map((line, li, all) => (
+            <span key={li}>
+              <span style={annotatedLineStyle(placed.byLine.get(li))}>
+                <LyricRunsText runs={lyricRuns(line, plainColors?.get(li))} />
+              </span>
+              {marker(li, Math.round(12 * lyricsScale))}
+              {li < all.length - 1 ? '\n' : null}
+            </span>
+          ))
+        ) : <LyricRunsText runs={plainLineRuns(rawLyrics, plainColors)} />}
       </pre>
+      {notesPopover}
     </div>
   )
 })

@@ -1,4 +1,4 @@
-import { useWrldExpandIn } from '../lib/wrldExpand'
+import { useWrldCollapseOut, useWrldExpandIn } from '../lib/wrldExpand'
 import { setTermFullscreen } from '../lib/terminal/fullscreenStore'
 import { SwapIcon } from './PlayerMotion'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, useCallback } from 'react'
@@ -8,8 +8,11 @@ import { lazyOverlay } from '../lib/lazyView'
 import { ModalOverlay, LockToggle } from './Modal'
 import CoverEditor from './CoverEditor'
 import { useStore, useStorePick } from '../store/useStore'
+import { SungLineNote } from './LyricAnnotations'
+import { notesOnLine, useNoteColors, usePlacedAnnotations } from '../hooks/useSongAnnotations'
+import { lyricLinesOf } from '../lib/annotationAnchors'
 import { useShallow } from 'zustand/react/shallow'
-import { getCurrentLineIndex, downloadSyncedLyrics, splitAdLibs, splitColorWords, ADLIB_OPACITY, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
+import { getCurrentLineIndex, getHeldLines, sameHeldLines, downloadSyncedLyrics, lyricRuns, plainLineRuns, useLyricsVisible, lyricsLoading } from '../lib/lyrics'
 import { formatDuration } from '../lib/format'
 import { setEqAnchor } from '../lib/eqAnchor'
 import { DevicesPlainButton } from './DevicesBarButton'
@@ -41,8 +44,9 @@ import { getSkin } from '../lib/skins'
 import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
 import LyricStageView from './LyricStageView'
+import { lyricLineOfTarget, openLyricLineMenu, plainLineAtPoint } from '../lib/lyricLineMenu'
 import { playingSeconds } from '../desktop/playClock'
-import WordLyricLine, { BackingLyricLines } from './WordLyricLine'
+import WordLyricLine, { BackingLyricLines, LyricRunsText } from './WordLyricLine'
 import LyricsControls from './LyricsControls'
 import { useVizStore } from '../store/vizStore'
 import {
@@ -232,6 +236,7 @@ export default function WrldView(): JSX.Element {
   const pageRef = useRef<HTMLDivElement>(null)
   // Slides up from the player bar when opened from it (lib/wrldExpand.ts).
   useWrldExpandIn(pageRef)
+  useWrldCollapseOut(pageRef)
 
   const enterFullscreen = (): void => {
     document.documentElement.requestFullscreen?.().catch(() => {})
@@ -1401,6 +1406,7 @@ export default function WrldView(): JSX.Element {
           artist={displayArtist || ''}
           imageUrl={artSrc}
           rawLyrics={rawLyrics}
+          songId={!radioFmActive && currentTrack ? userApi.trackIdToSongId(currentTrack.id) : null}
           onClose={() => setShowShareLyrics(false)}
         />
       )}
@@ -2137,6 +2143,19 @@ const LyricsPanel = memo(function LyricsPanel({
       : -1
   )
   const lineIdxRef = useRef(currentLineIdx)
+  // Lines above the current one that are still being sung over it.
+  const [heldLines, setHeldLines] = useState<readonly number[]>([])
+  const heldRef = useRef(heldLines)
+
+  // Lyric notes (docs/32-lyric-annotations.md): a button on the sung line only.
+  // Not over 999 FM's lyrics, which aren't the playing song's.
+  const noteSongId = !radioFmActive && currentTrack && isSynced ? userApi.trackIdToSongId(currentTrack.id) : null
+  const lineTexts = useMemo(() => syncedLines.map((l) => l.text), [syncedLines])
+  const placedNotes = usePlacedAnnotations(noteSongId, lineTexts)
+  // Note colors for plain lyrics (synced lines come painted from useWrldLyricsSource).
+  const colorSongId = !radioFmActive && currentTrack ? userApi.trackIdToSongId(currentTrack.id) : null
+  const plainLines = useMemo(() => (rawLyrics && !isSynced ? lyricLinesOf(rawLyrics, null) : []), [rawLyrics, isSynced])
+  const plainColors = useNoteColors(colorSongId, plainLines)
   // Half the list's height, measured below. 0 while the list isn't on screen: an iJWA style is
   // drawing instead, or WRLD's layout is hidden (the Widgets layout, or the phone layout on a
   // wide window), and then nothing follows the song here.
@@ -2148,12 +2167,20 @@ const LyricsPanel = memo(function LyricsPanel({
     if (!isSynced || syncedLines.length === 0) {
       setCurrentLineIdx(-1)
       lineIdxRef.current = -1
+      heldRef.current = []
+      setHeldLines(heldRef.current)
       return
     }
     if (!inSight) return
     let raf = 0
     const tick = (): void => {
-      const idx = getCurrentLineIndex(syncedLines, playingSeconds() - lyricsOffset)
+      const now = playingSeconds() - lyricsOffset
+      const idx = getCurrentLineIndex(syncedLines, now)
+      const held = getHeldLines(syncedLines, idx, now)
+      if (!sameHeldLines(held, heldRef.current)) {
+        heldRef.current = held
+        setHeldLines(held)
+      }
       if (idx !== lineIdxRef.current) {
         lineIdxRef.current = idx
         setCurrentLineIdx(idx)
@@ -2243,14 +2270,38 @@ const LyricsPanel = memo(function LyricsPanel({
     return () => cancelAnimationFrame(raf)
   }, [placed, vpHalf])
 
-  // Right-click → "Download synced lyrics" - only offered for LRC-format
-  // lyrics (the .lrc file needs the timestamps; plain unsynced text has
-  // nothing worth exporting in that format).
+  // Right-click a line: the lyric line menu (add a note, share lyrics), with
+  // "Download synced lyrics" under it for LRC-format lyrics (the .lrc file
+  // needs the timestamps). Over 999 FM, whose song isn't the playing track,
+  // only the download, as before.
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null)
-  const handleContextMenu = (e: React.MouseEvent): void => {
-    if (!isSynced || !rawLyrics) return
+  const handleContextMenu = (e: React.MouseEvent<HTMLElement>, stageLine?: { index: number | null; text: string | null } | null): void => {
+    if (!rawLyrics) return
+    if (radioFmActive || !currentTrack) {
+      if (!isSynced) return
+      e.preventDefault()
+      setMenuPos({ x: e.clientX, y: e.clientY })
+      return
+    }
     e.preventDefault()
-    setMenuPos({ x: e.clientX, y: e.clientY })
+    const track = currentTrack
+    const hit = stageLine !== undefined ? stageLine : lyricLineOfTarget(e.target)
+    openLyricLineMenu({
+      x: e.clientX,
+      y: e.clientY,
+      songId: userApi.trackIdToSongId(track.id),
+      title: track.title,
+      artist: track.artist,
+      imageUrl: artUrl,
+      rawLyrics,
+      lineIndex: hit ? hit.index : isSynced || stageLine !== undefined ? null : plainLineAtPoint(e.currentTarget, e.clientX, e.clientY),
+      lineText: hit?.text,
+      extra: isSynced ? [{
+        icon: Download,
+        label: 'Download synced lyrics',
+        onSelect: () => downloadSyncedLyrics(track.title, track.artist, rawLyrics),
+      }] : undefined,
+    })
   }
   const downloadMenu = menuPos && rawLyrics && (
     <ContextMenu
@@ -2293,7 +2344,9 @@ const LyricsPanel = memo(function LyricsPanel({
         rawLyrics={rawLyrics}
         isSynced={isSynced}
         syncedLines={syncedLines}
+        noteSongId={colorSongId}
         artUrl={artUrl}
+        onLineMenu={handleContextMenu}
       />
     )
   }
@@ -2335,6 +2388,7 @@ const LyricsPanel = memo(function LyricsPanel({
             // Shown under the line it's sung over.
             if (line.background) return null
             const isActive = i === currentLineIdx
+            const isLit    = isActive || heldLines.includes(i)
             const dist     = Math.abs(i - currentLineIdx)
             // The active line grows via `transform: scale()`, not a literal
             // font-size change. font-size is a layout property - animating it
@@ -2346,17 +2400,18 @@ const LyricsPanel = memo(function LyricsPanel({
             // A transform never affects layout/offsetHeight, so the centering
             // stays correct for the whole transition with no second jump.
             const baseFontSize = `${(padded ? 1.4 : 1.15) * lyricsScale}rem`
-            const scale = isActive ? (padded ? 1.25 : 1.217) : 1
+            const scale = isLit ? (padded ? 1.25 : 1.217) : 1
             return (
               <div
                 key={i}
                 ref={isActive ? activeRef : undefined}
                 data-viz-active={isActive || undefined}
+                data-lyric-line={i}
                 // A line is active once currentTime - lyricsOffset reaches its
                 // time, so that's where to land - seeking to the bare time
                 // left the previous line highlighted for `offset` seconds.
                 onClick={() => seekAudio(Math.max(0, line.time + lyricsOffset))}
-                className={`cursor-pointer select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
+                className={`relative cursor-pointer select-none ${lyricsAlign === 'center' ? 'origin-center mx-auto text-center' : 'origin-left'}`}
                 style={{
                   // The active line grows via `scale()`, anchored at its left
                   // edge (`origin-left`) so it doesn't jump around - but scale
@@ -2377,34 +2432,28 @@ const LyricsPanel = memo(function LyricsPanel({
                   // browser just snaps partway through the transition,
                   // reading as the text suddenly going bold once the (truly
                   // smooth) scale/opacity/color animation appears to settle.
-                  fontWeight: isActive ? 800 : 500,
+                  fontWeight: isLit ? 800 : 500,
                   lineHeight: 1.25,
-                  color:      isActive ? activeColor : inactiveColor,
-                  opacity:    isActive ? 1 : dist === 1 ? 0.6 : dist === 2 ? 0.42 : 0.28,
-                  // Every line except the one playing - played and upcoming
-                  // alike - so the active line is the only sharp thing on
-                  // screen.
-                  filter:     (!isActive && lyricsBlur) ? `blur(${(0.6 * lyricsBlurAmount).toFixed(2)}px)` : 'none',
+                  color:      isLit ? activeColor : inactiveColor,
+                  opacity:    isLit ? 1 : dist === 1 ? 0.6 : dist === 2 ? 0.42 : 0.28,
+                  // Every line except the ones being sung - played and
+                  // upcoming alike - so only those are sharp.
+                  filter:     (!isLit && lyricsBlur) ? `blur(${(0.6 * lyricsBlurAmount).toFixed(2)}px)` : 'none',
                   transform:  `scale(${scale})`,
                   transition: 'opacity 0.4s cubic-bezier(0.4,0,0.2,1), color 0.4s cubic-bezier(0.4,0,0.2,1), transform 0.4s cubic-bezier(0.4,0,0.2,1), filter 0.4s cubic-bezier(0.4,0,0.2,1)',
-                  textShadow: isActive ? halo.active : halo.inactive,
+                  textShadow: isLit ? halo.active : halo.inactive,
                 }}
               >
                 {line.words ? (
-                  <WordLyricLine words={line.words} active={isActive} getTime={playingSeconds} offset={lyricsOffset} />
-                ) : splitAdLibs(line.text).map((seg, si) => (
-                  <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>
-                    {splitColorWords(seg.text).map((cseg, ci) => (
-                      cseg.color
-                        ? <span key={ci} style={{ color: cseg.color }}>{cseg.text}</span>
-                        : cseg.text
-                    ))}
-                  </span>
-                ))}
+                  <WordLyricLine words={line.words} active={isLit} getTime={playingSeconds} offset={lyricsOffset} lyricsUntil={line.lyricsUntil} />
+                ) : <LyricRunsText runs={lyricRuns(line.text, line.colors)} />}
+                {placedNotes && (
+                  <SungLineNote notes={notesOnLine(placedNotes, i, line.backing)} active={isActive} size={Math.round(13 * lyricsScale)} />
+                )}
                 <BackingLyricLines
                   lines={syncedLines}
                   backing={line.backing}
-                  active={isActive}
+                  active={isLit}
                   getTime={playingSeconds}
                   offset={lyricsOffset}
                   onSeek={(t) => seekAudio(Math.max(0, t + lyricsOffset))}
@@ -2433,6 +2482,7 @@ const LyricsPanel = memo(function LyricsPanel({
     <div className={`flex-1 min-h-0 overflow-y-auto ${padded ? 'py-16 pr-16 pl-8' : 'py-4 px-4 md:py-8 md:pr-12 md:pl-6'}`} style={{ scrollbarWidth: 'none' }}>
       <pre
         className="text-xs md:text-sm leading-6 md:leading-7 whitespace-pre-wrap"
+        onContextMenu={handleContextMenu}
         style={{
           // Unsynced lyrics have no "sung yet" state, so they follow the
           // upcoming/played color.
@@ -2443,9 +2493,7 @@ const LyricsPanel = memo(function LyricsPanel({
           // changed the size; unitless line-height keeps spacing proportional.
           ...(lyricsScale !== 1 ? { fontSize: `${0.875 * lyricsScale}rem`, lineHeight: 1.9 } : {}),
         }}
-      >{splitAdLibs(rawLyrics).map((seg, si) => (
-        <span key={si} style={seg.adLib ? { opacity: ADLIB_OPACITY } : undefined}>{seg.text}</span>
-      ))}</pre>
+      ><LyricRunsText runs={plainLineRuns(rawLyrics, plainColors)} /></pre>
     </div>
   )
 })

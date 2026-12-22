@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AlertCircle, Clapperboard, FileVideo, Loader2, Send, X } from 'lucide-react'
 import { ModalOverlay, LockToggle } from './Modal'
+import { SubmitBackButton } from './SubmitChooserModal'
 import { useStore } from '../store/useStore'
 import {
   DuplicateFootageError, FOOTAGE_ACCEPT, FOOTAGE_KINDS, FOOTAGE_MAX_NOTES, FOOTAGE_MAX_SOURCE, FOOTAGE_MAX_TITLE,
@@ -142,7 +143,7 @@ function FootageDialog({ onClose }: { onClose: () => void }): JSX.Element {
           onMouseDown={onHandleMouseDown}
         >
           <h2 className="flex items-center gap-2 text-text-primary text-sm font-semibold">
-            <Clapperboard size={15} className="text-accent" /> Submit footage
+            <SubmitBackButton /><Clapperboard size={15} className="text-accent" /> Submit footage
           </h2>
           <div className="flex items-center gap-1">
             {canLock && <LockToggle locked={locked} onClick={toggleLock} />}

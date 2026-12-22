@@ -164,6 +164,8 @@ export interface SyncedLyricWord {
   text: string
   start: number // seconds
   end: number
+  /** From a lyric note's colors (paintLine in lib/lyricColors.ts). */
+  color?: string
 }
 
 export interface SyncedLyricLine {
@@ -178,6 +180,15 @@ export interface SyncedLyricLine {
   background?: true
   /** This line's background lines: indexes into the same list. */
   backing?: number[]
+  /** Set when this line is still being sung as the next one starts: when it
+   *  ends (seconds). Both are lit until then (lib/lyrics.ts getHeldLines). */
+  heldUntil?: number
+  /** Set when only an adlib (in the line, or a background line) keeps it lit
+   *  that long: when its own lyrics are over (seconds). */
+  lyricsUntil?: number
+  /** Stretches of `text` drawn in a color, from lyric notes (paintLine in
+   *  lib/lyricColors.ts). parseLrc never sets it. */
+  colors?: { from: number; to: number; color: string }[]
 }
 
-export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'groupbuys' | 'grails' | 'community' | 'lore' | 'socials' | 'people' | 'collabs' | 'community-works' | 'catalogue-stats' | 'song-web' | 'charts' | 'snippets' | 'footage' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found'
+export type ViewType = 'home' | 'api-tracker' | 'api-files' | 'editor' | 'admin' | 'contributor' | 'contributor-profile' | 'liked' | 'playlists' | 'shared-playlist' | 'public-profile' | 'editor-profile' | 'docs' | 'wrld' | 'library' | 'albums' | 'albums-admin' | 'news' | 'heardle' | 'wordle' | 'tierlist' | 'games' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'stats' | 'statistics' | 'download' | 'thanks' | 'status' | 'groupbuys' | 'grails' | 'community' | 'lore' | 'socials' | 'people' | 'collabs' | 'community-works' | 'catalogue-stats' | 'song-web' | 'charts' | 'snippets' | 'footage' | 'settings' | 'chat' | 'terminal' | 'track' | 'not-found' | 'studio' | 'covers' | 'terms' | 'privacy'

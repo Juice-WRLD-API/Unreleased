@@ -307,6 +307,7 @@ export default function EditorPage({ initialSongId = null }: {
     showMore, setShowMore,
     pickingFile, setPickingFile, pickingImage, setPickingImage,
     versionNum, setVersionNum, versionTitle, setVersionTitle,
+    proposeVersions, versionLinks, setVersionLinks,
     loadedTitle, linkedCount, versionSaveStatus, linkError, saveVersionInfo,
     titleSuggestions, showTitleSuggestions, setShowTitleSuggestions, handlePickTitleSuggestion,
     base, current, patch, changedCount, alreadySubmitted, confirmDiscard,
@@ -518,7 +519,9 @@ export default function EditorPage({ initialSongId = null }: {
               </div>
             </Card>
 
-            {versionsEnabled && song && userApi.isTrusted(account) && (
+            {/* Trusted accounts save version links straight to the catalogue
+                with the button; everyone else's go into the proposal. */}
+            {versionsEnabled && song && (
               <Card title="Versions" overflowVisible>
                 <FieldGrid>
                   <FieldRow label="Version" value={versionNum} original={versionNum} onChange={setVersionNum} placeholder="v1, TV Mix" />
@@ -535,7 +538,7 @@ export default function EditorPage({ initialSongId = null }: {
                       <button
                         key={s.groupId}
                         onClick={() => handlePickTitleSuggestion(s)}
-                        title="Joins this song into that existing version group"
+                        title={proposeVersions ? 'Once approved, this song joins that version group' : 'Joins this song into that existing version group'}
                         className="w-full text-left px-2.5 py-2 text-xs text-text-secondary active:bg-[var(--fill)] active:text-text-primary transition-colors truncate"
                       >
                         {s.title}
@@ -543,27 +546,39 @@ export default function EditorPage({ initialSongId = null }: {
                     ))}
                   </div>
                 )}
-                <button
-                  onClick={saveVersionInfo}
-                  disabled={versionSaveStatus === 'saving'}
-                  className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
-                    versionSaveStatus === 'saved' ? 'bg-emerald-500/20 text-emerald-400' :
-                    versionSaveStatus === 'error' ? 'bg-red-500/20 text-red-400' :
-                    'bg-surface-raised border border-[var(--separator)] text-text-primary active:bg-surface'
-                  }`}
-                >
-                  {versionSaveStatus === 'saving' && <Loader2 size={12} className="animate-spin" />}
-                  {versionSaveStatus === 'saved'  && <Check size={12} />}
-                  {versionSaveStatus === 'error'  && <AlertCircle size={12} />}
-                  {versionSaveStatus === 'idle'    ? 'Save version info' : versionSaveStatus === 'saving' ? 'Saving…' : versionSaveStatus === 'saved' ? 'Saved!' : 'Try again'}
-                </button>
+                {proposeVersions ? (
+                  <p className="text-[11px] text-text-muted opacity-75">
+                    Sent with the rest of your proposal and changed once it&apos;s approved.
+                  </p>
+                ) : (
+                  <button
+                    onClick={saveVersionInfo}
+                    disabled={versionSaveStatus === 'saving'}
+                    className={`w-full py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+                      versionSaveStatus === 'saved' ? 'bg-emerald-500/20 text-emerald-400' :
+                      versionSaveStatus === 'error' ? 'bg-red-500/20 text-red-400' :
+                      'bg-surface-raised border border-[var(--separator)] text-text-primary active:bg-surface'
+                    }`}
+                  >
+                    {versionSaveStatus === 'saving' && <Loader2 size={12} className="animate-spin" />}
+                    {versionSaveStatus === 'saved'  && <Check size={12} />}
+                    {versionSaveStatus === 'error'  && <AlertCircle size={12} />}
+                    {versionSaveStatus === 'idle'    ? 'Save version info' : versionSaveStatus === 'saving' ? 'Saving…' : versionSaveStatus === 'saved' ? 'Saved!' : 'Try again'}
+                  </button>
+                )}
+                {proposeVersions && versionLinks && versionLinks.length > 0 && (
+                  <p className="flex items-center gap-2 text-[11px] text-text-secondary">
+                    Also links {versionLinks.length} other song{versionLinks.length === 1 ? '' : 's'} with this one.
+                    <button onClick={() => setVersionLinks(null)} className="py-1 text-accent">Remove</button>
+                  </p>
+                )}
                 {linkError && <p className="text-red-400 text-xs">{linkError}</p>}
                 {/* The title belongs to the group, so say plainly what
                     saving a changed one will do to the other members. */}
                 {linkedCount > 0 && (
                   <p className="text-[11px] text-text-muted opacity-75">
                     {versionTitle.trim() !== loadedTitle
-                      ? `Saving moves this song out of its group of ${linkedCount + 1} under the new title. The others keep "${loadedTitle || '—'}".`
+                      ? `${proposeVersions ? 'Once approved, this' : 'Saving'} moves this song out of its group of ${linkedCount + 1} under the new title. The others keep "${loadedTitle || '—'}".`
                       : `Linked with ${linkedCount} other song${linkedCount === 1 ? '' : 's'} under this title.`}
                   </p>
                 )}

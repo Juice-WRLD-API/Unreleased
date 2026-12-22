@@ -139,7 +139,7 @@ export function formatListing(entries: FsEntry[], cwd: FilesCwd, limit = 400): s
   const lines = shown.map((e) => {
     if (cwd.channel === null) return e.name + '/'
     const size = e.type === 'directory' ? '<dir>' : e.size != null ? formatBytes(e.size) : '-'
-    return `${size.padStart(10)}  ${e.name}${e.type === 'directory' ? '/' : ''}`
+    return `${size.padStart(10)}  ${e.name}${e.type === 'directory' ? '/' : ''}${e.entry?.submitted_by ? `  (submitted by ${e.entry.submitted_by})` : ''}`
   })
   if (entries.length > limit) lines.push(`… ${entries.length - limit} more`)
   return lines.join('\n')

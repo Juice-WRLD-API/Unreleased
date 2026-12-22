@@ -163,6 +163,11 @@ export default function ListenLeaderboard({ period }: { period: DnaPeriod }): JS
           )}
         </div>
       )}
+      {range === 'all' && !!me && me.plays > 0 && (
+        <p className="mt-2 text-text-muted text-[11px]">
+          The board counts up to your last 10,000 saved plays. Your own all-time total can be higher, since it includes older ones.
+        </p>
+      )}
     </section>
   )
 }

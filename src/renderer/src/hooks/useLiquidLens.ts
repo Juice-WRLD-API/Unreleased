@@ -1,6 +1,7 @@
 import { useEffect, type RefObject } from 'react'
 import { useStore } from '../store/useStore'
 import { LENS_SUPPORTED, removeLens, setLens, type LensOptions } from '../lib/liquidLens'
+import { effectsReduced } from '../lib/reduceEffects'
 
 /** Puts a liquid glass lens on a `.glass-backdrop` pane (lib/liquidLens).
  *  Watches only this element's size and rebuilds the map once it settles, so
@@ -9,7 +10,7 @@ import { LENS_SUPPORTED, removeLens, setLens, type LensOptions } from '../lib/li
 export function useLiquidLens(ref: RefObject<HTMLElement | null>, id: string, opts: LensOptions, active = true): void {
   // `active` is for a pane that comes and goes while its owner stays mounted
   // (the nav is only a pill in one nav style), so the effect finds the node.
-  const enabled = useStore((s) => s.glassRefraction) && LENS_SUPPORTED && active
+  const enabled = useStore((s) => s.glassRefraction && !effectsReduced(s.reduceEffects)) && LENS_SUPPORTED && active
   const { bezel, strength, coreBlur, rimBlur } = opts
   useEffect(() => {
     const node = ref.current

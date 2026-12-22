@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import {
-  AudioLines, ChevronLeft, Disc3, Ellipsis, FolderOpen, ListEnd, ListPlus, Loader2, Play, Plus, Search, Upload, UserRound, X,
+  AudioLines, ChevronLeft, Disc3, Ellipsis, FolderOpen, ListEnd, ListPlus, Loader2, PencilLine, Play, Plus, Search, Trash2, Upload, UserRound, X,
 } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { GlassSegmented, SegCount } from './GlassSegmented'
@@ -10,13 +10,18 @@ import { FallbackImg } from './ProgressiveCover'
 import { openInFiles } from './SongContextMenu'
 import { useVariableVirtualWindow } from '../hooks/useVirtualWindow'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { smallCoverUrl } from '../lib/juicewrldApi'
+import { loadAllSongs, smallCoverUrl } from '../lib/juicewrldApi'
 import { formatDuration } from '../lib/format'
 import { openSongPage } from '../lib/songPage'
 import {
-  loadCommunityWorks, workMatches, WORK_SOURCE_LABELS,
+  communityEditWork, loadCommunityWorks, replaceCachedWork, workMatches, WORK_SOURCE_LABELS,
   type CommunityWork, type CommunityWorks, type WorkSource,
 } from '../lib/communityWorks'
+import { adminReverseCommunityEdit, type CommunityEdit } from '../lib/communityEditsApi'
+import { isTrusted } from '../lib/userApi'
+import { showAppToast } from '../lib/appToast'
+import { errorMessage } from '../lib/format'
+import CommunityEditEditDialog from './CommunityEditEditDialog'
 
 // Discography → Community works (/community-works): session edits, the
 // archive's remixes and edits, and approved fan uploads, each linked to its
@@ -114,6 +119,8 @@ export default function CommunityWorksView(): JSX.Element {
     'setActiveView', 'previousView', 'appTextScale', 'playTrack', 'playNext', 'addToQueue', 'openPublicProfile',
   )
   const currentId = useStore((s) => s.currentTrack?.id)
+  const trusted = useStore((s) => isTrusted(s.account))
+  const [editing, setEditing] = useState<CommunityWork | null>(null)
   const [data, setData] = useState<CommunityWorks | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -197,6 +204,26 @@ export default function CommunityWorksView(): JSX.Element {
     const fromButton = e.type === 'click'
     setMenu({ x: fromButton ? r.right : e.clientX, y: fromButton ? r.bottom : e.clientY, work, list })
   }
+  // Trusted accounts change or take down fan uploads from here (backend docs/23).
+  const saved = async (work: CommunityWork, updated: CommunityEdit): Promise<void> => {
+    showAppToast(`Saved “${updated.title}”`, { tone: 'info' })
+    // The song list is kept for a few minutes, so this is normally instant; it gives the new song's cover.
+    const songs = await loadAllSongs().catch(() => [])
+    const next = communityEditWork(updated, new Map(songs.map((x) => [x.id, x])))
+    setData((d) => (d ? replaceCachedWork(d, work.id, next) : d))
+  }
+  const takeDown = async (work: CommunityWork): Promise<void> => {
+    const edit = work.edit
+    if (!edit) return
+    if (!confirm(`Take down “${work.title}”? It leaves Community works and is taken out of Files (Community channel). You can find it again in Admin → Remixes & edits.`)) return
+    try {
+      await adminReverseCommunityEdit(edit.id)
+      setData((d) => (d ? replaceCachedWork(d, work.id, null) : d))
+      showAppToast(`Took down “${work.title}”`, { tone: 'info' })
+    } catch (e) {
+      showAppToast(errorMessage(e, "Couldn't take it down"))
+    }
+  }
   const menuItems = (work: CommunityWork, list: CommunityWork[]): ContextMenuEntry[] => [
     { label: 'Play', icon: Play, onSelect: () => playIn(work, list) },
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext(work.track) },
@@ -207,6 +234,8 @@ export default function CommunityWorksView(): JSX.Element {
       label: 'Show in Files', icon: FolderOpen, separatorBefore: !work.song && !work.maker,
       onSelect: () => openInFiles({ folder: work.file!.path.slice(0, Math.max(0, work.file!.path.lastIndexOf('/'))), channel: work.file!.channel }),
     },
+    trusted && work.edit && { label: 'Edit…', icon: PencilLine, separatorBefore: true, onSelect: () => setEditing(work) },
+    trusted && work.edit && { label: 'Take down', icon: Trash2, danger: true, onSelect: () => void takeDown(work) },
   ].filter(Boolean) as ContextMenuEntry[]
 
   const empty = q ? 'Nothing matches that search.' : tab === 'community' ? 'No fan uploads yet. Be the first.' : 'Nothing here yet.'
@@ -309,7 +338,9 @@ export default function CommunityWorksView(): JSX.Element {
         ) : (
           <>
             {sort !== 'sections' && <p className="text-text-muted text-xs mb-2">{visible.length.toLocaleString()} {visible.length === 1 ? 'work' : 'works'}</p>}
-            <div ref={setListEl} className="relative" style={{ height: total }}>
+            {/* -mx-2: rows and headers keep px-2 so the playing/hover fill has room,
+                and the bleed puts their content on the page's edge like everything above. */}
+            <div ref={setListEl} className="relative -mx-2" style={{ height: total }}>
               {items.slice(start, end).map((it, i) => {
                 const idx = start + i
                 const top = offsets[idx]
@@ -382,6 +413,13 @@ export default function CommunityWorksView(): JSX.Element {
           subtitle={`${menu.work.kind}${menu.work.maker ? ` · by ${menu.work.maker.name}` : ''}`}
           onClose={() => setMenu(null)}
           items={menuItems(menu.work, menu.list)}
+        />
+      )}
+      {editing?.edit && (
+        <CommunityEditEditDialog
+          edit={editing.edit}
+          onClose={() => setEditing(null)}
+          onSaved={(updated) => void saved(editing, updated)}
         />
       )}
     </div>

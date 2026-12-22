@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, ImagePlus, FileAudio, Users, MonitorSpeaker, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
+import { Upload, ChevronRight, MoreHorizontal, Play, Flame, Heart, User, Newspaper, Radio, Music, Search, MicVocal, AudioLines, Bell, BarChart3, Users, MonitorSpeaker, Trophy, Clapperboard, Image as ImageIcon, TrendingUp, Library, BookOpenText, AtSign, Contact, Handshake, ChartPie } from 'lucide-react'
 import { openPeopleList } from '../lib/peopleNav'
 import { useStore } from '../store/useStore'
 import * as userApi from '../lib/userApi'
@@ -19,6 +19,7 @@ import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
 import { useGrailsStore } from '../store/grailsStore'
+import { useLibraryTools } from '../store/libraryToolsStore'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -405,6 +406,13 @@ export default function HomeViewMobile(): JSX.Element {
                 />
               )}
               <GroupedRow
+                icon={ImageIcon}
+                iconColor={PURPLE}
+                label="Covers"
+                sub="Cover art by song and artist"
+                onClick={() => setActiveView('covers')}
+              />
+              <GroupedRow
                 icon={TrendingUp}
                 iconColor={BLUE}
                 label="Charts"
@@ -465,25 +473,11 @@ export default function HomeViewMobile(): JSX.Element {
                   onClick={() => useStore.getState().setShowRecognition(true)}
                 />
                 <GroupedRow
-                  icon={ImagePlus}
+                  icon={Upload}
                   iconColor={PURPLE}
-                  label="Submit cover art"
-                  sub="Send in better art for any song"
-                  onClick={() => useStore.getState().openCoverArtSubmit()}
-                />
-                <GroupedRow
-                  icon={FileAudio}
-                  iconColor={PURPLE}
-                  label="Submit a remix or edit"
-                  sub="Share your remix or stem edit in Files"
-                  onClick={() => useStore.getState().openCommunityEditSubmit()}
-                />
-                <GroupedRow
-                  icon={Clapperboard}
-                  iconColor={PURPLE}
-                  label="Submit footage"
-                  sub="Send in a video of Juice we don't have"
-                  onClick={() => useStore.getState().openFootageSubmit()}
+                  label="Submit"
+                  sub="Cover art, a remix or edit, or footage"
+                  onClick={() => useStore.getState().openSubmitChooser()}
                 />
                 <GroupedRow
                   icon={Users}
@@ -491,6 +485,13 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Contribute"
                   sub="Vote on edits, see recent changes"
                   onClick={() => setActiveView('community')}
+                />
+                <GroupedRow
+                  icon={Library}
+                  iconColor={PURPLE}
+                  label="Library tools"
+                  sub="Import from Spotify, back up your library"
+                  onClick={() => useLibraryTools.getState().openTools('spotify')}
                 />
                 </>
               )}

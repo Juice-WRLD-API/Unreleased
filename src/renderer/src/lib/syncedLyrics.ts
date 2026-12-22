@@ -24,10 +24,29 @@
 // Words in brackets inside a line ("I'm still here (yeah)") are adlibs too:
 // that pass taps them, the lyrics pass skips them, but they keep the line's
 // order, since the players light a line's words one after another.
+//
+// Repeats: a chorus is sung with the same spacing each time, so stamping the
+// start of a section that repeats an earlier, timed one fills in the rest
+// (stampAndFill), and one line's spacing can be pasted on another
+// (pasteTiming). Times that came that way are marked `copied` until stamped
+// or nudged; stamping the start of a copied line moves what was copied after
+// it too. Times stamped or nudged in this session are marked `hand`. Once an
+// earlier section has been timed this session, stamping the start of its
+// repeat also replaces times that were only read in (a model's guesses),
+// never ones made this session. The LRC can't hold the marks, so whoever
+// keeps the lines as LRC carries them over with copiedKeys and withCopied.
 import type { LyricsSegment } from './lyricsGenApi'
-import { bracketedWords, isBackgroundText, leadLineEnd } from './lyricBackground'
+import { bracketedWords, isBackgroundText, leadLineEnd, lyricsEnd, sungPastNext, WORD_PACE } from './lyricBackground'
 
-export interface SyncWord { text: string; start: number | null; estimated?: boolean }
+export interface SyncWord {
+  text: string
+  start: number | null
+  estimated?: boolean
+  /** Timed from a repeat, not by hand. */
+  copied?: boolean
+  /** Stamped or nudged in this session, not read in. */
+  hand?: boolean
+}
 
 export interface SyncLine {
   text: string
@@ -38,6 +57,10 @@ export interface SyncLine {
   words: SyncWord[] | null
   /** Lyrics generation couldn't place this line, so its time is a guess. */
   estimated?: boolean
+  /** Its start came from a repeat. */
+  copied?: boolean
+  /** Its start was stamped or nudged in this session. */
+  hand?: boolean
   /** The line as read, written back while nothing changes it. */
   raw?: string
   /** Not a lyric: a tag like [ar: Juice WRLD], or an empty line with no time. Kept, never shown. */
@@ -147,6 +170,21 @@ function lastStart(l: SyncLine): number | null {
   return t
 }
 
+/** The last word of a line to be sung, and how many words go from it on one
+ *  stamp. Not always the last one written: "(Let's go)" at the end of a line
+ *  can come in over the words before it. */
+function lastSung(l: SyncLine): { start: number; count: number } | null {
+  let out: { start: number; count: number } | null = null
+  let latest = false
+  for (const w of l.words ?? []) {
+    if (w.start !== null) {
+      latest = !out || w.start >= out.start
+      if (latest) out = { start: w.start, count: 1 }
+    } else if (latest) out!.count++
+  }
+  return out
+}
+
 /** A line's words, timed or not. */
 export const wordsOf = (l: SyncLine): SyncWord[] => l.words ?? splitWords(l.text).map((text) => ({ text, start: null }))
 
@@ -198,11 +236,10 @@ export function backgroundLines(lines: SyncLine[]): Map<number, number> {
     const s = visible(l) ? lineStart(l) : null
     if (s === null) return
     const owner = lines[lead]
-    const ws = owner?.words
-    const last = ws ? ws.map((w) => w.start !== null).lastIndexOf(true) : -1
+    const last = owner ? lastSung(owner) : null
     const from = owner ? lineStart(owner) : null
-    if (owner?.text && ws && last >= 0 && from !== null && isBackgroundText(l.text)
-      && s >= from && s < leadLineEnd(ws[last].start!, ws.length - last, owner.end)) {
+    if (owner?.text && last && from !== null && isBackgroundText(l.text)
+      && s >= from && s < leadLineEnd(last.start, last.count, owner.end)) {
       out.set(i, lead)
       return
     }
@@ -223,13 +260,42 @@ export function lineAt(lines: SyncLine[], t: number, skip?: { has: (line: number
   return lit
 }
 
+/** Lines still being sung at `t` though `lead`, a later one, has come in over
+ *  them: the players keep these lit too, by the same rule (sungPastNext).
+ *  Background lines have backgroundAt. */
+export function heldAt(lines: SyncLine[], t: number, background: { has: (line: number) => boolean }, lead: number): number[] {
+  const out: number[] = []
+  let next: number | null = null
+  for (let i = lead; i >= 0; i--) {
+    const l = lines[i]
+    const s = visible(l) && !background.has(i) ? lineStart(l) : null
+    if (s === null) continue
+    const last = lastSung(l)
+    if (next !== null && last && s <= t) {
+      const end = sungPastNext(last.start, last.count, l.end, next)
+      if (end !== null && end > t) out.unshift(i)
+    }
+    next = s
+  }
+  return out
+}
+
+/** Whether a held line's own lyrics are still sung at `t`, not just an adlib
+ *  in it: the players' rule (lyricsEnd). */
+export function lyricsHeldAt(lines: SyncLine[], i: number, t: number, background: { has: (line: number) => boolean }): boolean {
+  for (let n = i + 1; n < lines.length; n++) {
+    const next = visible(lines[n]) && !background.has(n) ? lineStart(lines[n]) : null
+    if (next !== null) return t < lyricsEnd(wordsOf(lines[i]), lines[i].end, next)
+  }
+  return true
+}
+
 /** Until when a background line counts as sung: the same rule as its lead's
  *  (closing stamp, else last timed word plus pace and a held note). */
 function backgroundEnd(l: SyncLine): number | null {
-  const ws = wordsOf(l)
-  const last = ws.map((w) => w.start !== null).lastIndexOf(true)
-  const from = last >= 0 ? ws[last].start : lineStart(l)
-  return from === null ? null : leadLineEnd(from, ws.length - Math.max(last, 0), l.end)
+  const last = lastSung(l)
+  const from = last?.start ?? lineStart(l)
+  return from === null ? null : leadLineEnd(from, last?.count ?? wordsOf(l).length, l.end)
 }
 
 /** The background line sung at `t`, or -1: the latest one of `lead`, or one
@@ -250,14 +316,51 @@ export function backgroundAt(lines: SyncLine[], t: number, background: Map<numbe
   return lit
 }
 
-/** The word of a line sung at `t`. An untimed word lights with the one before
- *  it, and the first with the line. */
-export function wordAt(l: SyncLine, t: number): number {
-  let lit = -1
+/** When each word of a line lights: an untimed word with the one before it,
+ *  and the first with the line. */
+export function wordTimes(l: SyncLine): (number | null)[] {
   let at = l.start
-  wordsOf(l).forEach((w, j) => {
+  return wordsOf(l).map((w) => (at = w.start ?? at))
+}
+
+/**
+ * The word of a line sung at `t`: the latest to start, not the furthest
+ * along, since an adlib at the end can come in over the words before it.
+ * `only` keeps to the lyrics or to the adlibs in brackets inside the line, so
+ * each can have a box of its own (a line wholly in brackets is all lyrics).
+ * An adlib is lit only while it's sung: up to the next word of its brackets,
+ * the line's closing stamp when it ends the line, else an easy pace.
+ */
+export function wordAt(l: SyncLine, t: number, only?: 'lead' | 'adlibs'): number {
+  if (!only) {
+    let lit = -1
+    let best = -Infinity
+    wordTimes(l).forEach((at, j) => {
+      if (at !== null && at <= t && at >= best) { best = at; lit = j }
+    })
+    return lit
+  }
+  const ws = wordsOf(l)
+  const voice = new Set(voiceOf(l))
+  const mine = (j: number): boolean => voice.has(j) === (only === 'lead')
+  let lit = -1
+  let best = -Infinity
+  // An untimed word lights with the one before it of its own kind.
+  let at = only === 'lead' ? l.start : null
+  ws.forEach((w, j) => {
+    if (!mine(j)) return
     if (w.start !== null) at = w.start
-    if (at !== null && at <= t) lit = j
+    else if (only === 'adlibs' && !mine(j - 1)) at = null
+    if (at === null || at > t || at < best) return
+    if (only === 'adlibs') {
+      let k = j + 1
+      while (k < ws.length && mine(k) && ws[k].start === null) k++
+      const next = k < ws.length && mine(k) ? ws[k].start : null
+      const until = next ?? (k >= ws.length && l.end !== null && l.end > at ? l.end : at + WORD_PACE * (k - j))
+      if (t >= until) return
+    }
+    best = at
+    lit = j
   })
   return lit
 }
@@ -326,25 +429,26 @@ export function syncProgress(lines: SyncLine[], mode: SyncMode, pass?: SyncPass)
 
 export const targetKey = (t: SyncTarget): string => (t.word === null ? `${t.line}` : `${t.line}.${t.word}`)
 
-/** Stamps that start before one above them: their keys (see targetKey).
- *  Background lines keep an order of their own: they start before the end of
- *  the line they're sung over, and that's no mistake. */
+/** Lyric stamps that start before a lyric above them: their keys (see
+ *  targetKey). Adlibs, lines wholly in brackets or words in brackets inside a
+ *  line, are left out: they're sung over the lyrics, so coming in before the
+ *  end of a line is no mistake, and they don't count against the lyrics. */
 export function outOfOrder(lines: SyncLine[]): Set<string> {
   const out = new Set<string>()
-  const background = backgroundLines(lines)
-  const latest = { lead: -Infinity, bg: -Infinity }
+  let latest = -Infinity
   lines.forEach((l, i) => {
-    if (!visible(l)) return
-    const kind = background.has(i) ? 'bg' : 'lead'
-    const s = lineStart(l)
-    if (s !== null) {
-      if (s < latest[kind] - 0.005) out.add(`${i}`)
-      latest[kind] = Math.max(latest[kind], s)
+    if (!visible(l) || isAdlibLine(l)) return
+    const voice = new Set(voiceOf(l))
+    // The line's own start counts when it's its first lyric's.
+    const s = l.start ?? lineStart(l)
+    if (s !== null && voice.has(0)) {
+      if (s < latest - 0.005) out.add(`${i}`)
+      latest = Math.max(latest, s)
     }
     l.words?.forEach((w, j) => {
-      if (w.start === null) return
-      if (w.start < latest[kind] - 0.005) out.add(`${i}.${j}`)
-      latest[kind] = Math.max(latest[kind], w.start)
+      if (w.start === null || !voice.has(j)) return
+      if (w.start < latest - 0.005) out.add(`${i}.${j}`)
+      latest = Math.max(latest, w.start)
     })
   })
   return out
@@ -380,18 +484,296 @@ export function stampTarget(lines: SyncLine[], t: SyncTarget, time: number): Syn
   if (t.word === null) {
     const from = lineStart(l)
     const moved = from === null ? touch(l, { start: at, estimated: false }) : moveLine(l, at - from)
-    return put(lines, t.line, { ...moved, start: at })
+    return put(lines, t.line, { ...moved, start: at, hand: true })
   }
   const ws = wordsOf(l)
   const w = ws[t.word]
   if (!w) return lines
-  const words = ws.map((x, k) => (k === t.word ? { ...x, start: at, estimated: false } : x))
+  const words = ws.map((x, k) => (k === t.word ? { ...x, start: at, estimated: false, hand: true } : x))
   const leads = ws.slice(0, t.word).every((x) => x.start === null)
   const tied = l.start !== null && w.start !== null && Math.abs(l.start - w.start) < 0.005
   const start = leads && (l.start === null || tied || at < l.start) ? at : l.start
   const last = Math.max(...words.map((x) => x.start ?? -Infinity), start ?? -Infinity)
-  return put(lines, t.line, touch(l, { words, start, end: l.end !== null && l.end <= last ? null : l.end }))
+  return put(lines, t.line, touch(l, { words, start, end: l.end !== null && l.end <= last ? null : l.end, hand: start === at || l.hand }))
 }
+
+// ── Repeats ──
+
+/** A section has to repeat at least this many lines to be filled in: one
+ *  line alone is often sung another way. */
+const REPEAT_LINES = 2
+
+/** Seconds a time can be off from where a repeat puts it and still be taken
+ *  for the real one. Times made by a model can lose their place and put a
+ *  whole chorus minutes away. */
+const STRAY = 2
+
+/** A line's own words, leaving out adlibs; all of them on an adlib line. */
+function voiceOf(l: SyncLine): number[] {
+  const marks = isAdlibLine(l) ? [] : adlibWords(l)
+  return wordsOf(l).flatMap((_, j) => (marks[j] ? [] : [j]))
+}
+
+/** Words as compared between repeats: no capitals or punctuation. */
+const sameText = (l: SyncLine, js: number[]): string => {
+  const ws = wordsOf(l)
+  return js.map((j) => ws[j].text.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || ws[j].text).join(' ')
+}
+const allWords = (l: SyncLine): number[] => wordsOf(l).map((_, j) => j)
+const sameLine = (a: SyncLine, b: SyncLine): boolean => sameText(a, allWords(a)) === sameText(b, allWords(b))
+
+/** The word of `src` each word of `dst` takes its time from, or -1. Adlibs
+ *  only pair up when the whole line is the same. Null: the two don't fit. */
+function pairWords(src: SyncLine, dst: SyncLine, anyWords: boolean): number[] | null {
+  if (sameLine(src, dst)) return allWords(dst)
+  const a = voiceOf(src)
+  const b = voiceOf(dst)
+  if (a.length !== b.length || !b.length || (!anyWords && sameText(src, a) !== sameText(dst, b))) return null
+  return allWords(dst).map((j) => a[b.indexOf(j)] ?? -1)
+}
+
+/** `dst` with the word times of `src`, `d` seconds later. */
+function respace(src: SyncLine, dst: SyncLine, pairs: number[], d: number, overwrite: boolean): SyncLine {
+  const from = wordsOf(src)
+  const words = wordsOf(dst).map((w, j) => {
+    const at = from[pairs[j]]?.start ?? null
+    return at === null || (w.start !== null && !overwrite) ? w : { text: w.text, start: cs(at + d), copied: true }
+  })
+  const whole = pairs[pairs.length - 1] === from.length - 1
+  const first = words.find((w) => w.start !== null)?.start ?? null
+  return touch(dst, {
+    words,
+    start: dst.start ?? (pairs[0] === 0 && src.start !== null ? cs(src.start + d) : first),
+    end: whole && src.end !== null ? cs(src.end + d) : overwrite ? null : dst.end,
+    copied: dst.start === null || dst.copied,
+  })
+}
+
+/** The time a line's own words start from. */
+const voiceStart = (l: SyncLine): number | null => wordsOf(l)[voiceOf(l)[0]]?.start ?? null
+
+const uncopied = (lines: SyncLine[], t: SyncTarget): SyncLine[] => {
+  const l = lines[t.line]
+  const first = t.word === null || t.word === voiceOf(l)[0]
+  return put(lines, t.line, {
+    ...l,
+    copied: first ? false : l.copied,
+    words: l.words?.map((w, j) => (j === (t.word ?? voiceOf(l)[0]) ? { ...w, copied: false } : w)) ?? null,
+  })
+}
+
+/** Copied times of a line `d` seconds later; words timed by hand stay. */
+function moveCopied(l: SyncLine, d: number): SyncLine {
+  const last = l.words?.[l.words.length - 1]
+  return touch(l, {
+    start: l.copied && l.start !== null ? cs(l.start + d) : l.start,
+    end: l.end !== null && (last ? last.copied : l.copied) ? cs(l.end + d) : l.end,
+    words: l.words?.map((w) => (w.copied && w.start !== null ? { ...w, start: cs(w.start + d) } : w)) ?? null,
+  })
+}
+
+/**
+ * Stamps a target (stampTarget). When it starts a section that repeats an
+ * earlier, fully timed one, the rest of the section is filled in with the
+ * same spacing: only what has no time, up to the first line that has some.
+ * `filled` is how many lines that was. Stamping the start of a line again
+ * takes the times copied into it, and into the copied lines after it, along.
+ * One that was timed somewhere else altogether (STRAY) fills its section in
+ * too, over the lines that are as far off; `to` is then the last line filled.
+ * One whose time was only read in, repeating a section timed this session
+ * (stamped, nudged or filled), fills over every read-in time up to the
+ * first time made this session; `to` is the last line filled there too.
+ */
+export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mode: SyncMode, fill = true): { lines: SyncLine[]; filled: number; to?: number } {
+  const l = lines[t.line]
+  if (!l) return { lines, filled: 0 }
+  const before = targetStart(lines, t)
+  const out = uncopied(stampTarget(lines, t, time), t)
+  const starts = t.word === null || t.word === voiceOf(l)[0]
+  if (!starts) return { lines: out, filled: 0 }
+  if (before === null) return fill && !isAdlibLine(l) ? fillRepeat(out, t, mode) : { lines: out, filled: 0 }
+
+  const d = cs(time) - before
+  const was = t.word === null ? l : l.words?.[t.word]
+  const wasCopied = was?.copied
+  // A time that was only read in (a model's guess): the repeat of a section
+  // timed this session replaces the rest of the read-in times too.
+  if (fill && !wasCopied && !was?.hand && !isAdlibLine(l)) {
+    const r = fillRepeat(out, t, mode, false, true)
+    if (r.filled) return r
+  }
+  if (fill && !wasCopied && !isAdlibLine(l) && Math.abs(d) > STRAY) {
+    const r = fillRepeat(out, t, mode, true)
+    if (r.filled) return r
+  }
+  if (t.word !== null) {
+    const rest = moveCopied(l, d)
+    const at = out[t.line]
+    const tied = l.start !== null && Math.abs(l.start - before) < 0.005
+    out[t.line] = {
+      ...at,
+      start: l.copied && !tied ? rest.start : at.start,
+      end: rest.end !== null && rest.end > (lastStart(rest) ?? Infinity) ? rest.end : at.end,
+      words: at.words!.map((w, j) => (j === t.word ? w : rest.words?.[j] ?? w)),
+    }
+  }
+  if (!isAdlibLine(l)) {
+    for (let i = t.line + 1; i < out.length; i++) {
+      if (!wordy(out[i])) continue
+      if (out[i].copied) out[i] = moveCopied(out[i], d)
+      else if (!isAdlibLine(out[i])) break
+    }
+  }
+  return { lines: out, filled: 0 }
+}
+
+/** `replace`: also over times that are nowhere near where the repeat puts
+ *  them. `fresh`: only from a section timed this session, over every time
+ *  that was only read in (one made this session ends the fill). */
+function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, replace = false, fresh = false): { lines: SyncLine[]; filled: number; to?: number } {
+  const none = { lines, filled: 0 }
+  const words = mode === 'words'
+  const shown = lines.flatMap((l, i) => (wordy(l) && !isAdlibLine(l) ? [i] : []))
+  const keys = shown.map((i) => sameText(lines[i], voiceOf(lines[i])))
+  const voiced = (i: number): (number | null)[] => voiceOf(lines[i]).map((j) => wordsOf(lines[i])[j].start)
+  /** Made this session; with `fresh` off every time counts. */
+  const ours = (x: { hand?: boolean; copied?: boolean }): boolean => !fresh || !!(x.hand || x.copied)
+  /** The voiced times that count: with `fresh`, only those made this session. */
+  const own = (i: number): (number | null)[] => voiceOf(lines[i]).map((j) => { const w = wordsOf(lines[i])[j]; return ours(w) ? w.start : null })
+  const ownStart = (i: number): number | null => (ours(lines[i]) ? lineStart(lines[i]) : null)
+  // Nothing is replaced by times that are out of order themselves.
+  const wrong = replace ? new Set([...outOfOrder(lines)].map((k) => parseInt(k))) : null
+  const timed = (i: number): boolean => !wrong?.has(i) && (words ? own(i).every((s) => s !== null) : ownStart(i) !== null)
+  const here = shown.indexOf(t.line)
+  if (here < 0 || (!replace && words && own(t.line).slice(1).some((s) => s !== null))) return none
+
+  // The longest earlier section that reads the same; the first of those.
+  let from = -1
+  let count = REPEAT_LINES - 1
+  for (let a = 0; a < here; a++) {
+    let n = 0
+    while (here + n < shown.length && a + n < here && keys[a + n] === keys[here + n] && timed(shown[a + n])) n++
+    if (n > count) { from = a; count = n }
+  }
+  if (from < 0) return none
+
+  const source = lines[shown[from]]
+  const by = targetStart(lines, t)! - (words && t.word !== null ? voiceStart(source)! : lineStart(source)!)
+  const out = lines.slice()
+  /** Line `i` without the times `fresh` fills over. The stamped word stays. */
+  const unread = (i: number): SyncLine => {
+    const l = lines[i]
+    if (!fresh || !words || !l.words) return l
+    const voice = new Set(voiceOf(l))
+    const drop = l.words.map((w, j) => voice.has(j) && w.start !== null && !ours(w) && !(i === t.line && j === t.word))
+    if (!drop.some(Boolean)) return l
+    return touch(l, {
+      start: i === t.line || ours(l) ? l.start : null,
+      end: null,
+      words: l.words.map((w, j) => (drop[j] ? { text: w.text, start: null } : w)),
+    })
+  }
+  const give = (src: SyncLine, i: number, d: number, dst = unread(i)): void => {
+    if (!words) {
+      const at = cs(lineStart(src)! + d)
+      const from = lineStart(dst)
+      if (from === null) out[i] = touch(dst, { start: at, copied: true })
+      else if (fresh && i !== t.line && !ours(dst)) out[i] = { ...moveLine(dst, at - from), start: at, copied: true }
+      return
+    }
+    const pairs = pairWords(src, dst, false)
+    if (pairs) out[i] = respace(src, dst, pairs, d, false)
+  }
+  const off = (a: number | null, b: number | null, d: number): boolean => a !== null && b !== null && Math.abs(a - b - d) > STRAY
+  const strayed = (s: number, i: number, d: number): boolean => off(lineStart(lines[i]), lineStart(lines[s]), d)
+    || (words && voiced(i).some((x, j) => off(x, voiced(s)[j], d)))
+  /** Line `i` timed over from `s`. An adlib `s` doesn't have keeps its time only where it's near the line. */
+  const retime = (s: number, i: number, d: number): void => {
+    const l = lines[i]
+    if (!words) { out[i] = { ...moveLine(l, lineStart(lines[s])! + d - lineStart(l)!), copied: i !== t.line }; return }
+    const times = wordsOf(lines[s]).flatMap((w) => (w.start === null ? [] : [w.start + d]))
+    const voice = new Set(voiceOf(l))
+    const near = (x: number | null): boolean => x !== null && x >= Math.min(...times) - STRAY && x <= Math.max(...times) + STRAY
+    give(lines[s], i, d, touch(l, {
+      start: i === t.line ? targetStart(lines, t) : null,
+      end: null,
+      words: wordsOf(l).map((w, j) => ((i === t.line && j === t.word) || (!voice.has(j) && near(w.start)) ? w : { text: w.text, start: null })),
+    }))
+  }
+  let filled = 0
+  let to = t.line
+  let changed = 0
+  for (let n = 0; n < count; n++) {
+    const s = shown[from + n]
+    const i = shown[here + n]
+    if (replace && strayed(s, i, by)) {
+      retime(s, i, by)
+      filled++
+      changed++
+      to = i
+      for (let k = 1; isAdlibLine(lines[s + k]) && isAdlibLine(lines[i + k]) && sameLine(lines[s + k], lines[i + k]); k++) {
+        if (lineStart(lines[s + k]) === null) continue
+        if (lineStart(lines[i + k]) === null) give(lines[s + k], i + k, by)
+        else if (strayed(s + k, i + k, by)) retime(s + k, i + k, by)
+      }
+      continue
+    }
+    if (n > 0 && (words ? own(i).some((x) => x !== null) : ownStart(i) !== null)) break
+    // A line that already has a time of its own keeps it; its words go from there.
+    const kept = n > 0 && (!fresh || ours(lines[i])) ? lineStart(lines[i]) : null
+    const d = kept === null ? by : kept - lineStart(lines[s])!
+    give(lines[s], i, d)
+    filled++
+    to = i
+    // The adlib lines under it, while they're the same ones.
+    for (let k = 1; isAdlibLine(lines[s + k]) && isAdlibLine(lines[i + k]) && i + k < lines.length; k++) {
+      if (!sameLine(lines[s + k], lines[i + k])) break
+      const has = (x: number): boolean => (fresh ? own(x).some((v) => v !== null) || ownStart(x) !== null : lineStart(lines[x]) !== null)
+      if (has(s + k) && !has(i + k)) give(lines[s + k], i + k, d)
+    }
+  }
+  if (replace) return changed ? { lines: out, filled, to } : none
+  const any = filled > 1 || (words && voiceOf(source).length > 1)
+  return any ? { lines: out, filled, ...(fresh ? { to } : {}) } : none
+}
+
+/**
+ * Gives line `i` the word spacing of `src` (a line copied earlier), replacing
+ * any it had. It starts where it already starts, or at `now` when it has no
+ * time. The words can differ as long as there are as many. `error`: 'words'
+ * when there aren't, 'start' when there's nowhere to start it.
+ */
+export function pasteTiming(lines: SyncLine[], i: number, src: SyncLine, now: number | null):
+  { lines: SyncLine[]; error?: undefined } | { lines?: undefined; error: 'words' | 'start' } {
+  const dst = lines[i]
+  const pairs = dst && wordy(dst) ? pairWords(src, dst, true) : null
+  if (!pairs) return { error: 'words' }
+  const a = voiceStart(src) ?? lineStart(src)!
+  const b = voiceStart(dst)
+  const own = lineStart(dst)
+  if (b === null && own === null && now === null) return { error: 'start' }
+  const d = b !== null ? b - a : own !== null ? own - lineStart(src)! : now! - a
+  // Its start stays only when the line has one; the words all come over.
+  const next = put(lines, i, respace(src, dst, pairs, d, true))
+  return { lines: uncopied(next, { line: i, word: null }) }
+}
+
+/** Can a line's spacing be copied? */
+export const hasSpacing = (l: SyncLine | undefined): boolean => !!l?.words?.some((w) => w.start !== null)
+
+/** The targets (targetKey) whose times came from a repeat (and, prefixed
+ *  `h`, those timed by hand this session), and those marks put back on the
+ *  same lines read from their LRC. */
+export const copiedKeys = (lines: SyncLine[]): Set<string> => new Set(lines.flatMap((l, i) => [
+  ...(l.copied ? [`${i}`] : []), ...(l.hand ? [`h${i}`] : []),
+  ...(l.words ?? []).flatMap((w, j) => [...(w.copied ? [`${i}.${j}`] : []), ...(w.hand ? [`h${i}.${j}`] : [])]),
+]))
+export const withCopied = (lines: SyncLine[], keys: Set<string>): SyncLine[] => (!keys.size ? lines : lines.map((l, i) => {
+  const marked = (k: string): boolean => keys.has(k) || keys.has(`h${k}`)
+  const words = l.words?.some((_, j) => marked(`${i}.${j}`))
+    ? l.words.map((w, j) => (marked(`${i}.${j}`) ? { ...w, copied: keys.has(`${i}.${j}`), hand: keys.has(`h${i}.${j}`) } : w)) : l.words
+  return words !== l.words || marked(`${i}`) ? { ...l, words, copied: keys.has(`${i}`), hand: keys.has(`h${i}`) } : l
+}))
 
 /** One time in the lyrics: a line's own start, or a word's. */
 interface Slot { line: number; word: number | null }
@@ -481,12 +863,12 @@ export function nudgeTarget(lines: SyncLine[], t: SyncTarget, delta: number): { 
       const s = slots[k]
       const at = Math.max(0, next[k])
       if (s.word === null) start = at
-      else words![s.word] = { ...words![s.word], start: at, estimated: false }
+      else words![s.word] = { ...words![s.word], start: at, estimated: false, copied: false, hand: true }
     }
     const lastBefore = lastStart(line)
     const lastAfter = Math.max(start ?? -Infinity, ...(words ?? []).map((w) => w.start ?? -Infinity))
     const end = line.end === null || lastBefore === null ? line.end : Math.max(cs(line.end + lastAfter - lastBefore), lastAfter)
-    out[i] = touch(line, { start, words, end, estimated: false })
+    out[i] = touch(line, { start, words, end, estimated: false, copied: line.copied && start === line.start, hand: line.hand || start !== line.start })
   }
   return { lines: out, stopped }
 }
@@ -495,11 +877,11 @@ export function nudgeTarget(lines: SyncLine[], t: SyncTarget, delta: number): { 
 export function clearTarget(lines: SyncLine[], t: SyncTarget): SyncLine[] {
   const l = lines[t.line]
   if (!l) return lines
-  if (t.word === null) return put(lines, t.line, touch(l, { start: null, end: null, words: null, estimated: false }))
+  if (t.word === null) return put(lines, t.line, touch(l, { start: null, end: null, words: null, estimated: false, copied: false }))
   const ws = wordsOf(l)
   const w = ws[t.word]
   const tied = l.start !== null && w?.start !== null && Math.abs(l.start - (w?.start ?? 0)) < 0.005
-  const words = ws.map((x, k) => (k === t.word ? { ...x, start: null } : x))
+  const words = ws.map((x, k) => (k === t.word ? { ...x, start: null, copied: false } : x))
   const anyTimed = words.some((x) => x.start !== null)
   return put(lines, t.line, touch(l, {
     words: anyTimed ? words : null,
@@ -542,19 +924,57 @@ export function isMoved(lines: SyncLine[], original: SyncLine[] | null | undefin
 
 // ── Changing the lines ──
 
-/** New text for a line. In a line with word times, the words that stayed at
- *  its start and end keep theirs. */
+/** A word as compared when a line is edited: no capitals or punctuation. */
+const wordKey = (w: string): string => w.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || w
+
+/**
+ * Which old word each new word of an edited line is: the words still there
+ * (in order, ignoring capitals and punctuation), and between two of those, a
+ * changed word takes the place of the old word it stands in for, one for one.
+ * -1 for a word put in.
+ */
+function matchWords(old: string[], next: string[]): number[] {
+  const a = old.map(wordKey)
+  const b = next.map(wordKey)
+  // Longest common run of words, by dynamic programming: lines are short.
+  const len = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let x = a.length - 1; x >= 0; x--) {
+    for (let y = b.length - 1; y >= 0; y--) len[x][y] = a[x] === b[y] ? len[x + 1][y + 1] + 1 : Math.max(len[x + 1][y], len[x][y + 1])
+  }
+  const out = new Array<number>(b.length).fill(-1)
+  let x = 0
+  let y = 0
+  const pairGap = (toX: number, toY: number): void => {
+    for (let k = 0; x + k < toX && y + k < toY; k++) out[y + k] = x + k
+    x = toX
+    y = toY
+  }
+  let gx = 0
+  let gy = 0
+  while (gx < a.length && gy < b.length) {
+    if (a[gx] === b[gy] && len[gx][gy] === len[gx + 1][gy + 1] + 1) {
+      pairGap(gx, gy)
+      out[gy] = gx
+      x = ++gx
+      y = ++gy
+    } else if (len[gx + 1][gy] >= len[gx][gy + 1]) gx++
+    else gy++
+  }
+  pairGap(a.length, b.length)
+  return out
+}
+
+/** New text for a line. In a line with word times, every word keeps its time:
+ *  one still there, and one changed in place of another. A word put in has
+ *  none yet. */
 export function setLineText(lines: SyncLine[], i: number, text: string): SyncLine[] {
   const l = lines[i]
   const next = splitWords(text)
   if (!l || next.join(' ') === l.text) return lines
   if (!l.words) return put(lines, i, touch(l, { text: next.join(' '), hidden: false }))
   const old = l.words
-  let head = 0
-  while (head < old.length && head < next.length && old[head].text === next[head]) head++
-  let tail = 0
-  while (tail < old.length - head && tail < next.length - head && old[old.length - 1 - tail].text === next[next.length - 1 - tail]) tail++
-  const words = next.map((w, k) => (k < head ? old[k] : k >= next.length - tail ? old[old.length - (next.length - k)] : { text: w, start: null }))
+  const from = matchWords(old.map((w) => w.text), next)
+  const words = next.map((w, k) => (from[k] >= 0 ? { ...old[from[k]], text: w } : { text: w, start: null }))
   return put(lines, i, touch(l, { text: next.join(' '), words: words.some((w) => w.start !== null) ? words : null }))
 }
 

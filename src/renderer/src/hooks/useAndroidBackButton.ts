@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useStore } from '../store/useStore'
 import { runBackHandlers } from '../lib/backHandlers'
 import { IS_NATIVE_APP } from '../lib/platform'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import type { ViewType } from '../types'
 
 // Android's hardware/gesture back, wired to the same thing it means everywhere
@@ -33,6 +34,11 @@ export function useAndroidBackButton(): void {
       // above the page. Each closer is a no-op when that layer isn't open.
       const s = useStore.getState()
       if (s.lyricsGenModal)    { s.closeLyricsGen(); return }
+      if (useLibraryTools.getState().open) { useLibraryTools.getState().close(); return }
+      if (s.coverArtModal)     { s.closeCoverArtSubmit(); return }
+      if (s.communityEditModal) { s.closeCommunityEditSubmit(); return }
+      if (s.footageSubmitModal) { s.closeFootageSubmit(); return }
+      if (s.submitChooser)     { s.closeSubmitChooser(); return }
       if (s.reportModal)       { s.closeReport(); return }
       if (s.bulkEdit)          { s.closeBulkEditor(); return }
       if (s.infoSongId != null) { s.setInfoSongId(null); return }

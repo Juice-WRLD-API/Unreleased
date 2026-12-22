@@ -3,16 +3,16 @@ import { loadVersionGroupEntries } from '../songVersions'
 import { memberVersionPrefs, prefLabel, versionPrefToggles, type VersionPrefMember } from '../versionPrefs'
 import {
   getAllVersionGroups, getOwnVersionMeta, getVersionGroup, getVersionMetaForSongs, joinVersionGroup, linkSongVersion, searchVersionTitles,
-  setGroupVersionTitle, setOwnVersionTitle, setSongVersion, type SongVersionMeta,
+  setGroupVersionTitle, setOwnVersionTitle, setSongVersion, proposeVersionChange, type SongVersionMeta, type VersionChange,
 } from '../versionsApi'
 import { useStore } from '../../store/useStore'
-import { trackIdToSongId } from '../userApi'
+import { isTrusted, trackIdToSongId } from '../userApi'
 import { completeSongs, songFromArg } from './player'
 import { asJson, fail, idArg, table, type TermCommand } from './types'
 
 // Version groups: songs linked as versions of one another ("She's The One" v1 /
-// v2 / TV Mix). Reading is open; writing needs an editor or administrator
-// token, which the API checks.
+// v2 / TV Mix). Reading is open. Trusted accounts change groups directly;
+// anyone else signed in sends link, set and title as a song proposal.
 const SUBS = ['show', 'all', 'search', 'link', 'set', 'title', 'grouptitle', 'join', 'meta']
 const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
 
@@ -42,7 +42,17 @@ async function nameMap(ids: number[]): Promise<Map<number, string>> {
   return out
 }
 
-const needEditor = (): void => { if (!st().account) fail('sign in first (login) - changing versions needs an editor account') }
+const needEditor = (): void => { if (!st().account) fail('sign in first (login) - changing versions needs an account') }
+const trusted = (): boolean => isTrusted(st().account)
+const needTrusted = (what: string): void => { if (!trusted()) fail(`${what} needs a trusted account - use versions title or link, which send a proposal`) }
+
+/** Not trusted: the change goes for review instead. Returns true when it did. */
+async function proposeIfNeeded(song: JWApiSong, change: VersionChange, ctx: Parameters<TermCommand['run']>[1]): Promise<boolean> {
+  if (trusted()) return false
+  const made = await proposeVersionChange(song, change, { channel: st().activeChannel ?? undefined })
+  ctx.print(`sent for review as proposal #${made.id} - it changes once a trusted account approves it`, 'ok')
+  return true
+}
 
 // ── Preferred / excluded versions (versionprefs) ────────────────────────────
 // The star and ban from Change version, compact view and WRLD's version notch:
@@ -95,11 +105,11 @@ export const VERSION_COMMANDS: TermCommand[] = [
   {
     name: 'versions', aliases: ['vers'], group: 'Editor',
     usage: 'versions [show] <song> · all · search <text> · link <song> -- <other song> · set <song> -- <label|none> · title <song> -- <title|none> · grouptitle <groupId> -- <title|none> · join <song> -- <groupId> · meta <song…>',
-    description: 'Version groups (the same song as v1, v2, TV Mix…). <song> is a title, a number from find or id:123. link, set, title, grouptitle and join need an editor account',
+    description: 'Version groups (the same song as v1, v2, TV Mix…). <song> is a title, a number from find or id:123. link, set and title change trusted accounts\' groups at once and send anyone else\'s as a proposal; grouptitle and join are trusted only',
     covers: [
       'versionsApi.getVersionGroup', 'versionsApi.getAllVersionGroups', 'versionsApi.getVersionMetaForSongs', 'versionsApi.linkSongVersion',
       'versionsApi.getOwnVersionMeta', 'versionsApi.setSongVersion', 'versionsApi.setOwnVersionTitle', 'versionsApi.setGroupVersionTitle',
-      'versionsApi.searchVersionTitles', 'versionsApi.joinVersionGroup',
+      'versionsApi.searchVersionTitles', 'versionsApi.joinVersionGroup', 'versionsApi.proposeVersionChange',
     ],
     complete: (before, partial) => (before.length === 0 ? SUBS.filter((s) => s.startsWith(partial.toLowerCase())) : ['all', 'search', 'grouptitle'].includes(before[0]) ? [] : completeSongs(before.slice(1).filter((w) => w !== '--'), partial)),
     run: async (args, ctx) => {
@@ -142,32 +152,37 @@ export const VERSION_COMMANDS: TermCommand[] = [
         const [a, b] = splitDash(tail, 'versions link <song> -- <other song>')
         const [one, two] = await Promise.all([songRef(a), songRef(b)])
         if (one.id === two.id) fail('that is the same song twice')
+        if (await proposeIfNeeded(one, { links: [two.id] }, ctx)) return
         await linkSongVersion(one.id, two.id)
         ctx.print(`linked ${one.name} and ${two.name} as versions of each other`, 'ok')
       } else if (sub === 'set') {
         needEditor()
         const [s, label] = splitDash(tail, 'versions set <song> -- <label|none>')
         const song = await songRef(s)
-        const own = await getOwnVersionMeta(song.id)
         const value = clearable(label)
+        if (await proposeIfNeeded(song, { label: value }, ctx)) return
+        const own = await getOwnVersionMeta(song.id)
         await setSongVersion(song.id, value, own?.groupId ?? null)
         ctx.print(value ? `${song.name} is now "${value}"` : `${song.name}’s version label cleared`, 'ok')
       } else if (sub === 'title') {
         needEditor()
         const [s, title] = splitDash(tail, 'versions title <song> -- <title|none>')
         const song = await songRef(s)
-        const own = await getOwnVersionMeta(song.id)
         const value = clearable(title)
+        if (await proposeIfNeeded(song, { title: value }, ctx)) return
+        const own = await getOwnVersionMeta(song.id)
         const group = await setOwnVersionTitle(song.id, value, own?.groupId ?? null)
         ctx.print(`${song.name} is in group ${group}${value ? ` titled "${value}"` : ' with no title'}`, 'ok')
       } else if (sub === 'grouptitle') {
         needEditor()
+        needTrusted('versions grouptitle')
         const [g, title] = splitDash(tail, 'versions grouptitle <groupId> -- <title|none>')
         const value = clearable(title)
         await setGroupVersionTitle(idArg(g, 'versions grouptitle <groupId> -- <title|none>'), value)
         ctx.print(`group ${g} ${value ? `is now titled "${value}"` : 'has no title'}`, 'ok')
       } else if (sub === 'join') {
         needEditor()
+        needTrusted('versions join')
         const [s, g] = splitDash(tail, 'versions join <song> -- <groupId>')
         const song = await songRef(s)
         const now = await joinVersionGroup(song.id, idArg(g, 'versions join <song> -- <groupId>'))

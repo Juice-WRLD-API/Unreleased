@@ -34,7 +34,14 @@ const NOT_APPLICABLE = {
   'requestLimiter.createRequestLimiter': 'no request: a queue that caps how many lookups run at once (its run helper shares a name with the upload modules\' run); callers make the requests',
   'requestLimiter.songLookups': 'no request: the shared six-at-a-time queue for song lookups; getSongsByIds makes the requests',
   'lazyViews.*': 'no request: the code-split page components (web only), matched by name; `open <view>` opens each one',
+  'annotationAnchors.lyricLinesOf': 'no request: splits lyrics into lines (lyrics.parseLrc is counted as one by a false name match); annotations --lines prints them',
   'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
+  // Studio's editor (docs/44-studio.md): its audio work happens in the view. The server calls are `studio`.
+  'sessionMaker.*': "Studio's mixer and session browser: it reads session zips by byte range, decodes takes, renders the mix and keeps downloads on the device. Its listings are Files listings (ls, find), and `studio open` / `studio remaster` open the view",
+  'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
+  'vstPlugins.*': "the desktop app's installed VST3 plug-ins: IPC to the local plug-in host in main, never an API request (none on the web)",
+  'nativeSession.*': "the desktop app's native mixer; the website never has it",
+  'vstPlugins.*': "VST3 plug-ins run in the desktop app's native host only",
   'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'wrldExpand.expandToWrld': 'animates navigation to WRLD from the player bar and makes no API request (open wrld)',
@@ -42,6 +49,10 @@ const NOT_APPLICABLE = {
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
   // Same request as another function that is covered.
   'userApi.setPlaylistCoverBase64': 'same PATCH as uploadPlaylistCover (drag-drop path)',
+  // Signing the desktop app in from the browser: one step of a sign-in, not something to run by itself.
+  'userApi.createAppLoginCode': 'the website\'s half of the desktop app\'s browser sign-in, after AppLoginPrompt asked',
+  'userApi.exchangeAppLogin': 'the app\'s half of the same sign-in',
+  'appLogin.approveAppLogin': 'AppLoginPrompt\'s Continue button; only means anything while the app is waiting',
   'submitterStatsApi.useSubmitterStats': 'review cards pool their ids into getSubmitterStats (covered by submitter)',
   'submitterStatsApi.refreshSubmitterStats': 'refetches through getSubmitterStats after a review (covered by submitter)',
   'juicewrldApi.fetchFileText': 'the terminal file tools (ignored module terminalFiles) read with it: nano',
@@ -87,6 +98,7 @@ const NOT_APPLICABLE = {
   'commentsPanel.useCommentSummary': 'React hook over loadCommentSummary; comments post refreshes the same summary',
   'serviceStatus.startOutageMonitor': 'starts the background monitor in the main window; its /health/ check is `downtime retry`',
   'serviceStatus.noteApiResult': 'apiClient reports each request to the outage monitor; its /health/ check is `downtime retry`',
+  'serviceStatus.noteIpBlocked': 'apiClient reports an IP-blocklist refusal to the outage monitor; `downtime retry` asks again',
   'clientZip.*': 'client-side zipping behind get',
   'exactSeekAudio.*': 're-reads a stream URL the Synced lyrics tool already plays, to decode it for exact seeking (get downloads the same file)',
   'compactGroups.*': 'tracker compact-view loaders over /songs and /versions (versions all, find)',

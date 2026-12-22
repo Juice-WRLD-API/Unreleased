@@ -38,12 +38,14 @@ export {
 }
 
 export const SharedPlaylistView = lazyView(() => import('../components/SharedPlaylistView'))
+export const SessionMakerView = lazyView(() => import('../components/SessionMakerView'))
 export const TrackView = lazyView(() => import('../components/TrackView'))
 export const PublicProfileView = lazyView(() => import('../components/PublicProfileView'))
 export const NotFoundView = lazyView(() => import('../components/NotFoundView'))
 export const NewsView = lazyView(() => import('../components/NewsView'))
 export const DownloadAppView = lazyView(() => import('../components/DownloadAppView'))
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
+export const LegalView = lazyView(() => import('../components/LegalView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const PeopleView = lazyView(() => import('../components/PeopleView'))
@@ -59,7 +61,7 @@ export const ChartsView = lazyView(() => import('../components/ChartsView'))
 export const GamesHomeView = lazyView(() => import('../components/GamesHomeView'))
 export const CatalogueGameView = lazyView(() => import('../components/CatalogueGameView'))
 export const SnippetsView = lazyView(() => import('../components/SnippetsView'))
-export const AlbumsAdminView = lazyView(() => import('../components/AlbumsAdminView'))
+export const CoversView = lazyView(() => import('../components/CoversView'))
 export const ContributorPage = lazyView(() => import('../components/ContributorPage'))
 export const ContributorProfileView = lazyView(() => import('../components/ContributorProfileView'))
 // Also a static import inside PlaylistsView.desktop/.mobile, so Rollup hoists
@@ -95,6 +97,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: HeardleView.preload,
   wordle: WordleView.preload,
   tierlist: TierlistView.preload,
+  studio: () => import('../components/SessionMakerView'),
   games: () => import('../components/GamesHomeView'),
   hilo: () => import('../components/CatalogueGameView'),
   leakedfirst: () => import('../components/CatalogueGameView'),
@@ -104,6 +107,8 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   statistics: StatisticsView.preload,
   download: () => import('../components/DownloadAppView'),
   thanks: () => import('../components/ThankYouView'),
+  terms: () => import('../components/LegalView'),
+  privacy: () => import('../components/LegalView'),
   status: () => import('../components/StatusView'),
   groupbuys: () => import('../components/GroupBuysView'),
   people: () => import('../components/PeopleView'),
@@ -118,7 +123,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   charts: () => import('../components/ChartsView'),
   snippets: () => import('../components/SnippetsView'),
   footage: () => import('../components/SnippetsView'),
-  'albums-admin': () => import('../components/AlbumsAdminView'),
+  covers: () => import('../components/CoversView'),
   contributor: () => import('../components/ContributorPage'),
   'contributor-profile': () => import('../components/ContributorProfileView'),
   home: HomeView.preload,

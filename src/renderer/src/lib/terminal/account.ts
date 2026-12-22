@@ -1,7 +1,7 @@
 import { useStore } from '../../store/useStore'
 import { getSongById } from '../juicewrldApi'
 import {
-  changePassword, changeUsername, checkUsername, compressImageFile, decideLoginApproval, getDiscordAuthUrl, getFavorites, getMe, getOtpSetup, listLoginApprovals, pollLoginApproval,
+  changePassword, changeUsername, deleteAccount, DELETE_ACCOUNT_PHRASE, checkUsername, compressImageFile, decideLoginApproval, getDiscordAuthUrl, getFavorites, getMe, getOtpSetup, listLoginApprovals, pollLoginApproval,
   confirmOtpSetup, getSignupChallenge, removeAvatar, requestLoginApproval, updateAvatar, updateBio, updateDisplayName,
   getNowPlaying, updateNowPlaying, updatePrivacySettings, updateUserSettings, discordRedirectUri, type AccountUser,
   API_KEY_SCOPES, createApiKey, isManagerAnywhere, deleteApiKey, listApiKeys, updateApiKey, type ApiKeyScope, type UserApiKey,
@@ -247,6 +247,26 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
       ctx.print(a.has_password
         ? `password changed${res.signed_out ? ` - signed out of ${res.signed_out} other device${res.signed_out === 1 ? '' : 's'}` : ''}`
         : `password added - you can sign in as ${res.user.username} with it`, 'ok')
+    },
+  },
+  {
+    name: 'deleteaccount', group: 'Account', usage: 'deleteaccount',
+    description: 'Delete your account for good: playlists, likes, settings, history, proposals and keys go with it',
+    covers: ['userApi.deleteAccount'],
+    run: async (_args, ctx) => {
+      const a = signedIn()
+      if (a.is_administrator) fail("administrators can't delete their account - ask another administrator to remove your role first")
+      ctx.print('This deletes your account and everything on it: playlists, likes, settings, listening history,', 'error')
+      ctx.print('proposals, API keys and passkeys. It can\u2019t be undone.', 'error')
+      const typed = (await ctx.ask(`type "${DELETE_ACCOUNT_PHRASE}" to confirm: `)).trim().toLowerCase()
+      if (typed !== DELETE_ACCOUNT_PHRASE) { ctx.print('cancelled', 'dim'); return }
+      const password = a.has_password ? await ctx.ask('password: ', { secret: true }) : undefined
+      if (a.has_password && !password) fail('your password is required')
+      const otp = a.otp_enabled ? (await ctx.ask('2FA code: ')).trim() : undefined
+      if (a.otp_enabled && !otp) fail('a 2FA code is required')
+      await deleteAccount({ ...(password ? { password } : {}), ...(otp ? { otp } : {}) })
+      await st().logoutAccount()
+      ctx.print('account deleted - you are signed out', 'ok')
     },
   },
   {

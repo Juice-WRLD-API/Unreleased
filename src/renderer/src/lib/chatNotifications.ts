@@ -43,6 +43,8 @@ export interface ChatNotificationPayload {
   /** Where the notification area's entry goes when clicked, since onOpen
    *  doesn't survive a reload. None: the entry just shows its full text. */
   target?: NotificationTarget
+  /** When it happened (epoch ms), for one raised late. Defaults to now. */
+  at?: number
 }
 
 function record(payload: ChatNotificationPayload): void {
@@ -57,6 +59,7 @@ function record(payload: ChatNotificationPayload): void {
     icon: payload.icon,
     level: payload.level,
     target: payload.target,
+    at: payload.at,
   })
 }
 

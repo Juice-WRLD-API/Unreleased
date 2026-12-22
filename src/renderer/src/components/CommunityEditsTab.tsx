@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AudioLines, FolderOpen, Music2 } from 'lucide-react'
+import { AudioLines, FolderOpen, Music2, PencilLine } from 'lucide-react'
 import {
   adminListCommunityEdits, adminReverseCommunityEdit, adminReviewCommunityEdit, communityEditKindLabel,
   type CommunityEdit, type CommunityEditStatus,
@@ -12,8 +12,10 @@ import {
   CardChip, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import CommunityEditEditDialog from './CommunityEditEditDialog'
 
 const PAGE = 50
 const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
@@ -26,8 +28,8 @@ const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
 
 // Admin → Remixes & edits: what people sent in (GET admin/community-edits/).
 // Reviewers are managers of the primary channel and administrators. Approving
-// adds the file to the community channel in Files under
-// Remixes & Edits/Community-Made/, and Reverse
+// adds the file to the community channel in Files at
+// <Type>/<Era>/<title> by <name>.<ext>, and Reverse
 // takes that upload back. Duplicates never get here: the server turns them
 // away on submit. `onCountsChanged` refreshes the nav badge after a review.
 export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged: () => void }): JSX.Element {
@@ -40,6 +42,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [actionId, setActionId] = useState<number | null>(null)
+  const [editing, setEditing] = useState<CommunityEdit | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
 
   // Bumped by every first-page load, so a slow answer for a filter you just
@@ -110,7 +113,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   }
 
   const reverse = async (edit: CommunityEdit): Promise<void> => {
-    if (!confirm('Take back this approval? The file is taken out of Files (Remixes & Edits/Community-Made).')) return
+    if (!confirm('Take back this approval? The file is taken out of Files (Community channel).')) return
     setActionId(edit.id)
     try {
       applyUpdate(await adminReverseCommunityEdit(edit.id))
@@ -126,7 +129,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
     <QueuePage
       scrollRef={pageRef}
       title="Remixes & edits"
-      description="Remixes, stems and edits people sent in. Approving files them in the Community channel under Remixes & Edits/Community-Made."
+      description="Remixes, stems and edits people sent in. Approving files them in the Community channel by type and era, as “title by name”."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
         <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
@@ -151,12 +154,13 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
               open={open}
               onToggle={() => setOpen(open ? null : s.id)}
               status={s.status}
+              songId={s.song}
               showStatus={status === ''}
               muted={s.status !== 'pending'}
               leading={<CardThumb><AudioLines size={18} /></CardThumb>}
               eyebrow={<>
                 <span className="font-medium text-text-secondary">{communityEditKindLabel(s.kind)}</span>
-                <span>{s.submitter_username || 'Deleted account'}</span>
+                <UserName id={s.submitter_id} name={s.submitter_username} fallback="Deleted account" />
                 {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
@@ -169,10 +173,15 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
             >
               <CommunityEditPlayer edit={s} />
 
-              {(s.song != null || (s.status === 'approved' && s.comp_path)) && (
+              {(s.song != null || s.status === 'pending' || s.status === 'approved') && (
                 <div className="flex flex-wrap gap-2">
+                  {(s.status === 'pending' || s.status === 'approved') && (
+                    <CardChip title="Change the title, type, song or notes" onClick={() => setEditing(s)}>
+                      <PencilLine size={12} /> Edit details
+                    </CardChip>
+                  )}
                   {s.song != null && (
-                    <CardChip onClick={() => openCommunityEditMatch({ source: 'song', score: 100, verdict: 'similar', target: 'song', song: { id: s.song!, public_id: s.song_public_id ?? 0, name: s.song_name ?? '' }, path: '' })}>
+                    <CardChip songId={s.song} onClick={() => openCommunityEditMatch({ source: 'song', score: 100, verdict: 'similar', target: 'song', song: { id: s.song!, public_id: s.song_public_id ?? 0, name: s.song_name ?? '' }, path: '' })}>
                       <Music2 size={12} /> Made from {s.song_name ?? 'a deleted song'}
                     </CardChip>
                   )}
@@ -197,7 +206,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
                   busy={actionId === s.id}
                   onReject={() => void review(s, 'reject')}
                   onApprove={() => void review(s, 'approve')}
-                  approveTitle="Adds it to the Community channel in Files, under Remixes & Edits/Community-Made."
+                  approveTitle="Adds it to the Community channel in Files, under its type and era."
                 />
               ) : (
                 <div className="flex items-center gap-3">
@@ -211,6 +220,13 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
       </QueueList>
 
       <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+      {editing && (
+        <CommunityEditEditDialog
+          edit={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(updated) => { applyUpdate(updated); showAppToast(`Saved “${updated.title}”`, { tone: 'info' }) }}
+        />
+      )}
     </QueuePage>
   )
 }

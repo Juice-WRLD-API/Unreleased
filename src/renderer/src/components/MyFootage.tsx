@@ -72,7 +72,7 @@ export default function MyFootage(): JSX.Element {
     <div>
       {rows.length === 0 && (
         <p className="text-text-muted text-xs py-3">
-          Nothing sent in yet. Use Home → Tools → Submit footage.
+          Nothing sent in yet. Use Home → Tools → Submit.
         </p>
       )}
       {rows.map((s) => (

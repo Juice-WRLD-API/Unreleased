@@ -1,13 +1,14 @@
 import { API_HOST } from '../lib/apiServers'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Gamepad2, X, XCircle } from 'lucide-react'
+import { Gamepad2, ShieldAlert, X, XCircle } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { useServiceStatus } from '../lib/serviceStatus'
 import { openRunnerGame } from '../lib/runnerGame'
+import { DISCORD_INVITE_URL } from '../lib/userApi'
 
 // Shown across the top of the main window while juicewrldapi.com is down
-// (lib/serviceStatus decides that). Dismissing hides it for this outage only;
+// or refuses this network (lib/serviceStatus decides that). Dismissing hides it for this outage only;
 // the next one shows it again. Not shown on the Status page, which says the
 // same thing in full.
 export default function ServiceDownBanner(): JSX.Element | null {
@@ -17,7 +18,8 @@ export default function ServiceDownBanner(): JSX.Element | null {
   const [dismissed, setDismissed] = useState<number | null>(null)
   const [now, setNow] = useState(Date.now())
 
-  const show = status.state === 'down' && dismissed !== outageStart && activeView !== 'status'
+  const blocked = status.state === 'blocked'
+  const show = (status.state === 'down' || blocked) && dismissed !== outageStart && activeView !== 'status'
 
   useEffect(() => {
     if (!show) return
@@ -40,18 +42,27 @@ export default function ServiceDownBanner(): JSX.Element | null {
         role="status"
         className="pointer-events-auto relative flex items-center gap-3 pl-3.5 pr-2 py-2.5 rounded-2xl glass-thick glass-specular text-sm max-w-[min(560px,100%)] animate-status-banner-in"
       >
-        <XCircle size={18} className="text-red-400 shrink-0" />
+        {blocked ? <ShieldAlert size={18} className="text-amber-400 shrink-0" /> : <XCircle size={18} className="text-red-400 shrink-0" />}
         <div className="min-w-0">
-          <p className="text-text-primary font-medium leading-tight">{API_HOST} is down</p>
-          <p className="text-text-secondary text-xs mt-0.5">{lead}{retry ? ` ${retry}.` : ''}</p>
+          <p className="text-text-primary font-medium leading-tight">{blocked ? `Your network is blocked from ${API_HOST}` : `${API_HOST} is down`}</p>
+          <p className="text-text-secondary text-xs mt-0.5">{blocked ? 'A VPN or shared network can cause this. Ask on Discord to have it lifted.' : lead}{retry ? ` ${retry}.` : ''}</p>
         </div>
-        <button
-          onClick={openRunnerGame}
-          title="Play Offline Run while you wait"
-          className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fill)] text-text-primary text-xs font-medium hover:bg-[var(--fill-strong)]"
-        >
-          <Gamepad2 size={13} /> Play
-        </button>
+        {blocked ? (
+          <button
+            onClick={() => window.open(DISCORD_INVITE_URL, '_blank', 'noopener,noreferrer')}
+            className="shrink-0 px-2.5 py-1 rounded-lg bg-[var(--fill)] text-text-primary text-xs font-medium hover:bg-[var(--fill-strong)]"
+          >
+            Discord
+          </button>
+        ) : (
+          <button
+            onClick={openRunnerGame}
+            title="Play Offline Run while you wait"
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--fill)] text-text-primary text-xs font-medium hover:bg-[var(--fill-strong)]"
+          >
+            <Gamepad2 size={13} /> Play
+          </button>
+        )}
         <button
           onClick={() => setActiveView('status')}
           className="shrink-0 px-2.5 py-1 rounded-lg bg-accent text-white text-xs font-medium hover:opacity-90"

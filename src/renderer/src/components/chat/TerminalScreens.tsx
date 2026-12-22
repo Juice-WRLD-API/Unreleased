@@ -8,7 +8,7 @@ import {
   searchPool, settingsForMode as heardleSettingsForMode, stageLadder, todayKey, unlockedSeconds,
   type GameStatus, type Guess, type HeardleSong, type VersionMap,
 } from '../../lib/heardle'
-import { getCurrentLineIndex, isLrcFormat, parseLrc } from '../../lib/lyrics'
+import { getCurrentLineIndex, getHeldLines, isLrcFormat, parseLrc } from '../../lib/lyrics'
 import {
   findEntryByKey, gradeGuess, letterHints, loadPracticeRound as loadWordlePractice, loadRound as loadWordleRound, loadSettings as loadWordleSettings,
   pickDailyEntry, pickRandomEntry, playableEntries, recordResult as recordWordleResult, savePracticeRound as saveWordlePractice,
@@ -182,6 +182,7 @@ function KaraokeScreen({ onExit }: ExitProps): JSX.Element {
     return () => window.clearInterval(timer)
   }, [])
   const index = lines ? getCurrentLineIndex(lines, now) : -1
+  const held = lines ? getHeldLines(lines, index, now) : []
   useEffect(() => { active.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }) }, [index])
 
   const onKey = (e: React.KeyboardEvent): void => {
@@ -196,7 +197,7 @@ function KaraokeScreen({ onExit }: ExitProps): JSX.Element {
         <div
           key={i}
           ref={i === index ? active : undefined}
-          className={`py-0.5 whitespace-pre-wrap ${i === index ? 'font-bold text-[color:var(--t-accent)]' : dim}`}
+          className={`py-0.5 whitespace-pre-wrap ${i === index || held.includes(i) ? 'font-bold text-[color:var(--t-accent)]' : dim}`}
         >{i === index ? '▶ ' : '  '}{l.text || ' '}</div>
       ))}
       {raw && !lines && <p className="whitespace-pre-wrap">{raw}</p>}

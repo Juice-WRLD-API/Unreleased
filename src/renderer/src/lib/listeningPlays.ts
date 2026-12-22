@@ -4,15 +4,17 @@
 //
 // Each credited play is POSTed on its own (profilePushApi.appendPlay); the
 // whole array is only PATCHed as a fallback when that fails, and at login when
-// this device holds rows the profile lacks. The cap is therefore a payload
-// budget for those bulk pushes, not a storage one: at ~45 bytes a row, 2000
-// rows is ~90 KB per push. The server itself keeps up to 10,000.
+// this device holds rows the profile lacks. Those pushes carry the newest
+// LISTENING_PLAYS_PUSH_LIMIT rows (~90 KB); the server adds what it's missing
+// and keeps the rest. The log itself goes as far back as the server's does, or
+// Wrapped would count fewer plays than the leaderboard.
 export interface ListeningPlayEvent {
   song: number
   played_at: string
 }
 
-export const SERVER_LISTENING_PLAYS_LIMIT = 2000
+export const SERVER_LISTENING_PLAYS_LIMIT = 10000
+export const LISTENING_PLAYS_PUSH_LIMIT = 2000
 
 export function normalizeListeningPlayEvent(raw: unknown): ListeningPlayEvent | null {
   if (!raw || typeof raw !== 'object') return null

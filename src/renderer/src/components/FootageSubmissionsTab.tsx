@@ -13,6 +13,7 @@ import {
   CardChip, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, useQueueKeys, useQueueOpen,
 } from './adminQueue'
+import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 
@@ -161,12 +162,13 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
               open={open}
               onToggle={() => setOpen(open ? null : s.id)}
               status={s.status}
+              songId={s.song}
               showStatus={status === ''}
               muted={s.status !== 'pending'}
               leading={<CardThumb><Video size={18} /></CardThumb>}
               eyebrow={<>
                 <span className="font-medium text-text-secondary">{footageKindLabel(s.kind)}</span>
-                <span>{s.submitter_username || 'Deleted account'}</span>
+                <UserName id={s.submitter_id} name={s.submitter_username} fallback="Deleted account" />
                 {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
@@ -182,7 +184,7 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
               {(s.song != null || (s.status === 'approved' && s.comp_path)) && (
                 <div className="flex flex-wrap gap-2">
                   {s.song != null && (
-                    <CardChip onClick={() => openSongPage(s.song!)}>
+                    <CardChip songId={s.song} onClick={() => openSongPage(s.song!)}>
                       <Music2 size={12} /> {s.song_name ?? 'A deleted song'}
                     </CardChip>
                   )}

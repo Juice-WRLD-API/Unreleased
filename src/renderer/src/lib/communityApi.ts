@@ -118,7 +118,8 @@ const LABELS: Record<string, string> = {
   session_tracking: 'Session tracking', instrumental_names: 'Instrumental names', notes: 'Notes',
   groupbuy_info: 'Group buy info', lyrics: 'Lyrics', synced_lyrics: 'Synced lyrics', album: 'Album',
   snippets: 'Snippets', date_leaked: 'Leak date', leak_type: 'Leak type', image_url: 'Cover',
-  path: 'Audio file',
+  path: 'Audio file', version_label: 'Version label', version_group_title: 'Version title',
+  version_link_songs: 'Linked versions',
 }
 
 /** A song field's name as people read it. */

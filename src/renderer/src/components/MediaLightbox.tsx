@@ -8,7 +8,7 @@ export interface LightboxItem {
   url: string
   type: 'image' | 'video'
   name: string
-  /** A video's poster frame: shown before it plays and in the filmstrip. */
+  /** A small picture for the filmstrip; a video also shows it before it plays. */
   poster?: string
 }
 
@@ -318,7 +318,7 @@ export default function MediaLightbox({ items, index, onClose, onNav, caption, z
               {it.type === 'image' ? (
                 // 48px filmstrip cell - the degraded copy, while the main
                 // view above keeps the original.
-                <img src={smallCoverUrl(it.url)} alt="" className="w-full h-full object-cover" />
+                <img src={it.poster ?? smallCoverUrl(it.url)} alt="" loading="lazy" className="w-full h-full object-cover" />
               ) : it.poster ? (
                 <img src={it.poster} alt="" loading="lazy" className="w-full h-full object-cover" />
               ) : (

@@ -2,8 +2,8 @@
 // does the fetch, the offline-cache fallback, and error parsing, so neither
 // caller has to reimplement any of it.
 import { cacheGet, cacheSet } from './apiCache'
-// Feeds the outage monitor (Status page, the "down" banner).
-import { noteApiResult } from './serviceStatus'
+// Feeds the outage monitor (Status page, the "down" and "blocked" banners).
+import { isIpBlocked, noteApiResult, noteIpBlocked } from './serviceStatus'
 
 export async function defaultParseError(res: Response): Promise<string> {
   try {
@@ -179,6 +179,7 @@ async function sendRequest<T>(
   }
 
   noteApiResult(url, res.status)
+  if (await isIpBlocked(res)) noteIpBlocked(url)
   if (!res.ok) throw await errorFor(res, parseError)
   if (res.status === 204) return undefined as T
 

@@ -167,14 +167,21 @@ export function songPrefsMatchServer(local: SongPreference[], server: SongPrefer
 }
 
 /** Server-side cap on `user_preferences` rows (the profile-blob validator's
- *  limit). Local storage keeps everything; only the pushed copy is capped. */
-export const SERVER_PREFS_LIMIT = 500
+ *  limit), as the account payload reports it (`preferences_limit`). Servers
+ *  that don't report one take 500 and refuse a longer list. Local storage
+ *  keeps everything; only the pushed copy is capped. */
+const DEFAULT_PREFS_LIMIT = 500
+let serverPrefsLimit = DEFAULT_PREFS_LIMIT
+
+export function setServerPrefsLimit(limit: number | undefined): void {
+  serverPrefsLimit = limit && limit > 0 ? limit : DEFAULT_PREFS_LIMIT
+}
 
 /** Fits the prefs array under the server's row cap. Rows with real overrides
  *  (name/cover/default version) survive first - a playcount-only row is the
  *  cheapest thing to lose since every song played past the threshold creates
  *  one - then higher playcounts win among the rest. */
-export function capSongPrefs(prefs: SongPreference[], max = SERVER_PREFS_LIMIT): SongPreference[] {
+export function capSongPrefs(prefs: SongPreference[], max = serverPrefsLimit): SongPreference[] {
   if (prefs.length <= max) return prefs
   const hasOverride = (p: SongPreference): boolean =>
     p.name != null || p.cover_url != null || p.default_version != null || (p.excluded_versions?.length ?? 0) > 0

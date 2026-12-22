@@ -102,6 +102,14 @@ export default function SidePanels({ nowPlaying, queue }: { nowPlaying: boolean;
   const npRef = useRef<HTMLDivElement>(null)
   const queueRef = useRef<HTMLDivElement>(null)
   const prevQueue = useRef(queue)
+  // Counts the queue's openings, so each one animates a fresh glass card.
+  const [wasQueue, setWasQueue] = useState(queue)
+  const [queueOpens, setQueueOpens] = useState(0)
+  if (queue !== wasQueue) {
+    setWasQueue(queue)
+    if (queue) setQueueOpens(n => n + 1)
+  }
+
   // Runs after the slots' own effects, so a closing queue has already been
   // lifted out of the layout (at its full width) when this measures it.
   useLayoutEffect(() => {
@@ -121,10 +129,10 @@ export default function SidePanels({ nowPlaying, queue }: { nowPlaying: boolean;
   return (
     <div ref={groupRef} className="contents md:flex md:absolute md:right-0 md:inset-y-0 md:z-20">
       <SidePanelSlot open={nowPlaying} slotRef={npRef}><NowPlaying /></SidePanelSlot>
-      {/* Kept mounted after its first open: unmounting destroyed every cover
-          <img>, so reopening the queue made them all reload/re-decode from
-          scratch instead of just reappearing. */}
-      <SidePanelSlot open={queue} keepMounted slotRef={queueRef}><QueuePanel /></SidePanelSlot>
+      {/* Kept mounted after its first open, so its width, search and open
+          sections survive closing. Its card is new on every open, though: one
+          reused after its closing fade could vanish once the entrance ended. */}
+      <SidePanelSlot open={queue} keepMounted slotRef={queueRef}><QueuePanel openKey={queueOpens} /></SidePanelSlot>
       {/* The panels are inset glass cards (ml-2 each); this is the gap between
           the last one and the window edge. Handed back at once on close, like
           the panels' own space. Phones show them full-screen instead. */}

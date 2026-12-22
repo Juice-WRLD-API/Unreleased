@@ -19,6 +19,7 @@ import { SongLinksCard } from './SongExtras'
 import BeatCreditLinks, { hasBeatCredits } from './BeatCreditLinks'
 import BpmKeyDetails, { hasBpmKey } from './BpmKeyDetails'
 import CreditNames from './CreditNames'
+import { AnnotatedLyrics } from './LyricAnnotations'
 import { showAppToast } from '../lib/appToast'
 
 // The song's facts, shared by Song info (SongInfoModal) and the song page
@@ -30,8 +31,8 @@ import { showAppToast } from '../lib/appToast'
 // values are text-selectable for copying.
 export function Section({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }): JSX.Element {
   return (
-    <div className="group flex gap-3.5 px-3 py-3 -mx-3 rounded-xl border border-transparent hover:border-[var(--border)] hover:bg-surface-raised transition-colors">
-      <div className="shrink-0 w-9 h-9 rounded-xl bg-surface-overlay border border-[var(--border)] flex items-center justify-center text-text-muted group-hover:text-text-primary transition-colors">
+    <div className="group flex gap-3.5 px-3 py-3 -mx-3 rounded-xl hover:bg-[var(--fill)] transition-colors">
+      <div className="shrink-0 w-9 h-9 rounded-xl bg-[var(--fill)] flex items-center justify-center text-text-muted group-hover:text-text-primary transition-colors">
         <Icon size={15} strokeWidth={1.75} />
       </div>
       <div className="flex-1 min-w-0 pt-0.5">
@@ -148,7 +149,7 @@ function MusicVideoSection({ song, onLeave }: { song: JWApiSong; onLeave: () => 
     openInFiles(at)
     onLeave()
   }
-  const icon = 'shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors'
+  const icon = 'shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors'
   return (
     <Section icon={Clapperboard} label={videos.length > 1 ? 'Music Videos' : 'Music Video'}>
       <div className="space-y-1">
@@ -243,13 +244,13 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
       {/* Alt names as chips - they're also what widens the cover picker's
           search (see SongPrefsSection's altTitles prop). */}
       {altTitles.length > 0 && (
-        <div className="px-3 py-3 -mx-3 rounded-xl border border-transparent hover:border-[var(--border)] hover:bg-surface-raised transition-colors">
+        <div className="px-3 py-3 -mx-3 rounded-xl hover:bg-[var(--fill)] transition-colors">
           <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-widest text-text-muted mb-2 select-none">
             <Hash size={11} /> Also Known As
           </p>
           <div className="flex flex-wrap gap-1.5">
             {altTitles.map((t) => (
-              <span key={t} className="select-text cursor-text text-xs px-2.5 py-1 rounded-full bg-surface-overlay border border-[var(--border)] text-text-primary">
+              <span key={t} className="select-text cursor-text text-xs px-2.5 py-1 rounded-full bg-[var(--fill)] text-text-primary">
                 {t}
               </span>
             ))}
@@ -328,7 +329,7 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
                 <button
                   key={v.id}
                   onClick={() => onOpenVersion(v.id)}
-                  className="w-full text-left cursor-pointer hover:bg-surface-overlay rounded-lg px-1.5 py-1 -mx-1.5 transition-colors"
+                  className="w-full text-left cursor-pointer hover:bg-[var(--fill)] rounded-lg px-1.5 py-1 -mx-1.5 transition-colors"
                 >
                   <span className="text-text-primary text-xs truncate block">
                     {v.name}
@@ -352,29 +353,21 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
 }
 
 // Lines the song page shows before "Show all lyrics".
-const FOLDED_LINES = 12
-
-/** `fold` (the song page) shows the first lines with a button for the rest,
- *  so a long song doesn't push everything under it far down the page. */
+/** The lyrics, with people's notes on their lines. `fold` (the song page)
+ *  shows the first lines with a button for the rest, so a long song doesn't
+ *  push everything under it far down the page. */
 export function SongLyrics({ song, fold = false }: { song: JWApiSong; fold?: boolean }): JSX.Element | null {
-  const [open, setOpen] = useState(false)
-  useEffect(() => { setOpen(false) }, [song.id])
-  if (!song.lyrics) return null
-  const lines = song.lyrics.split('\n')
-  const folded = fold && !open && lines.length > FOLDED_LINES + 3
+  if (!song.lyrics?.trim() && !song.synced_lyrics?.trim()) return null
   return (
     <Section icon={Quote} label="Lyrics">
-      <pre className="text-text-secondary text-xs leading-relaxed whitespace-pre-wrap font-sans">
-        {folded ? lines.slice(0, FOLDED_LINES).join('\n') : song.lyrics}
-      </pre>
-      {fold && lines.length > FOLDED_LINES + 3 && (
-        <button
-          onClick={() => setOpen((o) => !o)}
-          className="mt-2 text-accent text-xs font-medium hover:opacity-80 transition-opacity"
-        >
-          {open ? 'Show less' : `Show all lyrics (${lines.length} lines)`}
-        </button>
-      )}
+      <AnnotatedLyrics
+        key={song.id}
+        songId={song.id}
+        lyrics={song.lyrics}
+        syncedLyrics={song.synced_lyrics}
+        fold={fold}
+        song={{ title: song.name, artist: song.credited_artists || 'Juice WRLD', imageUrl: buildImageUrl(song.image_url) }}
+      />
     </Section>
   )
 }
@@ -388,14 +381,14 @@ export function SongReportButtons({ song }: { song: JWApiSong }): JSX.Element {
     <>
       <button
         onClick={() => openReport({ kind: 'song', songId: song.id, songName: song.name })}
-        className="mt-4 w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors text-xs"
+        className="mt-4 w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-[var(--fill)] text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)] transition-colors text-xs"
       >
         <Flag size={13} /> Report wrong or missing info / lyrics
       </button>
       {signedIn && (
         <button
           onClick={() => openCoverArtSubmit({ songId: song.id, songName: song.name, currentCover: song.image_url })}
-          className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-lg border border-[var(--border)] text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors text-xs"
+          className="mt-2 w-full flex items-center justify-center gap-2 py-2 rounded-lg bg-[var(--fill)] text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)] transition-colors text-xs"
         >
           <ImagePlus size={13} /> Submit cover art
         </button>

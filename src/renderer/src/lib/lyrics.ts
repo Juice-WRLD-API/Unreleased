@@ -1,7 +1,8 @@
 import { saveFile, reportSaveError } from './fileSave'
 import { useEffect, useState } from 'react'
 import { FullTrack, SyncedLyricLine, SyncedLyricWord, Track } from '../types'
-import { isBackgroundText, leadLineEnd, WORD_PACE } from './lyricBackground'
+import { isBackgroundText, leadLineEnd, lyricsEnd, MAX_LAST_WORD, sungPastNext, WORD_PACE } from './lyricBackground'
+import type { ColorSpan } from './lyricColors'
 
 /**
  * True while the playing track's lyrics aren't known yet: Player hasn't built
@@ -59,12 +60,17 @@ const tagSeconds = (m: string, s: string): number => Number(m) * 60 + Number(s.r
 /** A word-tagged line's text between tags, each piece with the time it starts. */
 interface WordChunk { text: string; at: number }
 
+/** The last chunk sung. Not always the last written: "(Let's go)" at the end
+ *  of a line can come in over the words before it. */
+const lastSung = (chunks: WordChunk[]): WordChunk => chunks.reduce((a, b) => (b.at >= a.at ? b : a))
+
 /**
  * Parse LRC format into timed lines.
  * Handles: [mm:ss.xx] or [mm:ss:xx] timestamps, and enhanced LRC word tags
  * (`[0:06.88] <0:06.88>No, <0:07.20>no<0:08.10>`), which become the line's
  * `words` and are left out of its text. A trailing tag is when the last word
- * ends.
+ * ends. Colored words come from lyric notes, not the LRC (paintLine in
+ * lib/lyricColors.ts).
  */
 export function parseLrc(lrc: string): SyncedLyricLine[] {
   const lines: (SyncedLyricLine & { chunks?: WordChunk[]; until?: number })[] = []
@@ -76,7 +82,7 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
 
     const body = rawLine.replace(timeRegex, '')
     const tags = [...body.matchAll(WORD_TAG_RE)]
-    const text = (tags.length ? body.replace(WORD_TAG_RE, ' ') : body).replace(/\s+/g, ' ').trim()
+    const text = body.replace(WORD_TAG_RE, ' ').replace(/\s+/g, ' ').trim()
 
     for (const match of matches) {
       const min = parseInt(match[1])
@@ -96,7 +102,8 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
       }
       const tail = body.slice(from)
       if (tail.trim()) chunks.push({ text: tail, at })
-      lines.push({ time, text, chunks, until: tail.trim() ? undefined : at })
+      const lastAt = chunks[chunks.length - 1]?.at ?? time
+      lines.push({ time, text, chunks, until: tail.trim() || at - lastAt > MAX_LAST_WORD ? undefined : at })
     }
   }
 
@@ -109,7 +116,7 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
   let lead = -1
   lines.forEach((line, i) => {
     const owner = lines[lead]
-    const last = owner?.chunks?.[owner.chunks.length - 1]
+    const last = owner?.chunks?.length ? lastSung(owner.chunks) : undefined
     if (owner?.text && last && isBackgroundText(line.text) && line.time >= owner.time
       && line.time < leadLineEnd(last.at, last.text.trim().split(/\s+/).length, owner.until ?? null)) {
       background.add(i)
@@ -128,15 +135,32 @@ export function parseLrc(lrc: string): SyncedLyricLine[] {
     let n = i + 1
     while (background.has(n)) n++
     const next = lines[n]?.time
+    const tail = lastSung(chunks)
+    const past = background.has(i) || next === undefined ? null
+      : sungPastNext(tail.at, tail.text.trim().split(/\s+/).length, until ?? null, next)
     const words: SyncedLyricWord[] = []
     chunks.forEach((chunk, ci) => {
-      const parts = chunk.text.trim().split(/\s+/)
-      const last = chunks[ci + 1]?.at ?? until
+      const parts = [...chunk.text.matchAll(/\S+/g)]
+      // Until the next word sung, which is the next one written unless an
+      // adlib in the line comes in over its words.
+      const after = chunks[ci + 1]?.at ?? until
+      const sungNext = after !== undefined && after >= chunk.at ? after
+        : chunks.reduce<number | undefined>((a, c) => (c.at > chunk.at && c.at < (a ?? Infinity) ? c.at : a), undefined)
+      const last = sungNext ?? past
         ?? Math.min(next ?? Infinity, chunk.at + WORD_PACE * parts.length)
       const step = Math.max(last - chunk.at, 0) / parts.length
-      parts.forEach((p, pi) => words.push({ text: p, start: chunk.at + pi * step, end: chunk.at + (pi + 1) * step }))
+      parts.forEach((p, pi) => {
+        words.push({ text: p[0], start: chunk.at + pi * step, end: chunk.at + (pi + 1) * step })
+      })
     })
-    return { ...rest, words, ...tie }
+    // Still sung, itself or a background line under it, as the next line
+    // starts.
+    const end = background.has(i) ? 0 : Math.max(past ?? 0, ...(backing.get(i) ?? []).map(b => lines[b].until ?? 0))
+    if (next === undefined || end <= next) return { ...rest, words, ...tie }
+    // Held by an adlib alone, its lyrics are over sooner.
+    const sung = chunks.flatMap(c => c.text.trim().split(/\s+/).map((w, wi) => ({ text: w, start: wi ? null : c.at })))
+    const lyricsUntil = lyricsEnd(sung, until ?? null, next)
+    return { ...rest, words, ...tie, heldUntil: end, ...(lyricsUntil < end ? { lyricsUntil } : {}) }
   })
 }
 
@@ -164,6 +188,26 @@ export function getCurrentLineIndex(lines: SyncedLyricLine[], currentTime: numbe
   let i = low - 1
   while (i >= 0 && lines[i].background) i--
   return i
+}
+
+const NONE_HELD: readonly number[] = []
+
+/**
+ * Lines before the current one that are still being sung over it: some lines
+ * start before the one above has finished. List views keep these lit with the
+ * current line; a view with room for one line shows only the current one.
+ */
+export function getHeldLines(lines: SyncedLyricLine[], current: number, currentTime: number): readonly number[] {
+  let held: number[] | null = null
+  for (let i = 0; i < current; i++) {
+    if ((lines[i].heldUntil ?? 0) > currentTime) (held ??= []).push(i)
+  }
+  return held ?? NONE_HELD
+}
+
+/** Whether two getHeldLines results are the same, for views that ask every frame. */
+export function sameHeldLines(a: readonly number[], b: readonly number[]): boolean {
+  return a === b || (a.length === b.length && a.every((n, i) => n === b[i]))
 }
 
 /** Ad-libs render at the same size as the line around them, just dimmer.
@@ -200,48 +244,52 @@ export function splitAdLibs(text: string): { text: string; adLib: boolean }[] {
 export interface WordRun { text: string; start: number; adLib: boolean; color?: string }
 
 /**
- * A word-timed line's words with the same ad-lib dimming and color easter
- * eggs the plain renderers apply (see splitAdLibs / splitColorWords), worked
- * out on the joined text so phrases spanning words still match.
+ * A word-timed line's words with the same ad-lib dimming the plain renderers
+ * apply (see splitAdLibs), worked out on the joined text so a bracket that
+ * spans words still matches. Colors are each word's own (from lyric notes).
  */
-export function wordRuns(words: SyncedLyricWord[], rules: ColorWordRule[] = LYRIC_COLOR_WORDS): WordRun[] {
+export function wordRuns(words: SyncedLyricWord[]): WordRun[] {
   const text = words.map(w => w.text).join(' ')
   const adLibAt = new Array<boolean>(text.length).fill(false)
   for (const m of text.matchAll(/\([^)\r\n]*\)/g)) adLibAt.fill(true, m.index ?? 0, (m.index ?? 0) + m[0].length)
-  const colorAt = new Array<string | undefined>(text.length).fill(undefined)
-  for (const rule of rules) {
-    const re = new RegExp(rule.phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi')
-    for (const m of text.matchAll(re)) colorAt.fill(rule.color, m.index ?? 0, (m.index ?? 0) + m[0].length)
-  }
   let pos = 0
   return words.map(w => {
     const at = pos
     pos += w.text.length + 1
-    return { text: w.text, start: w.start, adLib: adLibAt[at], color: colorAt[at] }
+    return { text: w.text, start: w.start, adLib: adLibAt[at], color: w.color }
   })
 }
 
-export interface ColorWordRule { phrase: string; color: string }
-
-/** Hardcoded word/phrase -> color easter egg for the synced lyrics view.
- *  Edit this list directly to add or change pairs. */
-export const LYRIC_COLOR_WORDS: ColorWordRule[] = [
-  { phrase: 'R Kelly', color: '#fcba03' },
-    { phrase: 'R. Kelly', color: '#fcba03' },
-]
+export interface LyricRun { text: string; adLib: boolean; color?: string }
 
 /**
- * Split a run of lyric text around any configured color-word phrases, so the
- * renderer can color just the matched text and leave the rest untouched.
- * Case-insensitive; matched phrases keep their original casing in the output.
+ * A line's text in runs to draw: parenthesized ad-libs dimmed (splitAdLibs'
+ * rule) and colored stretches (the line's `colors`, from lyric notes) in
+ * their color, worked out together so either may cross the other.
  */
-export function splitColorWords(text: string, rules: ColorWordRule[] = LYRIC_COLOR_WORDS): { text: string; color?: string }[] {
-  if (rules.length === 0 || !text) return [{ text }]
-  const pattern = rules.map(r => r.phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
-  const parts = text.split(new RegExp(`(${pattern})`, 'gi')).filter(p => p !== undefined && p !== '')
-  return parts.map(part => {
-    const rule = rules.find(r => r.phrase.toLowerCase() === part.toLowerCase())
-    return rule ? { text: part, color: rule.color } : { text: part }
+export function lyricRuns(text: string, colors?: readonly ColorSpan[]): LyricRun[] {
+  if (!colors?.length) return splitAdLibs(text)
+  const adLibAt = new Array<boolean>(text.length).fill(false)
+  for (const m of text.matchAll(/\([^)\r\n]*\)/g)) adLibAt.fill(true, m.index ?? 0, (m.index ?? 0) + m[0].length)
+  const colorAt = new Array<string | undefined>(text.length).fill(undefined)
+  for (const c of colors) colorAt.fill(c.color, c.from, Math.min(c.to, text.length))
+  const runs: LyricRun[] = []
+  for (let i = 0; i < text.length; i++) {
+    const last = runs[runs.length - 1]
+    if (last && last.adLib === adLibAt[i] && last.color === colorAt[i]) last.text += text[i]
+    else runs.push(colorAt[i] ? { text: text[i], adLib: adLibAt[i], color: colorAt[i] } : { text: text[i], adLib: adLibAt[i] })
+  }
+  return runs
+}
+
+/** Plain (untimed) lyrics, one line or many, in runs to draw (see lyricRuns). `byLine`: note colors by line index
+ *  (noteColorSpans in lib/annotationAnchors.ts). */
+export function plainLineRuns(raw: string, byLine?: ReadonlyMap<number, readonly ColorSpan[]> | null): LyricRun[] {
+  if (!byLine?.size) return splitAdLibs(raw)
+  const lines = raw.split(/\r?\n/)
+  return lines.flatMap((line, i) => {
+    const runs = lyricRuns(line, byLine.get(i))
+    return i < lines.length - 1 ? [...runs, { text: '\n', adLib: false }] : runs
   })
 }
 

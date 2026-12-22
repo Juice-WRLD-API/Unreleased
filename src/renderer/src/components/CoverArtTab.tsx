@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FolderOpen, Hash } from 'lucide-react'
+import { FolderOpen, Hash, Search } from 'lucide-react'
 import { openInFiles } from './SongContextMenu'
+import { SongRef, UserName } from './queueMenus'
 import {
   adminListCoverArt, adminReverseCoverArt, adminReviewCoverArt, type CoverArtStatus, type CoverArtSubmission,
 } from '../lib/coverArtApi'
@@ -126,6 +127,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
     <QueuePage
       scrollRef={pageRef}
       title="Cover art"
+      userMenuItems={(name) => [{ label: 'Their covers here', icon: Search, onSelect: () => setQuery(name) }]}
       description="Covers people made for songs. Approving files the image in the Community channel under Cover Arts/Community-Made; the song's own cover stays as it is."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
@@ -153,13 +155,14 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
               status={s.status}
               showStatus={status === ''}
               muted={s.status !== 'pending'}
+              songId={s.song}
               leading={<CoverArtImage sub={s} className="w-12 h-12 rounded-xl shrink-0" iconSize={14} />}
               eyebrow={<>
                 <span className={`font-medium ${s.submitter_is_trusted ? 'text-accent' : 'text-text-secondary'}`}
                   title={s.submitter_is_trusted ? 'Sent in by a trusted account' : 'Sent in by a regular user'}>
                   {s.submitter_is_trusted ? 'Trusted' : 'User'}
                 </span>
-                <span>{s.submitter_username || 'Deleted account'}</span>
+                <UserName id={s.submitter_id} name={s.submitter_username} fallback="Deleted account" />
                 {s.status === 'pending' && <SubmitterBadge userId={s.submitter_id} />}
                 <span>{relativeTime(s.created_at)}</span>
               </>}
@@ -174,7 +177,10 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
               <div className="grid grid-cols-2 gap-4 max-w-xl">
                 <div className="min-w-0">
                   <CardLabel>On the song</CardLabel>
-                  <SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />
+                  {s.song != null ? (
+                    <SongRef id={s.song} className="block w-full rounded-xl"
+                      name={<SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />} />
+                  ) : <SongImage imageUrl={s.song_image_url} className="w-full aspect-square rounded-xl" iconSize={22} />}
                   {s.song == null && <p className="text-[11px] text-amber-400 mt-1.5">The song was deleted.</p>}
                 </div>
                 <div className="min-w-0">

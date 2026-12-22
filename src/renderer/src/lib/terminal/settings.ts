@@ -10,6 +10,7 @@ import {
   NAV_ITEMS, orderedNavControls, orderedNavItems, sideNavLayout, isSideNavLayout,
 } from '../navItems'
 import { hasChatAccess } from '../chatAccess'
+import { LOW_END_DEVICE, type ReduceEffectsMode } from '../reduceEffects'
 import type { ViewType } from '../../types'
 import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, normalizeServerUrl, setRouteRules, setServerOverride } from '../apiServers'
 import cdnService from '../cdn'
@@ -104,6 +105,7 @@ const SETTINGS: Setting[] = [
   bool('gradients', 'Accent gradients on the shell', () => st().gradientsEnabled, (v) => st().setGradientsEnabled(v)),
   bool('surface-gradients', 'Gradients on small surfaces too', () => st().surfaceGradientsEnabled, (v) => st().setSurfaceGradientsEnabled(v)),
   bool('glass-refraction', 'Player bar and pill nav bend what is behind their edges, like glass (Chromium only)', () => st().glassRefraction, (v) => st().setGlassRefraction(v)),
+  choice('reduce-effects', `No blurs, glass bending or moving backdrop, for slower computers (auto is ${LOW_END_DEVICE ? 'on' : 'off'} here)`, pills('auto', 'on', 'off'), () => st().reduceEffects, (v) => st().setReduceEffects(v as ReduceEffectsMode)),
   bool('wrld-theme-bg', 'WRLD tab uses the theme instead of the cover', () => st().wrldThemeBackground, (v) => st().setWrldThemeBackground(v)),
   bool('full-era-names', 'Show full era names', () => st().fullEraNames, (v) => st().setFullEraNames(v)),
   bool('row-ratings', 'Show star ratings on Discography rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),

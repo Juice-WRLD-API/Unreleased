@@ -20,7 +20,7 @@ export type NotificationTarget =
   | { view: 'chat'; room?: RoomRef }
   | { view: 'news'; postId: number }
   | { view: 'lyrics'; jobId: string }
-  | { view: 'song'; songId: number; commentId?: number }
+  | { view: 'song'; songId: number; commentId?: number; reviewId?: number }
   | { view: 'lore' }
 
 export interface NotificationEntry {
@@ -52,6 +52,8 @@ export interface NotificationInput {
   /** Toasts answer something the user just did, so they don't count as
    *  unread; banners are things that happened to them. */
   read?: boolean
+  /** When it happened, for one that is only being shown now. Defaults to now. */
+  at?: number
 }
 
 const KEY = 'unreleased:notificationHistory'
@@ -119,7 +121,7 @@ export function recordNotification(input: NotificationInput): void {
     }
     const id = input.id ?? `${input.kind}-${now.toString(36)}-${(seq++).toString(36)}`
     const entry: NotificationEntry = {
-      id, kind: input.kind, title: input.title, body, at: now, read: input.read ?? false,
+      id, kind: input.kind, title: input.title, body, at: input.at ?? now, read: input.read ?? false,
       ...(input.icon ? { icon: input.icon } : {}),
       ...(input.level ? { level: input.level } : {}),
       ...(input.target ? { target: input.target } : {}),

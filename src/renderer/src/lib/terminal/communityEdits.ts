@@ -2,11 +2,11 @@ import { relativeTime } from '../../components/adminShared'
 import { formatLength, openCommunityEditMatch } from '../../components/communityEditShared'
 import { useStore } from '../../store/useStore'
 import {
-  COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_STATUSES, DuplicateEditError,
-  adminCommunityEditCounts, adminListCommunityEdits, adminReverseCommunityEdit, adminReviewCommunityEdit,
+  ALL_COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_STATUSES, DuplicateEditError,
+  adminCommunityEditCounts, adminListCommunityEdits, adminReverseCommunityEdit, adminReviewCommunityEdit, adminUpdateCommunityEdit,
   checkCommunityEditFile, checkCommunityEditHash, communityEditKindLabel, fetchCommunityEditAudio, getMyCommunityEdit,
   listMyCommunityEdits, listPublicCommunityEdits, sha256OfFile, submitCommunityEdit, withdrawCommunityEdit,
-  type CommunityEdit, type CommunityEditKind, type CommunityEditMatch, type CommunityEditStatus,
+  type CommunityEdit, type CommunityEditChanges, type CommunityEditKind, type CommunityEditMatch, type CommunityEditStatus,
 } from '../communityEditsApi'
 import { formatBytes, formatDuration } from '../format'
 import { loadCommunityWorks, workMatches, WORK_SOURCE_LABELS, type CommunityWork, type WorkSource } from '../communityWorks'
@@ -14,13 +14,15 @@ import { pickLocalFile, saveBlob } from './pick'
 import { completeSongs, songFromArg } from './player'
 import { asJson, confirmAction, fail, idArg, oneLine, parseArgs, table, type TermCommand, type TermCtx } from './types'
 
-// Community remixes and edits: Home → Tools → Submit a remix or edit, My
+// Community remixes and edits: Home → Tools → Submit → Remix or edit, My
 // remixes & edits in Settings → Account, and Admin → Remixes & edits. submit
 // checks the file's hash first, like the dialog, and a file the server
 // already has is named with --open to go there. queue/counts/approve/reject/
-// reverse are for managers of the primary channel and admins.
-const SUBS = ['ls', 'show', 'submit', 'check', 'withdraw', 'audio', 'open', 'queue', 'counts', 'approve', 'reject', 'reverse']
-const USAGE = 'remix [ls [status]] · show <id> · submit [--title t] [--kind remix|stem_edit|other] [--song s] [--note n] [--open] · check [--open] · withdraw <id> · audio <id> · open <id> · queue [status] · counts · approve <id> [note] · reject <id> [note] · reverse <id>   (--limit n --offset n)'
+// reverse/edit/takedown are for managers of the primary channel and admins.
+// edit moves an approved edit in Files to match its new title, kind or song;
+// takedown is reverse (it leaves Community works and Files).
+const SUBS = ['ls', 'show', 'submit', 'check', 'withdraw', 'audio', 'open', 'queue', 'counts', 'approve', 'reject', 'reverse', 'edit', 'takedown']
+const USAGE = 'remix [ls [status]] · show <id> · submit [--title t] [--kind remix|session_edit|stem_edit|other] [--song s] [--note n] [--open] · check [--open] · withdraw <id> · audio <id> · open <id> · queue [status] · counts · approve <id> [note] · reject <id> [note] · reverse|takedown <id> · edit <id> [--title t] [--kind k] [--song s|none] [--note n]   (--limit n --offset n)'
 
 const signedIn = (): void => { if (!useStore.getState().account) fail('sign in first (login)') }
 
@@ -30,10 +32,13 @@ function statusArg(word: string | undefined, fallback: CommunityEditStatus | und
   return COMMUNITY_EDIT_STATUSES.find((s) => s.startsWith(word.toLowerCase())) ?? fail(`status must be one of: ${COMMUNITY_EDIT_STATUSES.join(', ')}, all`)
 }
 
-function kindArg(word: string | undefined): CommunityEditKind {
+// A submission picks from the dialog's kinds; an edit can also keep or set
+// Studio's two (studio_edit, remaster).
+function kindArg(word: string | undefined, any = false): CommunityEditKind {
   if (!word) return 'remix'
   const w = word.toLowerCase().replace('-', '_')
-  return COMMUNITY_EDIT_KINDS.find((k) => k.id.startsWith(w))?.id ?? fail('--kind must be remix, stem_edit or other')
+  const list = any ? ALL_COMMUNITY_EDIT_KINDS : COMMUNITY_EDIT_KINDS
+  return list.find((k) => k.id.startsWith(w))?.id ?? fail(`--kind must be ${list.map((k) => k.id).join(', ')}`)
 }
 
 function numberFlag(value: string | undefined, name: string): number | undefined {
@@ -82,13 +87,14 @@ const remixCommand: TermCommand = {
     'communityEditsApi.checkCommunityEditHash', 'communityEditsApi.withdrawCommunityEdit', 'communityEditsApi.fetchCommunityEditAudio',
     'communityEditsApi.adminListCommunityEdits', 'communityEditsApi.adminCommunityEditCounts',
     'communityEditsApi.adminReviewCommunityEdit', 'communityEditsApi.adminReverseCommunityEdit',
+    'communityEditsApi.adminUpdateCommunityEdit',
   ],
   complete: (before, partial) => {
     const p = partial.toLowerCase()
     if (before.length === 0) return SUBS.filter((v) => v.startsWith(p))
     if (before.length === 1 && (before[0] === 'ls' || before[0] === 'queue')) return [...COMMUNITY_EDIT_STATUSES, 'all'].filter((v) => v.startsWith(p))
-    if (before[0] === 'submit' && before[before.length - 1] === '--song') return completeSongs([], partial)
-    if (before[0] === 'submit' && before[before.length - 1] === '--kind') return COMMUNITY_EDIT_KINDS.map((k) => k.id).filter((v) => v.startsWith(p))
+    if ((before[0] === 'submit' || before[0] === 'edit') && before[before.length - 1] === '--song') return completeSongs([], partial)
+    if ((before[0] === 'submit' || before[0] === 'edit') && before[before.length - 1] === '--kind') return (before[0] === 'edit' ? ALL_COMMUNITY_EDIT_KINDS : COMMUNITY_EDIT_KINDS).map((k) => k.id).filter((v) => v.startsWith(p))
     return []
   },
   run: async (args, ctx) => {
@@ -175,11 +181,25 @@ const remixCommand: TermCommand = {
       const id = idArg(rest.shift(), `remix ${sub} <id> [note]`)
       const e = await adminReviewCommunityEdit(id, sub, rest.join(' '))
       ctx.print(`edit #${id} ${e.status}: ${e.title}${e.comp_path ? ` · filed at ${e.comp_channel ?? '?'}:${e.comp_path}` : ''}`, 'ok')
-    } else if (sub === 'reverse') {
-      const id = idArg(rest[0], 'remix reverse <id>')
-      if (!confirmAction(ctx, `Take back edit #${id}? It is taken out of Files (Remixes & Edits/Community-Made).`, bool.has('y'))) return
+    } else if (sub === 'reverse' || sub === 'takedown') {
+      const id = idArg(rest[0], `remix ${sub} <id>`)
+      if (!confirmAction(ctx, `Take back edit #${id}? It is taken out of Files (Community channel) and leaves Community works.`, bool.has('y'))) return
       const e = await adminReverseCommunityEdit(id)
       ctx.print(`edit #${id} reversed: ${e.title}`, 'ok')
+    } else if (sub === 'edit') {
+      const id = idArg(rest[0], 'remix edit <id> [--title t] [--kind k] [--song s|none] [--note n]')
+      const changes: CommunityEditChanges = {}
+      if (value.has('title')) changes.title = value.get('title')!.trim() || fail('--title can\'t be empty')
+      if (value.has('kind')) changes.kind = kindArg(value.get('kind'), true)
+      if (value.has('song')) {
+        const word = value.get('song')!.trim()
+        changes.song = !word || word.toLowerCase() === 'none' ? null : (await songFromArg(word)).id
+      }
+      if (value.has('note')) changes.notes = value.get('note')!
+      if (Object.keys(changes).length === 0) fail('nothing to change: give --title, --kind, --song or --note')
+      const e = await adminUpdateCommunityEdit(id, changes)
+      if (asJson(ctx, bool.has('json'), e)) return
+      ctx.print(`edit #${id} saved: ${e.title} (${communityEditKindLabel(e.kind)})${e.song_name ? ` · from ${e.song_name}` : ''}${e.comp_path ? ` · in Files at ${e.comp_channel ?? '?'}:${e.comp_path}` : ''}`, 'ok')
     } else fail(`usage: ${USAGE}`)
   },
 }

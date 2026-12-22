@@ -11,7 +11,7 @@ import { getToken } from './userApi'
 import { apiRequest, authHeaders, defaultParseError } from './apiClient'
 import { capSongPrefs, serializeSongPref } from './songPrefs'
 import type { SongPreference } from './songPrefs'
-import { capListeningPlays } from './listeningPlays'
+import { capListeningPlays, LISTENING_PLAYS_PUSH_LIMIT } from './listeningPlays'
 import type { ListeningPlayEvent } from './listeningPlays'
 import { toServerFolders } from './playlistFolders'
 import type { PlaylistFolder } from './playlistFolders'
@@ -68,7 +68,7 @@ export async function pushProfile(patch: ProfilePushPatch): Promise<void> {
   // row has no value for is a straight cut to a body that's otherwise mostly
   // explicit nulls for playcount-only rows.
   if (patch.songPrefs) body.user_preferences = capSongPrefs(patch.songPrefs).map(serializeSongPref)
-  if (patch.listeningPlays) body.listening_plays = capListeningPlays(patch.listeningPlays)
+  if (patch.listeningPlays) body.listening_plays = capListeningPlays(patch.listeningPlays, LISTENING_PLAYS_PUSH_LIMIT)
   if (patch.folders) body.playlist_folders = toServerFolders(patch.folders)
   if (patch.userSettings) body.user_settings = patch.userSettings
   if (Object.keys(body).length === 0) return

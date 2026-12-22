@@ -72,6 +72,37 @@ export function albumVersions(album: Album, list: Album[]): Album[] {
   return list.filter((o) => o.id !== album.id && o.edition_of == null && !list.some((x) => x.edition_of === o.id) && baseTitle(o.title) === key)
 }
 
+export interface BonusTrack {
+  entry: AlbumSongEntry
+  /** The edition the track is on (the earliest one, when several have it). */
+  edition: Album
+}
+
+/** The tracks only an album's other versions have, oldest version first. Only
+ *  the album a group is listed under has any. In a group nobody linked, where
+ *  titles alone decide, that is the one released first. */
+export function bonusTracks(album: Album, list: Album[]): BonusTrack[] {
+  if (album.edition_of != null) return []
+  const released = (a: Album): string => a.release_date ?? ''
+  const versions = albumVersions(album, list).sort((a, b) => released(a).localeCompare(released(b)))
+  const linked = versions.some((v) => v.edition_of === album.id)
+  if (!linked && versions.some((v) => released(v) < released(album))) return []
+  const known = new Set(album.songs.map((s) => s.path))
+  const bonus: BonusTrack[] = []
+  for (const edition of versions) {
+    for (const entry of albumTracks(edition)) {
+      if (known.has(entry.path)) continue
+      known.add(entry.path)
+      bonus.push({ entry, edition })
+    }
+  }
+  return bonus
+}
+
+/** What sets a version apart: the bracketed end of its title ("Digital Deluxe
+ *  Edition"), or the whole title when it has none. */
+export const editionName = (album: Album): string => /[([]([^()[\]]+)[)\]]\s*$/.exec(album.title)?.[1] ?? album.title
+
 /** Album entries carry track paths, not full song metadata - this path→song
  *  lookup, built from the whole catalogue (loadAllSongs), resolves them. */
 // Kept per catalogue array: loadAllSongs hands every caller the same array
@@ -222,23 +253,6 @@ function refreshLastAlbums(): void {
   lastAlbums = { list: updated, json: JSON.stringify(updated) }
 }
 
-// ── Opening the editor from the Albums page ─────────────────────────────────
-
-let pendingEdit: number | null = null
-
-/** Asks the Albums admin editor to open on `id` when it next mounts. The
- *  caller switches to the `albums-admin` view. */
-export function requestAlbumEdit(id: number): void {
-  pendingEdit = id
-}
-
-/** The album the editor was asked to open, once. */
-export function takeAlbumEdit(): number | null {
-  const id = pendingEdit
-  pendingEdit = null
-  return id
-}
-
 /** Every row a PATCH of `edition_of` changes, the way the server works it out:
  *  a target that is a version stands for its default, the album's own
  *  versions move along, and a default pointed at its own version swaps with it. */
@@ -312,11 +326,16 @@ export interface AlbumWritePayload {
   edition_of?: number | null
 }
 
+/** Creates an album. It joins every album list this session at once, though
+ *  the public list is cached for 15 minutes. */
 export async function adminCreateAlbum(payload: AlbumWritePayload): Promise<Album> {
-  return request(`${ACCOUNT_BASE}/admin/albums/`, {
+  const created = await request<Album>(`${ACCOUNT_BASE}/admin/albums/`, {
     method: 'POST',
     body: JSON.stringify(payload),
   })
+  createdAlbums.set(created.id, created)
+  refreshLastAlbums()
+  return created
 }
 
 export async function adminUpdateAlbum(id: number, payload: Partial<AlbumWritePayload>): Promise<Album> {
@@ -369,7 +388,5 @@ export async function duplicateAlbum(album: Album, list: Album[], overrides: Par
     edition_of: albumGroupId(album),
     ...overrides,
   })
-  createdAlbums.set(created.id, created)
-  refreshLastAlbums()
   return created
 }
