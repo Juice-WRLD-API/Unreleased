@@ -3,7 +3,9 @@ import { useStore, useStorePick } from './store/useStore'
 import { getSkin } from './lib/skins'
 import { effectsReduced } from './lib/reduceEffects'
 import { useRadioChatStore } from './store/radioChatStore'
+import { useLibraryTools } from './store/libraryToolsStore'
 import { setToken, getToken, trackIdToSongId } from './lib/userApi'
+import { claimAppLoginStart, readAppLogin } from './lib/appLogin'
 import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, isStandalonePWA } from './lib/platform'
@@ -77,7 +79,13 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/news' || pathname.startsWith('/news/')) return 'news'
   if (pathname === '/heardle') return 'heardle'
   if (pathname === '/wordle') return 'wordle'
+  if (pathname === '/games') return 'games'
+  if (pathname === '/hilo') return 'hilo'
+  if (pathname === '/leaked-first') return 'leakedfirst'
+  if (pathname === '/beat-credit') return 'beatcredit'
+  if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
+  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
   if (pathname === '/wrapped' || pathname === '/dna') return 'stats'
   if (pathname === '/statistics') return 'statistics'
   if (pathname === '/download') return 'download'
@@ -92,6 +100,8 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/web') return 'song-web'
   if (pathname === '/lore') return 'lore'
   if (pathname === '/socials') return 'socials'
+  if (pathname === '/terms') return 'terms'
+  if (pathname === '/privacy') return 'privacy'
   if (pathname === '/contribute' || pathname === '/community') return 'community'
   if (pathname === '/charts') return 'charts'
   if (pathname === '/snippets/footage') return 'footage'
@@ -150,8 +160,8 @@ import MoreNavSheet from './components/MoreNavSheet'
 // chunk on hover/tap without importing this file; preloadView is the warmer.
 import {
   ApiTrackerView, EditorPage, AdminPage, SharedPlaylistView, PublicProfileView, EditorProfileView, NotFoundView,
-  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView,
-  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, ContributorPage,
+  DocsPage, WrldView, AlbumsView, NewsView, HeardleView, WordleView, TierlistView, SessionMakerView,
+  StatsView, StatisticsView, DownloadAppView, ThankYouView, StatusView, GroupBuysView, GrailsView, CommunityView, LoreView, SocialsView, PeopleView, CollaborationsView, CommunityWorksView, CatalogueStatsView, SongWebView, ChartsView, LegalView, GamesHomeView, CatalogueGameView, SnippetsView, CoversView, ContributorPage,
   ContributorProfileView, HomeView, Settings, PlaylistsView, ApiFilesView,
   LikedSongsView, DiagnosticsModal, ChatView, TerminalPage, TrackView, preloadView,
 } from './lib/lazyViews'
@@ -173,12 +183,14 @@ const DebugLogViewer = lazyView(() => import('./components/DebugLogViewer'))
 const RecognitionModal = lazyView(() => import('./components/RecognitionModal'))
 const PartyDialog = lazyView(() => import('./components/PartyDialog'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
+const AppLoginPrompt = lazyView(() => import('./components/AppLoginPrompt'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
 const CoverArtSubmitModal = lazyOverlay(() => import('./components/CoverArtSubmitModal'))
 const CommunityEditSubmitModal = lazyOverlay(() => import('./components/CommunityEditSubmitModal'))
 const FootageSubmitModal = lazyOverlay(() => import('./components/FootageSubmitModal'))
 const SubmitChooserModal = lazyOverlay(() => import('./components/SubmitChooserModal'))
+const LibraryToolsModal = lazyOverlay(() => import('./components/LibraryToolsModal'))
 const BulkEditModal = lazyOverlay(() => import('./components/BulkEditModal'))
 const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
@@ -250,6 +262,7 @@ export default function App(): JSX.Element {
   const lyricsGenOpen = useStore((s) => s.lyricsGenModal !== null)
   // Any submit dialog, or the Submit picker that leads to them.
   const submitOpen = useStore((s) => s.coverArtModal !== null || s.communityEditModal || s.footageSubmitModal || s.submitChooser)
+  const libraryToolsOpen = useLibraryTools((s) => s.open !== null)
   useThemeEffects()
   useChatBootstrap()
   // Seed auth token from env in local dev only - import.meta.env.DEV is false in production
@@ -459,51 +472,15 @@ export default function App(): JSX.Element {
   // loadAccount returns early. No-op until the reporting endpoints exist.
   useEffect(() => { useStore.getState()._flushReports() }, [])
 
-  // Desktop app sign-in through the browser: the app opens this site with
-  // ?app_port=&app_nonce=. Keep them across the Discord redirect, and once
-  // signed in, hand the token back to the app's loopback server.
   const account = useStore((s) => s.account)
+  // Desktop app sign-in through the browser (lib/appLogin): the app opens this
+  // site and waits. Signed out, start the Discord sign-in; once signed in,
+  // AppLoginPrompt asks before anything is handed over.
+  const [appLogin, setAppLogin] = useState(readAppLogin)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const port = params.get('app_port')
-    const nonce = params.get('app_nonce')
-    if (port && nonce && /^\d{2,5}$/.test(port)) {
-      try {
-        sessionStorage.setItem('app_login_port', port)
-        sessionStorage.setItem('app_login_nonce', nonce)
-      } catch {}
-    }
-  }, [])
-  useEffect(() => {
-    let port: string | null = null
-    let nonce: string | null = null
-    try {
-      port = sessionStorage.getItem('app_login_port')
-      nonce = sessionStorage.getItem('app_login_nonce')
-    } catch {}
-    if (!port || !nonce) return
-    if (account) {
-      const token = getToken()
-      if (!token) return
-      try {
-        sessionStorage.removeItem('app_login_port')
-        sessionStorage.removeItem('app_login_nonce')
-        sessionStorage.removeItem('app_login_started')
-      } catch {}
-      const back = new URL(`http://127.0.0.1:${port}/auth/token`)
-      back.searchParams.set('token', token)
-      back.searchParams.set('nonce', nonce)
-      window.location.href = back.toString()
-      return
-    }
-    if (!getToken() && !sessionStorage.getItem('app_login_started')) {
-      try { sessionStorage.setItem('app_login_started', '1') } catch {}
-      void useStore.getState().loginWithDiscord().catch(() => {
-        try { sessionStorage.removeItem('app_login_started') } catch {}
-        setShowUserAuth(true)
-      })
-    }
-  }, [account, setShowUserAuth])
+    if (!appLogin || account || getToken() || !claimAppLoginStart()) return
+    void useStore.getState().loginWithDiscord().catch(() => setShowUserAuth(true))
+  }, [appLogin, account, setShowUserAuth])
 
   const scrollUnder = !isMobile && SCROLL_UNDER.includes(bgView)
   // On WRLD a docked left/right sidebar floats over <main> instead of sitting
@@ -631,6 +608,7 @@ export default function App(): JSX.Element {
               : bgView === 'heardle' ? <HeardleView />
               : bgView === 'wordle' ? <WordleView />
               : bgView === 'tierlist' ? <TierlistView />
+              : bgView === 'studio' ? <SessionMakerView />
               : bgView === 'games' ? <GamesHomeView />
               : bgView === 'hilo' ? <CatalogueGameView game="hilo" />
               : bgView === 'leakedfirst' ? <CatalogueGameView game="leaks" />
@@ -650,6 +628,8 @@ export default function App(): JSX.Element {
               : bgView === 'grails' ? <GrailsView />
               : bgView === 'lore' ? <LoreView />
               : bgView === 'socials' ? <SocialsView />
+              : bgView === 'terms' ? <LegalView doc="terms" />
+              : bgView === 'privacy' ? <LegalView doc="privacy" />
               : bgView === 'community' ? <CommunityView />
               : bgView === 'charts' ? <ChartsView />
               : bgView === 'snippets' ? <SnippetsView mode="snippets" />
@@ -777,6 +757,7 @@ export default function App(): JSX.Element {
         </ErrorBoundary>
       )}
       <ErrorBoundary fallback={null}><Suspense fallback={null}><LoginApprovalPrompt /></Suspense></ErrorBoundary>
+      {appLogin && account && <ErrorBoundary fallback={null}><Suspense fallback={null}><AppLoginPrompt request={appLogin} onClose={() => setAppLogin(null)} /></Suspense></ErrorBoundary>}
       <ErrorBoundary variant="overlay"><ReportModal /></ErrorBoundary>
       {bulkEdit && <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>}
       {lyricsGenOpen && (
@@ -793,6 +774,11 @@ export default function App(): JSX.Element {
         </ErrorBoundary>
       )}
       {showRecognition && <ErrorBoundary variant="overlay"><Suspense fallback={null}><RecognitionModal /></Suspense></ErrorBoundary>}
+      {libraryToolsOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useLibraryTools.getState().close()}>
+          <LibraryToolsModal />
+        </ErrorBoundary>
+      )}
       <ErrorBoundary fallback={null}><InstallPrompt /></ErrorBoundary>
       <ErrorBoundary fallback={null}><CookieNotice /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DonationNotice /></ErrorBoundary>

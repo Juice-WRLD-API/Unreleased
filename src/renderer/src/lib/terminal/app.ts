@@ -22,7 +22,7 @@ const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
 const VIEWS: Record<string, ViewType> = {
   home: 'home', discography: 'api-tracker', tracker: 'api-tracker', songs: 'api-tracker', files: 'api-files', playlists: 'playlists', liked: 'liked',
   chat: 'chat', news: 'news', docs: 'docs', wrld: 'wrld', stats: 'stats', statistics: 'statistics', download: 'download',
-  heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', thanks: 'thanks', editor: 'editor', contributor: 'contributor',
+  heardle: 'heardle', wordle: 'wordle', tierlist: 'tierlist', studio: 'studio', sessions: 'studio', 'session-maker': 'studio', games: 'games', hilo: 'hilo', leakedfirst: 'leakedfirst', beatcredit: 'beatcredit', buyin: 'buyin', thanks: 'thanks', editor: 'editor', contributor: 'contributor',
   albums: 'albums', 'albums-admin': 'albums', status: 'status', grails: 'grails', community: 'community', contribute: 'community', groupbuys: 'groupbuys', 'group-buys': 'groupbuys',
   lore: 'lore', story: 'lore', socials: 'socials', charts: 'charts', dna: 'stats', wrapped: 'stats',
   snippets: 'snippets', footage: 'footage', covers: 'covers', 'cover-gallery': 'covers',

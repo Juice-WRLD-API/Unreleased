@@ -1719,6 +1719,22 @@ POST /accounts/account/password/
         </p>
       </Section>
 
+      <Section title="App Login (sign the desktop app in from the website)" defaultOpen={false}>
+        <p className="text-xs text-text-muted">
+          The website is already signed in, so it vouches for the desktop app, which gets a session of its own.
+          The app opens the website with a challenge: the SHA-256 of a random <Code>verifier</Code>, in base64url
+          without padding. Once the user agrees, the website gets a one-time code for it and sends that to the
+          app&apos;s loopback server. A code works once, lasts 2 minutes and is no use without the verifier.
+        </p>
+        <Table
+          headers={['Method', 'Path', 'Auth', 'Description']}
+          rows={[
+            ['POST', '/accounts/account/app-login/', 'token', <><Code>{'{ challenge }'}</Code> to <Code>{'{ code, expires_in }'}</Code></>],
+            ['POST', '/accounts/auth/app-login/', 'none', <><Code>{'{ code, verifier }'}</Code> to <Code>{'{ token, user }'}</Code></>],
+          ]}
+        />
+      </Section>
+
       <Section title="Passkeys" defaultOpen={false}>
         <p className="text-sm text-text-secondary">
           Sign in with a passkey (WebAuthn). A passkey is added from a signed-in account, then works on its own and
@@ -4217,11 +4233,10 @@ function ChatTab() {
         />
         <p className="text-xs text-text-muted mt-2"><Code>server_role</Code> is <Code>admin</Code> or <Code>member</Code> (owner can&apos;t be assigned). <Code>allowed_members</Code> only applies when <Code>is_private</Code> is true.</p>
         <p className="text-xs text-text-muted mt-2">
-          <Code>Channel.is_private</Code>/<Code>allowed_members</Code> still exist and are returned, but no
-          longer gate access — that&apos;s driven entirely by permissions + channel overrides now (see below).
-          Migrate any private-channel UI to overrides: deny <Code>view_channels</Code> on the{' '}
-          <Code>@everyone</Code> role override for that channel, then allow it on the roles/members who
-          should see it.
+          A channel with <Code>is_private</Code> is visible only to the people in <Code>allowed_members</Code>{' '}
+          (user ids), anyone an override for one of their roles or for them lets in, server administrators, the
+          owner and platform administrators. Everyone else gets a <Code>404</Code>. <Code>PATCH</Code> replaces{' '}
+          <Code>allowed_members</Code> as a whole, so send back the list you got plus your change.
         </p>
         <p className="text-xs text-text-muted font-semibold mt-3">Server object, new fields:</p>
         <Table
@@ -4385,9 +4400,9 @@ function ChatTab() {
 
       <Section title="Channel Permission Overrides">
         <p className="text-sm text-text-secondary">
-          Overrides let a channel grant or revoke specific permissions for a role or a single member. This
-          replaces the old <Code>is_private</Code>/<Code>allowed_members</Code> mechanism as the source of
-          truth for channel access.
+          Overrides let a channel grant or revoke specific permissions for a role or a single member. They work
+          together with <Code>is_private</Code>/<Code>allowed_members</Code>: a private channel is closed to
+          anyone it isn&apos;t shared with, whatever <Code>@everyone</Code> may do.
         </p>
         <p className="text-xs text-text-muted font-semibold mt-3">Override shape:</p>
         <Pre>{`{
@@ -4429,7 +4444,12 @@ function ChatTab() {
    b. Apply @everyone channel override:  perms = (perms & ~deny) | allow
    c. Apply combined role overrides:      perms = (perms & ~deny) | allow
    d. Apply member channel override:      perms = (perms & ~deny) | allow
-6. If perms has administrator -> ALL permissions.`}</Pre>
+6. If perms has administrator -> ALL permissions.
+7. If the channel is private:
+   a. on allowed_members, and their own override doesn't deny view_channels
+                                         -> perms | view_channels
+   b. a role or member override (not @everyone's) allows view_channels -> perms
+   c. otherwise                          -> no permissions`}</Pre>
         <p className="text-xs text-text-muted">
           Member overrides beat role overrides; role overrides beat the base. <Code>my_permissions</Code> on
           the server object is the result of steps 1-4 (server-level, no channel).
@@ -5655,18 +5675,19 @@ Node -> Browser:  { "t": "done", "size": 8432100 }`}</Pre>
           <p className="text-sm text-text-secondary leading-relaxed">Every library file has a BLAKE2b-256 (32-byte digest) hash in the master list. After <Code>{"done"}</Code>, hash the assembled Blob and compare with <Code>{"expected_hash"}</Code>. A mismatch means corrupted or tampered data: report it, then move on.</p>
           <p className="text-sm font-medium text-text-primary mt-2"><Code>{"POST /cdn/report-violation/"}</Code></p>
           <Pre>{`{ "node_id": "550e8400-…", "filepath": "path/to/file.mp3", "reported_hash": "deadbeef…" }`}</Pre>
-          <p className="text-sm text-text-secondary leading-relaxed"><Code>{"reported_hash"}</Code> is optional.</p>
+          <p className="text-sm text-text-secondary leading-relaxed"><Code>{"reported_hash"}</Code> is required: the 64 hex characters you computed. Send <Code>{"Authorization: Token <key>"}</Code> when the user is signed in, or the report won&apos;t count.</p>
           <Table
             headers={["Status", "Body"]}
             rows={[
               ["400", <><Code>{"{ \"error\": \"node_id and filepath required\" }"}</Code></>],
               ["404", <><Code>{"{ \"error\": \"node not found\" }"}</Code></>],
               ["200", <><Code>{"{ \"accepted\": false, \"reason\": \"hash matches master\" }"}</Code> when <Code>{"reported_hash"}</Code> equals the master hash</>],
-              ["200", <><Code>{"{ \"accepted\": true, \"node_active\": <bool> }"}</Code></>],
+              ["200", <><Code>{"{ \"accepted\": false, \"reason\": \"reported_hash required\" }"}</Code> or <Code>{"\"file has no master hash\""}</Code></>],
+              ["200", <><Code>{"{ \"accepted\": true, \"counted\": <bool>, \"node_active\": <bool> }"}</Code></>],
             ]}
           />
-          <p className="text-sm text-text-secondary leading-relaxed">An accepted report records a violation, subtracts <strong className="text-text-primary">25</strong> from the node&apos;s <Code>{"trust_score"}</Code> and adds 1 to <Code>{"hash_violations"}</Code>. At <Code>{"trust_score <= 0"}</Code> or <Code>{"hash_violations >= 5"}</Code> the node is set <Code>{"is_approved=false, is_active=false"}</Code> and disappears from resolution until an admin restores it.</p>
-          <p className="text-sm text-text-secondary leading-relaxed">Caveats: <Code>{"node_active"}</Code> in the response is read before the deactivation is applied, so it can say <Code>{"true"}</Code> for the report that just disabled the node. Re-fetch the node if you need the truth. Reports are accepted even if the file has no master entry or <Code>{"reported_hash"}</Code> is omitted, and are not throttled or tied to a completed session, so only send them on a real hash mismatch, never on a timeout, stall or failed handshake.</p>
+          <p className="text-sm text-text-secondary leading-relaxed">Every accepted report is recorded. One that counts also subtracts <strong className="text-text-primary">25</strong> from the node&apos;s <Code>{"trust_score"}</Code> and adds 1 to <Code>{"hash_violations"}</Code>. At <Code>{"trust_score <= 0"}</Code> or <Code>{"hash_violations >= 5"}</Code> the node is set <Code>{"is_approved=false, is_active=false"}</Code> and disappears from resolution until an admin restores it.</p>
+          <p className="text-sm text-text-secondary leading-relaxed">A report counts only when it comes from a signed-in account, and each account and each address counts once per node per 24 hours. Send one only on a real hash mismatch, never on a timeout, stall or failed handshake.</p>
         </div>
       </Section>
 

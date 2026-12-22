@@ -19,6 +19,7 @@ import { PlaylistCoverThumb } from '../lib/homeViewShared'
 import { BarButton, CompactBar, LARGE_TITLE_COLLAPSE, LargeTitle, useScrolledPast } from './mobile/NavBar'
 import { GroupedRow, GroupedSection } from './mobile/Grouped'
 import { useGrailsStore } from '../store/grailsStore'
+import { useLibraryTools } from '../store/libraryToolsStore'
 
 // Staff-only, and it reads the chat store - loading it lazily keeps the chat
 // client out of Home's chunk for everyone else.
@@ -484,6 +485,13 @@ export default function HomeViewMobile(): JSX.Element {
                   label="Contribute"
                   sub="Vote on edits, see recent changes"
                   onClick={() => setActiveView('community')}
+                />
+                <GroupedRow
+                  icon={Library}
+                  iconColor={PURPLE}
+                  label="Library tools"
+                  sub="Import from Spotify, back up your library"
+                  onClick={() => useLibraryTools.getState().openTools('spotify')}
                 />
                 </>
               )}

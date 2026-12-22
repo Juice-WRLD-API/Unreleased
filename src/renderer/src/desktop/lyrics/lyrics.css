@@ -3,6 +3,15 @@
 .lyric-stage .wb-lens, .lyric-stage .wb-past { position: absolute; inset: 0; perspective-origin: 50% 45%; }
 .lyric-stage .wb-block { position: absolute; left: 50%; top: 45%; transform: scale(1.15); transform-style: preserve-3d; }
 .lyric-stage .wb-strip { position: absolute; left: 50%; top: 50%; background-repeat: no-repeat; backface-visibility: hidden; will-change: transform, opacity; }
+/* What moves inside a word acting out what it says (wordActs.ts), seen only through its letters: liquid, fire, a glint. */
+.lyric-stage .wb-flow { position: absolute; inset: 0; overflow: hidden; mask-repeat: no-repeat; }
+.lyric-stage .wb-move { position: absolute; top: 0; will-change: transform; }
+.lyric-stage .wb-glint { background-image: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, 0.9) 50%, transparent 70%); }
+/* Drops falling from a word's feet, and embers rising off it. */
+.lyric-stage .wb-drop, .lyric-stage .wb-ember { position: absolute; left: 50%; top: 50%; opacity: 0; backface-visibility: hidden; will-change: transform, opacity; }
+.lyric-stage .wb-drop { border-radius: 50% 50% 50% 50% / 60% 60% 42% 42%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  background-image: radial-gradient(circle at 35% 38%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 42%); }
+.lyric-stage .wb-ember { border-radius: 50%; background: #ffd36b; box-shadow: 0 0 6px 2px rgba(255, 120, 20, 0.7); }
 .lyric-stage .wb-adlibs { position: absolute; inset: 0; perspective-origin: 50% 45%; }
 .lyric-stage .wb-adlib { position: absolute; white-space: nowrap; text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); opacity: 0; }
 

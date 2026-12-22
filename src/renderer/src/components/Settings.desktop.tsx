@@ -108,6 +108,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOn
   { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too', page: 'security' },
   { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code', page: 'security' },
   { tab: 'account', label: 'Passkeys', sub: 'Sign in with your face, fingerprint, PIN, a security key or your phone', page: 'security' },
+  { tab: 'account', label: 'Delete account', sub: 'Delete your account and everything on it for good', page: 'security' },
   { tab: 'account', label: 'Chat online status and read receipts', page: 'chat' },
   { tab: 'account', label: 'My cover art', sub: 'Cover art you submitted', page: 'uploads' },
   { tab: 'account', label: 'Artist folder', sub: 'Upload covers to your own folder, or apply to be an artist', page: 'uploads' },

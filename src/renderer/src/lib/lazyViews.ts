@@ -38,12 +38,14 @@ export {
 }
 
 export const SharedPlaylistView = lazyView(() => import('../components/SharedPlaylistView'))
+export const SessionMakerView = lazyView(() => import('../components/SessionMakerView'))
 export const TrackView = lazyView(() => import('../components/TrackView'))
 export const PublicProfileView = lazyView(() => import('../components/PublicProfileView'))
 export const NotFoundView = lazyView(() => import('../components/NotFoundView'))
 export const NewsView = lazyView(() => import('../components/NewsView'))
 export const DownloadAppView = lazyView(() => import('../components/DownloadAppView'))
 export const ThankYouView = lazyView(() => import('../components/ThankYouView'))
+export const LegalView = lazyView(() => import('../components/LegalView'))
 export const StatusView = lazyView(() => import('../components/StatusView'))
 export const GroupBuysView = lazyView(() => import('../components/GroupBuysView'))
 export const PeopleView = lazyView(() => import('../components/PeopleView'))
@@ -93,6 +95,7 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   heardle: HeardleView.preload,
   wordle: WordleView.preload,
   tierlist: TierlistView.preload,
+  studio: () => import('../components/SessionMakerView'),
   games: () => import('../components/GamesHomeView'),
   hilo: () => import('../components/CatalogueGameView'),
   leakedfirst: () => import('../components/CatalogueGameView'),
@@ -102,6 +105,8 @@ const LOADERS: Partial<Record<ViewType, () => Promise<unknown>>> = {
   statistics: StatisticsView.preload,
   download: () => import('../components/DownloadAppView'),
   thanks: () => import('../components/ThankYouView'),
+  terms: () => import('../components/LegalView'),
+  privacy: () => import('../components/LegalView'),
   status: () => import('../components/StatusView'),
   groupbuys: () => import('../components/GroupBuysView'),
   people: () => import('../components/PeopleView'),

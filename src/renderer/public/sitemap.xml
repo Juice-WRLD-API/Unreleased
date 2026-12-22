@@ -16,13 +16,18 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://player.juicewrldapi.com/files</loc>
-    <changefreq>daily</changefreq>
-    <priority>0.7</priority>
+    <loc>https://player.juicewrldapi.com/download</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
   </url>
   <url>
     <loc>https://player.juicewrldapi.com/wrld</loc>
     <changefreq>daily</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/albums</loc>
+    <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
   <url>
@@ -36,8 +41,103 @@
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://player.juicewrldapi.com/docs</loc>
+    <loc>https://player.juicewrldapi.com/games</loc>
     <changefreq>weekly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/hilo</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/leaked-first</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/beat-credit</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/buy-in</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/files</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/charts</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/lore</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/socials</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/people</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/collaborations</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/community-works</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/stats/catalogue</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/web</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/grails</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/covers</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/snippets</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.6</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/snippets/footage</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/groupbuys</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/contribute</loc>
+    <changefreq>daily</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
@@ -46,8 +146,38 @@
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://player.juicewrldapi.com/download</loc>
+    <loc>https://player.juicewrldapi.com/tierlist</loc>
     <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/studio</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/docs</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/status</loc>
+    <changefreq>daily</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/thank-you</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/terms</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
+  </url>
+  <url>
+    <loc>https://player.juicewrldapi.com/privacy</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.3</priority>
   </url>
 </urlset>

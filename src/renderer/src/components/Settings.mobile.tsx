@@ -32,6 +32,7 @@ import MyCommunityEdits from './MyCommunityEdits'
 import MyFootage from './MyFootage'
 import ApiKeys from './ApiKeys'
 import Passkeys from './Passkeys'
+import DeleteAccount from './DeleteAccount'
 import AccountSignIn from './AccountSignIn'
 import ChatKeyTransfer from './chat/ChatKeyTransfer'
 import { HOME_SECTIONS, DEFAULT_HOME_SECTION_VISIBILITY, isHomeSectionVisible } from '../lib/homeSections'
@@ -201,6 +202,7 @@ const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; devOnly?: 
   { tab: 'account', label: 'Username', sub: 'Choose or change the name you sign in with' },
   { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too' },
   { tab: 'account', label: 'Passkeys', sub: 'Sign in with your face, fingerprint, PIN, a security key or your phone' },
+  { tab: 'account', label: 'Delete account', sub: 'Delete your account and everything on it for good' },
   { tab: 'account', label: 'API keys', sub: 'Keys for scripts and integrations' },
   { tab: 'about', label: 'Auth Token', sub: 'View and copy your account token' },
   { tab: 'about', label: 'API Docs' },
@@ -1124,6 +1126,9 @@ export default function Settings(): JSX.Element {
                     </SettingsCard>
                     <SettingsCard title="API keys">
                       <ApiKeys />
+                    </SettingsCard>
+                    <SettingsCard title="Delete account">
+                      <DeleteAccount />
                     </SettingsCard>
 
                     {showStaffProfile(account) && (

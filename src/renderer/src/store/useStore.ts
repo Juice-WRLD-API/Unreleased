@@ -50,6 +50,7 @@ import type {
 import * as foldersApi from '../lib/foldersApi'
 import { ADMIN_TAB_PATHS } from '../hooks/useAdminQueue'
 import type { AdminTab } from '../hooks/useAdminQueue'
+import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { foldersMatchServer, newFolderId, normalizeFolderName, pruneFolders } from '../lib/playlistFolders'
 import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolders'
 import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
@@ -464,6 +465,8 @@ interface AppState {
   // See components/SubmitChooserModal.
   submitChooser: boolean
   submitViaChooser: boolean
+  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
+  communityEditPrefill: CommunityEditPrefill | null
   // Whether ErrorBoundary auto-submits a crash report the moment it catches
   // an error, through the same feedback pipeline (submitFeedback) the manual
   // "Report this error" button uses. On by default; Settings can turn it off
@@ -920,7 +923,7 @@ interface AppActions {
   /** Opens / closes the "Submit cover art" dialog for a song. */
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
-  openCommunityEditSubmit: () => void
+  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
   closeCommunityEditSubmit: () => void
   /** Opens / closes the "Submit footage" dialog. */
   openFootageSubmit: () => void
@@ -1552,6 +1555,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'heardle': '/heardle',
       'wordle': '/wordle',
       'tierlist': '/tierlist',
+      'studio': '/studio',
+      'games': '/games',
+      'hilo': '/hilo',
+      'leakedfirst': '/leaked-first',
+      'beatcredit': '/beat-credit',
+      'buyin': '/buy-in',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
@@ -1566,6 +1575,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'grails': '/grails',
       'lore': '/lore',
       'socials': '/socials',
+      'terms': '/terms',
+      'privacy': '/privacy',
       'community': '/contribute',
       'charts': '/charts',
       'snippets': '/snippets',
@@ -3015,8 +3026,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' }, submitViaChooser: false }),
   closeCoverArtSubmit: () => set({ coverArtModal: null, submitViaChooser: false }),
   communityEditModal: false,
-  openCommunityEditSubmit: () => set({ communityEditModal: true, submitViaChooser: false }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false, submitViaChooser: false }),
+  communityEditPrefill: null,
+  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null, submitViaChooser: false }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null, submitViaChooser: false }),
   footageSubmitModal: false,
   openFootageSubmit: () => set({ footageSubmitModal: true, submitViaChooser: false }),
   closeFootageSubmit: () => set({ footageSubmitModal: false, submitViaChooser: false }),
@@ -3024,13 +3036,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
   submitViaChooser: false,
   openSubmitChooser: () => set({
     submitChooser: true, submitViaChooser: false,
-    coverArtModal: null, communityEditModal: false, footageSubmitModal: false,
+    coverArtModal: null, communityEditModal: false, communityEditPrefill: null, footageSubmitModal: false,
   }),
   closeSubmitChooser: () => set({ submitChooser: false }),
   chooseSubmit: (kind) => set({
     submitChooser: false, submitViaChooser: true,
     coverArtModal: kind === 'cover-art' ? { songId: null, songName: '' } : null,
     communityEditModal: kind === 'remix',
+    communityEditPrefill: null,
     footageSubmitModal: kind === 'footage',
   }),
   setPendingCompProposal: (pendingCompProposal) => set({ pendingCompProposal }),

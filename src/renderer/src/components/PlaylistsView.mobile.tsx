@@ -10,6 +10,7 @@ import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvit
 import { useOfflineStore, type OfflinePlaylistState } from '../store/useOfflineStore'
 import { downloadPlaylist, offlineNeedsInstall, offlineSupported, removeOfflinePlaylist } from '../lib/offlineDownloads'
 import { useStore, useStorePick } from '../store/useStore'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import * as userApi from '../lib/userApi'
 import { addTracksInBackground, addEntriesInBackground, setPlaylistPublic } from '../lib/optimisticPlaylist'
 import { playlistItemsToTracks, playlistSongIds, playlistItemToEntry } from '../lib/playlistItems'
@@ -2438,6 +2439,18 @@ export default function PlaylistsView(): JSX.Element {
               onClick={() => { closeSheet(); setJoinToken('') }}
             />
           )}
+          <SheetItem
+            icon={Music2}
+            label="From Spotify"
+            sub="A Spotify playlist's Juice WRLD songs, as a playlist here"
+            onClick={() => { closeSheet(); useLibraryTools.getState().openTools('spotify') }}
+          />
+          <SheetItem
+            icon={Archive}
+            label="Library backup"
+            sub="Save your library to a file, or merge one back in"
+            onClick={() => { closeSheet(); useLibraryTools.getState().openTools('backup') }}
+          />
         </Sheet>
       )}
 
