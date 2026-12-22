@@ -27,6 +27,7 @@ import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import type { SongPreference, SongPrefMap, SongPrefPatch, WireSongPreference } from '../lib/songPrefs'
 import { getVersionGroup } from '../lib/versionsApi'
 import type { AdminTab } from '../hooks/useAdminQueue'
+import type { CommunityEditPrefill } from '../lib/communityEditsApi'
 import { advanceRotatedCover, resetCoverRotation, resetCoverCandidates } from '../lib/coverSuggestions'
 import { setEraCoverRaw, replaceEraCovers, sanitizeEraCovers } from '../lib/eraCovers'
 import { setActiveChannelCache } from '../lib/activeChannelState'
@@ -155,7 +156,7 @@ export type AppMenuPosition = 'title-bar' | 'sidebar' | 'hidden'
 // the target for a deep-link open (see settingsTab). Keep in sync with the
 // `tab` state there.
 // 'preferences' and 'feedback' are older names Settings still accepts (now General and About).
-export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
+export type SettingsTab = 'account' | 'general' | 'appearance' | 'navigation' | 'playback' | 'lyrics' | 'connections' | 'desktop' | 'shortcuts' | 'library' | 'plugins' | 'app' | 'developer' | 'about' | 'preferences' | 'feedback'
 
 // The detached ("pop-out") BrowserWindows the desktop build can open instead of
 // rendering a view inline (see FloatApp). Each can be turned off individually:
@@ -507,6 +508,8 @@ interface AppState {
   // See components/SubmitChooserModal.
   submitChooser: boolean
   submitViaChooser: boolean
+  /** What Studio hands the dialog when it posts a mix: the rendered file and its details. */
+  communityEditPrefill: CommunityEditPrefill | null
 
   // Playlist folders � a local-first grouping over both synced and local
   // playlists (keyed by "api:<id>"/"local:<id>"). Persisted to localStorage and
@@ -910,7 +913,7 @@ interface AppActions {
   openCoverArtSubmit: (target?: CoverArtTarget) => void
   closeCoverArtSubmit: () => void
   /** Opens / closes the "Submit a remix or edit" dialog. */
-  openCommunityEditSubmit: () => void
+  openCommunityEditSubmit: (prefill?: CommunityEditPrefill) => void
   closeCommunityEditSubmit: () => void
   /** Opens / closes the "Submit footage" dialog. */
   openFootageSubmit: () => void
@@ -1404,6 +1407,34 @@ function enqueueOfflineWork(key: string, fn: () => Promise<void>): Promise<void>
   return run
 }
 
+// Keeps the songs a download is collecting safe from another playlist's prune
+// until its own list is saved (see 'offline-hold-tracks' in electron/main.js).
+// Resolves to the function that lets go of them.
+async function holdOfflineTracks(el: any, trackIds: string[]): Promise<() => void> {
+  const token = await Promise.resolve(el.offlineHoldTracks?.(trackIds)).catch(() => null)
+  return () => { if (token != null) void el.offlineReleaseTracks?.(token) }
+}
+
+// Several can be made within one millisecond (restoring a backup does), and two
+// playlists sharing an id would be edited and deleted together.
+let _lastLocalPlaylistStamp = 0
+function newLocalPlaylistId(): string {
+  _lastLocalPlaylistStamp = Math.max(Date.now(), _lastLocalPlaylistStamp + 1)
+  return `lp-${_lastLocalPlaylistStamp}`
+}
+
+// Whether the saved local playlists have been read yet. They're saved as one
+// whole list, so writing before that would replace the ones already on disk.
+let _localPlaylistsRead = false
+
+function saveLocalPlaylists(get: () => AppStore): void {
+  const el = (window as any).electron
+  if (!el?.saveLocalPlaylists) return
+  if (_localPlaylistsRead) void el.saveLocalPlaylists(get().localPlaylists)
+  // Reads the saved list, adds what was made before it arrived and saves both.
+  else void get().loadLibrary()
+}
+
 // -- M3U import helpers (shared by the file-picker and drag-drop paths) ------
 // Match parsed .m3u entries against scanned library tracks by file path.
 // Library paths are the source of truth; the .m3u may use either slash style
@@ -1443,10 +1474,10 @@ function commitM3uImport(
   if (res.error || !Array.isArray(res.entries)) return { ok: false, error: res.error || 'Import failed' }
   const entries = res.entries
   const { trackIds, unmatched } = matchM3uEntries(get().libraryTracks, entries)
-  const playlist: LocalPlaylist = { id: `lp-${Date.now()}`, name: res.name || 'Imported Playlist', trackIds, createdAt: Date.now() }
+  const playlist: LocalPlaylist = { id: newLocalPlaylistId(), name: res.name || 'Imported Playlist', trackIds, createdAt: Date.now() }
   const next = [...get().localPlaylists, playlist]
   set({ localPlaylists: next, activeLocalPlaylistId: playlist.id })
-  ;(window as unknown as { electron?: { saveLocalPlaylists?: (p: LocalPlaylist[]) => void } }).electron?.saveLocalPlaylists?.(next)
+  saveLocalPlaylists(get)
   return { ok: true, playlistId: playlist.id, name: playlist.name, matched: trackIds.length, total: entries.length, unmatched }
 }
 
@@ -1720,6 +1751,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       'beatcredit': '/beat-credit',
       'buyin': '/buy-in',
       'tierlist': '/tierlist',
+      'studio': '/studio',
       'stats': '/wrapped',
       'statistics': '/statistics',
       'download': '/download',
@@ -2605,8 +2637,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   openCoverArtSubmit: (target) => set({ coverArtModal: target ?? { songId: null, songName: '' }, submitViaChooser: false }),
   closeCoverArtSubmit: () => set({ coverArtModal: null, submitViaChooser: false }),
   communityEditModal: false,
-  openCommunityEditSubmit: () => set({ communityEditModal: true, submitViaChooser: false }),
-  closeCommunityEditSubmit: () => set({ communityEditModal: false, submitViaChooser: false }),
+  communityEditPrefill: null,
+  openCommunityEditSubmit: (prefill) => set({ communityEditModal: true, communityEditPrefill: prefill ?? null, submitViaChooser: false }),
+  closeCommunityEditSubmit: () => set({ communityEditModal: false, communityEditPrefill: null, submitViaChooser: false }),
   footageSubmitModal: false,
   openFootageSubmit: () => set({ footageSubmitModal: true, submitViaChooser: false }),
   closeFootageSubmit: () => set({ footageSubmitModal: false, submitViaChooser: false }),
@@ -2614,13 +2647,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
   submitViaChooser: false,
   openSubmitChooser: () => set({
     submitChooser: true, submitViaChooser: false,
-    coverArtModal: null, communityEditModal: false, footageSubmitModal: false,
+    coverArtModal: null, communityEditModal: false, communityEditPrefill: null, footageSubmitModal: false,
   }),
   closeSubmitChooser: () => set({ submitChooser: false }),
   chooseSubmit: (kind) => set({
     submitChooser: false, submitViaChooser: true,
     coverArtModal: kind === 'cover-art' ? { songId: null, songName: '' } : null,
     communityEditModal: kind === 'remix',
+    communityEditPrefill: null,
     footageSubmitModal: kind === 'footage',
   }),
 
@@ -3028,17 +3062,19 @@ export const useStore = create<AppStore>((set, get, store) => ({
   loginFromWebsite: async (opts) => {
     const el = (window as any).electron
     if (!el?.websiteLoginStart) return false
-    const started = await el.websiteLoginStart() as { port: number; nonce: string } | null
+    const started = await el.websiteLoginStart() as { port: number; nonce: string; challenge: string } | null
     if (!started?.port || !started.nonce) return false
     const base = window.location.protocol === 'file:' ? 'https://player.juicewrldapi.com' : window.location.origin
     const url = new URL(base)
     url.searchParams.set('app_port', String(started.port))
     url.searchParams.set('app_nonce', started.nonce)
-    const waiting = el.websiteLoginWait(url.toString()) as Promise<{ token?: string; cancelled?: boolean } | null>
+    url.searchParams.set('app_challenge', started.challenge)
+    const waiting = el.websiteLoginWait(url.toString()) as Promise<{ code?: string; verifier?: string; cancelled?: boolean } | null>
     opts?.onBrowserOpen?.()
     const result = await waiting
-    if (!result?.token) return false
-    userApi.setToken(result.token)
+    if (!result?.code || !result.verifier) return false
+    const { token } = await userApi.exchangeAppLogin(result.code, result.verifier)
+    userApi.setToken(token)
     await get().loadAccount()
     return !!get().account
   },
@@ -3356,7 +3392,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
 
     // Persist both, or the track reappears from library-data.json next load.
     el.saveLibraryData({ tracks: nextTracks, folders: libraryFolders, lastScanned: libraryLastScanned })
-    if (touchedPlaylists) el.saveLocalPlaylists(nextPlaylists)
+    if (touchedPlaylists) saveLocalPlaylists(get)
     return true
   },
   moveLibraryTrack: async (id) => {
@@ -3400,7 +3436,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     }))
 
     el.saveLibraryData({ tracks: nextTracks, folders: libraryFolders, lastScanned: libraryLastScanned })
-    if (touchedPlaylists) el.saveLocalPlaylists(nextPlaylists)
+    if (touchedPlaylists) saveLocalPlaylists(get)
     return true
   },
   updateLibraryTrack: (id, updates) => set((s) => {
@@ -3534,53 +3570,46 @@ export const useStore = create<AppStore>((set, get, store) => ({
   },
 
   createLocalPlaylist: (name) => {
-    const el = (window as any).electron
-    const playlist: LocalPlaylist = { id: `lp-${Date.now()}`, name, trackIds: [], createdAt: Date.now() }
+    const playlist: LocalPlaylist = { id: newLocalPlaylistId(), name, trackIds: [], createdAt: Date.now() }
     const next = [...get().localPlaylists, playlist]
     set({ localPlaylists: next, activeLocalPlaylistId: playlist.id })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   deleteLocalPlaylist: (id) => {
-    const el = (window as any).electron
     const next = get().localPlaylists.filter((p) => p.id !== id)
     const active = get().activeLocalPlaylistId
     set({ localPlaylists: next, activeLocalPlaylistId: active === id ? null : active })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   renameLocalPlaylist: (id, name) => {
-    const el = (window as any).electron
     const next = get().localPlaylists.map((p) => p.id === id ? { ...p, name } : p)
     set({ localPlaylists: next })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   updateLocalPlaylist: (id, updates) => {
-    const el = (window as any).electron
     const next = get().localPlaylists.map((p) => p.id === id ? { ...p, ...updates } : p)
     set({ localPlaylists: next })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   addToLocalPlaylist: (playlistId, trackId) => {
-    const el = (window as any).electron
     const next = get().localPlaylists.map((p) =>
       p.id === playlistId && !p.trackIds.includes(trackId)
         ? { ...p, trackIds: [...p.trackIds, trackId] } : p
     )
     set({ localPlaylists: next })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   removeFromLocalPlaylist: (playlistId, trackId) => {
-    const el = (window as any).electron
     const next = get().localPlaylists.map((p) =>
       p.id === playlistId ? { ...p, trackIds: p.trackIds.filter((id) => id !== trackId) } : p
     )
     set({ localPlaylists: next })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   reorderLocalPlaylist: (playlistId, trackIds) => {
-    const el = (window as any).electron
     const next = get().localPlaylists.map((p) => p.id === playlistId ? { ...p, trackIds } : p)
     set({ localPlaylists: next })
-    el?.saveLocalPlaylists(next)
+    saveLocalPlaylists(get)
   },
   importM3uEntriesLocal: (name, entries) => commitM3uImport(get, set, { name, entries }),
   exportLocalPlaylistM3u: async (id) => {
@@ -3605,15 +3634,23 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // The store is authoritative in-session (scans and local-playlist edits
     // write it directly); only a forced reload after another window changed the
     // data needs to re-read. This is what makes tab revisits instant.
-    if (!force && get().libraryLoaded) return
+    if (!force && get().libraryLoaded && _localPlaylistsRead) return
     try {
       const [libData, playlists] = await Promise.all([el.loadLibraryData(), el.loadLocalPlaylists()])
       // Cover art lives in libraryArt (keyed by track id) and is left untouched
       // here, so the loaded covers survive a Library-tab remount without any
       // per-track merge � just swap in the fresh metadata list.
-      if (libData?.tracks) set({ libraryTracks: libData.tracks })
-      if (playlists) set({ localPlaylists: playlists })
+      // A scan that finished in the meantime has the newer list.
+      if (libData?.tracks && (force || !get().libraryLoaded)) set({ libraryTracks: libData.tracks })
       set({ libraryLoaded: true })
+      // Another load got here first, and the store may have moved on since.
+      if (_localPlaylistsRead && !force) return
+      // Made before the saved list was read: keep them, and save them now.
+      const early = _localPlaylistsRead ? [] : get().localPlaylists
+      const saved: LocalPlaylist[] = playlists ?? []
+      _localPlaylistsRead = true
+      set({ localPlaylists: early.length ? [...saved, ...early.filter((p) => !saved.some((s) => s.id === p.id))] : saved })
+      if (early.length) saveLocalPlaylists(get)
     } catch(e) { console.error('loadLibrary error:', e) }
   },
 
@@ -3674,7 +3711,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
   downloadPlaylistOffline: async (key, name, songIds, opts) => {
     const el = (window as any).electron
     if (!el) return
-    await enqueueOfflineWork(key, async () => {
+    const run = async (): Promise<void> => {
       const silent = !!opts?.silent
       // Background resync queued behind other work for a playlist that was
       // removed while it waited � nothing to sync anymore.
@@ -3816,6 +3853,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
       // Refresh from disk truth � pruning may have dropped tracks shared with
       // another playlist that's no longer synced.
       get().loadOfflineLibrary()
+    }
+    await enqueueOfflineWork(key, async () => {
+      const letGo = await holdOfflineTracks(el, songIds.map((id) => `jw-${id}`))
+      try { await run() } finally { letGo() }
     })
   },
 
@@ -3849,6 +3890,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const key = INDIVIDUAL_DOWNLOADS_KEY
     const id = `jw-${songId}`
     await enqueueOfflineWork(key, async () => {
+      const letGo = await holdOfflineTracks(el, [id])
       try {
         const song = await getSongById(songId)
         const file = await resolveSongFile(song)
@@ -3868,6 +3910,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
         set((s) => ({ offlinePlaylists: { ...s.offlinePlaylists, [key]: { songIds: nextIds, name: 'Downloaded songs', updatedAt: Date.now() } } }))
       } catch (e) {
         console.error('downloadTrackOffline error:', e)
+      } finally {
+        letGo()
       }
     })
   },

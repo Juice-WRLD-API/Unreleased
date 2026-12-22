@@ -296,6 +296,8 @@ contextBridge.exposeInMainWorld('electron', {
   offlineDownloadTrack: (payload)                  => ipcRenderer.invoke('offline-download-track', payload),
   offlineRemoveTrack:   (id)                       => ipcRenderer.invoke('offline-remove-track', id),
   offlineUpdateTrackMeta: (id, patch)              => ipcRenderer.invoke('offline-update-track-meta', id, patch),
+  offlineHoldTracks:    (songIds)                  => ipcRenderer.invoke('offline-hold-tracks', songIds),
+  offlineReleaseTracks: (token)                    => ipcRenderer.invoke('offline-release-tracks', token),
   offlineSetPlaylist:   (key, songIds, name)        => ipcRenderer.invoke('offline-set-playlist', key, songIds, name),
   offlineRemovePlaylist: (key)                     => ipcRenderer.invoke('offline-remove-playlist', key),
   offlineSetLibraryPath: (newPath)                 => ipcRenderer.invoke('offline-set-library-path', newPath),
@@ -308,6 +310,60 @@ contextBridge.exposeInMainWorld('electron', {
     return () => ipcRenderer.removeListener('offline-download-progress', fn)
   },
 
+  // Studio: whole-session zips
+  sessionZipDownload: (payload)        => ipcRenderer.invoke('session-zip-download', payload),
+  sessionZipDefaultDir: ()             => ipcRenderer.invoke('session-zip-default-dir'),
+  sessionZipList:     (dir)            => ipcRenderer.invoke('session-zip-list', dir),
+  sessionZipRemove:   (dir, filename)  => ipcRenderer.invoke('session-zip-remove', dir, filename),
+  onSessionZipProgress: (cb) => {
+    const fn = (_, d) => cb(d)
+    ipcRenderer.on('session-zip-progress', fn)
+    return () => ipcRenderer.removeListener('session-zip-progress', fn)
+  },
+
+  // Studio VST3 plug-ins
+  vstAvailable:  ()        => ipcRenderer.invoke('vst-available'),
+  vstScan:       (force)   => ipcRenderer.invoke('vst-scan', force),
+  vstAddFolder:  ()        => ipcRenderer.invoke('vst-add-folder'),
+  vstRemoveFolder: (folder) => ipcRenderer.invoke('vst-remove-folder', folder),
+  vstSetHidden:  (keys, hide) => ipcRenderer.invoke('vst-set-hidden', keys, hide),
+  vstOpenFolder: (folder)  => ipcRenderer.invoke('vst-open-folder', folder),
+  vstShowModule: (p)       => ipcRenderer.invoke('vst-show-module', p),
+  vstProcess:    (req)     => ipcRenderer.invoke('vst-process', req),
+  vstEditOpen:   (req)     => ipcRenderer.invoke('vst-edit-open', req),
+  vstEditClose:  (key)     => ipcRenderer.invoke('vst-edit-close', key),
+  vstControlsGet: (key)    => ipcRenderer.invoke('vst-controls-get', key),
+  onVstControls: (cb) => {
+    const fn = (_, p) => cb(p)
+    ipcRenderer.on('vst-controls', fn)
+    return () => ipcRenderer.removeListener('vst-controls', fn)
+  },
+  vstEditParam:  (key, param, value) => ipcRenderer.invoke('vst-edit-param', key, param, value),
+  vstPresets:      (key)       => ipcRenderer.invoke('vst-presets', key),
+  vstPresetSave:   (key, name) => ipcRenderer.invoke('vst-preset-save', key, name),
+  vstPresetLoad:   (key, name) => ipcRenderer.invoke('vst-preset-load', key, name),
+  vstPresetDelete: (key, name) => ipcRenderer.invoke('vst-preset-delete', key, name),
+  sessionNativeOpen: (id) => ipcRenderer.invoke('session-native-open', id),
+  sessionNativeCommand: (id, command, channels) => ipcRenderer.invoke('session-native-command', id, command, channels),
+  sessionNativeClose: (id) => ipcRenderer.invoke('session-native-close', id),
+  sessionNativeRender: (req) => ipcRenderer.invoke('session-native-render', req),
+  onSessionNativeEvent: (cb) => {
+    const fn = (_, event) => cb(event)
+    ipcRenderer.on('session-native-event', fn)
+    return () => ipcRenderer.removeListener('session-native-event', fn)
+  },
+  onVstEditor: (cb) => {
+    const fn = (_, d) => cb(d)
+    ipcRenderer.on('vst-editor', fn)
+    return () => ipcRenderer.removeListener('vst-editor', fn)
+  },
+  // Studio MP3 export through the on-demand ffmpeg: { wav: Uint8Array, bitrate? } -> { data } | { error }
+  studioEncodeMp3: (payload) => ipcRenderer.invoke('studio-encode-mp3', payload),
+  onVstPlugins: (cb) => {
+    const fn = (_, d) => cb(d)
+    ipcRenderer.on('vst-plugins', fn)
+    return () => ipcRenderer.removeListener('vst-plugins', fn)
+  },
   // WrldData (albums JSON)
   loadWrldData: ()       => ipcRenderer.invoke('load-wrlddata'),
   saveWrldData: (data)   => ipcRenderer.invoke('save-wrlddata', data),

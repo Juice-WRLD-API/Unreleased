@@ -22,8 +22,9 @@ const colors = load('src/renderer/src/lib/lyricColors.ts')
 const lyrics = load('src/renderer/src/lib/lyrics.ts', { './lyricBackground': background, './lyricColors': colors })
 const anchors = load('src/renderer/src/lib/annotationAnchors.ts', { './lyrics': lyrics, './lyricColors': colors })
 const timing = load('src/renderer/src/desktop/lyrics/timing.ts', { '../../lib/lyricColors': colors })
+const acts = load('src/renderer/src/desktop/lyrics/wordActs.ts', { '../../lib/lyricColors': colors })
 const fisheye = load('src/renderer/src/desktop/lyrics/wordblock.ts', {
-  '../../lib/lyricColors': colors, './timing': timing, './looks': { STANDARD_FACE: 'Georgia' }, './type': { measure: text => text.length * 20 },
+  '../../lib/lyricColors': colors, './timing': timing, './wordActs': acts, './looks': { STANDARD_FACE: 'Georgia' }, './type': { measure: text => text.length * 20 },
 })
 const YELLOW = colors.LYRIC_COLORS.yellow
 const RED = colors.LYRIC_COLORS.red

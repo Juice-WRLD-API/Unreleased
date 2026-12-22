@@ -14,6 +14,7 @@ import type { ViewType } from '../types'
 import { Row, Toggle, SettingsGroup as Group, SettingsLink, SettingsTitle } from './SettingsRow'
 import AccountSignIn from './AccountSignIn'
 import Passkeys from './Passkeys'
+import DeleteAccount from './DeleteAccount'
 import ApiKeys from './ApiKeys'
 import MyCoverArt from './MyCoverArt'
 import ArtistCovers from './ArtistCovers'
@@ -320,6 +321,7 @@ function SecurityPage({ openMainView }: { openMainView: (view: ViewType) => void
         </Row>
       </Group>
       <Group title="Passkeys"><div className="pb-3"><Passkeys /></div></Group>
+      <Group title="Delete account"><DeleteAccount /></Group>
     </>
   )
 }

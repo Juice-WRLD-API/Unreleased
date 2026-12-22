@@ -14,14 +14,30 @@ const ADMIN_BASE = routeUrl('/accounts/admin/community-edits')
 
 export type CommunityEditStatus = 'pending' | 'approved' | 'rejected' | 'reversed'
 export const COMMUNITY_EDIT_STATUSES: CommunityEditStatus[] = ['pending', 'approved', 'rejected', 'reversed']
-export type CommunityEditKind = 'remix' | 'session_edit' | 'stem_edit' | 'other'
-/** `hint` is the one line the submit dialog shows under the picked kind. */
+export type CommunityEditKind = 'remix' | 'session_edit' | 'stem_edit' | 'other' | 'studio_edit' | 'remaster'
+/** The kinds anyone picks from in the dialog. `hint` is the one line it shows under the picked kind. */
 export const COMMUNITY_EDIT_KINDS: { id: CommunityEditKind; label: string; hint: string }[] = [
   { id: 'remix', label: 'Remix', hint: "Juice's vocals over a new beat or production." },
   { id: 'session_edit', label: 'Session edit', hint: 'The song made longer from its own session.' },
   { id: 'stem_edit', label: 'Stem edit', hint: 'A new song put together from the stems of one or more sessions.' },
   { id: 'other', label: 'Other edit', hint: 'Anything else: slowed, sped up, mashups, fixes.' },
 ]
+/** Kinds only Studio posts: a mix made in Studio, and a fan remaster of an unsurfaced song
+ *  (the server adds "(Fan Remaster)" to its title when it doesn't say so). */
+export const STUDIO_EDIT_KINDS: { id: CommunityEditKind; label: string; hint: string }[] = [
+  { id: 'studio_edit', label: 'Studio edit', hint: "A session's takes mixed in Studio." },
+  { id: 'remaster', label: 'Fan remaster', hint: 'An unsurfaced song mixed again in Studio. "(Fan Remaster)" is added to its title.' },
+]
+/** Every kind, for review and editing (an approved Studio post keeps its kind). */
+export const ALL_COMMUNITY_EDIT_KINDS = [...COMMUNITY_EDIT_KINDS, ...STUDIO_EDIT_KINDS]
+
+/** What Studio hands the submit dialog: the rendered mix and what it is. */
+export interface CommunityEditPrefill {
+  file: File
+  title: string
+  kind: CommunityEditKind
+  song?: { id: number; name: string } | null
+}
 
 export interface CommunityEdit {
   id: number
@@ -182,6 +198,8 @@ export interface PublicCommunityEditParams {
   kinds?: string[]
   /** Internal song id. */
   song?: number
+  /** The submitter's user id (a profile's Studio edits). */
+  user?: number
   q?: string
   limit?: number
   offset?: number
@@ -193,6 +211,7 @@ export async function listPublicCommunityEdits(params: PublicCommunityEditParams
   const url = new URL(`${BASE}/public/`)
   if (params.kinds?.length) url.searchParams.set('kind', params.kinds.join(','))
   if (params.song != null) url.searchParams.set('song', String(params.song))
+  if (params.user != null) url.searchParams.set('user', String(params.user))
   if (params.q?.trim()) url.searchParams.set('q', params.q.trim())
   if (params.limit != null) url.searchParams.set('limit', String(params.limit))
   if (params.offset) url.searchParams.set('offset', String(params.offset))
@@ -257,4 +276,4 @@ export async function adminUpdateCommunityEdit(id: number, changes: CommunityEdi
 }
 
 export const communityEditKindLabel = (kind: string): string =>
-  COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.label ?? 'Edit'
+  ALL_COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.label ?? 'Edit'

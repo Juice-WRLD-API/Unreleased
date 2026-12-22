@@ -27,9 +27,15 @@ const background = load('src/renderer/src/lib/lyricBackground.ts')
 const lyrics = load('src/renderer/src/lib/lyrics.ts', { './lyricBackground': background, './lyricColors': colors })
 const timing = load(`${L}timing.ts`, { '../../lib/lyricColors': colors })
 const engine = load('src/renderer/src/desktop/light/engine.ts')
+const acts = load(`${L}wordActs.ts`, { '../../lib/lyricColors': colors })
+const type = {
+  measure: text => text.length * 20,
+  rgbOf: hex => [0, 2, 4].map(i => parseInt(hex.slice(1 + i, 3 + i), 16) / 255),
+  cssColor: (rgb, a = 1) => `rgba(${rgb.map(v => Math.round(v * 255)).join(', ')}, ${a})`,
+}
 const { WordBlock } = load(`${L}wordblock.ts`, {
-  '../light/engine': engine, '../../lib/lyricColors': colors, './timing': timing,
-  './looks': { STANDARD_FACE: 'Georgia' }, './type': { measure: text => text.length * 20 },
+  '../light/engine': engine, '../../lib/lyricColors': colors, './timing': timing, './wordActs': acts,
+  './looks': { STANDARD_FACE: 'Georgia' }, './type': type,
 })
 
 /** Something that can be animated, keeping what it was told. */
@@ -50,7 +56,7 @@ const actor = (extra = {}) => ({
 /** A block set with `lrc`, its clock standing at `now`. */
 const blockOf = (lrc, now = 0, rate = 1) => {
   const block = Object.create(WordBlock.prototype)
-  Object.assign(block, { s: 1, face: 'Georgia', fontSize: 64, page: 0, shown: -1, swells: [], pageLayers: [], past: null, loudness: null, mood: 'even', tell: null, host: actor(), camera: null, isSeen: true, clock: { running: true, rate }, blockEl: actor() })
+  Object.assign(block, { s: 1, face: 'Georgia', fontSize: 64, page: 0, shown: -1, swells: [], pageLayers: [], past: null, loudness: null, mood: 'even', tell: null, blockHeight: 256, pitch: 64, cap: 40, palette: { main: [1, 1, 1], second: [1, 0.8, 0.4] }, host: actor(), camera: null, isSeen: true, clock: { running: true, rate }, blockEl: actor() })
   Object.defineProperty(block, 'now', { get: () => now })
   block.cues = block.typeset(timing.timedFromLines(lyrics.parseLrc(lrc)))
   return block
@@ -248,7 +254,7 @@ test('slams and words that name a color are told to the scene behind, unless les
     const block = blockOf('[0:01.00] <0:01.00>Feeling <0:01.20>purple<0:01.60>', 0.9)
     block.tell = cue => told.push(cue)
     block.words = new Map([[0, [strip()]], [1, [strip()]]])
-    block.arts = new Map([[0, { size: { width: 100 } }], [1, { size: { width: 100 } }]])
+    block.arts = new Map([[0, { size: { width: 100, height: 60 }, baseline: { x: 10, y: 20 } }], [1, { size: { width: 100, height: 60 }, baseline: { x: 10, y: 20 } }]])
     block.cues[1].style.entrance = 'slam'
     later.length = 0
     block.reveal(1, true, 0.9)
@@ -303,4 +309,86 @@ test('only a real moment reaches the visualizer WRLD shows', () => {
   stop()
   cues.sendLyricCue({ kind: 'slam', strength: 1 })
   assert.equal(got.length, 2)
+})
+
+test('words that name a color, and lean, are liquid; others act out what they say', () => {
+  const said = ['Purple,', 'lean', 'GOLD', "Rollin'", 'fire!', "heart's", 'high', 'rain', 'the', 'night']
+  assert.deepEqual(said.map(w => acts.actOf(w) ?? null), ['liquid', 'liquid', 'liquid', 'spin', 'flame', 'pulse', 'float', 'drip', null, null])
+  assert.equal(acts.liquidColorOf('lean'), colors.LYRIC_COLORS.purple)
+  assert.equal(acts.liquidColorOf('Red'), colors.LYRIC_COLORS.red)
+  assert.equal(acts.liquidColorOf('fire'), undefined)
+})
+
+test('each word is set with its act and its look, and a note color comes first', () => {
+  const words = [['Sippin', 1], ['lean', 1.5], ['fire', 2], ['in', 2.3], ['the', 2.5], ['rain', 2.7], ['purple', 3], ['tonight', 3.4]]
+    .map(([text, start]) => ({ text, start, end: start + 0.3 }))
+  words[6].color = '#123456'
+  const block = blockOf(LRC)
+  const cues = block.typeset({ isSynced: true, lines: [{ time: 1, text: '', words, adlibs: [], wordTimed: true }] })
+  const seen = Object.fromEntries(cues.map(c => [c.text, [c.act ?? null, c.look, c.color ?? null]]))
+  assert.deepEqual(plain(seen.lean), ['liquid', 'liquid', colors.LYRIC_COLORS.purple])
+  assert.deepEqual(plain(seen.Sippin), ['liquid', 'liquid', colors.LYRIC_COLORS.purple])
+  assert.deepEqual(plain(seen.fire), ['flame', 'flame', null])
+  assert.deepEqual(plain(seen.rain), ['drip', 'plain', null])
+  // A note colored this one: it keeps the note's color and is drawn plainly.
+  assert.deepEqual(plain(seen.purple), [null, 'plain', '#123456'])
+  assert.deepEqual(plain(seen.tonight), [null, 'plain', null])
+  assert.ok(cues.filter(c => c.look === 'liquid').every(c => c.style.entrance === 'pour' || c.style.entrance === 'slam'))
+})
+
+/** A block whose only line is `lrc`, with the word at `index` laid out in two strips of a drawn word. */
+const actorBlock = (lrc, index, art, now = 0.9) => {
+  const block = blockOf(lrc, now)
+  const strips = [strip(), strip()]
+  strips.forEach(s => { s._flow = actor() })
+  block.words = new Map([[index, strips]])
+  block.arts = new Map([[index, { size: { width: 120, height: 90 }, baseline: { x: 20, y: 30 }, top: 25, ...art }]])
+  return { block, strips }
+}
+const forever = moves => moves.filter(m => m.options.iterations === Infinity)
+
+test('a liquid word fills up as it lands, sloshes for as long as it is up, and drips', () => {
+  const lrc = '[0:01.00] <0:01.00>Feeling <0:01.20>purple<0:01.60>'
+  const { block, strips } = actorBlock(lrc, 1, { feet: [30, 60, 90], flow: { kind: 'wave', period: 80, tile: 'liquid' } })
+  block.reveal(1, true, 0.9)
+  // The last word slams, so it lands as it's sung: 0.3 s from now.
+  for (const s of strips) {
+    assert.equal(forever(s._flow.moves).length, 2)
+    const fill = s._flow.moves.find(m => m.options.iterations !== Infinity)
+    assert.ok(Math.abs(fill.options.delay - 300) < 0.001, `${fill.options.delay}`)
+    assert.equal(fill.frames[1].translate, '0px 0px')
+  }
+  const drops = block.pageLayers.filter(l => l.className === 'wb-drop')
+  assert.equal(drops.length, 2)
+  assert.ok(drops.every(d => d.style.backgroundColor === 'rgba(169, 112, 255, 1)' && forever(d.moves).length === 1 && d.moves[0].options.delay >= 299.99))
+  // Set afresh, it is already full and still sloshing.
+  const again = actorBlock(lrc, 1, { feet: [30], flow: { kind: 'wave', period: 80, tile: 'liquid' } })
+  again.block.reveal(1, false)
+  assert.ok(again.strips.every(s => s._flow.moves.length === 2 && forever(s._flow.moves).length === 2))
+})
+
+test('a word that floats rises and bobs, one that falls is left lower, and set afresh each is already there', () => {
+  const lrc = '[0:01.00] <0:01.00>So <0:01.20>high <0:01.50>we <0:01.70>fall<0:02.20>'
+  const { block, strips } = actorBlock(lrc, 1, {})
+  block.reveal(1, true, 0.9)
+  for (const s of strips) {
+    const rise = s.moves.find(m => m.frames[1]?.translate === '0px -10.24px')
+    assert.ok(rise && rise.options.fill === 'forwards', JSON.stringify(s.moves.map(m => m.frames)))
+    assert.equal(forever(s.moves)[0].options.composite, 'add')
+  }
+  const fresh = actorBlock(lrc, 3, {})
+  fresh.block.reveal(3, false)
+  assert.ok(fresh.strips.every(s => s.style.translate === '0px 15.36px' && s.moves.length === 0))
+})
+
+test('no word acts anything out for someone who asked for less motion or lighter effects', () => {
+  for (const flag of ['calm', 'light']) {
+    if (flag === 'calm') calm = true; else light = true
+    try {
+      const { block, strips } = actorBlock('[0:01.00] <0:01.00>Feeling <0:01.20>purple<0:01.60>', 1, { feet: [30], flow: { kind: 'wave', period: 80, tile: 'liquid' } })
+      block.reveal(1, true, 0.9)
+      assert.ok(strips.every(s => s._flow.moves.length === 0 && forever(s.moves).length === 0))
+      assert.equal(block.pageLayers.filter(l => l.className === 'wb-drop').length, 0)
+    } finally { calm = false; light = false }
+  }
 })

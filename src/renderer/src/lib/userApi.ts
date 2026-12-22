@@ -6,7 +6,7 @@ import { peekSongPref } from './songPrefs'
 import type { WireSongPreference } from './songPrefs'
 import type { ListeningPlayEvent } from './listeningPlays'
 import type { ServerPlaylistFolder } from './playlistFolders'
-import { apiRequest, authedRequest, authHeaders, cacheDelete, defaultParseError } from './apiClient'
+import { ApiError, apiRequest, authedRequest, authHeaders, cacheDelete, defaultParseError } from './apiClient'
 import type { ApiRequestOptions } from './apiClient'
 import { cacheGet, cacheHas, cacheSet } from './apiCache'
 import type { Skin } from './skins'
@@ -609,6 +609,21 @@ export async function changePassword(payload: {
   return result
 }
 
+/** The phrase `deleteAccount` must send; the server checks it too. */
+export const DELETE_ACCOUNT_PHRASE = 'delete my account'
+
+/**
+ * Delete the signed-in account for good (backend docs/08-accounts.md, "Delete
+ * your account"). `password` when the account has one, `otp` when 2FA is on.
+ * The caller signs out afterwards (`logoutAccount`): every token is gone.
+ */
+export async function deleteAccount(payload: { password?: string; otp?: string }): Promise<void> {
+  await request(`${ACCOUNT_BASE}/account/delete/`, {
+    method: 'POST',
+    body: JSON.stringify({ confirm: DELETE_ACCOUNT_PHRASE, ...payload }),
+  })
+}
+
 export async function passwordLogin(payload: {
   username: string
   password: string
@@ -618,6 +633,23 @@ export async function passwordLogin(payload: {
   return request(`${ACCOUNT_BASE}/auth/login/`, {
     method: 'POST',
     body: JSON.stringify(payload),
+  }, false)
+}
+
+// Signing the desktop app in from the website (lib/appLogin): the signed-in
+// website gets a one-time code for the app's challenge, and the app trades it,
+// with the verifier behind that challenge, for a session of its own.
+export async function createAppLoginCode(challenge: string): Promise<{ code: string; expires_in: number }> {
+  return request(`${ACCOUNT_BASE}/account/app-login/`, {
+    method: 'POST',
+    body: JSON.stringify({ challenge }),
+  })
+}
+
+export async function exchangeAppLogin(code: string, verifier: string): Promise<{ token: string; user: AccountUser }> {
+  return request(`${ACCOUNT_BASE}/auth/app-login/`, {
+    method: 'POST',
+    body: JSON.stringify({ code, verifier }),
   }, false)
 }
 
@@ -815,6 +847,47 @@ export async function addFavorite(songId: number): Promise<FavoriteEntry> {
     method: 'POST',
     body: JSON.stringify({ song_id: songId }),
   })
+}
+
+const FAVORITES_BATCH = 500
+
+/** Likes many songs at once (library backup restores): `POST favorites/`
+ *  with `song_ids`, 500 per call. A server without the batch form answers 404
+ *  "Song not found." (it reads only `song_id`); then each song is liked on its
+ *  own, four at a time. Resolves to the ids that are liked now. */
+export async function addFavorites(songIds: number[], onProgress?: (done: number) => void): Promise<number[]> {
+  const ids = [...new Set(songIds)]
+  const liked: number[] = []
+  let done = 0
+  for (let i = 0; i < ids.length; i += FAVORITES_BATCH) {
+    const chunk = ids.slice(i, i + FAVORITES_BATCH)
+    let res: { song_ids?: number[] } | null = null
+    try {
+      res = await request<{ song_ids?: number[] }>(FAVORITES_URL, {
+        method: 'POST',
+        body: JSON.stringify({ song_ids: chunk }),
+      })
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) throw err
+    }
+    if (res && Array.isArray(res.song_ids)) {
+      liked.push(...res.song_ids)
+      done += chunk.length
+      onProgress?.(done)
+      continue
+    }
+    // Older server: one at a time.
+    let next = 0
+    const worker = async (): Promise<void> => {
+      while (next < chunk.length) {
+        const id = chunk[next++]
+        if (await addFavorite(id).then(() => true, () => false)) liked.push(id)
+        onProgress?.(++done)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(4, chunk.length) }, worker))
+  }
+  return liked
 }
 
 export async function removeFavorite(songId: number): Promise<void> {

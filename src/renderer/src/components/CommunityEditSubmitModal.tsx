@@ -5,9 +5,9 @@ import { SubmitBackButton } from './SubmitChooserModal'
 import { useStore } from '../store/useStore'
 import { searchSongs, type JWApiSong } from '../lib/juicewrldApi'
 import {
-  COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_MAX_NOTES, COMMUNITY_EDIT_MAX_TITLE,
+  COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_MAX_NOTES, STUDIO_EDIT_KINDS, COMMUNITY_EDIT_MAX_TITLE,
   DuplicateEditError, checkCommunityEditFile, checkCommunityEditHash, sha256OfFile, submitCommunityEdit,
-  type CommunityEditKind, type CommunityEditMatch,
+  type CommunityEditKind, type CommunityEditMatch, type CommunityEditPrefill,
 } from '../lib/communityEditsApi'
 import { errorMessage, formatBytes } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
@@ -23,8 +23,9 @@ import { MatchCard, formatLength } from './communityEditShared'
 export default function CommunityEditSubmitModal(): JSX.Element | null {
   const open = useStore((s) => s.communityEditModal)
   const close = useStore((s) => s.closeCommunityEditSubmit)
+  const prefill = useStore((s) => s.communityEditPrefill)
   if (!open) return null
-  return <CommunityEditDialog onClose={close} />
+  return <CommunityEditDialog onClose={close} prefill={prefill} />
 }
 
 type Picked = { file: File; duration: number | null }
@@ -107,7 +108,7 @@ export function SongPicker({ value, onChange, placeholder = 'Made from which son
   )
 }
 
-function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element {
+function CommunityEditDialog({ onClose, prefill }: { onClose: () => void; prefill: CommunityEditPrefill | null }): JSX.Element {
   const account = useStore((s) => s.account)
   const setShowUserAuth = useStore((s) => s.setShowUserAuth)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -115,9 +116,11 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
   const [checking, setChecking] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null)
-  const [title, setTitle] = useState('')
-  const [kind, setKind] = useState<CommunityEditKind>('remix')
-  const [song, setSong] = useState<{ id: number; name: string } | null>(null)
+  const [title, setTitle] = useState(prefill?.title ?? '')
+  const [kind, setKind] = useState<CommunityEditKind>(prefill?.kind ?? 'remix')
+  const [song, setSong] = useState<{ id: number; name: string } | null>(prefill?.song ?? null)
+  // A Studio post offers its own kind next to the usual three.
+  const kinds = [...COMMUNITY_EDIT_KINDS, ...STUDIO_EDIT_KINDS.filter((k) => k.id === prefill?.kind)]
   const [notes, setNotes] = useState('')
   // null while idle; 0-1 while uploading; 1 then means the server is checking it.
   const [progress, setProgress] = useState<number | null>(null)
@@ -170,6 +173,15 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
   }
 
   const reset = (): void => { setDuplicate(null); setPicked(null); setError(null) }
+
+  // Studio's rendered mix comes in already picked.
+  const prefilled = useRef(false)
+  useEffect(() => {
+    if (!prefill || prefilled.current) return
+    prefilled.current = true
+    void pick(prefill.file)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefill])
 
   return (
     <ModalOverlay
@@ -256,8 +268,8 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
                       placeholder="Title"
                       className="w-full bg-surface border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50"
                     />
-                    <div className="flex gap-1">
-                      {COMMUNITY_EDIT_KINDS.map((k) => (
+                    <div className="flex flex-wrap gap-1">
+                      {kinds.map((k) => (
                         <button key={k.id} onClick={() => setKind(k.id)}
                           className={`px-3 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
                             kind === k.id ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'
@@ -267,7 +279,7 @@ function CommunityEditDialog({ onClose }: { onClose: () => void }): JSX.Element 
                       ))}
                     </div>
                     <p className="-mt-1 px-1 text-[11px] text-text-muted">
-                      {COMMUNITY_EDIT_KINDS.find((k) => k.id === kind)?.hint}
+                      {kinds.find((k) => k.id === kind)?.hint}
                     </p>
                     <SongPicker value={song} onChange={setSong} />
                     <div>

@@ -6,6 +6,7 @@ import { useCatalogSync } from './store/catalogSyncStore'
 import { useRadioChatStore } from './store/radioChatStore'
 import { initCatalogSync } from './lib/catalogSync'
 import { setToken, getToken, trackIdToSongId } from './lib/userApi'
+import { claimAppLoginStart, readAppLogin } from './lib/appLogin'
 import { startPresence } from './lib/presenceApi'
 import { useThemeEffects } from './lib/themeEffects'
 import { runWhenIdle, ELECTRON_TITLEBAR_CLEARANCE_X } from './lib/platform'
@@ -57,6 +58,7 @@ function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/beat-credit') return 'beatcredit'
   if (pathname === '/buy-in') return 'buyin'
   if (pathname === '/tierlist') return 'tierlist'
+  if (pathname === '/studio' || pathname === '/session-maker') return 'studio'
   if (pathname === '/stats' || pathname === '/wrapped' || pathname === '/dna') return 'stats'
   if (pathname === '/thank-you') return 'thanks'
   if (pathname === '/status') return 'status'
@@ -119,6 +121,7 @@ import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import CommunityEditSubmitModal from './components/CommunityEditSubmitModal'
 import FootageSubmitModal from './components/FootageSubmitModal'
 import SubmitChooserModal from './components/SubmitChooserModal'
+import LibraryToolsModal from './components/LibraryToolsModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import BulkEditModal from './components/BulkEditModal'
 import UrlImportModal from './components/UrlImportModal'
@@ -164,6 +167,7 @@ const WordleView = lazyView(() => import('./components/WordleView'))
 const GamesHomeView = lazyView(() => import('./components/GamesHomeView'))
 const CatalogueGameView = lazyView(() => import('./components/CatalogueGameView'))
 const TierlistView = lazyView(() => import('./components/TierlistView'))
+const SessionMakerView = lazyView(() => import('./components/SessionMakerView'))
 const StatsView = lazyView(() => import('./components/StatsView'))
 // Donors and administrators only - fetched the first time it opens.
 const LyricsGenModal = lazyOverlay(() => import('./components/LyricsGenModal'))
@@ -202,6 +206,7 @@ const ChartsView = lazyView(() => import('./components/ChartsView'))
 const SnippetsView = lazyView(() => import('./components/SnippetsView'))
 const CoversView = lazyView(() => import('./components/CoversView'))
 const LoginApprovalPrompt = lazyView(() => import('./components/LoginApprovalPrompt'))
+const AppLoginPrompt = lazyView(() => import('./components/AppLoginPrompt'))
 
 function WindowControls(): JSX.Element {
   const [maximized, setMaximized] = React.useState(false)
@@ -313,6 +318,12 @@ export default function App(): JSX.Element {
     heldViewRef.current = null
   }
   const heldView = heldViewRef.current
+  // Studio holds a whole open arrangement (clips, undo history, playhead,
+  // loaded audio), so once visited it stays mounted and is only hidden on
+  // other views. Set during render so leaving it never unmounts it.
+  const studioKeptRef = useRef(false)
+  if (activeView === 'studio') studioKeptRef.current = true
+  const keepStudio = studioKeptRef.current
   // The page left for WRLD, kept on screen under it while it slides up from
   // the player bar (lib/wrldExpand.ts).
   const expandUnder = useWrldExpandUnder()
@@ -324,7 +335,10 @@ export default function App(): JSX.Element {
   // cover stays, and WRLD draws its own visualizer only while it's open.
   const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
-  const shownViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
+  // Studio is drawn on its own (kept mounted once visited, below), never
+  // through the view list.
+  const baseViews: ViewType[] = HOLD_UNDER_TERMINAL.includes(activeView) ? [] : underWrld ? [underWrld, 'wrld'] : [activeView]
+  const shownViews = baseViews.filter((v) => v !== 'studio')
   if (wrldOver) shownViews.push('wrld')
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
@@ -523,48 +537,14 @@ export default function App(): JSX.Element {
   const account = useStore((s) => s.account)
   useEffect(() => preloadAllViews(account), [account])
 
+  // Desktop app sign-in through the browser (lib/appLogin): the app opens this
+  // site and waits. Signed out, start the Discord sign-in; once signed in,
+  // AppLoginPrompt asks before anything is handed over.
+  const [appLogin, setAppLogin] = useState(readAppLogin)
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const port = params.get('app_port')
-    const nonce = params.get('app_nonce')
-    if (port && nonce && /^\d{2,5}$/.test(port)) {
-      try {
-        sessionStorage.setItem('app_login_port', port)
-        sessionStorage.setItem('app_login_nonce', nonce)
-      } catch {}
-    }
-  }, [])
-
-  useEffect(() => {
-    let port: string | null = null
-    let nonce: string | null = null
-    try {
-      port = sessionStorage.getItem('app_login_port')
-      nonce = sessionStorage.getItem('app_login_nonce')
-    } catch {}
-    if (!port || !nonce) return
-    if (account) {
-      const token = getToken()
-      if (!token) return
-      try {
-        sessionStorage.removeItem('app_login_port')
-        sessionStorage.removeItem('app_login_nonce')
-        sessionStorage.removeItem('app_login_started')
-      } catch {}
-      const back = new URL(`http://127.0.0.1:${port}/auth/token`)
-      back.searchParams.set('token', token)
-      back.searchParams.set('nonce', nonce)
-      window.location.href = back.toString()
-      return
-    }
-    if (!getToken() && !sessionStorage.getItem('app_login_started')) {
-      try { sessionStorage.setItem('app_login_started', '1') } catch {}
-      void useStore.getState().loginWithDiscord().catch(() => {
-        try { sessionStorage.removeItem('app_login_started') } catch {}
-        setShowUserAuth(true)
-      })
-    }
-  }, [account, setShowUserAuth])
+    if (!appLogin || account || getToken() || !claimAppLoginStart()) return
+    void useStore.getState().loginWithDiscord().catch(() => setShowUserAuth(true))
+  }, [appLogin, account, setShowUserAuth])
 
   // Warm the local library into the store during idle after boot, so the first
   // Library/Playlists open is instant instead of paying a cold disk read + IPC.
@@ -721,6 +701,11 @@ export default function App(): JSX.Element {
                   : <ChatView />}
               </ViewFade>
             ))}
+            {keepStudio && (
+              <div className={activeView === 'studio' || wrldUnder === 'studio' ? 'contents' : 'hidden'}>
+                <SessionMakerView />
+              </div>
+            )}
             {/* Opening WRLD from the player bar keeps the page you were on
                 mounted under it while WRLD slides up (lib/wrldExpand.ts). WRLD
                 fills the box absolutely, with its own Suspense, so that page
@@ -738,7 +723,7 @@ export default function App(): JSX.Element {
             </Suspense>
           </ErrorBoundary>
             </div>
-            <SidePanels nowPlaying={showNowPlaying && activeView !== 'wrld'} queue={showQueue && activeView !== 'wrld'} />
+            <SidePanels nowPlaying={showNowPlaying && activeView !== 'wrld' && activeView !== 'studio'} queue={showQueue && activeView !== 'wrld' && activeView !== 'studio'} />
           </div>
           {/* Inside <main>: the desktop bar floats over the bottom of this
               area (views and side panels), clear of the sidebar. The phone
@@ -800,11 +785,13 @@ export default function App(): JSX.Element {
         </ErrorBoundary>
       )}
       <ErrorBoundary fallback={null}><Suspense fallback={null}><LoginApprovalPrompt /></Suspense></ErrorBoundary>
+      {appLogin && account && <ErrorBoundary fallback={null}><Suspense fallback={null}><AppLoginPrompt request={appLogin} onClose={() => setAppLogin(null)} /></Suspense></ErrorBoundary>}
       <ErrorBoundary variant="overlay"><ReportModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CoverArtSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><CommunityEditSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><FootageSubmitModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><SubmitChooserModal /></ErrorBoundary>
+      <ErrorBoundary variant="overlay"><LibraryToolsModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><ConvertFormatModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><BulkEditModal /></ErrorBoundary>
       <ErrorBoundary variant="overlay"><UrlImportModal /></ErrorBoundary>

@@ -4,7 +4,7 @@ import { ModalOverlay, LockToggle } from './Modal'
 import { SongPicker } from './CommunityEditSubmitModal'
 import { errorMessage } from '../lib/format'
 import {
-  adminUpdateCommunityEdit, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_MAX_NOTES, COMMUNITY_EDIT_MAX_TITLE,
+  adminUpdateCommunityEdit, ALL_COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_MAX_NOTES, COMMUNITY_EDIT_MAX_TITLE,
   type CommunityEdit, type CommunityEditChanges, type CommunityEditKind,
 } from '../lib/communityEditsApi'
 
@@ -18,7 +18,7 @@ export default function CommunityEditEditDialog({ edit, onClose, onSaved }: {
   onClose: () => void
   onSaved: (updated: CommunityEdit) => void
 }): JSX.Element {
-  const startKind: CommunityEditKind = COMMUNITY_EDIT_KINDS.some((k) => k.id === edit.kind) ? edit.kind : 'other'
+  const startKind: CommunityEditKind = ALL_COMMUNITY_EDIT_KINDS.some((k) => k.id === edit.kind) ? edit.kind : 'other'
   const startSong = edit.song != null ? { id: edit.song, name: edit.song_name ?? `Song ${edit.song}` } : null
   const hasNotes = typeof edit.notes === 'string'
   const [title, setTitle] = useState(edit.title)
@@ -77,7 +77,7 @@ export default function CommunityEditEditDialog({ edit, onClose, onSaved }: {
             className="w-full bg-surface border border-[var(--border)] rounded-lg px-3 py-2 text-xs text-text-primary placeholder:text-text-muted/60 focus:outline-none focus:border-accent/50"
           />
           <div className="flex flex-wrap gap-1">
-            {COMMUNITY_EDIT_KINDS.map((k) => (
+            {ALL_COMMUNITY_EDIT_KINDS.map((k) => (
               <button key={k.id} onClick={() => setKind(k.id)}
                 className={`px-3 py-1.5 rounded-full text-[11px] font-medium transition-colors ${
                   kind === k.id ? 'bg-accent/15 text-accent' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'

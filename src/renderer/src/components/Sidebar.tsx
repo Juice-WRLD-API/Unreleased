@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare, Compass } from 'lucide-react'
+import { Settings, LogIn, ChevronLeft, ChevronRight, ChevronDown, Download, Upload, Info, Check, EyeOff, Bell, MessagesSquare, Compass, LogOut, Shield, User } from 'lucide-react'
 import logo from '../assets/logo.png'
 import { useStore, useStorePick } from '../store/useStore'
 import { ViewType } from '../types'
@@ -10,7 +10,8 @@ import { preloadView } from '../lib/lazyViews'
 import { hasChatAccess } from '../lib/chatAccess'
 import type { PlaylistContextMenuState } from './PlaylistContextMenu'
 import { lazyOverlay } from '../lib/lazyView'
-import { accountDisplayName, initial } from '../lib/format'
+import { accountDisplayName, errorMessage, initial } from '../lib/format'
+import { showAppToast } from '../lib/appToast'
 import { ELECTRON_TITLEBAR_CLEARANCE_X } from '../lib/platform'
 import { useTermFullscreen } from '../lib/terminal/fullscreenStore'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
@@ -158,6 +159,36 @@ export default function Sidebar(): JSX.Element {
     />
   )
 
+  // The avatar opens a small account menu: your public profile, My proposals
+  // and Log out. Right-click still copies the sign-in token.
+  const accountBtnRef = useRef<HTMLButtonElement>(null)
+  const [accountMenu, setAccountMenu] = useState<{ x: number; y: number; anchor: { top: number; bottom: number } } | null>(null)
+  const toggleAccountMenu = (e: React.MouseEvent<HTMLElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect()
+    setAccountMenu((m) => (m ? null : { x: r.left, y: r.bottom + 6, anchor: { top: r.top, bottom: r.bottom } }))
+  }
+  const logOut = (): void => {
+    useStore.getState().logoutAccount().catch((err: unknown) => showAppToast(errorMessage(err, "Couldn't log out"), { tone: 'error' }))
+  }
+  const accountContextMenu = accountMenu && account && (
+    <ContextMenu
+      x={accountMenu.x}
+      y={accountMenu.y}
+      anchor={accountMenu.anchor}
+      ignoreRef={accountBtnRef}
+      onClose={() => setAccountMenu(null)}
+      zIndex={61}
+      className="min-w-[210px]"
+      title={accountDisplayName(account)}
+      items={[
+        { icon: User, label: 'Your profile', onSelect: openOwnPublicProfile },
+        { icon: Shield, label: 'My proposals', active: activeView === 'editor-profile', onSelect: openProfile },
+        'divider',
+        { icon: LogOut, label: 'Log out', onSelect: logOut },
+      ]}
+    />
+  )
+
   const [tokenCopied, setTokenCopied] = useState(false)
   const copyAuthToken = (e: React.MouseEvent): void => {
     e.preventDefault()
@@ -286,7 +317,7 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" onClick={openOwnPublicProfile} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} className={rowCls}>
+          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} aria-haspopup="menu" aria-expanded={!!accountMenu} className={rowCls}>
             <span className={`${iconWrap} relative`}>
               {account.avatar
                 ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
@@ -362,7 +393,7 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" onClick={openOwnPublicProfile} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
+          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} aria-haspopup="menu" aria-expanded={!!accountMenu} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
             {account.avatar
               ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
               : <div className="w-6 h-6 rounded-full bg-accent/20 text-accent flex items-center justify-center text-[10px] font-semibold">{initial(accountDisplayName(account))}</div>}
@@ -598,6 +629,7 @@ export default function Sidebar(): JSX.Element {
         {controls.map((c) => renderControlIcon(c.id))}
         <div ref={navIndicatorRef} className="nav-indicator rounded-full bg-accent/20" aria-hidden />
         {navContextMenu}
+        {accountContextMenu}
         {exploreContextMenu}
       </aside>
     )
@@ -683,6 +715,7 @@ export default function Sidebar(): JSX.Element {
           </div>
         </div>
         {navContextMenu}
+        {accountContextMenu}
         {exploreContextMenu}
       </aside>
     )
@@ -798,6 +831,7 @@ export default function Sidebar(): JSX.Element {
         <PlaylistContextMenu state={playlistMenu} onClose={() => setPlaylistMenu(null)} />
       )}
       {navContextMenu}
+      {accountContextMenu}
     </aside>
   )
 }

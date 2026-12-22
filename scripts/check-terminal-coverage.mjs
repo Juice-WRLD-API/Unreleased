@@ -31,6 +31,10 @@ const NOT_APPLICABLE = {
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
   // Same request as another function that is covered.
   'userApi.setPlaylistCoverBase64': 'same PATCH as uploadPlaylistCover (drag-drop path)',
+  // Signing the desktop app in from the browser: one step of a sign-in, not something to run by itself.
+  'userApi.createAppLoginCode': 'the website\'s half of the desktop app\'s browser sign-in, after AppLoginPrompt asked',
+  'userApi.exchangeAppLogin': 'the app\'s half of the same sign-in',
+  'appLogin.approveAppLogin': 'AppLoginPrompt\'s Continue button; only means anything while the app is waiting',
   'submitterStatsApi.useSubmitterStats': 'review cards pool their ids into getSubmitterStats (covered by submitter)',
   'submitterStatsApi.refreshSubmitterStats': 'refetches through getSubmitterStats after a review (covered by submitter)',
   'juicewrldApi.fetchFileText': 'the terminal file tools (ignored module terminalFiles) read with it: nano',
@@ -92,6 +96,10 @@ const NOT_APPLICABLE = {
   'tierlistSync.fullSync': 'syncs the tier list page’s local copy through a React hook; the same endpoints are reached by the tierlist command',
   'tierlistSync.pushChanges': 'as fullSync',
   'catalogSync.initCatalogSync': 'startup hook that runs the same Sync passes as `offline now`',
+  // Studio's editor (docs/44-studio.md): its audio work happens in the view. The server calls are `studio`.
+  'sessionMaker.*': "Studio's mixer and session browser: it reads session zips by byte range, decodes takes, renders the mix and keeps downloads on the device. Its listings are Files listings (ls, find), and `studio open` / `studio remaster` open the view",
+  'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
+  'vstPlugins.*': "the desktop app's installed VST3 plug-ins: IPC to the local plug-in host in main, never an API request (Settings → Plug-ins)",
   'presenceApi.startPresence': "the main window's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'annotationAnchors.lyricLinesOf': 'no request: splits lyrics into lines (lyrics.parseLrc is counted as one by a false name match); annotations --lines prints them',

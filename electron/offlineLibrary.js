@@ -96,4 +96,50 @@ function updateOfflineLibraryFile(dataPath, mutate, onSaveError) {
   return library
 }
 
-module.exports = { loadOfflineLibraryFile, updateOfflineLibraryFile }
+/** Songs that must survive a prune although no saved playlist lists them yet. */
+function createTrackHolds() {
+  /** @type {Map<number, { ids: Set<string>, owner: number | undefined }>} */
+  const holds = new Map()
+  let next = 1
+  return {
+    /**
+     * @param {string[]} ids
+     * @param {number} [owner] whoever asked, for releaseOwner
+     * @returns {number} the token to release them with
+     */
+    hold(ids, owner) {
+      const token = next++
+      holds.set(token, { ids: new Set(Array.isArray(ids) ? ids : []), owner })
+      return token
+    },
+    /** @param {number} token */
+    release(token) { holds.delete(token) },
+    /** @param {number} owner */
+    releaseOwner(owner) {
+      for (const [token, held] of holds) if (held.owner === owner) holds.delete(token)
+    },
+    /** @param {string} id */
+    has(id) {
+      for (const { ids } of holds.values()) if (ids.has(id)) return true
+      return false
+    },
+  }
+}
+
+/**
+ * Drop every track no playlist lists, except held ones.
+ *
+ * @param {OfflineLibrary} library
+ * @param {{ has: (id: string) => boolean }} holds
+ * @param {(track: any) => void} deleteFiles
+ */
+function pruneUnreferencedTracks(library, holds, deleteFiles) {
+  const wanted = new Set(Object.values(library.playlists).flatMap((p) => p.songIds))
+  for (const id of Object.keys(library.tracks)) {
+    if (wanted.has(id) || holds.has(id)) continue
+    deleteFiles(library.tracks[id])
+    delete library.tracks[id]
+  }
+}
+
+module.exports = { loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks }

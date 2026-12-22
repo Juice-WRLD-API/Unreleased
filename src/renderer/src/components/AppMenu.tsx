@@ -10,6 +10,7 @@ import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
 import { orderedNavItems } from '../lib/navItems'
 import type { ViewType } from '../types'
 import { APP_VERSION } from '../lib/appVersion'
+import { useLibraryTools } from '../store/libraryToolsStore'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 
 // View tabs that have a dedicated navigation hotkey — the rest navigate via
@@ -359,6 +360,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     {
       id: 'tools', label: 'Tools',
       entries: [
+        { kind: 'item', label: 'Studio', onClick: run(() => setActiveView('studio')) },
         { kind: 'item', label: 'Listening party…', onClick: run(() => openPartyDialog()) },
         { kind: 'item', label: 'Your devices…', onClick: run(() => toggleDevicesPanel()), disabled: !devicesConnected },
         { kind: 'item', label: 'Group buys', onClick: run(() => setActiveView('groupbuys')) },
@@ -369,6 +371,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
         // feature, and administrators also see everyone's jobs there.
         { kind: 'item', label: 'Synced lyrics…', onClick: run(() => openLyricsGen()) },
         { kind: 'item', label: 'Submit…', onClick: () => useStore.getState().openSubmitChooser() },
+        { kind: 'item', label: 'Library tools…', onClick: () => useLibraryTools.getState().openTools('spotify') },
         { kind: 'item', label: 'Sync…', onClick: run(() => useCatalogSync.getState().setOpen(true)) },
         { kind: 'sep' },
         { kind: 'item', label: 'Mini player', hotkey: 'mini-player', onClick: hk('mini-player') },

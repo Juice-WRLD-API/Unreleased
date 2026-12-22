@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.235** · updated 2026-12-20. Bump the version and date whenever you
+**Version 1.238** · updated 2026-12-22. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -719,7 +719,9 @@ down to one visible page shows as that page alone. The bar and the pill keep
 their user-ordered list plus an Explore button listing every other page in
 the same sections. Settings → Menu items and the `nav` command follow
 whichever layout is active (`isSideNavLayout`). This replaced day 18's
-Explore page plan; pages from later days just join a section.
+Explore page plan; pages from later days just join a section. The avatar
+(the `profile` control, side menu and bar) opens an account menu: Your
+profile, My proposals and Log out; right-click still copies the sign-in token.
 
 **Juice Lore suggestions** (`app` and `web`). Anyone
 signed in can suggest edits from the Lore page with the same form editors
@@ -802,6 +804,39 @@ shares a song and runs over the same days); edit that buy instead. Most rows
 come from juicewrld.io's group buy log, read 2026-12-11 (backend
 `juicewrld/group_buy_data/`, loaded once by a data migration that also folds
 repeated buys together).
+
+**Library tools** (`app` and `web`). One dialog (`LibraryToolsModal`, opened through `useLibraryTools` in `store/libraryToolsStore.ts` from Tools → Library tools…, Home → Tools and the Library's Import menu; on `web` the Playlists New menu and the phones' Playlists sheet), with three tabs. **Spotify import**: `POST /library/import/spotify/` (backend `library/spotify_import.py`, `docs/42-library-import.md`) lists a public playlist's tracks with the server's own Spotify key (`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` in the server env; 501 without them), or a CSV export is parsed on the device. The server reads Spotify's `/playlists/{id}/items` (the `/tracks` route went in 2026) and takes each entry's `item`, falling back to `track`; a playlist Spotify won't show the key is a 404 that points at the CSV, and Spotify's own rate limit comes back as 503 with `Retry-After`. Matching is `lib/spotifyImport.ts`, which imports nothing so `scripts/spotify-import.test.cjs` can run it; keep it that way. Never ask for or send a Spotify login. **Backup**: `lib/libraryBackup.ts`, a JSON file (`format: "unreleased-library"`, `version`) of likes, owned playlists as playlist item inputs, device playlists, folders and song prefs. Import only merges: a same-named playlist that already holds every entry is skipped, otherwise it becomes "(imported)"; donor and local entries never go into a public one; prefs fill empty fields only. Likes go up through `addFavorites` (`POST /library/favorites/` with `song_ids`, 500 a call; one at a time against a server that answers 404), never a request per like. **Download everything**: `lib/libraryZip.ts` plans the files first (count and a size guess from length and file type) and saves through `clientZip`, so call `openLibraryZipTarget` before any await. Songs with no audio go in as `.txt` facts: a `ZipItem` with a `blob` is written as is. The ZIP tab is hidden when `IS_MOBILE`. Terminal: `import spotify`, `library export|import|zip|tools`.
+
+**Studio.** The multitrack editor for studio sessions and fan remasters
+(`studio` view, `/studio`, `SessionMakerView.tsx`; engine `lib/sessionMaker.ts`; server
+`lib/studioApi.ts`, backend `accounts/studio*.py`, `docs/44-studio.md`;
+terminal `studio`; Tools → Studio and the side menu's Listen section). It started as beta's Session Maker, so storage keys still say
+`sessionMaker`/`session-maker`; don't rename them (saved projects live there).
+Takes come from four places, each a `Take` flag: the session zip (read by byte
+range, `remoteZip`), the user's imports (IndexedDB), and server audio
+(`SmProject.remotes`: instrumentals, snippets, separated stems), loaded by URL.
+Vocal separation runs on the server; a project keeps the jobs it asked for in
+`separations`, the editor polls them (dropping a job the server answers 404 for, and waiting a round when
+rate limited), and `applySeparation` swaps the vocal stem
+in for every clip of the separated take (one undo step). Fan remasters
+(`requestRemaster`, song menu on unsurfaced songs) start from
+`/studio/remasters/{id}/`. On Windows the desktop app mixes in the native
+`vsthost.exe` (`native/vsthost`, VST3; built by `scripts/build-vsthost.mjs` in `build-windows.yml` and
+`release.py`), so a lane effect exists twice: Web Audio
+in `buildChain` and C++ in `session_dsp.h` `LaneDsp`. Change both together and
+keep them sounding the same (drive curves, doubler voice table, order). Settings → Plug-ins shows only where the
+host runs (`useVstPlugins().available`). Post to
+the community renders the mix (MP3 through main's ffmpeg on desktop, WAV on
+the web) and opens `CommunityEditSubmitModal` prefilled (`communityEditPrefill`)
+as kind `studio_edit`, or `remaster` for a remaster project; the server adds
+"(Fan Remaster)" to such titles and files them under `Studio Edits/` and `Fan Remasters/`. The dialog offers those
+two kinds only when Studio hands one over (`STUDIO_EDIT_KINDS`); review, the admin edit dialog and `remix edit` take
+every kind (`ALL_COMMUNITY_EDIT_KINDS`). A profile's "Made in Studio" card reads the public list with `?user=`
+(`listUserEdits`), never a per-user route with the full serializer (notes, review notes and hashes stay private).
+On `app`, App keeps Studio mounted once visited and only hides it on other pages (`keepStudio`), so an open
+arrangement and its loaded audio survive a page switch; `web` mounts it as an ordinary page, and phones don't
+list it. Account copies are `cloudId` on the local
+project; the copy changed last wins when opening.
 
 **Catalogue games.** HiLo, Leaked First, Beat Credit and Buy-In (backend
 `accounts/games.py`, `games_views.py`, `docs/34-games.md`; client
@@ -1222,7 +1257,10 @@ take painted lines from `usePaintedLines` (WRLD paints once, in
 `peekSongAnnotations` and re-sends on `subscribeSongAnnotations`. A new
 lyrics view draws through `lyricRuns` / `LyricRunsText` with those colors.
 Never over 999 FM (another song's lyrics). One exception, Fisheye only: a word that
-names a color ("purple") is drawn in it (`colorNamedBy`), unless a note colors it.
+names a color ("purple") is poured in as that color's liquid (`liquidColorOf`), unless a note colors it.
+`desktop/lyrics/wordActs.ts` lists the other words that act out what they say there (lean is purple
+liquid; fire, ice, rain, "high", "fall", "spin"…); the moves are `perform` in `wordblock.ts`, and none run
+under reduced motion or Reduce effects.
 
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in
@@ -1441,6 +1479,35 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-22: Device playlists are saved as one whole list, so an edit made before the saved list was
+  read replaced it. `app` and the native mobile branches now read it first (`saveLocalPlaylists` in
+  `useStore`, `_localPlaylistsRead`); save through that, never through the bridge or `localLibrary`
+  directly, and make ids with `newLocalPlaylistId`. `web` has no device playlists, so its
+  `libraryBackup.ts` leaves out the `loadLibrary()` call: keep that line when porting to `android` or
+  `ios`. A dialog ported there also needs a way to close on Android's Back (`useAndroidBackButton` for
+  store-backed ones, `useBackToClose` otherwise), and downloads must go through `lib/fileSave.ts`.
+
+- 2026-12-21: Day 16's Spotify import read `/playlists/{id}/tracks`, which Spotify removed in its
+  February 2026 Web API changes (the route is `/playlists/{id}/items`, and each entry's track is
+  under `item`), and keys in Development Mode (now "Personal") get 403 for playlists they may not
+  read. Check Spotify's changelog before trusting an older plan's endpoint.
+
+- 2026-12-21: `terminal:check-coverage` counts `showAppToast` as a request function (it is in the
+  gap list), so any `lib/` helper that calls it shows up as an unreached request, and so does a
+  local helper named `start`, `set` or `subscribe` (request functions elsewhere share those names).
+  `vstPlugins.ts` had both; its helpers are renamed and the module is `NOT_APPLICABLE` (IPC only).
+  Diff the report against the committed tip (`git archive HEAD src/renderer/src/lib
+  scripts/check-terminal-coverage.mjs package.json` into a scratch folder and run it there) to see
+  which gaps are new.
+
+- 2026-12-21: To run the native session tests from `unreleased-app`, compile its
+  `native/vsthost/session_tests.cpp` with VS 2022's `vcvars64.bat` and
+  `/I ../music-player-beta/build/vst3sdk`, and link the objects in
+  `music-player-beta/build/vsthost/obj` that beta's `build/vsthost/test-session.bat` lists (its paths
+  point at an older folder; leave out `vsthost.obj` and `connectionproxy.obj`). `vcvars64.bat` prints
+  a "vswhere.exe is not recognized" line that does no harm. Beta's own `session_dsp.h` is older than
+  `app`'s, so don't copy it back.
 
 - 2026-12-19: Long listening histories kept dropping to exactly 2,000 plays: the
   players PATCH only their newest 2,000 and the server deleted whatever the list left

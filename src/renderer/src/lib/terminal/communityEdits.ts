@@ -2,7 +2,7 @@ import { relativeTime } from '../../components/adminShared'
 import { formatLength, openCommunityEditMatch } from '../../components/communityEditShared'
 import { useStore } from '../../store/useStore'
 import {
-  COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_STATUSES, DuplicateEditError,
+  ALL_COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_ACCEPT, COMMUNITY_EDIT_KINDS, COMMUNITY_EDIT_STATUSES, DuplicateEditError,
   adminCommunityEditCounts, adminListCommunityEdits, adminReverseCommunityEdit, adminReviewCommunityEdit, adminUpdateCommunityEdit,
   checkCommunityEditFile, checkCommunityEditHash, communityEditKindLabel, fetchCommunityEditAudio, getMyCommunityEdit,
   listMyCommunityEdits, listPublicCommunityEdits, sha256OfFile, submitCommunityEdit, withdrawCommunityEdit,
@@ -32,10 +32,13 @@ function statusArg(word: string | undefined, fallback: CommunityEditStatus | und
   return COMMUNITY_EDIT_STATUSES.find((s) => s.startsWith(word.toLowerCase())) ?? fail(`status must be one of: ${COMMUNITY_EDIT_STATUSES.join(', ')}, all`)
 }
 
-function kindArg(word: string | undefined): CommunityEditKind {
+// A submission picks from the dialog's kinds; an edit can also keep or set
+// Studio's two (studio_edit, remaster).
+function kindArg(word: string | undefined, any = false): CommunityEditKind {
   if (!word) return 'remix'
   const w = word.toLowerCase().replace('-', '_')
-  return COMMUNITY_EDIT_KINDS.find((k) => k.id.startsWith(w))?.id ?? fail('--kind must be remix, session_edit, stem_edit or other')
+  const list = any ? ALL_COMMUNITY_EDIT_KINDS : COMMUNITY_EDIT_KINDS
+  return list.find((k) => k.id.startsWith(w))?.id ?? fail(`--kind must be ${list.map((k) => k.id).join(', ')}`)
 }
 
 function numberFlag(value: string | undefined, name: string): number | undefined {
@@ -91,7 +94,7 @@ const remixCommand: TermCommand = {
     if (before.length === 0) return SUBS.filter((v) => v.startsWith(p))
     if (before.length === 1 && (before[0] === 'ls' || before[0] === 'queue')) return [...COMMUNITY_EDIT_STATUSES, 'all'].filter((v) => v.startsWith(p))
     if ((before[0] === 'submit' || before[0] === 'edit') && before[before.length - 1] === '--song') return completeSongs([], partial)
-    if ((before[0] === 'submit' || before[0] === 'edit') && before[before.length - 1] === '--kind') return COMMUNITY_EDIT_KINDS.map((k) => k.id).filter((v) => v.startsWith(p))
+    if ((before[0] === 'submit' || before[0] === 'edit') && before[before.length - 1] === '--kind') return (before[0] === 'edit' ? ALL_COMMUNITY_EDIT_KINDS : COMMUNITY_EDIT_KINDS).map((k) => k.id).filter((v) => v.startsWith(p))
     return []
   },
   run: async (args, ctx) => {
@@ -187,7 +190,7 @@ const remixCommand: TermCommand = {
       const id = idArg(rest[0], 'remix edit <id> [--title t] [--kind k] [--song s|none] [--note n]')
       const changes: CommunityEditChanges = {}
       if (value.has('title')) changes.title = value.get('title')!.trim() || fail('--title can\'t be empty')
-      if (value.has('kind')) changes.kind = kindArg(value.get('kind'))
+      if (value.has('kind')) changes.kind = kindArg(value.get('kind'), true)
       if (value.has('song')) {
         const word = value.get('song')!.trim()
         changes.song = !word || word.toLowerCase() === 'none' ? null : (await songFromArg(word)).id

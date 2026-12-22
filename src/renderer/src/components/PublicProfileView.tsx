@@ -33,6 +33,7 @@ import { relativeTime } from './adminShared'
 import ContextMenu from './ContextMenu'
 import ArtistFolderField from './ArtistFolderField'
 import AdminPasswordReset from './AdminPasswordReset'
+import StudioEditsCard from './StudioEditsCard'
 import { showAppToast } from '../lib/appToast'
 
 // approveBlocked: comp-only gate (delete_folder) - see compApproveBlockedReason.
@@ -894,6 +895,8 @@ export default function PublicProfileView(): JSX.Element {
           )}
         </div>
       )}
+
+      {Number.isFinite(userId) && userId > 0 && <StudioEditsCard userId={userId} />}
 
       {/* Public tier lists - each list is opted in on its own (is_public),
           so there's no profile-wide flag gating this card. */}

@@ -6,6 +6,14 @@ const CALLBACK_PORT = 47614
 const CALLBACK_PATH = '/auth/token'
 const WAIT_MS = 10 * 60 * 1000
 
+// The website answers with a one-time code, never a token: a URL stays in the
+// browser's history. The code only works together with `verifier`, which never
+// leaves the app; the website gets its hash, `challenge`, to tie the code to.
+function createVerifier() {
+  const verifier = crypto.randomBytes(32).toString('base64url')
+  return { verifier, challenge: crypto.createHash('sha256').update(verifier).digest('base64url') }
+}
+
 function page(title, body) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
 <style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f0f12;color:#e8e8ec;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:340px;padding:24px;text-align:center}h1{font-size:18px;margin:0 0 8px}p{margin:0;color:#a0a0aa}</style>
@@ -13,7 +21,7 @@ function page(title, body) {
 }
 
 function createWebsiteLogin({ openExternal, onDone = (_result) => {}, port = CALLBACK_PORT, waitMs = WAIT_MS }) {
-  /** @type {{ server: any, nonce: string, resolve: ((r: any) => void) | null, timer: any, result: any } | null} */
+  /** @type {{ server: any, nonce: string, verifier: string, resolve: ((r: any) => void) | null, timer: any, result: any } | null} */
   let pending = null
 
   function finish(result) {
@@ -44,24 +52,25 @@ function createWebsiteLogin({ openExternal, onDone = (_result) => {}, port = CAL
       send(200, 'Sign-in cancelled', 'You can close this tab and go back to Unreleased.')
       return finish({ cancelled: true })
     }
-    const token = url.searchParams.get('token')
-    if (!token) return send(400, 'Something went wrong', 'No sign-in token arrived. Start again from Unreleased.')
-    send(200, 'Signed in to Unreleased', 'You can close this tab and go back to the app.')
-    finish({ token })
+    const code = url.searchParams.get('code')
+    if (!code) return send(400, 'Something went wrong', 'No sign-in code arrived. Start again from Unreleased.')
+    send(200, 'Go back to Unreleased', 'The app is finishing your sign-in. You can close this tab.')
+    finish({ code, verifier: p.verifier })
   }
 
   function start() {
     cancel()
     return new Promise((resolve) => {
-      /** @type {{ server: any, nonce: string, resolve: ((r: any) => void) | null, timer: any, result: any }} */
-      const p = { server: null, nonce: crypto.randomBytes(16).toString('hex'), resolve: null, timer: null, result: undefined }
+      const { verifier, challenge } = createVerifier()
+      /** @type {{ server: any, nonce: string, verifier: string, resolve: ((r: any) => void) | null, timer: any, result: any }} */
+      const p = { server: null, nonce: crypto.randomBytes(16).toString('hex'), verifier, resolve: null, timer: null, result: undefined }
       const server = http.createServer((req, res) => handle(p, req, res))
       p.server = server
       server.once('error', () => resolve(null))
       server.listen(port, CALLBACK_HOST, () => {
         pending = p
         p.timer = setTimeout(() => finish(null), waitMs)
-        resolve({ port, nonce: p.nonce })
+        resolve({ port, nonce: p.nonce, challenge })
       })
     })
   }

@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
-const { loadOfflineLibraryFile, updateOfflineLibraryFile } = require('./offlineLibrary')
+const { loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks } = require('./offlineLibrary')
 
 test('download completions merge into the latest offline library index', async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unreleased-offline-library-'))
@@ -75,4 +75,36 @@ test('a mutation that throws leaves the index as it is on disk', (t) => {
     throw new Error('stop')
   }))
   assert.deepEqual(Object.keys(loadOfflineLibraryFile(dataPath).tracks), ['jw-1'])
+})
+
+test('a prune spares the songs a download is still collecting', () => {
+  const library = {
+    tracks: { 'jw-1': { localPath: '1' }, 'jw-2': { localPath: '2' }, 'jw-3': { localPath: '3' }, 'jw-9': { localPath: '9' } },
+    playlists: { individual: { songIds: ['jw-9'] } },
+  }
+  const holds = createTrackHolds()
+  const deleted = []
+  const prune = () => pruneUnreferencedTracks(library, holds, (track) => deleted.push(track.localPath))
+
+  const token = holds.hold(['jw-1', 'jw-2'], 1)
+  prune()
+  assert.deepEqual(deleted, ['3'])
+  assert.deepEqual(Object.keys(library.tracks), ['jw-1', 'jw-2', 'jw-9'])
+
+  // Its list is saved before the hold ends, and that keeps them from then on.
+  library.playlists['api-5'] = { songIds: ['jw-1'] }
+  holds.release(token)
+  prune()
+  assert.deepEqual(deleted, ['3', '2'])
+})
+
+test('a song held twice stays until both let go, and a closed window lets go of its own', () => {
+  const holds = createTrackHolds()
+  const first = holds.hold(['jw-1'], 1)
+  holds.hold(['jw-1', 'jw-2'], 2)
+  holds.release(first)
+  assert.equal(holds.has('jw-1'), true)
+  holds.releaseOwner(2)
+  assert.equal(holds.has('jw-1'), false)
+  assert.equal(holds.has('jw-2'), false)
 })

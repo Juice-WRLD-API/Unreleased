@@ -1,6 +1,8 @@
 ﻿const { app, BrowserWindow, shell, dialog, Menu, Tray, ipcMain, nativeImage, protocol, net, globalShortcut, screen, clipboard, session, powerMonitor, desktopCapturer } = require('electron')
 const { autoUpdater } = require('electron-updater')
-const { loadOfflineLibraryFile, updateOfflineLibraryFile } = require('./offlineLibrary')
+const { loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks } = require('./offlineLibrary')
+const { createJsonFile } = require('./jsonFile')
+const { uniqueDestPath, placeInLibrary } = require('./saveNames')
 const { spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
@@ -9,6 +11,7 @@ const { pathToFileURL, fileURLToPath } = require('url')
 const { Readable } = require('stream')
 const discordRpc = require('./discordRpc')
 const { configureRuntime } = require('./platform')
+const vstHost = require('./vstHost')
 const { registerPasskeyIpc } = require('./passkey')
 const { createDiscordBrowserLogin } = require('./discordLogin')
 const { createWebsiteLogin } = require('./websiteLogin')
@@ -116,22 +119,30 @@ let appSettings = {
   // confirmation dialog isn't repeated on every Listen. Cancel is never stored.
   recognitionMicGranted: false,
 }
+const isPlainObject = (data) => !!data && typeof data === 'object' && !Array.isArray(data)
+
+// app-settings.json exists but is unreadable or damaged, so this run starts from
+// the defaults: worth a trail once runLog exists (defined further down).
+/** @type {Error | null} */
 let settingsLoadError = null
-try {
-  const saved = JSON.parse(fs.readFileSync(settingsPath, 'utf-8'))
-  appSettings = { ...appSettings, ...saved }
-} catch (e) {
-  // ENOENT on first run is normal and not worth logging; anything else means
-  // app-settings.json exists but is unreadable/corrupt, silently reverting to
-  // defaults — worth a trail once runLog exists (defined further down).
-  if (e && e.code !== 'ENOENT') settingsLoadError = e
-}
+let settingsLoaded = false
+const settingsFile = createJsonFile(settingsPath, {
+  empty: () => ({}),
+  isValid: isPlainObject,
+  space: 2,
+  onError: (e, setAside) => {
+    if (settingsLoaded) log('saveSettings error:', e.message)
+    else settingsLoadError = setAside ? new Error(`${e.message} (kept as ${path.basename(setAside)})`) : e
+  },
+})
+appSettings = { ...appSettings, ...settingsFile.readOrEmpty() }
+settingsLoaded = true
 // Migrate the removed 'notification' minimize mode (an always-pin-the-tray-icon
 // experiment that Windows wouldn't reliably honor) down to plain 'tray'.
 if (appSettings.minimizeTo === 'notification') appSettings.minimizeTo = 'tray'
 
 function saveSettings() {
-  try { fs.writeFileSync(settingsPath, JSON.stringify(appSettings, null, 2)) } catch {}
+  settingsFile.save(appSettings)
 }
 
 // ── Logging ───────────────────────────────────────────────────────────────────
@@ -630,6 +641,8 @@ const FLOAT_SIZES = {
   // pane), so it needs real width — below ~760 the detail pane stops being
   // usable and the tab strip starts scrolling.
   profile:       { width: 1180, height: 820, minWidth: 760, minHeight: 560 },
+  // A VST3 plug-in's parameters as sliders (vstHost.js). One window per plug-in.
+  'plugin-controls': { width: 400, height: 640, minWidth: 320, minHeight: 280 },
   // The admin console's queues are the same master-detail splits as the
   // profile's, so the same sizing applies.
   admin:         { width: 1180, height: 820, minWidth: 760, minHeight: 560 },
@@ -647,10 +660,12 @@ const FLOAT_TITLES = {
   equalizer:      'Equalizer',
   convert:        'Convert Format',
   profile:        'Profile',
+  'plugin-controls': 'Plug-in Controls',
   admin:          'Admin',
 }
-function floatTitle(view) {
-  return `${FLOAT_TITLES[view] || 'Unreleased'} — Unreleased`
+function floatTitle(view, params) {
+  const name = typeof params?.title === 'string' && params.title ? params.title : FLOAT_TITLES[view]
+  return `${name || 'Unreleased'} — Unreleased`
 }
 
 // Extra per-view BrowserWindow options on top of FLOAT_SIZES. The mini
@@ -805,13 +820,15 @@ function floatBounds(view) {
   }
 }
 
-function createFloatWindow(view, params) {
+// `id` lets a view have several windows (one per plug-in); returns the window.
+function createFloatWindow(view, params, id) {
+  const slot = id ? `${view}:${id}` : view
   const query = {
     float: view,
     ...sanitizeFloatParams(params),
     ...(runtimePlatform.nativeWayland && view === 'mini-player' ? { fixedHeight: 'true' } : {}),
   }
-  const existing = floatWindows.get(view)
+  const existing = floatWindows.get(slot)
   if (existing && !existing.isDestroyed()) {
     if (existing.isMinimized()) existing.restore()
     existing.show()
@@ -825,7 +842,7 @@ function createFloatWindow(view, params) {
     ...floatBounds(view),
     ...(runtimePlatform.nativeWayland && view === 'mini-player' ? { minHeight: MINI_EXPANDED_MIN_HEIGHT } : {}),
     ...(FLOAT_OPTIONS[view] || {}),
-    title: floatTitle(view),
+    title: floatTitle(view, params),
     backgroundColor: '#0a0a0a', icon: iconPath, frame: false,
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, webSecurity: true, preload: preloadPath,
@@ -836,7 +853,7 @@ function createFloatWindow(view, params) {
   // moment the page loads.
   win.on('page-title-updated', (e) => e.preventDefault())
   rememberSize(win, view)
-  floatWindows.set(view, win)
+  floatWindows.set(slot, win)
   broadcastFloatWindows()
   win.once('ready-to-show', () => {
     win.show()
@@ -852,7 +869,7 @@ function createFloatWindow(view, params) {
     if (view === 'mini-player' && appSettings.miniPlayerHidesWindows) hideWindowsForMiniPlayer()
   })
   win.on('closed', () => {
-    if (floatWindows.get(view) === win) floatWindows.delete(view)
+    if (floatWindows.get(slot) === win) floatWindows.delete(slot)
     broadcastFloatWindows()
     // Always restore on close (even if the setting was turned off meanwhile) so
     // hidden windows can never be stranded.
@@ -871,6 +888,7 @@ function createFloatWindow(view, params) {
   } else {
     win.loadFile(path.join(__dirname, '../dist/index.html'), { query })
   }
+  return win
 }
 
 function closeAllFloatWindows() {
@@ -1332,11 +1350,18 @@ function createWindow() {
   if (!downloads.listeners('will-download').includes(trackDownload)) downloads.on('will-download', trackDownload)
 }
 
+// Where the running downloads are going. A file only appears once its first
+// bytes arrive, so two started together would otherwise pick the same name.
+const downloadPathsInUse = new Set()
+
 // Track file downloads via session
 /** @param {Electron.Event} _event @param {Electron.DownloadItem} item */
 function trackDownload(_event, item) {
-  const filename = item.getFilename()
-  const savePath = path.join(appSettings.downloadPath, filename)
+  const savePath = uniqueDestPath(appSettings.downloadPath, item.getFilename(), downloadPathsInUse)
+  // The name it's saved under, which is also what tells two rows apart in the
+  // Download Manager.
+  const filename = path.basename(savePath)
+  downloadPathsInUse.add(savePath)
   item.setSavePath(savePath)
 
   // The window can be destroyed while a download is still running (quit
@@ -1364,6 +1389,7 @@ function trackDownload(_event, item) {
   })
 
   item.once('done', (_, state) => {
+    downloadPathsInUse.delete(savePath)
     send('download-done', {
       filename,
       state,
@@ -2109,23 +2135,33 @@ const AUDIO_EXTS = new Set(['.mp3', '.flac', '.aac', '.m4a', '.ogg', '.opus', '.
 const libraryDataPath = path.join(app.getPath('userData'), 'library-data.json')
 const localPlaylistsPath = path.join(app.getPath('userData'), 'local-playlists.json')
 
+const logFileError = (filePath) => (e, setAside) => {
+  log(`${path.basename(filePath)}:`, e.message, setAside ? `(kept as ${path.basename(setAside)})` : '')
+}
+const libraryDataFile = createJsonFile(libraryDataPath, {
+  empty: () => ({ tracks: [], folders: [], lastScanned: null }),
+  isValid: (data) => isPlainObject(data) && Array.isArray(data.tracks),
+  onError: logFileError(libraryDataPath),
+})
+const localPlaylistsFile = createJsonFile(localPlaylistsPath, {
+  empty: () => [],
+  isValid: Array.isArray,
+  onError: logFileError(localPlaylistsPath),
+})
+
 function loadLibraryData() {
-  try { return JSON.parse(fs.readFileSync(libraryDataPath, 'utf-8')) } catch { return { tracks: [], folders: [], lastScanned: null } }
+  return libraryDataFile.readOrEmpty()
 }
 function saveLibraryData(data) {
-  try { fs.writeFileSync(libraryDataPath, JSON.stringify(data)) } catch(e) { log('saveLibraryData error:', e.message) }
-}
-function loadLocalPlaylists() {
-  try { return JSON.parse(fs.readFileSync(localPlaylistsPath, 'utf-8')) } catch { return [] }
-}
-function saveLocalPlaylists(playlists) {
-  try { fs.writeFileSync(localPlaylistsPath, JSON.stringify(playlists)) } catch(e) { log('saveLocalPlaylists error:', e.message) }
+  return libraryDataFile.save(data)
 }
 
-ipcMain.handle('load-library-data', () => loadLibraryData())
-ipcMain.handle('save-library-data', (_, data) => { saveLibraryData(data); return true })
-ipcMain.handle('load-local-playlists', () => loadLocalPlaylists())
-ipcMain.handle('save-local-playlists', (_, playlists) => { saveLocalPlaylists(playlists); return true })
+// The loads fail, rather than answer "empty", when the file is there but can't be
+// opened, so the renderer knows to try again instead of carrying on with nothing.
+ipcMain.handle('load-library-data', () => libraryDataFile.read())
+ipcMain.handle('save-library-data', (_, data) => saveLibraryData(data))
+ipcMain.handle('load-local-playlists', () => localPlaylistsFile.read())
+ipcMain.handle('save-local-playlists', (_, playlists) => localPlaylistsFile.save(playlists))
 
 // ── IPC: M3U import / export ────────────────────────────────────────────────
 // M3U is a plain text playlist: one file path per line, optional `#EXTINF`
@@ -2310,18 +2346,6 @@ ipcMain.handle('delete-library-file', async (event, filePath) => {
 // These all act on the user's own files, so they share two rules: never
 // overwrite something that's already there (collisions get a " (n)" suffix),
 // and never touch anything before the user has picked a destination.
-
-// Returns a path in destDir that doesn't exist yet, so a copy/move can never
-// clobber an unrelated file that happens to share a name.
-function uniqueDestPath(destDir, baseName) {
-  const ext = path.extname(baseName)
-  const stem = baseName.slice(0, baseName.length - ext.length)
-  let candidate = path.join(destDir, baseName)
-  for (let n = 1; fs.existsSync(candidate); n++) {
-    candidate = path.join(destDir, `${stem} (${n})${ext}`)
-  }
-  return candidate
-}
 
 async function pickDestFolder(event, filePath, title) {
   const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow
@@ -2738,6 +2762,82 @@ ipcMain.handle('offline-update-track-meta', async (_, id, patch) => {
   return library.tracks[id] ?? null
 })
 
+// ── Studio: whole-session zips saved to a user-chosen folder ─────────────────
+// The renderer reads them back through local-media:// (range requests), so a
+// multi-hundred-MB zip never has to sit in memory.
+const sessionZipJobs = new Map()
+function sessionZipTarget(dir, filename) {
+  if (typeof dir !== 'string' || !dir || typeof filename !== 'string') return null
+  const name = path.basename(filename)
+  if (!name || !name.toLowerCase().endsWith('.zip')) return null
+  return path.join(dir, name)
+}
+ipcMain.handle('session-zip-download', async (event, { url, dir, filename }) => {
+  if (!isAllowedLibraryDownloadHost(url)) return { error: 'Download blocked: untrusted host' }
+  const dest = sessionZipTarget(dir, filename)
+  if (!dest) return { error: 'Bad destination' }
+  if (sessionZipJobs.has(dest)) return { error: 'Already downloading' }
+  try { fs.mkdirSync(dir, { recursive: true }) } catch (e) { return { error: e.message } }
+  sessionZipJobs.set(dest, true)
+  try {
+    await downloadFile(url, dest, (percent, received, total) => {
+      if (!event.sender.isDestroyed()) event.sender.send('session-zip-progress', { filename: path.basename(dest), received, total })
+    })
+    return { path: dest, size: fs.statSync(dest).size }
+  } catch (e) {
+    return { error: e.message }
+  } finally {
+    sessionZipJobs.delete(dest)
+  }
+})
+ipcMain.handle('session-zip-default-dir', () => {
+  let musicDir
+  try { musicDir = app.getPath('music') } catch { musicDir = path.join(app.getPath('home'), 'Music') }
+  return path.join(musicDir, 'Unreleased', 'Sessions', 'Downloaded')
+})
+ipcMain.handle('session-zip-list', (_, dir) => {
+  try {
+    return fs.readdirSync(dir)
+      .filter((f) => f.toLowerCase().endsWith('.zip'))
+      .map((f) => ({ filename: f, path: path.join(dir, f), size: fs.statSync(path.join(dir, f)).size }))
+  } catch { return [] }
+})
+ipcMain.handle('session-zip-remove', (_, dir, filename) => {
+  const dest = sessionZipTarget(dir, filename)
+  if (!dest) return false
+  try { fs.unlinkSync(dest); return true } catch { return false }
+})
+
+// Studio's MP3 export: the rendered mix comes in as WAV bytes and goes through
+// the on-demand ffmpeg (downloaded here on first use), never touching disk.
+ipcMain.handle('studio-encode-mp3', async (_, { wav, bitrate }) => {
+  if (!(wav instanceof Uint8Array) || !wav.length) return { error: 'Nothing to encode' }
+  let ffmpegPath = resolveFfmpegPath()
+  if (!ffmpegPath) {
+    try { await downloadTool('ffmpeg', () => {}) } catch (e) { return { error: `Could not download the MP3 encoder: ${e.message}` } }
+    ffmpegPath = resolveFfmpegPath()
+    if (!ffmpegPath) return { error: 'The MP3 encoder is not installed.' }
+  }
+  const rate = /^(128|192|256|320)k$/.test(bitrate) ? bitrate : '320k'
+  return new Promise((resolve) => {
+    const child = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-loglevel', 'error', '-f', 'wav', '-i', 'pipe:0', '-codec:a', 'libmp3lame', '-b:a', rate, '-f', 'mp3', 'pipe:1'], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const out = []
+    let err = ''
+    child.stdout.on('data', (d) => out.push(d))
+    child.stderr.on('data', (d) => { err += d.toString() })
+    child.on('error', (e) => resolve({ error: e.message }))
+    child.on('close', (code) => {
+      if (code === 0) resolve({ data: new Uint8Array(Buffer.concat(out)) })
+      else resolve({ error: err.trim().split('\n').pop() || `ffmpeg exited with ${code}` })
+    })
+    child.stdin.on('error', () => {})
+    child.stdin.end(Buffer.from(wav.buffer, wav.byteOffset, wav.byteLength))
+  })
+})
+
+// Studio VST3 plug-ins (see vstHost.js)
+vstHost.register({ app, ipcMain, dialog, shell, BrowserWindow, openControls: (key, title) => createFloatWindow('plugin-controls', { key, title }, key) })
+
 ipcMain.handle('offline-remove-track', (_, id) => {
   updateOfflineLibrary((library) => {
     const entry = library.tracks[id]
@@ -2748,19 +2848,32 @@ ipcMain.handle('offline-remove-track', (_, id) => {
   return true
 })
 
+// Songs a download is still collecting. Its playlist is saved only once every
+// song is in, so until then nothing in the index says they're wanted, and
+// another playlist's prune would delete the ones already here.
+const offlineTrackHolds = createTrackHolds()
+const offlineHoldWindows = new WeakSet()
+
+ipcMain.handle('offline-hold-tracks', (event, songIds) => {
+  const { sender } = event
+  const owner = sender.id
+  if (!offlineHoldWindows.has(sender)) {
+    offlineHoldWindows.add(sender)
+    // A window that closes or reloads partway never releases its own.
+    sender.on('did-navigate', () => offlineTrackHolds.releaseOwner(owner))
+    sender.once('destroyed', () => offlineTrackHolds.releaseOwner(owner))
+  }
+  return offlineTrackHolds.hold(songIds, owner)
+})
+ipcMain.handle('offline-release-tracks', (_, token) => { offlineTrackHolds.release(token) })
+
 ipcMain.handle('offline-set-playlist', (_, key, songIds, name) => {
   updateOfflineLibrary((library) => {
     library.playlists[key] = { songIds, name, updatedAt: Date.now() }
     // Prune any previously-offline track that's no longer referenced by ANY
     // synced playlist (song was removed from the playlist, or the playlist's
     // song list shrank on resync).
-    const stillReferenced = new Set(Object.values(library.playlists).flatMap(p => p.songIds))
-    for (const trackId of Object.keys(library.tracks)) {
-      if (!stillReferenced.has(trackId)) {
-        deleteOfflineTrackFiles(library.tracks[trackId])
-        delete library.tracks[trackId]
-      }
-    }
+    pruneUnreferencedTracks(library, offlineTrackHolds, deleteOfflineTrackFiles)
   })
   return true
 })
@@ -2768,13 +2881,7 @@ ipcMain.handle('offline-set-playlist', (_, key, songIds, name) => {
 ipcMain.handle('offline-remove-playlist', (_, key) => {
   updateOfflineLibrary((library) => {
     delete library.playlists[key]
-    const stillReferenced = new Set(Object.values(library.playlists).flatMap(p => p.songIds))
-    for (const trackId of Object.keys(library.tracks)) {
-      if (!stillReferenced.has(trackId)) {
-        deleteOfflineTrackFiles(library.tracks[trackId])
-        delete library.tracks[trackId]
-      }
-    }
+    pruneUnreferencedTracks(library, offlineTrackHolds, deleteOfflineTrackFiles)
   })
   return true
 })
@@ -3186,12 +3293,16 @@ ipcMain.handle('download-to-library', async (_, { url, songName, artist, songPat
   // Build filename from songPath (keeps original extension)
   const ext = path.extname(songPath || '').toLowerCase() || '.mp3'
   const baseName = (songName || 'track').replace(/[/\\:*?"<>|]/g, '_').trim()
-  const savePath = path.join(libraryFolder, baseName + ext)
 
-  // Download
+  // Downloaded under a name of its own first: whether the song's name is free
+  // depends on what's in the file that has it.
+  const tmpPath = path.join(libraryFolder, `${crypto.randomUUID()}.download`)
+  let savePath
   try {
-    await downloadFile(url, savePath)
+    await downloadFile(url, tmpPath)
+    savePath = await placeInLibrary(tmpPath, libraryFolder, baseName, ext)
   } catch (e) {
+    try { fs.unlinkSync(tmpPath) } catch {}
     return { error: 'Download failed: ' + e.message }
   }
 
