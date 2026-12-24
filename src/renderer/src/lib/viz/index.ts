@@ -1,7 +1,7 @@
 import { AudioEngine, listAudioInputs, packFrame, PACKED_LENGTH, type Boost } from "./audio";
 import { VizCore, frameCap, type VizCoreCall, type VizCoreHost } from "./core";
 import { EDGE_PREFIX, VISUALIZERS, needsWebGL, normalizeMode, type VisualizerOption } from "./modes";
-import { extractPalette, paletteFromAccent, parseColor, shadesOf } from "./palette";
+import { extractPalette, glowColors, paletteFromAccent, parseColor, shadesOf } from "./palette";
 import type { Quality, RGB, VizLayout } from "./types";
 import type { FromWorker, ToWorker } from "./worker";
 
@@ -71,6 +71,7 @@ export class Visualizer {
     freshGlCanvas: () => this.freshGlCanvas(),
   };
   private last = new Map<VizCoreCall, unknown[]>();
+  private glowHeard: ((colors: string[]) => void) | null = null;
 
   private mode = "aurora";
   private quality: Quality = "medium";
@@ -219,6 +220,38 @@ export class Visualizer {
     this.call("tint", shadesOf(parseColor(color)), seconds);
   }
 
+  /** The song dropping: the scene flashes and surges, then settles. */
+  surge() {
+    this.call("surge");
+  }
+
+  /** The lights going down: the scene dims for `seconds`, then comes back. */
+  dim(seconds: number) {
+    this.call("dim", seconds);
+  }
+
+  /** The scene going `rate` times as fast for `seconds`, then as it usually does. */
+  pace(rate: number, seconds: number) {
+    this.call("pace", rate, seconds);
+  }
+
+  /** Tells `fn` the scene's own colours (hex, bright enough to glow), now and as they change, until the returned function is called. */
+  onGlow(fn: (colors: string[]) => void): () => void {
+    this.glowHeard = fn;
+    fn(this.glow);
+    return () => {
+      if (this.glowHeard === fn) this.glowHeard = null;
+    };
+  }
+
+  /** The palette the core is heading for, as its stepPalette picks it (a passing tint left out). */
+  private get glow(): string[] {
+    const last = (fn: VizCoreCall) => this.last.get(fn)?.[0];
+    const art = last("setUsePalette") === false ? null : (last("setArtPalette") as RGB[] | null | undefined);
+    const pal = art ?? (last("setAccentPalette") as RGB[] | undefined);
+    return pal ? glowColors(pal) : [];
+  }
+
   start() {
     if (this.running) return;
     this.running = true;
@@ -267,6 +300,7 @@ export class Visualizer {
   /** Runs a core method here, or posts it to the worker. */
   private call(fn: VizCoreCall, ...args: unknown[]) {
     if (STATE_CALLS.has(fn)) this.last.set(fn, args);
+    if (this.glowHeard && (fn === "setUsePalette" || fn === "setAccentPalette" || fn === "setArtPalette")) this.glowHeard(this.glow);
     if (this.core) (this.core[fn] as (...a: unknown[]) => void)(...args);
     else this.post({ t: "call", fn, args });
   }

@@ -1,7 +1,8 @@
 /* The desktop player: the queue as glass cards, a glass bar beneath, the lyrics beside the playing card, and search
    over the cards. Every size is the design's size times --s; the page sets the variables from the player's metrics. */
 :root { --s: 1; --glass: 0.6; }
-#player { position: absolute; inset: 0; }
+/* In the middle of its frame, or its window: the rest is clear, for what the lyrics throw out past them. */
+#player { position: absolute; left: round(down, calc(50% - var(--player-width) / 2), 1px); top: round(down, calc(50% - var(--player-height) / 2), 1px); width: var(--player-width); height: var(--player-height); }
 
 /* ---- the cards ---- */
 #carousel { position: absolute; z-index: 1; left: 0; top: calc(40px * var(--s)); width: 100%; height: var(--carousel-height); }

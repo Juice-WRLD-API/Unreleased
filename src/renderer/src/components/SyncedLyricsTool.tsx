@@ -753,7 +753,7 @@ export default function SyncedLyricsTool({
           onClick={toggleFill}
           aria-pressed={fillOn}
           title={fillOn
-            ? 'Fill repeats is on: stamping the start of a part sung before (a chorus) times the rest of it the same way'
+            ? 'Fill repeats is on: stamping the start of a line or part sung before (a chorus) times the rest of it the same way'
             : 'Fill repeats is off: every line is stamped by hand'}
           className={`${MINI_BTN} ${fillOn ? '!text-accent bg-accent/10' : ''}`}
         >

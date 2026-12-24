@@ -16,6 +16,7 @@ import { useCommentSummary } from '../lib/commentsPanel'
 import VizControls from './VizControls'
 import WrldEdgeLight from './WrldEdgeLight'
 import WrldMusicVideo from './WrldMusicVideo'
+import WrldBackdrop from './WrldBackdrop'
 import LyricsControls from './LyricsControls'
 import DesktopSettings from './DesktopSettings'
 import { ls } from '../lib/persist'
@@ -462,6 +463,7 @@ export default function WrldVisualizer({
           />
         </div>
       )}
+      <WrldBackdrop />
 
       <div
         ref={toolbarRef}
