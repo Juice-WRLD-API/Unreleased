@@ -259,6 +259,24 @@ test('the widgets are measured as their pages lay themselves out', () => {
   assert.equal(displayName(dell, [dell, lg]), 'DELL U2720Q')
 })
 
+test('the player on the desktop has clear room round it for its lyrics, no more than its display holds', () => {
+  const { playerMetrics, Widget } = require('./desktop/widgets')
+  const m = playerMetrics(0.45, 1), at = (width, height, seeThrough = true) => Widget.prototype.roomy.call({ options: { seeThrough }, display: () => ({ workArea: { x: 0, y: 0, width, height } }) }, m)
+  const wide = at(2560, 1400), room = Math.floor(200 * m.s)
+  assert.deepEqual([wide.width - m.width, wide.height - m.height, wide.edge - m.edge], [2 * room, 2 * room, room])
+  const tight = at(m.width + 100, 1400)
+  assert.equal(tight.width, m.width + 100)
+  assert.equal(at(m.width - 50, 1400).width, m.width)
+  // One that takes the pointer everywhere would block what's under its clear part.
+  assert.equal(at(2560, 1400, false), m)
+})
+
+test('a widget is on the display its middle is on, however far its clear room reaches', () => {
+  const { ClearDesk } = require('./desktop/cleardesk')
+  const over = x => ClearDesk.prototype.over.call({ covered: [{ x: 0, y: 0, width: 1920, height: 1080 }] }, { getBounds: () => ({ x, y: 100, width: 800, height: 600 }) })
+  assert.deepEqual([over(100), over(1700), over(-300), over(-500)], [true, false, true, false])
+})
+
 test('two monitors of one model get names of their own', () => {
   const { displayName } = require('./desktop/widgets')
   const at = (label, x, y = 0, id = 1) => ({ label, id, bounds: { x, y, width: 1920, height: 1080 } })

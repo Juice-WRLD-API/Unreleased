@@ -22,8 +22,14 @@ export interface StageClock { seconds: number; at: number; running: boolean; rat
 /** The song's time now, by its clock. */
 export const clockTime = (clock: StageClock): number =>
   clock.running ? clock.seconds + (epochNow() - clock.at) * (clock.rate ?? 1) : clock.seconds
-/** A moment in the lyrics for what's drawn behind them: a word slamming in, or one that names a color. */
-export type StageCue = { kind: 'slam'; strength: number } | { kind: 'color'; color: string }
+/** A moment in the lyrics for what's drawn behind them: a word slamming in, one that names a color, the song
+ *  dropping, from quiet to loud at once, one that puts something behind the lyrics for so many seconds (0: it goes again), or one that has it all go `rate` times as
+ *  fast for so many (0: it stops dead). */
+export type StageCue = { kind: 'slam'; strength: number } | { kind: 'color'; color: string } | { kind: 'drop' } | { kind: 'pace'; rate: number; seconds: number } | { kind: 'backdrop'; backdrop: Backdrop; seconds: number; color?: string }
+/** What a word can put behind the lyrics (backdrops.ts). */
+export const BACKDROPS = ['dark', 'night', 'fire', 'rain', 'storm', 'ocean', 'space', 'heaven', 'dream'] as const
+export type Backdrop = typeof BACKDROPS[number]
+
 export interface StageLook {
   clock: StageClock | null
   isSeen: boolean
@@ -36,6 +42,11 @@ export interface StageLook {
   meter?: () => Meter
   /** Told of those moments as they come, so the scene behind can answer them (the fisheye). */
   cue?: (cue: StageCue) => void
+  /** The colors (hex) of the scene behind the lyrics, for words that glow in them (the fisheye); none, and they don't. */
+  glow?: readonly string[] | null
+  /** What's round the lyrics' box, for a style that throws things out past it (the fisheye): `open`, room to the window's
+   *  edges; `frame`, some clear room and then the edge of its page, which cuts off hard. None, and it keeps to its box. */
+  room?: 'open' | 'frame'
   /** Moves the song to `seconds`, for a style whose lines take a click (Karaoke); none, and they don't. */
   seek?: (seconds: number) => void
 }

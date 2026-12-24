@@ -450,6 +450,9 @@ export default function WrldView(): JSX.Element {
   const shownView = panelView ?? (panelPresence.exiting ? lastPanelView.current : null)
   const queuePresence = usePresence(shownView === 'queue', VIEW_EXIT_MS)
   const lyricsPresence = usePresence(shownView === 'lyrics', VIEW_EXIT_MS)
+  // The fisheye throws things out past the lyrics' half (headlights, smoke, the flash off a gun): only the page's own
+  // edge cuts them off. The left half stands over them (z-[1]).
+  const lyricsSpill = useStore(s => s.desktop.lyrics.look === 'fisheye') && lyricsPresence.mounted
   const radioPresence = usePresence(shownView === 'radio', VIEW_EXIT_MS)
   // Whether a view arriving now is replacing another in an already-open panel
   // (it crossfades in) or arriving with the panel itself (the panel's slide is
@@ -999,7 +1002,7 @@ export default function WrldView(): JSX.Element {
           {/* Desktop layout */}
           {/* Starts below a floating classic top bar (--wrld-top); the
               backdrop, video and visualizer above still run up behind it. */}
-          <div className="hidden md:flex relative z-10 flex-1 overflow-hidden"
+          <div className={`hidden md:flex relative z-10 flex-1 ${lyricsSpill ? '' : 'overflow-hidden'}`}
             style={{ marginTop: 'var(--wrld-top)', height: 'calc(100% - var(--wrld-top))', marginLeft: 'var(--wrld-left)', marginRight: 'var(--wrld-right)', ...hideForViz }}>
 
             {/* Left column - Apple Music style. A true 50/50 split with the
@@ -1308,7 +1311,7 @@ export default function WrldView(): JSX.Element {
                 inside keeps its covers - see below. */}
             {(panelPresence.mounted || queueEverOpened) && (
             <div
-              className={`absolute inset-y-0 right-0 overflow-hidden ${panelPresence.exiting ? 'animate-wrld-panel-out' : 'animate-wrld-panel-in'}`}
+              className={`absolute inset-y-0 right-0 ${lyricsSpill ? '' : 'overflow-hidden'} ${panelPresence.exiting ? 'animate-wrld-panel-out' : 'animate-wrld-panel-in'}`}
               style={{ left: 'max(50%, 320px)', ...(panelPresence.mounted ? null : { display: 'none' }) }}
               data-viz="panel"
             >

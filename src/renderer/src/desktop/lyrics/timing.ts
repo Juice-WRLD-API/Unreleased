@@ -9,7 +9,8 @@ import { wordColors, type ColorSpan } from '../../lib/lyricColors'
 
 /** `color`: from a lyric note's colors (lib/lyricColors.ts); a style draws the word in it. `parts`: on an adlib
  *  from word-timed lyrics, its words with their own times (brackets taken off), so a style can follow them. */
-export interface TimedWord { text: string; start: number; end: number; color?: string; parts?: TimedWord[] }
+/** `quiet`: an adlib of a line no gun goes off in (quietLines). */
+export interface TimedWord { text: string; start: number; end: number; color?: string; parts?: TimedWord[]; quiet?: boolean }
 export interface TimedLine {
   time: number
   text: string
@@ -53,8 +54,11 @@ export function spread(text: string, start: number, until: number | null, colors
   })
 }
 
-/** "(yeah)" and "[uh]" are adlibs: kept apart from the line's own words. With `timed` (the words' times are the
- *  lyrics' own), each adlib keeps its words as `parts`. */
+/** Where a bracket closes at the end of a word, with what may come after it: "(yeah)," is over as much as "(yeah)" is. */
+const CLOSES = /[)\]][)\]\s,.;:!?…"'’”-]*$/
+
+/** "(yeah)" and "[uh]" are adlibs: kept apart from the line's own words. A comma after one goes to the word before it.
+ *  With `timed` (the words' times are the lyrics' own), each adlib keeps its words as `parts`. */
 export function separate(words: TimedWord[], timed = false): { words: TimedWord[]; adlibs: TimedWord[] } {
   const kept: TimedWord[] = [], adlibs: TimedWord[] = []
   let open: TimedWord | null = null
@@ -68,9 +72,11 @@ export function separate(words: TimedWord[], timed = false): { words: TimedWord[
     if (!open) group = []
     group.push(word)
     open = held
-    if (held.text.endsWith(')') || held.text.endsWith(']')) {
-      const inside = held.text.replace(/^[()[\] ]+|[()[\] ]+$/g, '')
-      const parts = group.map((w) => ({ ...w, text: w.text.replace(/^[([]+|[)\]]+$/g, '') })).filter((w) => w.text)
+    if (CLOSES.test(held.text)) {
+      const inside = held.text.replace(CLOSES, '').replace(/^[()[\] ]+/, '')
+      const last = kept[kept.length - 1]
+      if (last && /[)\]],$/.test(held.text) && /[\p{L}\p{N}'’]$/u.test(last.text)) kept[kept.length - 1] = { ...last, text: `${last.text},` }
+      const parts = group.map((w) => ({ ...w, text: w.text.replace(/^[([]+/, '').replace(CLOSES, '') })).filter((w) => w.text)
       if (inside) adlibs.push({ text: inside, start: held.start, end: held.end, ...(held.color ? { color: held.color } : {}), ...(timed && parts.length ? { parts } : {}) })
       open = null
     }

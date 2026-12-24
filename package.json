@@ -15,6 +15,7 @@
     "electron:dev": "concurrently \"npm run dev\" \"wait-on http://localhost:3018 && electron .\"",
     "electron:dev:wayland": "concurrently \"npm run dev\" \"wait-on http://localhost:3018 && electron . --ozone-platform=wayland\"",
     "electron:dev:x11": "concurrently \"npm run dev\" \"wait-on http://localhost:3018 && electron . --ozone-platform=x11\"",
+    "electron:frozen": "vite build --outDir ../../node_modules/.frozen --emptyOutDir && concurrently -k \"vite preview --outDir ../../node_modules/.frozen\" \"wait-on http://localhost:3018 && electron .\"",
     "electron:build": "npm run build && electron-builder",
     "electron:smoke": "electron . --smoke-test",
     "build:vsthost": "node scripts/build-vsthost.mjs",

@@ -72,6 +72,8 @@ type Expected = { name: string; server: LyricsServerAudio | null }
 const JOBS_POLL_MS = 5000
 const DROP_ADLIBS_KEY = 'lyricsGen:dropAdlibs'
 const SYNC_DRAFT_KEY = 'syncedLyrics:draft'
+/** The song the draft's lyrics go with. */
+const SYNC_SONG_KEY = 'syncedLyrics:draftSong'
 /** Whether the dialog fills the window, for Sync and for the other tabs. */
 const SIZE_KEY = 'syncedLyrics:big'
 type BigSizes = { sync: boolean; other: boolean }
@@ -90,6 +92,9 @@ const LANGUAGES = [
 
 const isAudioName = (name: string): boolean => LYRICS_AUDIO_EXTENSIONS.includes(extensionOf(name))
 const canLoad = (t: SourceTrack | null | undefined): t is SourceTrack => !!t?.streamUrl && (!!t.path || isDonorStreamUrl(t.streamUrl))
+/** A song as it's kept with the draft: enough to load it again, and no embedded cover. */
+const keptSong = ({ id, title, artist, path, streamUrl, imageUrl }: SourceTrack): SourceTrack =>
+  ({ id, title, artist, path, streamUrl, imageUrl: imageUrl && !/^(data|blob):/.test(imageUrl) ? imageUrl : undefined })
 const baseName = (path: string): string => path.split(/[\\/]/).pop() || path
 const audioName = (a: AudioChoice): string => (a.file ? a.file.name : baseName(a.server.path))
 
@@ -166,11 +171,23 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
   // ── Sync by hand ──
   // The lyrics being timed, kept on this device until they're cleared, so
   // closing the dialog doesn't lose a half-done sync. The audio is the form's.
+  // The song they go with is kept too, so opening the dialog again picks both
+  // up: the audio they were last changed on, not one only opened beside them.
   const [syncLrc, setSyncLrc] = useState(() => ls.get<string>(SYNC_DRAFT_KEY) ?? '')
+  const [syncSong, setSyncSong] = useState(() => ls.get<SourceTrack>(SYNC_SONG_KEY))
   // Sync opens big, with room for the lines; the forms and job lists don't
   // need it. The header's toggle changes either, and it's remembered.
   const [big, setBig] = useState<BigSizes>(() => ({ sync: true, other: false, ...ls.get<Partial<BigSizes>>(SIZE_KEY) }))
   useEffect(() => { if (syncLrc) ls.set(SYNC_DRAFT_KEY, syncLrc); else ls.remove(SYNC_DRAFT_KEY) }, [syncLrc])
+  const hasDraft = !!syncLrc
+  useEffect(() => { if (hasDraft && syncSong) ls.set(SYNC_SONG_KEY, keptSong(syncSong)); else ls.remove(SYNC_SONG_KEY) }, [hasDraft, syncSong])
+  // Lyrics with no song yet take the first one loaded.
+  useEffect(() => { const t = audio?.track; if (t) setSyncSong((s) => s ?? t) }, [audio])
+  /** `song`: the one these lyrics go with, null for none; left out, it stays as it is. */
+  const changeSync = (lrc: string, song?: SourceTrack | null): void => {
+    setSyncLrc(lrc)
+    if (song !== undefined) setSyncSong(song)
+  }
   const syncLines = useMemo(() => parseSyncedLyrics(syncLrc), [syncLrc])
   const syncSaved = target.sync?.saved ?? ''
   const syncOriginal = useMemo(() => (syncSaved.trim() ? parseSyncedLyrics(syncSaved) : null), [syncSaved])
@@ -239,17 +256,26 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
   audioRef.current = audio
   const syncLrcRef = useRef(syncLrc)
   syncLrcRef.current = syncLrc
+  const syncSongRef = useRef(syncSong)
+  syncSongRef.current = syncSong
   useEffect(() => {
     if (target.tab) setTab(target.tab)
     if (target.sync) {
       const before = syncLrcRef.current
+      const beforeSong = syncSongRef.current
       const next = asSyncLrc(target.sync.text)
-      setSyncLrc(next)
+      changeSync(next, target.track ?? null)
       if (before.trim() && before.trim() !== next) {
-        showAppToast('Opened on the song editor\'s lyrics, in place of the ones that were here', { tone: 'info', action: { label: 'Undo', onClick: () => setSyncLrc(before) } })
+        showAppToast('Opened on the song editor\'s lyrics, in place of the ones that were here', { tone: 'info', action: { label: 'Undo', onClick: () => changeSync(before, beforeSong) } })
       }
     }
-    if (!target.track) return
+    if (!target.track) {
+      // Opened on no song: back to the one the draft was being timed to.
+      const song = syncSongRef.current
+      const onSync = !target.sync && !target.jobId && (target.tab ?? 'sync') === 'sync'
+      if (onSync && syncLrcRef.current && !audioRef.current && canLoad(song)) loadTrack(song)
+      return
+    }
     setSuggested(target.track)
     if ((target.sync || !audioRef.current) && canLoad(target.track)) {
       setOpenJob(null)
@@ -259,7 +285,7 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
 
   useEffect(() => () => { loadAbort.current?.abort(); uploadAbort.current?.abort() }, [])
 
-  const offer = suggested ?? (currentTrack && currentTrack.genre !== 'unsurfaced' ? currentTrack : null)
+  const offer = suggested ?? (hasDraft && canLoad(syncSong) ? syncSong : null) ?? (currentTrack && currentTrack.genre !== 'unsurfaced' ? currentTrack : null)
   const lyricsTrack = audio?.track ?? offer
   const lyricsSongId = lyricsTrack ? (lyricsTrack === target.track && target.songId) || trackIdToSongId(lyricsTrack.id) : null
   const maxSize = options?.max_file_size || LYRICS_MAX_FILE_SIZE
@@ -389,14 +415,16 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
   }
 
   // ── Lyrics for Sync ──
-  const takeSyncText = (t: string): void => setSyncLrc(asSyncLrc(t))
+  /** The song on the audio in use, null for a file of no known song; undefined with no audio, or with the wrong one. */
+  const heardSong = (): SourceTrack | null | undefined => (audio && !wrongAudio ? audio.track : undefined)
+  const takeSyncText = (t: string, song: SourceTrack | null = heardSong() ?? null): void => changeSync(asSyncLrc(t), song)
   const syncFromSong = async (): Promise<void> => {
     if (!lyricsTrack) return
     try {
       const { plain, lrc } = await songLyrics(lyricsTrack)
       // An existing sync is the place to start: fix it rather than redo it.
       const words = looksLikeLrc(lrc) ? lrc : lyricsToTime(plain, lrc)
-      if (words.trim()) takeSyncText(words)
+      if (words.trim()) takeSyncText(words, lyricsTrack)
       else showAppToast(`${lyricsTrack.title} has no lyrics yet. Paste them, or have Whisper write them down under Generate`, { tone: 'info' })
     } catch (e) {
       showAppToast((e as Error).message)
@@ -409,7 +437,7 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
       const text = job.mode === 'plain'
         ? job.result.plain_lyrics ?? ''
         : timingOutput(jobTiming(job).lines, job.mode === 'word_synced' ? 'enhanced_lrc' : 'lrc') ?? ''
-      if (text.trim()) takeSyncText(text)
+      if (text.trim()) takeSyncText(text, jobAudio(job)?.track ?? null)
       else showAppToast('That job has no lyrics in it', { tone: 'info' })
       expectAudioOf(job, false)
     } catch (e) {
@@ -423,11 +451,12 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
   const syncFromFile = (): void => {
     pickLocalFile('.txt,.lrc,text/plain').then((f) => f.text()).then((t) => {
       const before = syncLrc
+      const beforeSong = syncSong
       const next = asSyncLrc(t)
       if (!next.trim()) { showAppToast('That file has no lyrics in it', { tone: 'info' }); return }
-      setSyncLrc(next)
+      changeSync(next, heardSong())
       if (before.trim() && before.trim() !== next.trim()) {
-        showAppToast('Opened the file in place of the lyrics that were there', { tone: 'info', action: { label: 'Undo', onClick: () => setSyncLrc(before) } })
+        showAppToast('Opened the file in place of the lyrics that were there', { tone: 'info', action: { label: 'Undo', onClick: () => changeSync(before, beforeSong) } })
       }
     }, () => {})
   }
@@ -435,10 +464,11 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
   // before can be brought back from the toast.
   const openInSync = (job: LyricsGenJob, lrc: string): void => {
     const before = syncLrc
+    const beforeSong = syncSong
     const next = lrc.trim()
-    setSyncLrc(next)
+    changeSync(next, jobAudio(job)?.track ?? null)
     if (before.trim() && before.trim() !== next) {
-      showAppToast('Opened in Sync, in place of the lyrics that were there', { tone: 'info', action: { label: 'Undo', onClick: () => setSyncLrc(before) } })
+      showAppToast('Opened in Sync, in place of the lyrics that were there', { tone: 'info', action: { label: 'Undo', onClick: () => changeSync(before, beforeSong) } })
     }
     expectAudioOf(job, true)
     setOpenJob(null)
@@ -742,7 +772,7 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
               <LyricsSyncTab
                 lines={syncLines}
                 original={syncOriginal}
-                onLines={setSyncLrc}
+                onLines={(lrc) => changeSync(lrc, lrc ? heardSong() : undefined)}
                 mode={syncMode}
                 onMode={setSyncMode}
                 clock={syncClock}
@@ -752,7 +782,7 @@ function LyricsGenDialog({ target }: { target: LyricsGenTarget }): JSX.Element {
                 jobs={completedJobs.map((j) => ({ value: j.id, label: `${jobTitle(j)} · ${MODE_INFO[j.mode].title} · ${relativeTime(j.created_at)}` }))}
                 onJob={(id) => void syncFromJob(id)}
                 onFile={syncFromFile}
-                onPaste={takeSyncText}
+                onPaste={(t) => takeSyncText(t)}
                 busy={textBusy}
               />
             ) : shownTab === 'jobs' ? (

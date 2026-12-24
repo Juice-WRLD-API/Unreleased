@@ -173,9 +173,11 @@ class ClearDesk extends EventEmitter {
     if (!this.curtains.length && !this.isOn) this.lower()
   }
 
-  /** Whether `win` is on a display the curtains cover: a widget on a display left as it was stays among the apps. */
+  /** Whether `win` is on a display the curtains cover: a widget on a display left as it was stays among the apps. By its
+   *  middle: the clear room round the player may reach onto the display next to its own. */
   over(win) {
-    return this.covered.some((c) => overlaps(c, win.getBounds()))
+    const b = win.getBounds(), middle = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    return this.covered.some((c) => middle.x >= c.x && middle.x < c.x + c.width && middle.y >= c.y && middle.y < c.y + c.height)
   }
 
   lift() {

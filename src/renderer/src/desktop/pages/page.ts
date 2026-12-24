@@ -45,6 +45,8 @@ export interface DesktopState {
   waveform?: { key: string; bars: number[] | null } | null
   /** The app's lyric size and colors, for the lyric styles that follow them. */
   lyricTune?: LyricTune
+  /** In the WRLD tab: the colors of the visualizer behind, for the lyrics to glow in. */
+  sceneGlow?: readonly string[] | null
   /** The app's Reduce effects is on. */
   lightEffects?: boolean
   listsVersion?: number
@@ -128,7 +130,7 @@ export class Live {
   inTab = false
   /** In the WRLD tab, put away until the widgets show again: nothing hears it, so nothing moves. */
   shelved = false
-  meter: Meter = { decibels: -120, punch: 0 }
+  meter: Meter = { decibels: -120, punch: 0, voice: -120 }
   private listeners = new Set<(what: 'state' | 'settings' | 'frost' | 'clear' | 'hidden' | 'shelved', patch?: DesktopState) => void>()
 
   /** Out of sight: the window's hidden, or the frame's put away. */

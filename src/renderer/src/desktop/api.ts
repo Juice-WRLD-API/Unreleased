@@ -9,7 +9,7 @@ export interface DesktopApi {
   setSettings: (settings: DesktopSettings) => void
   setState: (patch: Record<string, unknown>) => void
   /** What the meter hears, for the light and the player's glow. */
-  meter: (value: { decibels: number; punch: number }) => void
+  meter: (value: { decibels: number; punch: number; voice: number }) => void
   /** What the cleared desk draws behind the widgets (desktop/deskViz.ts), whenever that changes. */
   vizLook: (look: DeskVizLook) => void
   /** One frame of what the app plays, analysed for the cleared desk's visualizer (lib/viz/audio's packFrame). */

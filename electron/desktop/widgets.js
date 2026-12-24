@@ -111,9 +111,18 @@ class Widget {
   fit() { return fitAt(this.display().workArea) }
 
   size() {
-    if (this.which === 'player') return playerMetrics(this.style.size ?? 0.45, this.fit())
+    if (this.which === 'player') return this.roomy(playerMetrics(this.style.size ?? 0.45, this.fit()))
     if (this.which === 'playlist') return playlistMetrics(this.style, this.fit())
     return { ...(this.measured || { width: 400, height: 420 }), edge: 24 }
+  }
+
+  /** The player with clear room more round it, for what its lyrics throw out past them: its page keeps to the middle
+   *  (player.css). No more than fits the display, and none where a clear window would take the clicks. */
+  roomy(m) {
+    if (!this.options.seeThrough) return m
+    const area = this.display().workArea
+    const room = Math.max(Math.floor(Math.min(200 * m.s, (area.width - m.width) / 2, (area.height - m.height) / 2)), 0)
+    return { ...m, width: m.width + 2 * room, height: m.height + 2 * room, edge: m.edge + room }
   }
 
   /** Where it stands: centered on its place, kept on the screen - all but its clear margin, which may hang over. */

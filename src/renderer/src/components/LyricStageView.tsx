@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
@@ -14,7 +14,7 @@ import { albumColorsFor, useAlbumColorsState } from '../desktop/artColors'
 import { buildImageUrl } from '../lib/juicewrldApi'
 import { usePlayClock } from '../desktop/playClock'
 import { latestMeter, listenToMeter } from '../desktop/meter'
-import { onStageCue } from '../lib/wrldCues'
+import { onSceneGlow, onStageCue, sceneGlow } from '../lib/wrldCues'
 import { clockTime } from '../desktop/lyrics/scene'
 import { lineStarts, lyricIndexAt, type LineStart } from '../lib/lyricLineMenu'
 import { seekAudio } from './Player'
@@ -75,6 +75,7 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
     return () => window.clearTimeout(t)
   }, [trackId, colorsReady])
   const [scale, setScale] = useState(1)
+  const glow = useSyncExternalStore(onSceneGlow, sceneGlow)
   // In sight: the page shown, and the stage laid out. WRLD keeps its own layout mounted but hidden under the Widgets
   // layout, and its phone layout hidden on a wide window; a stage there waits instead of drawing words no one sees.
   const [seen, setSeen] = useState(false)
@@ -126,9 +127,9 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
       shownSong.current = null
       return
     }
-    stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek, meter: latestMeter, cue: onStageCue })
+    stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek, meter: latestMeter, cue: onStageCue, glow, room: 'open' })
     shownSong.current = song.id
-  }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek])
+  }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek, glow])
 
   // The fisheye kicks with the bass: the meter runs only while it's in sight and the song plays.
   const hears = look === 'fisheye' && seen && !!clock?.running

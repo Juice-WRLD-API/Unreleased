@@ -63,8 +63,13 @@ test('a repeat timed somewhere else altogether is filled in over its old times',
   assert.deepEqual(starts(whole.lines[4]), [32, 32, 32.1])
 })
 
-test('one matching line alone is not a repeat, and an untimed section has nothing to give', () => {
-  assert.equal(sync.stampAndFill(parse(...CHORUS, VERSE, 'All girls', 'Nope'), { line: 3, word: 0 }, 30, 'words').filled, 0)
+test('one matching line alone fills its words, and an untimed section has nothing to give', () => {
+  const one = sync.stampAndFill(parse(...CHORUS, VERSE, 'All girls', 'Nope'), { line: 3, word: 0 }, 30, 'words')
+  assert.equal(one.filled, 1)
+  assert.deepEqual(starts(one.lines[3]), [30, 30.5])
+  assert.deepEqual(starts(one.lines[4]), [null])
+  // In lines mode there is nothing in the line to fill.
+  assert.equal(sync.stampAndFill(parse(...CHORUS, VERSE, 'All girls', 'Nope'), { line: 3, word: null }, 30, 'lines').filled, 0)
   assert.equal(sync.stampAndFill(parse('All girls', 'are the same', VERSE, 'All girls', 'are the same'), { line: 3, word: 0 }, 30, 'words').filled, 0)
 })
 
@@ -149,6 +154,46 @@ test('a repeat of a section timed this session fills over times that were only r
   for (const [line, at] of [[0, 10], [1, 12]]) lm = sync.stampAndFill(lm, { line, word: null }, at, 'lines').lines
   const whole = sync.stampAndFill(lm, { line: 3, word: null }, 30.2, 'lines')
   assert.deepEqual([whole.lines[3].start, whole.lines[4].start], [30.2, 32.2])
+})
+
+/** Stamps words of a line one by one, reading the lines back from the LRC as the tool does. */
+const reread = ls => sync.withCopied(sync.parseSyncedLyrics(sync.serializeSyncedLyrics(ls)), sync.copiedKeys(ls))
+const tap = (ls, line, times) => times.reduce((l, at, word) => reread(sync.stampAndFill(l, { line, word }, at, 'words').lines), ls)
+const HOOK = at => `[0:${at}.00] <0:${at}.00>I'll <0:${at}.40>fuck <0:${at}.90>her <0:${at + 1}.50>(Morning)`
+
+test('a line sung twice in a row fills over read-in times once the first is timed this session', () => {
+  const read = parse(HOOK(46), HOOK(50), '[0:54.00] <0:54.00>Dead <0:54.50>presidents')
+  const at = { line: 1, word: 0 }
+  // Read-in times alone have nothing to say about each other.
+  assert.equal(sync.stampAndFill(read, at, 50.1, 'words').filled, 0)
+  const whole = sync.stampAndFill(tap(read, 0, [46, 46.2, 46.5, 47]), at, 50.1, 'words')
+  assert.equal(whole.filled, 1)
+  assert.equal(whole.to, 1)
+  assert.deepEqual(starts(whole.lines[1]), [50.1, 50.3, 50.6, 51.1])
+  assert.deepEqual(starts(whole.lines[2]), [54, 54.5])
+  // An adlib not timed in the first keeps the time it had in the second.
+  assert.deepEqual(starts(sync.stampAndFill(tap(read, 0, [46, 46.2, 46.5]), at, 50.1, 'words').lines[1]), [50.1, 50.3, 50.6, 51.5])
+  // A word already put right by hand is never filled over.
+  const own = sync.stampAndFill(tap(read, 0, [46, 46.2, 46.5, 47]), { line: 1, word: 2 }, 50.8, 'words').lines
+  assert.deepEqual(starts(sync.stampAndFill(reread(own), at, 50.1, 'words').lines[1]), [50.1, 50.4, 50.8, 51.5])
+})
+
+test('a longer repeat timed somewhere else is still filled in whole', () => {
+  // Only the first line of the first chorus was timed this session; the second chorus is minutes off.
+  const lines = tap(parse(...CHORUS, VERSE, '[3:54.00] <3:54.00>All <3:55.00>girls', '[4:12.00] <4:12.00>are <4:12.10>the <4:12.20>same'), 0, [10, 10.4])
+  const r = sync.stampAndFill(lines, { line: 3, word: 0 }, 30, 'words')
+  assert.equal(r.filled, 2)
+  assert.deepEqual(starts(r.lines[4]), [32, 32.4, 32.9])
+})
+
+test('a pasted line can be filled from in turn', () => {
+  const lines = tap(parse(HOOK(10), VERSE, HOOK(46), HOOK(50)), 0, [10, 10.2, 10.5, 11])
+  const pasted = reread(sync.pasteTiming(lines, 2, lines[0], null).lines)
+  assert.deepEqual(starts(pasted[2]), [46, 46.2, 46.5, 47])
+  const only = pasted.slice(1)
+  const r = sync.stampAndFill(only, { line: 2, word: 0 }, 50.1, 'words')
+  assert.equal(r.filled, 1)
+  assert.deepEqual(starts(r.lines[2]), [50.1, 50.3, 50.6, 51.1])
 })
 
 test('pasting gives a line another one\'s spacing, from its own start or the playhead', () => {

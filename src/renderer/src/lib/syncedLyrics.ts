@@ -26,7 +26,7 @@
 // order, since the players light a line's words one after another.
 //
 // Repeats: a chorus is sung with the same spacing each time, so stamping the
-// start of a section that repeats an earlier, timed one fills in the rest
+// start of a line or section that repeats an earlier, timed one fills in the rest
 // (stampAndFill), and one line's spacing can be pasted on another
 // (pasteTiming). Times that came that way are marked `copied` until stamped
 // or nudged; stamping the start of a copied line moves what was copied after
@@ -499,8 +499,9 @@ export function stampTarget(lines: SyncLine[], t: SyncTarget, time: number): Syn
 
 // ── Repeats ──
 
-/** A section has to repeat at least this many lines to be filled in: one
- *  line alone is often sung another way. */
+/** A section this many lines long is looked for first when there are times to
+ *  fill over. One line alone is enough too, but only from a line timed this
+ *  session: it can be sung another way, and its old times may be right. */
 const REPEAT_LINES = 2
 
 /** Seconds a time can be off from where a repeat puts it and still be taken
@@ -581,8 +582,9 @@ function moveCopied(l: SyncLine, d: number): SyncLine {
  * One that was timed somewhere else altogether (STRAY) fills its section in
  * too, over the lines that are as far off; `to` is then the last line filled.
  * One whose time was only read in, repeating a section timed this session
- * (stamped, nudged or filled), fills over every read-in time up to the
- * first time made this session; `to` is the last line filled there too.
+ * (stamped, nudged, pasted or filled), fills over every read-in time up to
+ * the first time made this session; `to` is the last line filled there too.
+ * One line that repeats on its own is filled the same way, words only.
  */
 export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mode: SyncMode, fill = true): { lines: SyncLine[]; filled: number; to?: number } {
   const l = lines[t.line]
@@ -591,20 +593,21 @@ export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mod
   const out = uncopied(stampTarget(lines, t, time), t)
   const starts = t.word === null || t.word === voiceOf(l)[0]
   if (!starts) return { lines: out, filled: 0 }
-  if (before === null) return fill && !isAdlibLine(l) ? fillRepeat(out, t, mode) : { lines: out, filled: 0 }
+  if (before === null) return fill && !isAdlibLine(l) ? fillRepeat(out, t, mode, 1) : { lines: out, filled: 0 }
 
   const d = cs(time) - before
   const was = t.word === null ? l : l.words?.[t.word]
   const wasCopied = was?.copied
-  // A time that was only read in (a model's guess): the repeat of a section
-  // timed this session replaces the rest of the read-in times too.
-  if (fill && !wasCopied && !was?.hand && !isAdlibLine(l)) {
-    const r = fillRepeat(out, t, mode, false, true)
-    if (r.filled) return r
-  }
-  if (fill && !wasCopied && !isAdlibLine(l) && Math.abs(d) > STRAY) {
-    const r = fillRepeat(out, t, mode, true)
-    if (r.filled) return r
+  if (fill && !wasCopied && !isAdlibLine(l)) {
+    // A time that was only read in (a model's guess): the repeat of a section
+    // timed this session replaces the rest of the read-in times too.
+    const readIn = !was?.hand
+    const r = [
+      readIn && fillRepeat(out, t, mode, REPEAT_LINES, false, true),
+      Math.abs(d) > STRAY && fillRepeat(out, t, mode, REPEAT_LINES, true),
+      readIn && fillRepeat(out, t, mode, 1, false, true),
+    ].find((x) => x && x.filled)
+    if (r) return r
   }
   if (t.word !== null) {
     const rest = moveCopied(l, d)
@@ -627,10 +630,10 @@ export function stampAndFill(lines: SyncLine[], t: SyncTarget, time: number, mod
   return { lines: out, filled: 0 }
 }
 
-/** `replace`: also over times that are nowhere near where the repeat puts
- *  them. `fresh`: only from a section timed this session, over every time
+/** `least`: how many lines have to repeat. `replace`: also over times that
+ *  are nowhere near where the repeat puts them. `fresh`: only from a section timed this session, over every time
  *  that was only read in (one made this session ends the fill). */
-function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, replace = false, fresh = false): { lines: SyncLine[]; filled: number; to?: number } {
+function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, least: number, replace = false, fresh = false): { lines: SyncLine[]; filled: number; to?: number } {
   const none = { lines, filled: 0 }
   const words = mode === 'words'
   const shown = lines.flatMap((l, i) => (wordy(l) && !isAdlibLine(l) ? [i] : []))
@@ -649,7 +652,7 @@ function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, replace = 
 
   // The longest earlier section that reads the same; the first of those.
   let from = -1
-  let count = REPEAT_LINES - 1
+  let count = least - 1
   for (let a = 0; a < here; a++) {
     let n = 0
     while (here + n < shown.length && a + n < here && keys[a + n] === keys[here + n] && timed(shown[a + n])) n++
@@ -660,12 +663,15 @@ function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, replace = 
   const source = lines[shown[from]]
   const by = targetStart(lines, t)! - (words && t.word !== null ? voiceStart(source)! : lineStart(source)!)
   const out = lines.slice()
-  /** Line `i` without the times `fresh` fills over. The stamped word stays. */
-  const unread = (i: number): SyncLine => {
+  /** Line `i` without the times `fresh` fills over from `src`: its own words,
+   *  and adlibs `src` has a time from this session for. The stamped word stays. */
+  const unread = (src: SyncLine, i: number): SyncLine => {
     const l = lines[i]
     if (!fresh || !words || !l.words) return l
     const voice = new Set(voiceOf(l))
-    const drop = l.words.map((w, j) => voice.has(j) && w.start !== null && !ours(w) && !(i === t.line && j === t.word))
+    const pairs = pairWords(src, l, false)
+    const given = (j: number): boolean => { const w = wordsOf(src)[pairs?.[j] ?? -1]; return !!w && w.start !== null && ours(w) }
+    const drop = l.words.map((w, j) => (voice.has(j) || given(j)) && w.start !== null && !ours(w) && !(i === t.line && j === t.word))
     if (!drop.some(Boolean)) return l
     return touch(l, {
       start: i === t.line || ours(l) ? l.start : null,
@@ -673,7 +679,7 @@ function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, replace = 
       words: l.words.map((w, j) => (drop[j] ? { text: w.text, start: null } : w)),
     })
   }
-  const give = (src: SyncLine, i: number, d: number, dst = unread(i)): void => {
+  const give = (src: SyncLine, i: number, d: number, dst = unread(src, i)): void => {
     if (!words) {
       const at = cs(lineStart(src)! + d)
       const from = lineStart(dst)
@@ -754,8 +760,11 @@ export function pasteTiming(lines: SyncLine[], i: number, src: SyncLine, now: nu
   if (b === null && own === null && now === null) return { error: 'start' }
   const d = b !== null ? b - a : own !== null ? own - lineStart(src)! : now! - a
   // Its start stays only when the line has one; the words all come over.
-  const next = put(lines, i, respace(src, dst, pairs, d, true))
-  return { lines: uncopied(next, { line: i, word: null }) }
+  const next = uncopied(put(lines, i, respace(src, dst, pairs, d, true)), { line: i, word: null })
+  // Pasted on purpose, so its start counts as timed this session, like the
+  // `copied` rest: a repeat of this line can be filled in from it.
+  const first = voiceOf(dst)[0]
+  return { lines: put(next, i, { ...next[i], hand: true, words: next[i].words?.map((w, j) => (j === first ? { ...w, hand: true } : w)) ?? null }) }
 }
 
 /** Can a line's spacing be copied? */

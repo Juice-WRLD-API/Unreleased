@@ -64,6 +64,8 @@ function applyMetrics(): void {
   const root = document.documentElement.style
   for (const [name, value] of Object.entries(metricsStyle(m))) root.setProperty(name, value)
   const px = (v: number): string => `${v}px`
+  root.setProperty('--player-width', px(Math.round(900 * m.s)))
+  root.setProperty('--player-height', px(Math.round(m.barTop + 64 * m.s + m.edge)))
   root.setProperty('--carousel-height', px(m.carouselHeight))
   root.setProperty('--bar-width', px(m.barWidth))
   root.setProperty('--tools-top', px(m.toolsTop))
@@ -644,15 +646,16 @@ function showMenu(kind: MenuKind, html: string, at: { x: number; y: number } | H
   menu.classList.toggle('listing', kind !== 'result')
   menu.innerHTML = html
   menu.classList.remove('hidden')
-  const r = menu.getBoundingClientRect()
+  // Kept to the player: the clear room round it may hang off the screen.
+  const r = menu.getBoundingClientRect(), all = $('#player').getBoundingClientRect()
   if (at instanceof HTMLElement) {
     // Above the button, its right edge on the button's; below it if there's no room.
     const b = at.getBoundingClientRect()
-    menu.style.left = `${Math.min(Math.max(b.right - r.width, 8), window.innerWidth - r.width - 8)}px`
-    menu.style.top = `${b.top - r.height - 8 >= 8 ? b.top - r.height - 8 : b.bottom + 8}px`
+    menu.style.left = `${Math.min(Math.max(b.right - r.width, all.left + 8), all.right - r.width - 8)}px`
+    menu.style.top = `${b.top - r.height - 8 >= all.top + 8 ? b.top - r.height - 8 : b.bottom + 8}px`
   } else {
-    menu.style.left = `${Math.min(at.x, window.innerWidth - r.width - 8)}px`
-    menu.style.top = `${Math.min(at.y, window.innerHeight - r.height - 8)}px`
+    menu.style.left = `${Math.min(at.x, all.right - r.width - 8)}px`
+    menu.style.top = `${Math.min(at.y, all.bottom - r.height - 8)}px`
   }
 }
 
@@ -835,6 +838,8 @@ function drawLyrics(open: boolean): void {
   document.documentElement.classList.toggle('reduce-effects', !!live.state.lightEffects)
   stage.show(song, { clock: live.state.clock ?? null, isSeen: !live.unseen, colors: live.state.colors ?? null, face: lyricFontFor(live.settings?.lyrics.fonts, stage.look), scale: m.s, tune: live.state.lyricTune, meter: () => live.meter,
     cue: IN_WRLD ? (cue) => page.command('lyric-cue', cue) : undefined,
+    glow: IN_WRLD ? live.state.sceneGlow : null,
+    room: 'frame',
     seek: live.state.fm ? undefined : seekToLine })
 }
 function seekToLine(seconds: number): void { page.command('seek-to', seconds) }
