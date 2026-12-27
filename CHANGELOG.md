@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.7.10] — 2026-12-27
+
+Changes since 2.7.9:
+
+- **Fix** Synced lyrics: a chorus you timed before closing the dialog still fills in its repeats when you open it again
+
 ## [2.7.9] — 2026-12-27
 
 Changes since 2.7.8:

@@ -161,6 +161,24 @@ const reread = ls => sync.withCopied(sync.parseSyncedLyrics(sync.serializeSynced
 const tap = (ls, line, times) => times.reduce((l, at, word) => reread(sync.stampAndFill(l, { line, word }, at, 'words').lines), ls)
 const HOOK = at => `[0:${at}.00] <0:${at}.00>I'll <0:${at}.40>fuck <0:${at}.90>her <0:${at + 1}.50>(Morning)`
 
+test('a chorus timed before the lyrics were opened again still fills in its repeats', () => {
+  // As a model writes them; the lines timed in the tool are written its way.
+  const model = ['[00:10.10]<00:10.10>All <00:10.70>girls', '[00:12.10]<00:12.10>are <00:12.30>the <00:12.60>same<00:13.00>']
+  const rest = ['[00:20.00]<00:20.00>Verse', '[00:30.10]<00:30.10>All <00:30.90>girls', '[00:32.30]<00:32.30>are <00:32.50>the <00:32.70>same<00:33.20>']
+  const reopen = ls => { const read = sync.parseSyncedLyrics(sync.serializeSyncedLyrics(ls)); return sync.withCopied(read, sync.handTimed(read)) }
+  const chorus = tap(tap(parse(...model, ...rest), 0, [10, 10.5]), 1, [12, 12.4, 12.9])
+  // The verse was only begun, so it isn't taken for done.
+  const begun = reopen(tap(chorus, 2, [20.1]))
+  assert.deepEqual([...sync.copiedKeys(begun)].sort(), ['h0', 'h0.0', 'h0.1', 'h1', 'h1.0', 'h1.1', 'h1.2'])
+  const r = sync.stampAndFill(begun, { line: 3, word: 0 }, 30.2, 'words')
+  assert.equal(r.filled, 2)
+  assert.deepEqual(starts(r.lines[3]), [30.2, 30.7])
+  assert.deepEqual(starts(r.lines[4]), [32.2, 32.6, 33.1])
+  // Lyrics all written one way don't tell which times are whose.
+  assert.equal(sync.handTimed(parse(...model, ...rest)).size, 0)
+  assert.equal(sync.handTimed(parse(...CHORUS, VERSE)).size, 0)
+})
+
 test('a line sung twice in a row fills over read-in times once the first is timed this session', () => {
   const read = parse(HOOK(46), HOOK(50), '[0:54.00] <0:54.00>Dead <0:54.50>presidents')
   const at = { line: 1, word: 0 }

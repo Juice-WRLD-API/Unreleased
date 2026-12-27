@@ -35,6 +35,7 @@ function controls(mode, text) {
     shifted: 0, setShifted: n => { state.shifted = n }, setEditing: () => {}, HISTORY_MAX: 300, GROUP_MS: 1200,
     kept: { current: { lrc: '', keys: new Set() } }, fillOn: true, clip: null, setClip: l => { state.clip = l },
     selectingText: () => false, toasts: [], editText: true, early: 0,
+    saved: {}, ls: { get: k => (k in state.saved ? JSON.parse(state.saved[k]) : null), set: (k, v) => { state.saved[k] = JSON.stringify(v) } },
   }
   state.clock = {
     ready: true, playing: true, rate: 1, now: () => state.time,
@@ -46,6 +47,7 @@ function controls(mode, text) {
   state.setStampFinished = next => { state.stampFinished = next }
   const context = vm.createContext(state)
   vm.runInContext(compile([
+    block('const MARKS_KEY =', '/** The most a tap'),
     block('const setSel =', '  const [lit,'),
     block('const hear =', '  const pick ='),
     block('const change =', '  const stamp ='),
@@ -204,6 +206,13 @@ test('tapping the start of a repeated chorus fills it and carries on after it', 
   assert.equal(state.toasts.length, 1)
   // The marks outlive the LRC the dialog keeps.
   assert.equal(state.kept.current.keys.has('4.1'), true)
+  // Opened again on the same lyrics, the tool still knows which times were made here.
+  const lrc = state.serializeSyncedLyrics(state.lines)
+  const again = state.loadMarks(state.parseSyncedLyrics(lrc), lrc)
+  assert.deepEqual([...again.keys], [...state.copiedKeys(state.lines)])
+  assert.equal(again.keys.has('h0.0'), true)
+  // On any others those marks mean nothing.
+  assert.equal(state.loadMarks(state.parseSyncedLyrics('[0:01.00] Other'), '[0:01.00] Other').keys.size, 0)
   key('z', { ctrlKey: true })
   assert.equal(state.lines[3].words, null)
   assert.equal(state.lines[4].words, null)

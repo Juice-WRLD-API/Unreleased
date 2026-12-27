@@ -10,7 +10,7 @@ import { exactSeekAudio } from '../lib/exactSeekAudio'
 import { useStore } from '../store/useStore'
 import { ADLIB_OPACITY, splitAdLibs } from '../lib/lyrics'
 import {
-  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, copiedKeys, hasSpacing, pasteTiming, stampAndFill, withCopied, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp, lyricsHeldAt,
+  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, copiedKeys, handTimed, hasSpacing, pasteTiming, stampAndFill, withCopied, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp, lyricsHeldAt,
   nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, placeAdlib, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll,
   stepTarget, syncProgress, targetKey, targetStart, wordAt, wordsOf, wordTimes, type SyncLine, type SyncMode, type SyncPass, type SyncTarget,
 } from '../lib/syncedLyrics'
@@ -39,6 +39,15 @@ const MODE_KEY = 'syncedLyrics:mode'
 const STEP_KEY = 'lyricsTimingStep'
 const FILL_KEY = 'lyricsFillRepeats'
 const EARLY_KEY = 'lyricsTapEarly'
+/** Which times of the lyrics last changed here were made here (see `kept`). */
+const MARKS_KEY = 'syncedLyrics:marks'
+interface Marks { lrc: string; keys: Set<string> }
+const saveMarks = (m: Marks): Marks => { ls.set(MARKS_KEY, { lrc: m.lrc, keys: [...m.keys] }); return m }
+/** The marks kept for these lyrics, else what the way they're written tells. */
+function loadMarks(lines: SyncLine[], lrc: string): Marks {
+  const saved = ls.get<{ lrc: string; keys: string[] }>(MARKS_KEY)
+  return { lrc, keys: saved?.lrc === lrc ? new Set(saved.keys) : handTimed(lines) }
+}
 /** The most a tap can be set back, in ms. */
 const EARLY_MAX = 1000
 /** Nudge sizes; Shift makes a nudge five times bigger. */
@@ -226,12 +235,18 @@ export default function SyncedLyricsTool({
   className?: string
 }): JSX.Element {
   const editText = !readOnly
-  // Which times came from a repeat (syncedLyrics.ts, "Repeats"): the parent
-  // keeps the lines as LRC, which can't hold that, so the marks are kept
-  // here and put back while the LRC is the one this tool last sent.
-  const kept = useRef<{ lrc: string; keys: Set<string> }>({ lrc: '', keys: new Set() })
-  const lines = useMemo(() => (kept.current.keys.size && serializeSyncedLyrics(given) === kept.current.lrc
-    ? withCopied(given, kept.current.keys) : given), [given])
+  // Which times came from a repeat or were made by hand (syncedLyrics.ts,
+  // "Repeats"): the parent keeps the lines as LRC, which can't hold that, so
+  // the marks are kept here and put back on the same LRC. They're saved too,
+  // or a chorus timed before the dialog was closed would no longer fill in
+  // its repeats.
+  const kept = useRef<Marks | null>(null)
+  const lines = useMemo(() => {
+    if (readOnly) return given
+    const lrc = serializeSyncedLyrics(given)
+    if (kept.current?.lrc !== lrc) kept.current = loadMarks(given, lrc)
+    return withCopied(given, kept.current.keys)
+  }, [given, readOnly])
   const [fillOn, setFillOn] = useState(() => ls.get<boolean>(FILL_KEY) ?? true)
   // A line whose word spacing Ctrl+V gives another.
   const [clip, setClip] = useState<SyncLine | null>(null)
@@ -410,7 +425,7 @@ export default function SyncedLyricsTool({
     h.at = now
     h.redo = []
     expectedLrc.current = lrc
-    kept.current = { lrc, keys: copiedKeys(next) }
+    kept.current = saveMarks({ lrc, keys: copiedKeys(next) })
     onChange(next)
   }
   const undo = (redo: boolean): void => {
@@ -420,7 +435,7 @@ export default function SyncedLyricsTool({
     ;(redo ? h.undo : h.redo).push({ lines, shifted, sel: rawSel })
     h.group = null
     expectedLrc.current = serializeSyncedLyrics(s.lines)
-    kept.current = { lrc: expectedLrc.current, keys: copiedKeys(s.lines) }
+    kept.current = saveMarks({ lrc: expectedLrc.current, keys: copiedKeys(s.lines) })
     onChange(s.lines)
     setShifted(s.shifted)
     setEditing(null)

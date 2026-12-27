@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.264** · updated 2026-12-27. Bump the version and date whenever you
+**Version 1.265** · updated 2026-12-27. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -1303,8 +1303,10 @@ The dialog's draft (`syncedLyrics:draft`) keeps its song beside it
 (`syncedLyrics:draftSong`), so opening the dialog on no song loads both again.
 Change the lyrics there through `changeSync(lrc, song)`, not the setter: the
 song is the audio they were last *changed* on, so audio only opened beside them
-doesn't take them over. The `hand` / `copied` marks are not kept: after
-reopening, every time counts as read in. `scripts/lyrics-draft-song.test.cjs`
+doesn't take them over. The `hand` / `copied` marks are saved with the LRC
+they belong to (`syncedLyrics:marks`), or a chorus timed before the dialog was closed stops filling in its repeats.
+Lyrics without saved marks get them from how each line is written (`handTimed`): the tool writes a line it changed as
+`[0:21.49] <0:21.49>It's`, Whisper as `[00:21.49]<00:21.49>It's`. So don't normalize the stamps of lines nobody touched. `scripts/lyrics-draft-song.test.cjs`
 runs the real dialog.
 
 Background lines (adlibs sung over a line, `lib/lyricBackground.ts`): a

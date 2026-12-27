@@ -784,6 +784,20 @@ export const withCopied = (lines: SyncLine[], keys: Set<string>): SyncLine[] => 
   return words !== l.words || marked(`${i}`) ? { ...l, words, copied: keys.has(`${i}`), hand: keys.has(`h${i}`) } : l
 }))
 
+/**
+ * The marks (as copiedKeys) of lyrics that come without any. Lines this tool
+ * changed are written its own way, and untouched ones as they were read, so in
+ * lyrics with both the first kind were timed here. None when every line is
+ * written this way: that says nothing (moving everything does it too). The
+ * last such line is left out, as it may be only half done.
+ */
+export function handTimed(lines: SyncLine[]): Set<string> {
+  const timed = lines.flatMap((l, i) => (l.raw !== undefined && wordy(l) && lineStart(l) !== null ? [i] : []))
+  const here = timed.filter((i) => lines[i].raw === writeLine({ ...lines[i], raw: undefined }))
+  if (here.length === timed.length) return new Set()
+  return new Set(here.slice(0, -1).flatMap((i) => [`h${i}`, ...(lines[i].words ?? []).flatMap((w, j) => (w.start !== null ? [`h${i}.${j}`] : []))]))
+}
+
 /** One time in the lyrics: a line's own start, or a word's. */
 interface Slot { line: number; word: number | null }
 
