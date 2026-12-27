@@ -1,21 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronDown, ChevronLeft, Loader2, Music2, Play, Search, Trophy, X } from 'lucide-react'
+import { SkeletonRows } from './Skeletons'
+import { ChevronDown, Loader2, Music2, Play, Search, Trophy, X } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useGrailsStore, type GrailsTab } from '../store/grailsStore'
 import {
   fetchGrails, grailRowSongIds, isGrailGroup,
   type GrailGroupMode, type GrailRow, type GrailSong, type GrailSort,
+  type GrailsPage,
 } from '../lib/grailsApi'
 import { buildImageUrl, CATEGORY_LABELS, getSongById, songToTrack } from '../lib/juicewrldApi'
 import { listEras, loadEraFullNames } from '../lib/eras'
-import { isAbortError } from '../lib/apiClient'
+import { isAbortError, lastThenFresh } from '../lib/apiClient'
 import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import { showAppToast } from '../lib/appToast'
+import { PageHeader } from './PageHeader'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import { FallbackImg } from './ProgressiveCover'
 import ThemedSelect from './ThemedSelect'
 import GrailButton from './GrailButton'
+import { useKept } from '../hooks/useKept'
 
 // Grails (/grails): the unsurfaced songs fans want most, ranked by how many
 // people grail them, plus your own list. Backend docs/29-grails.md.
@@ -162,15 +166,15 @@ function MineRow({ song }: { song: GrailSong }): JSX.Element {
 }
 
 function MostWanted(): JSX.Element {
-  const [sort, setSort] = useState<GrailSort>('top')
-  const [group, setGroup] = useState<GrailGroupMode>('song')
-  const [era, setEra] = useState('')
-  const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
-  const [rows, setRows] = useState<GrailRow[]>([])
-  const [page, setPage] = useState(1)
-  const [pages, setPages] = useState(1)
-  const [count, setCount] = useState(0)
+  const [sort, setSort] = useKept<GrailSort>('grails.sort', 'top')
+  const [group, setGroup] = useKept<GrailGroupMode>('grails.group', 'song')
+  const [era, setEra] = useKept('grails.era', '')
+  const [query, setQuery] = useKept('grails.query', '')
+  const [q, setQ] = useKept('grails.q', '')
+  const [rows, setRows] = useKept<GrailRow[]>('grails.rows', [])
+  const [page, setPage] = useKept('grails.page', 1)
+  const [pages, setPages] = useKept('grails.pages', 1)
+  const [count, setCount] = useKept('grails.count', 0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [eras, setEras] = useState(() => listEras())
@@ -182,20 +186,25 @@ function MostWanted(): JSX.Element {
     return () => clearTimeout(t)
   }, [query])
 
+  // What the rows on hand are for, so coming back to them doesn't load them again.
+  const [loaded, setLoaded] = useKept('grails.loaded', '')
+  const wanted = JSON.stringify([sort, group, era, q])
   const load = (nextPage: number): void => {
     ctrl.current?.abort()
     const c = new AbortController()
     ctrl.current = c
     setLoading(true)
     setError('')
-    fetchGrails({ sort, group, era, q, page: nextPage, pageSize: PAGE_SIZE, signal: c.signal })
-      .then((res) => {
-        if (c.signal.aborted) return
-        setRows((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results]))
-        setPage(res.page)
-        setPages(res.pages)
-        setCount(res.count)
-      })
+    const fetchPage = (signal?: AbortSignal): Promise<GrailsPage> => fetchGrails({ sort, group, era, q, page: nextPage, pageSize: PAGE_SIZE, signal })
+    const show = (res: GrailsPage): void => {
+      if (c.signal.aborted) return
+      setRows((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results]))
+      setPage(res.page)
+      setPages(res.pages)
+      setCount(res.count)
+      setLoaded(wanted)
+    }
+    ;(nextPage === 1 ? lastThenFresh(fetchPage, c.signal, show, !!q) : fetchPage(c.signal).then(show))
       .catch((err) => {
         if (isAbortError(err) || c.signal.aborted) return
         setError(err instanceof Error ? err.message : String(err))
@@ -204,10 +213,11 @@ function MostWanted(): JSX.Element {
   }
 
   useEffect(() => {
+    if (loaded === wanted) { setLoading(false); return }
     load(1)
-    return () => ctrl.current?.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort, group, era, q])
+  useEffect(() => () => ctrl.current?.abort(), [])
 
   const eraOptions = useMemo(
     () => [{ value: '', label: 'All eras' }, ...eras.map((e) => ({ value: e.name, label: e.name }))],
@@ -256,9 +266,7 @@ function MostWanted(): JSX.Element {
           <button onClick={() => load(1)} className={glassPillButton(false)}>Try again</button>
         </div>
       ) : loading && rows.length === 0 ? (
-        <div className="flex items-center gap-2 text-text-muted h-40 justify-center">
-          <Loader2 size={18} className="animate-spin" /><span className="text-sm">Loading…</span>
-        </div>
+        <SkeletonRows count={9} height={62} className="space-y-1.5" />
       ) : rows.length === 0 ? (
         <p className="text-text-muted text-sm py-10 text-center">No unsurfaced songs match.</p>
       ) : (
@@ -289,9 +297,7 @@ function Yours(): JSX.Element {
 
   if (!loaded && loading) {
     return (
-      <div className="flex items-center gap-2 text-text-muted h-40 justify-center">
-        <Loader2 size={18} className="animate-spin" /><span className="text-sm">Loading…</span>
-      </div>
+      <SkeletonRows count={5} height={62} className="space-y-1.5" />
     )
   }
   if (mine.length === 0) {
@@ -320,10 +326,9 @@ function Yours(): JSX.Element {
 }
 
 export default function GrailsView(): JSX.Element {
-  const { setActiveView, previousView, appMenuPosition } = useStorePick('setActiveView', 'previousView', 'appMenuPosition')
+  const { goBack, appMenuPosition } = useStorePick('goBack', 'appMenuPosition')
   const tab = useGrailsStore((s) => s.tab)
   const setTab = useGrailsStore((s) => s.setTab)
-  const backView = previousView && previousView !== 'grails' ? previousView : 'home'
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pb-player">
@@ -331,19 +336,13 @@ export default function GrailsView(): JSX.Element {
         className="w-full max-w-3xl mx-auto px-4 md:px-6 pb-12"
         style={{ paddingTop: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 24 }}
       >
-        <div className="flex items-center gap-3 mb-1">
-          <button
-            onClick={() => setActiveView(backView)}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <Trophy size={20} className="text-amber-300 shrink-0" />
-          <h1 className="text-text-primary text-xl font-bold">Grails</h1>
-        </div>
-        <p className="text-text-muted text-sm mb-4">The unsurfaced songs fans want most. Grail the ones you're waiting on.</p>
+        <PageHeader
+          view="grails"
+          title="Grails"
+          iconClass="text-amber-300"
+          subtitle="The unsurfaced songs fans want most. Grail the ones you're waiting on."
+          onBack={() => goBack()}
+        />
         <GlassSegmented<GrailsTab>
           className="mb-4"
           ariaLabel="Grails"

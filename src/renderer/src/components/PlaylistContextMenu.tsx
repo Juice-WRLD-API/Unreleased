@@ -20,6 +20,8 @@ import { PlaylistCollaboratorsModal } from './PlaylistCollaborators'
 import { showAppToast } from '../lib/appToast'
 import { isServerFileTrack, playlistItemsToTracks, playlistSongIds } from '../lib/playlistItems'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
+import { askFirst } from '../lib/askFirst'
+import { sureToDelete, sureToLeave } from '../lib/deletePlaylists'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const SharePlaylistModal = lazyOverlay(() => import('./chat/SharePlaylistModal'))
@@ -138,7 +140,7 @@ export default function PlaylistContextMenu({ state, onClose }: {
   const copyShare = async (): Promise<void> => {
     if (!playlist.is_public && playlist.can_be_public === false) { showAppToast(PRIVATE_PLAYLIST_REASON); return }
     if (!playlist.is_public) {
-      if (!window.confirm('This playlist is private. Copying a share link will make it public so anyone with the link can open it. Continue?')) return
+      if (!(await askFirst({ title: 'Make this playlist public?', text: 'It’s private now. Copying a share link makes it public, so anyone with the link can open it.', action: 'Make public' }))) return
     }
     try {
       if (!playlist.is_public) {
@@ -155,7 +157,7 @@ export default function PlaylistContextMenu({ state, onClose }: {
   const shareToChat = async (): Promise<void> => {
     if (!playlist.is_public && playlist.can_be_public === false) { showAppToast(PRIVATE_PLAYLIST_REASON); return }
     if (!playlist.is_public) {
-      if (!window.confirm('This playlist is private. Sharing it to chat will make it public so recipients can open it. Continue?')) return
+      if (!(await askFirst({ title: 'Make this playlist public?', text: 'It’s private now. Sharing it to chat makes it public, so the people you send it to can open it.', action: 'Make public' }))) return
       try {
         await userApi.updatePlaylist(playlist.id, { is_public: true })
         setPlaylist(p => ({ ...p, is_public: true }))
@@ -185,12 +187,13 @@ export default function PlaylistContextMenu({ state, onClose }: {
   }
 
   const del = async (): Promise<void> => {
+    if (!(await sureToDelete(playlist.name, playlist.track_count))) return
     await userApi.deletePlaylist(playlist.id)
     await refreshPlaylists()
   }
 
   const leave = async (): Promise<void> => {
-    if (!account) return
+    if (!account || !(await sureToLeave(playlist.name))) return
     await userApi.leavePlaylist(playlist.id, account.id)
     await refreshPlaylists()
   }

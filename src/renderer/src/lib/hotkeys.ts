@@ -58,6 +58,7 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   { id: 'smooth-playback',  label: 'Toggle smooth playback',    category: 'Playback', defaultBinding: '' },
   { id: 'prefer-og',        label: 'Toggle prefer OG version',  category: 'Playback', defaultBinding: '' },
   { id: 'sleep-timer',      label: 'Start / stop sleep timer',  category: 'Playback', defaultBinding: '' },
+  { id: 'stop-after-song',  label: 'Stop after this song',      category: 'Playback', defaultBinding: '' },
   { id: 'seek-0',           label: 'Seek to 0%',                category: 'Playback', defaultBinding: '0' },
   { id: 'seek-10',          label: 'Seek to 10%',               category: 'Playback', defaultBinding: '1' },
   { id: 'seek-20',          label: 'Seek to 20%',               category: 'Playback', defaultBinding: '2' },
@@ -75,6 +76,8 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   { id: 'mute',             label: 'Mute / unmute',             category: 'Volume', defaultBinding: 'M' },
 
   // ── Navigation ────────────────────────────────────────────────────────────
+  { id: 'nav-back',         label: 'Back',                      category: 'Navigation', defaultBinding: 'Alt+ArrowLeft' },
+  { id: 'nav-forward',      label: 'Forward',                   category: 'Navigation', defaultBinding: 'Alt+ArrowRight' },
   { id: 'view-tracker',     label: 'Go to Discography',         category: 'Navigation', defaultBinding: 'Alt+1' },
   { id: 'view-playlists',   label: 'Go to Playlists',           category: 'Navigation', defaultBinding: 'Alt+2' },
   { id: 'view-library',     label: 'Go to Library',             category: 'Navigation', defaultBinding: 'Alt+3', electronOnly: true },
@@ -84,6 +87,9 @@ export const HOTKEY_ACTIONS: readonly HotkeyAction[] = [
   { id: 'open-diagnostics', label: 'Open diagnostics',          category: 'Navigation', defaultBinding: '' },
   { id: 'toggle-queue',     label: 'Toggle queue panel',        category: 'Navigation', defaultBinding: 'Q' },
   { id: 'focus-search',     label: 'Focus search box',          category: 'Navigation', defaultBinding: 'Ctrl+F' },
+  { id: 'quick-open',       label: 'Quick open',                category: 'Navigation', defaultBinding: 'Ctrl+K' },
+  // Shift+/ is "?" on a US layout.
+  { id: 'shortcuts',        label: 'Show keyboard shortcuts',   category: 'Navigation', defaultBinding: 'Shift+/' },
 
   // ── App / windows ─────────────────────────────────────────────────────────
   { id: 'mini-player',          label: 'Open mini player',            category: 'App', defaultBinding: 'Ctrl+M', electronOnly: true },

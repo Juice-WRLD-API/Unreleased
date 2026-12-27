@@ -11,7 +11,11 @@ import { installDebugRecorder } from './lib/debugRecorder'
 import { initDebugRecorderSync } from './components/DebugRecorder'
 import { installHoverScrollTruncated } from './lib/hoverScrollTruncated'
 import { installImageFade } from './lib/imageFade'
+import { installBrokenImages } from './lib/brokenImages'
 import { installSmoothWheel } from './lib/smoothWheel'
+import { installVolumeWheel } from './lib/volumeWheel'
+import { installRowKeys } from './lib/rowKeys'
+import { installTabbing } from './lib/tabbing'
 import { installReduceEffects } from './lib/reduceEffects'
 
 installDebugRecorder()
@@ -20,7 +24,11 @@ installGlobalErrorLogging()
 installTranslateDomGuard()
 installHoverScrollTruncated()
 installImageFade()
+installBrokenImages()
 installSmoothWheel()
+installVolumeWheel()
+installRowKeys()
+installTabbing()
 
 // Pop-out windows boot this same bundle with ?float=<view> (see main.js
 // createFloatWindow) and mount a single view instead of the full app. Every

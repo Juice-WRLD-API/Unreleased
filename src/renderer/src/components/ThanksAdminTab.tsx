@@ -9,6 +9,7 @@ import { showAppToast } from '../lib/appToast'
 import { relativeTime } from './adminShared'
 import ThemedSelect from './ThemedSelect'
 import { ADMIN_AREA, ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, PaneField, QueuePage } from './adminQueue'
+import { askFirst } from '../lib/askFirst'
 
 // Admin tab for the Thank you page. Saving replaces the whole page on the
 // server; every player picks it up the next time the page opens. Reset deletes
@@ -79,7 +80,7 @@ export default function ThanksAdminTab(): JSX.Element {
   }
 
   const reset = async (): Promise<void> => {
-    if (!window.confirm('Remove the saved page? Players go back to the built-in Thank you page.')) return
+    if (!(await askFirst({ title: 'Remove the saved page?', text: 'Players go back to the built-in Thank you page.', action: 'Remove', danger: true }))) return
     setBusy('reset')
     try {
       load(await resetThanksPage())

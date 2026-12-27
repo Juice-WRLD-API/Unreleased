@@ -1,3 +1,4 @@
+import SelectionBar, { SELECT_BTN, SELECT_BTN_DANGER, SELECT_BTN_MAIN, SELECT_LINK, SelectionBarRoom } from './SelectionBar'
 import { MotionOverlay } from './MotionOverlay'
 import { PopLayer } from './PopLayer'
 import { useContentMotion } from '../hooks/useContentMotion'
@@ -63,6 +64,9 @@ import { showAppToast } from '../lib/appToast'
 import { lazyOverlay } from '../lib/lazyView'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP } from './glassControls'
+import { usePageBack } from '../hooks/usePageBack'
+import type { Place } from '../lib/navHistory'
+import { swapScroll } from '../lib/pageScroll'
 
 // lucide's `fill` is a prop, not a class, so the filled heart needs to be a
 // component of its own to fit a menu item's `icon` slot.
@@ -329,6 +333,8 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
         return result.error
       }
       if (!opts.back && localPath && result.path !== localPath) setLocalHistory((h) => [...h.slice(-49), localPath])
+      const place = (path: string): Place => ({ view: embedded ? 'api-tracker' : 'api-files', id: `local:${path}` })
+      if (localPath) swapScroll(place(localPath), place(result.path), !!opts.back)
       setLocalPath(result.path)
       setLocalEntries(result.entries)
       setLocalError(null)
@@ -352,6 +358,12 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
       browseLocal(localParent(localPath))
     }
   }
+
+  usePageBack(embedded ? 'api-tracker' : 'api-files', () => {
+    if (localMode) goBackLocal()
+    else if (isSearching) { setSearch(''); setDebouncedSearch('') }
+    else goBack()
+  }, localMode ? localHistory.length > 0 : isSearching || history.length > 0)
 
   const openLocalFile = async (filePath: string): Promise<void> => {
     const el = (window as any).electron
@@ -916,7 +928,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
 
   return (
     <>
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Header */}
         {/* Inside the Tracker, the Tracker's own title and tabs sit above. */}
         {/* A top nav pill floats over the page: start below its bottom edge. */}
@@ -924,15 +936,15 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
           className={`px-5 pb-3 shrink-0 ${embedded ? '' : isElectron ? 'pt-9' : 'pt-5'}`}
           style={embedded ? undefined : { paddingTop: `max(${isElectron ? '2.25rem' : '1.25rem'}, calc(var(--nav-pill-top, 0px) + 0.75rem))` }}
         >
-          <div className="flex items-center justify-between mb-3 gap-4">
+          <div className="flex flex-wrap items-center justify-between mb-3 gap-x-4 gap-y-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               {!embedded && <HardDrive size={18} className="text-text-muted shrink-0" />}
-              {!embedded && <h1 className="text-text-primary text-xl font-bold shrink-0">API Files</h1>}
+              {!embedded && <h1 className="text-text-primary text-xl font-bold shrink-0">Files</h1>}
               {channelDescription && !localMode && (
                 <p className="text-text-muted text-sm truncate">{channelDescription}</p>
               )}
             </div>
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
               {/* Comps are API sources; local files don't belong to one. */}
               {channels.length > 0 && !localMode && (
                 <GlassSegmented
@@ -942,34 +954,6 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                   options={channels.map((ch) => ({ value: ch.slug, label: ch.name, title: ch.description || ch.name }))}
                 />
               )}
-              {/* Sort - clicking the chosen field again flips the direction. */}
-              <GlassSegmented
-                ariaLabel="Sort by"
-                value={sortBy}
-                onChange={toggleSort}
-                options={(['name', 'type', 'size'] as SortBy[]).map((by) => ({
-                  value: by,
-                  title: `Sort by ${by}`,
-                  label: <><span className="capitalize">{by}</span><SortIcon by={by} /></>,
-                }))}
-              />
-              {/* Type filter */}
-              <GlassSegmented
-                ariaLabel="File type"
-                value={typeFilter}
-                onChange={setTypeFilter}
-                options={MEDIA_FILTERS.map(({ key, label, icon: Icon }) => ({ value: key, icon: <Icon size={14} />, title: `Show ${label.toLowerCase()}` }))}
-              />
-              {/* View toggle */}
-              <GlassSegmented
-                ariaLabel="Layout"
-                value={viewMode}
-                onChange={setViewMode}
-                options={[
-                  { value: 'list', icon: <LayoutList size={15} />, title: 'List view' },
-                  { value: 'grid', icon: <LayoutGrid size={15} />, title: 'Grid view' },
-                ]}
-              />
               {/* API / Local (Electron only) / My files (donors) */}
               {(isElectron || onMine) && (
                 <GlassSegmented
@@ -990,8 +974,9 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
               fileSearch.ts syntax (any-order words, filters, typo fallback),
               or with the folder toggle on, just the current folder and its
               subfolders. */}
+          <div className="flex flex-wrap items-center gap-2 mb-2">
           {!localMode && (
-            <div className={`${GLASS_SEARCH_WRAP} mb-2`}>
+            <div className={`${GLASS_SEARCH_WRAP} flex-1 min-w-[12rem]`}>
               <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
               <input
                 type="text"
@@ -1028,6 +1013,35 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
               </div>
             </div>
           )}
+            {/* Sort - clicking the chosen field again flips the direction. */}
+            <GlassSegmented
+              ariaLabel="Sort by"
+              value={sortBy}
+              onChange={toggleSort}
+              options={(['name', 'type', 'size'] as SortBy[]).map((by) => ({
+                value: by,
+                title: `Sort by ${by}`,
+                label: <><span className="capitalize">{by}</span><SortIcon by={by} /></>,
+              }))}
+            />
+            {/* Type filter */}
+            <GlassSegmented
+              ariaLabel="File type"
+              value={typeFilter}
+              onChange={setTypeFilter}
+              options={MEDIA_FILTERS.map(({ key, label, icon: Icon }) => ({ value: key, icon: <Icon size={14} />, title: `Show ${label.toLowerCase()}` }))}
+            />
+            {/* View toggle */}
+            <GlassSegmented
+              ariaLabel="Layout"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'list', icon: <LayoutList size={15} />, title: 'List view' },
+                { value: 'grid', icon: <LayoutGrid size={15} />, title: 'Grid view' },
+              ]}
+            />
+          </div>
 
           {/* Nav bar — API mode */}
           {!localMode && (
@@ -1517,23 +1531,21 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
               {visibleGhosts.map((g) => <PendingGhostItem key={`ghost:${g.path}`} ghost={g} variant="tile" />)}
             </div>
           )}
+          {selectMode && <SelectionBarRoom />}
         </div>
 
         {/* Selection action bar */}
         {selectMode && (
-          <div className="shrink-0 border-t border-[var(--border)] bg-surface px-4 py-2.5 flex items-center gap-2">
-            <span className="text-sm text-text-primary font-medium flex-1">
-              {selectedPaths.size} {selectedPaths.size === 1 ? 'item' : 'items'} selected
-            </span>
+          <SelectionBar onExit={exitSelectMode} label={<>{selectedPaths.size} {selectedPaths.size === 1 ? 'item' : 'items'} selected</>}>
             <button
               onClick={selectAllEntries}
-              className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors"
+              className={SELECT_LINK}
             >
               Select all
             </button>
             <button
               onClick={clearSelection}
-              className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors"
+              className={SELECT_LINK}
             >
               Clear
             </button>
@@ -1542,21 +1554,21 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                 <button
                   onClick={playSelectedLocal}
                   disabled={selectedLocalAudio().length === 0}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-text-secondary hover:text-text-primary hover:border-accent/40 disabled:opacity-50 transition-colors"
+                  className={SELECT_BTN}
                 >
                   <Play size={13} /> Play
                 </button>
                 <button
                   onClick={() => copyTextToClipboard(filteredEntries.filter((e) => selectedPaths.has(e.path)).map((e) => e.path).join('\n'), 'paths')}
                   disabled={selectedPaths.size === 0}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-text-secondary hover:text-text-primary hover:border-accent/40 disabled:opacity-50 transition-colors"
+                  className={SELECT_BTN}
                 >
                   <Clipboard size={13} /> Copy paths
                 </button>
                 <button
                   onClick={() => void deleteLocal([...selectedPaths.keys()])}
                   disabled={selectedPaths.size === 0}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-red-400/40 text-red-400 hover:bg-red-400/10 disabled:opacity-50 transition-colors"
+                  className={SELECT_BTN_DANGER}
                 >
                   <Trash2 size={13} /> Delete
                 </button>
@@ -1568,7 +1580,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
               <button
                 onClick={() => openBulkFileEditor(selectedAudioFiles(), activeChannel)}
                 disabled={selectedAudioFiles().length === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-text-secondary hover:text-text-primary hover:border-accent/40 disabled:opacity-50 transition-colors"
+                className={SELECT_BTN}
               >
                 <Tags size={13} /> Edit tags
               </button>
@@ -1588,7 +1600,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                   setActiveView('contributor')
                 }}
                 disabled={selectedPaths.size === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-text-secondary hover:text-text-primary hover:border-accent/40 disabled:opacity-50 transition-colors"
+                className={SELECT_BTN}
               >
                 <Trash2 size={13} /> Propose deletion
               </button>
@@ -1596,7 +1608,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
             {!localMode && <button
               onClick={downloadZip}
               disabled={selectedPaths.size === 0 || zipStatus === 'starting' || zipStatus === 'zipping'}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-accent text-white rounded-lg text-xs font-medium disabled:opacity-50 transition-opacity hover:opacity-90"
+              className={SELECT_BTN_MAIN}
             >
               {zipStatus === 'starting' || zipStatus === 'zipping' ? (
                 <><Loader2 size={13} className="animate-spin" /> {zipStatus === 'starting' ? 'Starting…' : zipProgress ? `Zipping ${zipProgress.done}/${zipProgress.total}…` : 'Zipping…'}</>
@@ -1608,19 +1620,12 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
                 <><PackageOpen size={13} /> Download ZIP</>
               )}
             </button>}
-            <button
-              onClick={exitSelectMode}
-              className="p-1.5 rounded-lg hover:bg-surface-overlay transition-colors"
-              title="Exit selection"
-            >
-              <X size={15} className="text-text-muted" />
-            </button>
-          </div>
+          </SelectionBar>
         )}
       </div>
 
       {copiedPath && (
-        <PopLayer className="fixed bottom-5 above-player left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary animate-menu-pop">
+        <PopLayer className="fixed above-dock left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop">
           <Check size={13} className="text-accent" /> {copiedKind === 'paths' ? 'Paths copied' : copiedKind === 'path' ? 'Path copied' : 'Link copied'}
         </PopLayer>
       )}
@@ -1629,7 +1634,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
           shows zip status while selectMode is active, so this only covers
           the single-folder "Download folder" context-menu action. */}
       {!selectMode && zipStatus !== 'idle' && (
-        <PopLayer className="fixed bottom-5 above-player right-5 z-50 flex items-center gap-2 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary animate-menu-pop">
+        <PopLayer className="fixed above-player right-5 z-50 flex items-center gap-2 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop">
           {zipStatus === 'starting' || zipStatus === 'zipping' ? (
             <><Loader2 size={13} className="animate-spin text-accent" /> {zipStatus === 'starting' ? 'Starting ZIP…' : zipProgress ? `Zipping folder ${zipProgress.done}/${zipProgress.total}…` : 'Zipping folder…'}</>
           ) : zipStatus === 'done' ? (
@@ -1641,7 +1646,7 @@ export default function ApiFilesBrowser({ embedded = false, startLocal = false, 
       )}
 
       {boostToast && (
-        <PopLayer className="fixed bottom-5 above-player left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary animate-menu-pop">
+        <PopLayer className="fixed above-dock left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop">
           <Heart size={13} className="text-pink-400" fill="currentColor" /> Priority routing active
         </PopLayer>
       )}

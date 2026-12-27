@@ -131,7 +131,7 @@ export function SongTile({ song, state, reveal, onPick, disabled, clip, compact 
           {[song.era, CATEGORY[song.category] ?? song.category].filter(Boolean).join(' · ')}
         </div>
         {reveal != null && (
-          <div className={`mt-2 text-base font-bold tabular-nums ${state === 'right' || state === 'answer' ? 'text-emerald-500' : 'text-text-primary'}`}>
+          <div className={`mt-2 text-base font-bold tabular-nums ${state === 'right' || state === 'answer' ? 'text-emerald-400' : 'text-text-primary'}`}>
             {reveal}
           </div>
         )}

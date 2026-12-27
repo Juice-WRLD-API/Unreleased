@@ -13,6 +13,23 @@ let host = null
 let hostReady = null
 let count = 0
 const asked = new Map() // window name -> { options, made, cancelled }
+/** @type {(() => void) | null} */
+let lost = null
+
+/** What to do once the shared process has ended and taken its windows' pages with it. */
+function whenLost(fn) { lost = fn }
+
+/** Says yes to at most `limit` goes within `ms`, so a page that crashes as it opens isn't opened for ever. */
+function fewTimes(limit, ms, now = Date.now) {
+  /** @type {number[]} */
+  let at = []
+  return () => {
+    at = at.filter((t) => now() - t < ms)
+    if (at.length >= limit) return false
+    at.push(now())
+    return true
+  }
+}
 
 function startHost(url, preload) {
   host = new BrowserWindow({ ...TOOL, show: false, title: 'Unreleased', webPreferences: { preload, contextIsolation: true, backgroundThrottling: false } })
@@ -28,7 +45,9 @@ function startHost(url, preload) {
   })
   host.webContents.on('render-process-gone', (_e, details) => {
     console.error('[desktop] the widgets\' shared process ended:', details.reason)
-    host = null
+    closeHost()
+    asked.clear()
+    lost?.()
   })
   hostReady = host.loadURL(url).catch((error) => console.error('[desktop] host:', error.message))
 }
@@ -50,4 +69,4 @@ function closeHost() {
   host = null
 }
 
-module.exports = { TOOL, openShared, closeHost }
+module.exports = { TOOL, openShared, closeHost, whenLost, fewTimes }

@@ -9,6 +9,7 @@ import { formatListeningTime, type RankedEntry } from '../lib/listeningStats'
 import { statsSongToTrack } from '../lib/statsCatalog'
 import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import { clickable } from '../lib/a11y'
+import { startTrackDrag } from '../lib/trackDrag'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 import { relativeTime, shortDate } from './adminShared'
@@ -114,7 +115,7 @@ export default function StatsView(): JSX.Element {
           <GlassSegmented<DnaPeriod> ariaLabel="Period" value={period} onChange={pickPeriod} options={DNA_PERIODS} />
           {!nothingEverPlayed && !(loading && dna.plays === 0) && (
             <p className="text-text-muted text-xs tabular-nums">
-              {dnaPeriodLabel(period)} · <b className="text-text-primary font-medium">{dna.plays.toLocaleString()}</b> plays · <b className="text-text-primary font-medium">{dna.songs.toLocaleString()}</b> songs · <b className="text-text-primary font-medium">{formatListeningTime(dna.seconds)}</b>
+              {dnaPeriodLabel(period)} · <b className="text-text-primary font-medium">{dna.plays.toLocaleString()}</b> {dna.plays === 1 ? 'play' : 'plays'} · <b className="text-text-primary font-medium">{dna.songs.toLocaleString()}</b> {dna.songs === 1 ? 'song' : 'songs'} · <b className="text-text-primary font-medium">{formatListeningTime(dna.seconds)}</b>
               {dna.partialSince && <> · {period === 'all' ? 'habits' : 'counted'} since {shortDate(new Date(dna.partialSince).toISOString())}, when this device started logging plays</>}
             </p>
           )}
@@ -171,6 +172,7 @@ export default function StatsView(): JSX.Element {
                             key={songId}
                             className="group flex items-center gap-3 px-1.5 py-1.5 rounded-lg hover:bg-[var(--fill)] transition-colors"
                             onContextMenu={(e) => { e.preventDefault(); setCtxMenu({ track, songId, x: e.clientX, y: e.clientY }) }}
+                            draggable data-track-drag onDragStart={(e) => startTrackDrag(e, track)}
                           >
                             <span className="w-6 text-center text-xs font-semibold text-text-muted tabular-nums shrink-0">{i + 1}</span>
                             <button onClick={() => playTrack(track, topTracks)} className="relative shrink-0" aria-label={`Play ${track.title}`}>
@@ -238,6 +240,7 @@ export default function StatsView(): JSX.Element {
                           key={`${event.song}-${event.played_at}-${index}`}
                           className="group flex items-center gap-3 px-1.5 py-1.5 rounded-lg hover:bg-[var(--fill)] transition-colors"
                           onContextMenu={(e) => { if (track) { e.preventDefault(); setCtxMenu({ track, songId: event.song, x: e.clientX, y: e.clientY }) } }}
+                          draggable={!!track} data-track-drag onDragStart={(e) => { if (track) startTrackDrag(e, track) }}
                         >
                           {track ? (
                             <button onClick={() => playTrack(track)} className="relative shrink-0" aria-label={`Play ${title}`}>

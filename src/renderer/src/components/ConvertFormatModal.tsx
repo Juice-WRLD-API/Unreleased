@@ -26,7 +26,7 @@ interface FormatOption {
 
 const FORMATS: FormatOption[] = [
   { id: 'mp3',  label: 'MP3',  blurb: 'Universal, small files',        lossy: true },
-  { id: 'm4a',  label: 'M4A',  blurb: 'AAC — efficient, Apple-native', lossy: true },
+  { id: 'm4a',  label: 'M4A',  blurb: 'AAC, small files, made for Apple devices', lossy: true },
   { id: 'alac', label: 'ALAC', blurb: 'Apple Lossless',                 lossy: false },
   { id: 'opus', label: 'Opus', blurb: 'Best quality per KB',           lossy: true },
   { id: 'ogg',  label: 'OGG',  blurb: 'Vorbis, open format',           lossy: true },
@@ -190,6 +190,7 @@ export default function ConvertFormatModal({ floating = false }: { floating?: bo
           <div className="flex items-center gap-1" style={floating ? ({ WebkitAppRegion: 'no-drag' } as CSSProperties) : undefined}>
             {!floating && canLock && <LockToggle locked={locked} onClick={toggleLock} />}
             <button
+              aria-label="Close"
               onClick={close}
               disabled={busy}
               className="text-text-muted hover:text-text-primary transition-colors disabled:opacity-40"
@@ -329,7 +330,7 @@ export default function ConvertFormatModal({ floating = false }: { floating?: bo
                   </div>
                 ) : (
                   <p className="text-[11px] text-text-muted opacity-75">
-                    {selected.label} is lossless — the full audio quality is preserved.
+                    {selected.label} is lossless: the full audio quality is preserved.
                   </p>
                 )}
 
@@ -386,7 +387,7 @@ export default function ConvertFormatModal({ floating = false }: { floating?: bo
                   {busy ? 'Converting…' : `Convert to ${selected.label}`}
                 </button>
                 <p className="text-[10px] text-text-muted opacity-60 text-center">
-                  Saves a new file next to the original — the source is kept.
+                  Saves a new file next to the original, which is kept.
                 </p>
               </>
             )}

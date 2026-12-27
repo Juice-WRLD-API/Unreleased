@@ -293,12 +293,12 @@ const EVENT_META: Record<CdnNodeEventType, { label: string; Icon: typeof Shield;
   revoked:          { label: 'Revoked',          Icon: ShieldOff,   tone: 'red' },
   enabled:          { label: 'Enabled',          Icon: Check,       tone: 'green' },
   disabled:         { label: 'Disabled',         Icon: Ban,         tone: 'red' },
-  trust_reset:      { label: 'Trust Reset',      Icon: Shield,      tone: 'green' },
-  violation:        { label: 'Hash Violation',   Icon: ShieldAlert, tone: 'red' },
+  trust_reset:      { label: 'Trust reset',      Icon: Shield,      tone: 'green' },
+  violation:        { label: 'Hash violation',   Icon: ShieldAlert, tone: 'red' },
   auto_disabled:    { label: 'Auto-Disabled',    Icon: ShieldOff,   tone: 'red' },
   deleted:          { label: 'Deleted',          Icon: Trash2,      tone: 'red' },
   restored:         { label: 'Restored',         Icon: Undo2,       tone: 'green' },
-  settings_changed: { label: 'Settings Changed', Icon: Wrench,      tone: 'neutral' },
+  settings_changed: { label: 'Settings changed', Icon: Wrench,      tone: 'neutral' },
 }
 
 const TONE_CLASSES = {
@@ -362,7 +362,7 @@ function EventRow({ event }: { event: CdnNodeEvent }): JSX.Element {
         <div className="flex items-center gap-2">
           <span className="text-xs font-semibold text-text-primary">{meta.label}</span>
           {hasDetail && (
-            <button onClick={() => setOpen(!open)} className="text-text-muted hover:text-text-primary transition-colors">
+            <button aria-label={open ? 'Hide details' : 'Show details'} aria-expanded={open} onClick={() => setOpen(!open)} className="text-text-muted hover:text-text-primary transition-colors">
               <Chevron size={12} />
             </button>
           )}
@@ -419,7 +419,7 @@ export function CdnNodeEventHistory({ nodeId }: { nodeId: string }): JSX.Element
   return (
     <div className="space-y-3">
       <div className="flex items-baseline justify-between">
-        <h3 className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Event History</h3>
+        <h3 className="text-[10px] font-bold uppercase tracking-widest text-text-muted">Event history</h3>
         {total > 0 && <span className="text-[10px] text-text-muted tabular-nums">{total} event{total === 1 ? '' : 's'}</span>}
       </div>
 

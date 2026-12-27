@@ -91,8 +91,7 @@ const devCspPlugin = {
   name: 'relax-csp-for-dev-server',
   apply: 'serve' as const,
   transformIndexHtml(html: string) {
-    return html.replace(
-      /<meta http-equiv="Content-Security-Policy"[\s\S]*?\/>/,
+    const tag =
       `<meta http-equiv="Content-Security-Policy" content="
       default-src 'self';
       script-src 'self' 'unsafe-inline' 'unsafe-eval';
@@ -106,7 +105,13 @@ const devCspPlugin = {
       object-src 'none';
       base-uri 'self';
       form-action 'self';
-    " />`
+    " />`.replace(/\s*\n\s*/g, ' ')
+    return html.replace(
+      /<meta http-equiv="Content-Security-Policy"[\s\S]*?\/>/,
+      // index.html writes the tag from inside a JS string, where its quotes have
+      // to be escaped or that script doesn't parse and dev runs with no policy
+      // at all. The desktop pages have it as a plain tag.
+      (_tag, at: number) => (html[at - 1] === "'" ? tag.replace(/'/g, "\\'") : tag)
     )
   }
 }

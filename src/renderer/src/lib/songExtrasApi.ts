@@ -7,6 +7,7 @@ import { routeUrl } from './apiServers'
 import { getToken } from './userApi'
 import type { JWApiSong } from './juicewrldApi'
 
+
 const SONGS_BASE = routeUrl('/songs')
 
 // --- Related ----------------------------------------------------------------
@@ -179,10 +180,12 @@ export function reviewSongLink(linkId: number, action: 'approve' | 'reject', not
   }, getToken())
 }
 
+const compactNumber = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
 /** "1.2M" style, for view and like counts. */
 export function compactCount(n: number | null | undefined): string {
   if (n == null) return ''
-  return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return compactNumber.format(n)
 }
 
 export const PLATFORM_LABELS: Record<LinkPlatform, string> = { youtube: 'YouTube', soundcloud: 'SoundCloud' }

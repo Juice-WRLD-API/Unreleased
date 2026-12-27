@@ -1,4 +1,5 @@
-// Song and user menus for the admin pages. QueuePage mounts one provider, so
+// Song and user menus for the admin pages and My proposals (which mounts its
+// own provider around its rows). QueuePage mounts one provider, so
 // any card under it can open them by id: QueueCard's `songId` (right-click on
 // the header), SongRef for a song named in the body, and UserName for a person
 // (click opens the profile, right-click the menu).

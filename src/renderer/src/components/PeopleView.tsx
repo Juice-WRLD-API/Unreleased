@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
+import { SkeletonCards } from './Skeletons'
+import { lastThenFresh } from '../lib/apiClient'
 import { Contact, Pencil, Play, RefreshCw, Search, UserPlus, X } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { IS_MOBILE } from '../lib/platform'
@@ -10,6 +12,7 @@ import { useCanManage } from '../hooks/useChannelRoles'
 import {
   getPeople, getPerson, PEOPLE_SORT_LABELS, PEOPLE_SORTS, PERSON_ROLES, ROLE_PLURALS,
   type PeopleSort, type PersonDetail, type PersonRole, type PersonSummary,
+  type PeoplePage,
 } from '../lib/discoveryApi'
 import { openPerson } from '../lib/peopleNav'
 import { GlassSegmented } from './GlassSegmented'
@@ -18,6 +21,8 @@ import ThemedSelect from './ThemedSelect'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 import PersonEditor from './PersonEditor'
 import { compact, DiscoveryPage, EmptyNote, PersonAvatar, playSongIds, plural, RoleChip } from './discoveryShared'
+import { useKept, useOnChange } from '../hooks/useKept'
+import { nav } from '../lib/navHistory'
 
 // People: everyone credited on the catalogue (producers, engineers, featured
 // artists, leakers, cover artists), from the backend's people index
@@ -36,17 +41,41 @@ function slugFromPath(): string | null {
   return m ? decodeURIComponent(m[1]) : null
 }
 
+// Kept from rendering again as more pages load under it.
+const PersonRow = memo(function PersonRow({ person: p }: { person: PersonSummary }): JSX.Element {
+  return (
+    <button
+      onClick={() => openPerson(p.slug)}
+      className="w-full grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_80px_80px_90px_minmax(0,1.6fr)] gap-3 items-center px-4 py-2 text-left text-sm border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--fill)] transition-colors"
+    >
+      <span className="min-w-0 flex items-center gap-2.5">
+        <PersonAvatar name={p.name} image={p.image_path} size={28} />
+        <span className="truncate text-text-primary font-medium">{p.name}</span>
+      </span>
+      <span className="min-w-0 flex gap-1 overflow-hidden [mask-image:linear-gradient(to_right,#000_calc(100%-1rem),transparent)]">
+        {p.roles.slice(0, 3).map((r) => <RoleChip key={r} role={r} count={p.role_counts[r]} />)}
+      </span>
+      <span className="text-right tabular-nums text-text-primary">{p.song_count.toLocaleString()}</span>
+      <span className="text-right tabular-nums text-text-secondary">{p.released_count.toLocaleString()}</span>
+      <span className="text-right tabular-nums text-text-secondary">{compact(p.play_count)}</span>
+      <span className="truncate text-xs text-text-muted pl-4" title={p.eras.join(', ')}>{p.eras.join(', ')}</span>
+    </button>
+  )
+})
+
 function PeopleList(): JSX.Element {
   const canManage = useCanManage()
-  const [q, setQ] = useState('')
-  const [debounced, setDebounced] = useState('')
-  const [role, setRole] = useState<RoleFilter>('')
-  const [era, setEra] = useState('')
-  const [sort, setSort] = useState<PeopleSort>('songs')
-  const [rows, setRows] = useState<PersonSummary[] | null>(null)
-  const [count, setCount] = useState(0)
-  const [page, setPage] = useState(1)
-  const [more, setMore] = useState(false)
+  const [q, setQ] = useKept('people.q', '')
+  const [debounced, setDebounced] = useKept('people.debounced', '')
+  const [role, setRole] = useKept<RoleFilter>('people.role', '')
+  const [era, setEra] = useKept('people.era', '')
+  const [sort, setSort] = useKept<PeopleSort>('people.sort', 'songs')
+  // What the rows on hand are for, so coming back to them doesn't load them again.
+  const [loaded, setLoaded] = useKept('people.loaded', '')
+  const [rows, setRows] = useKept<PersonSummary[] | null>('people.rows', null)
+  const [count, setCount] = useKept('people.count', 0)
+  const [page, setPage] = useKept('people.page', 1)
+  const [more, setMore] = useKept('people.more', false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [turn, setTurn] = useState(0)
@@ -55,21 +84,26 @@ function PeopleList(): JSX.Element {
 
   useEffect(() => { loadEraFullNames().then(() => setEras(listEras().map((e) => e.name)), () => {}) }, [])
   useEffect(() => { const t = setTimeout(() => setDebounced(q), 250); return () => clearTimeout(t) }, [q])
-  useEffect(() => { setPage(1) }, [debounced, role, era, sort, turn])
+  useOnChange(() => setPage(1), [debounced, role, era, sort, turn])
 
   useEffect(() => {
+    const wanted = JSON.stringify([debounced, role, era, sort, page, turn])
+    if (loaded === wanted) return
     const ctrl = new AbortController()
     setLoading(true)
-    getPeople({ q: debounced, role, era, sort, page, signal: ctrl.signal })
-      .then((res) => {
-        setRows((prev) => (page === 1 || !prev ? res.results : [...prev, ...res.results]))
-        setCount(res.count)
-        setMore(!!res.next)
-        setError('')
-      })
+    const load = (signal?: AbortSignal): Promise<PeoplePage> => getPeople({ q: debounced, role, era, sort, page, signal })
+    const show = (res: PeoplePage): void => {
+      setRows((prev) => (page === 1 || !prev ? res.results : [...prev, ...res.results]))
+      setCount(res.count)
+      setMore(!!res.next)
+      setError('')
+      setLoaded(wanted)
+    }
+    ;(page === 1 ? lastThenFresh(load, ctrl.signal, show, !!debounced) : load(ctrl.signal).then(show))
       .catch((e) => { if (!ctrl.signal.aborted) setError(errorMessage(e, "Couldn't load people")) })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced, role, era, sort, page, turn])
 
   const filtered = !!(debounced.trim() || role || era)
@@ -130,7 +164,7 @@ function PeopleList(): JSX.Element {
           <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)}>Try again</button>
         </div>
       ) : !rows ? (
-        <p className="text-text-muted text-sm text-center py-16">Loading…</p>
+        <SkeletonCards className="gap-2.5" min="17rem" height={74} />
       ) : rows.length === 0 ? (
         <EmptyNote icon={<Contact size={32} />}>{filtered ? 'Nobody matches.' : 'The people index is still being built. Check back in an hour.'}</EmptyNote>
       ) : IS_MOBILE ? (
@@ -151,27 +185,9 @@ function PeopleList(): JSX.Element {
       ) : (
         <div className="glass-pane rounded-2xl overflow-hidden">
           <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_80px_80px_90px_minmax(0,1.6fr)] gap-3 px-4 py-2.5 border-b border-[var(--border)] text-[11px] font-medium text-text-muted">
-            <span>Name</span><span>Credited as</span><span className="text-right">Songs</span><span className="text-right">Released</span><span className="text-right">Plays</span><span>Eras</span>
+            <span>Name</span><span>Credited as</span><span className="text-right">Songs</span><span className="text-right">Released</span><span className="text-right">Plays</span><span className="pl-4">Eras</span>
           </div>
-          {rows.map((p) => (
-            <button
-              key={p.slug}
-              onClick={() => openPerson(p.slug)}
-              className="w-full grid grid-cols-[minmax(0,2fr)_minmax(0,2fr)_80px_80px_90px_minmax(0,1.6fr)] gap-3 items-center px-4 py-2 text-left text-sm border-b border-[var(--border)] last:border-b-0 hover:bg-[var(--fill)] transition-colors"
-            >
-              <span className="min-w-0 flex items-center gap-2.5">
-                <PersonAvatar name={p.name} image={p.image_path} size={28} />
-                <span className="truncate text-text-primary font-medium">{p.name}</span>
-              </span>
-              <span className="min-w-0 flex gap-1 overflow-hidden">
-                {p.roles.slice(0, 3).map((r) => <RoleChip key={r} role={r} count={p.role_counts[r]} />)}
-              </span>
-              <span className="text-right tabular-nums text-text-primary">{p.song_count}</span>
-              <span className="text-right tabular-nums text-text-secondary">{p.released_count}</span>
-              <span className="text-right tabular-nums text-text-secondary">{compact(p.play_count)}</span>
-              <span className="truncate text-xs text-text-muted" title={p.eras.join(', ')}>{p.eras.join(', ')}</span>
-            </button>
-          ))}
+          {rows.map((p) => <PersonRow key={p.slug} person={p} />)}
         </div>
       )}
       {rows && <LoadMoreSentinel hasMore={more} loading={loading} onVisible={() => { if (!loading) setPage((n) => n + 1) }} />}
@@ -190,13 +206,13 @@ function PersonPage({ slug }: { slug: string }): JSX.Element {
   const [turn, setTurn] = useState(0)
   const [editing, setEditing] = useState(false)
   const [bioOpen, setBioOpen] = useState(false)
-  const [role, setRole] = useState<RoleFilter>('')
+  const [role, setRole] = useKept<RoleFilter>('person.role', '')
 
   useEffect(() => {
     const ctrl = new AbortController()
     setError('')
-    getPerson(slug, ctrl.signal)
-      .then((p) => { setPerson(p); setRole('') })
+    setRole('')
+    lastThenFresh((signal) => getPerson(slug, signal), ctrl.signal, setPerson)
       .catch((e) => { if (!ctrl.signal.aborted) setError(errorMessage(e, "Couldn't load this person")) })
     return () => ctrl.abort()
   }, [slug, turn])
@@ -212,7 +228,8 @@ function PersonPage({ slug }: { slug: string }): JSX.Element {
     return present.length > 1 ? [{ value: '' as RoleFilter, label: 'All' }, ...present.map((r) => ({ value: r as RoleFilter, label: ROLE_PLURALS[r] }))] : []
   }, [person])
 
-  const back = (): void => setPeopleSlug(null)
+  // The list, unless they came from somewhere else (a song's credits, say).
+  const back = (): void => { if (nav.next('back')) useStore.getState().goBack(); else setPeopleSlug(null) }
 
   if (error && !person) {
     return (
@@ -234,6 +251,7 @@ function PersonPage({ slug }: { slug: string }): JSX.Element {
     <DiscoveryPage
       view="people"
       title={person.name}
+      icon={null}
       onBack={back}
       actions={(canManage || mayPropose) ? (
         <button onClick={() => setEditing(true)} className={glassPillButton(false)} title={canManage ? 'Edit this person' : 'Suggest a change'}>

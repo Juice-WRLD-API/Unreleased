@@ -1,5 +1,5 @@
-﻿import { ReactNode, useRef, useState } from 'react'
-import { X, GripVertical, ListMusic, Trash2, History, ChevronDown, Radio, Search, RefreshCw } from 'lucide-react'
+﻿import { Fragment, ReactNode, useRef, useState } from 'react'
+import { Blend, X, GripVertical, ListMusic, ListPlus, Loader2, Trash2, History, ChevronDown, Radio, Search, RefreshCw } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { formatDuration } from '../lib/format'
@@ -11,6 +11,11 @@ import { useSongFieldSearch } from '../hooks/useSongFieldSearch'
 import { trackIdToSongId } from '../lib/userApi'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { MotionDisclosure } from './MotionDisclosure'
+import { canSaveQueue, clearQueueWithUndo, queuePlaylistName, saveQueueAsPlaylist } from '../lib/queueTools'
+import { showAppToast } from '../lib/appToast'
+import { draggedTracks, isTrackDrag, useTrackDrag } from '../lib/trackDrag'
+import { endOfOwnSongs } from '../lib/autoQueued'
+import { Toggle } from './SettingsRow'
 
 const MAX_HISTORY_SHOWN = 10
 const MAX_UPCOMING_SHOWN = 60
@@ -21,9 +26,9 @@ export default function QueuePanel({ openKey }: {
 }): JSX.Element {
   const {
     queue, queueIndex, currentTrack, isPlaying, shuffle, queueFilter, queueLoadingMore,
-    radioMode, radioNext, playHistory,
-    setShowQueue, removeFromQueue, clearQueue, reorderQueue, jumpToTrack, playFromHistory, _loadMore, reshuffleQueue,
-  } = useStorePick('queue', 'queueIndex', 'currentTrack', 'isPlaying', 'shuffle', 'queueFilter', 'queueLoadingMore', 'radioMode', 'radioNext', 'playHistory', 'setShowQueue', 'removeFromQueue', 'clearQueue', 'reorderQueue', 'jumpToTrack', 'playFromHistory', '_loadMore', 'reshuffleQueue')
+    radioMode, radioNext, playHistory, repeat, autoplaySimilar, setAutoplaySimilar,
+    setShowQueue, removeFromQueue, reorderQueue, insertInQueue, jumpToTrack, playFromHistory, _loadMore, reshuffleQueue,
+  } = useStorePick('queue', 'queueIndex', 'currentTrack', 'isPlaying', 'shuffle', 'queueFilter', 'queueLoadingMore', 'radioMode', 'radioNext', 'playHistory', 'repeat', 'autoplaySimilar', 'setAutoplaySimilar', 'setShowQueue', 'removeFromQueue', 'insertInQueue', 'reorderQueue', 'jumpToTrack', 'playFromHistory', '_loadMore', 'reshuffleQueue')
 
   const [panelWidth, dragHandle] = useResizablePanel(300, 240, 480)
   const isMobile = useIsMobile()
@@ -31,6 +36,9 @@ export default function QueuePanel({ openKey }: {
   // How many upcoming rows to render - grows when the user clicks "+N more".
   const [visibleCount, setVisibleCount] = useState(MAX_UPCOMING_SHOWN)
   const [search, setSearch] = useState('')
+  // Saving the queue as a playlist: null while its row is shut.
+  const [saveName, setSaveName] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const upcomingListRef = useRef<HTMLDivElement>(null)
   useListMotion(upcomingListRef)
 
@@ -39,6 +47,9 @@ export default function QueuePanel({ openKey }: {
   // own played slice, which a new queue (e.g. playing from the Tracker) wipes.
   const history = playHistory
   const upcoming = queue.slice(queueIndex + 1)          // unplayed tracks
+  // Where Autoplay's songs start, after the ones the listener put there.
+  const autoFrom = endOfOwnSongs(queue, queueIndex + 1)
+  const ownCount = autoFrom - queueIndex - 1
 
   const query = search.trim().toLowerCase()
   // Plain words match title/artist; field:"value" tokens (Tracker syntax) are
@@ -72,8 +83,17 @@ export default function QueuePanel({ openKey }: {
   }
   const handleDragOver = (e: React.DragEvent, idx: number): void => {
     e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
+    e.dataTransfer.dropEffect = isTrackDrag(e) ? 'copy' : 'move'
     setDragOverIdx(idx)
+  }
+  // A song dragged here from a list, rather than one of these rows.
+  const songsComing = useTrackDrag((s) => s.tracks.length > 0)
+  const [overPanel, setOverPanel] = useState(false)
+  const dropSongs = (e: React.DragEvent, at: number | null): void => {
+    e.preventDefault()
+    e.stopPropagation()
+    insertInQueue(draggedTracks(), at)
+    setDragOverIdx(null); setOverPanel(false)
   }
   const handleDrop = (idx: number): void => {
     if (dragIdx !== null && dragIdx !== idx) reorderQueue(dragIdx, idx)
@@ -90,6 +110,21 @@ export default function QueuePanel({ openKey }: {
   const showMoreUpcoming = (): void => {
     setVisibleCount(c => c + MAX_UPCOMING_SHOWN)
     if (hasMore) _loadMore()
+  }
+
+  const toggleSave = (): void => {
+    if (saveName !== null) { setSaveName(null); return }
+    // Songs from the catalogue need an account to keep them in a playlist.
+    if (!canSaveQueue(queue)) { useStore.getState().setShowUserAuth(true); return }
+    setSaveName(queuePlaylistName())
+  }
+  const save = async (): Promise<void> => {
+    if (saveName === null || saving) return
+    setSaving(true)
+    try {
+      await saveQueueAsPlaylist(saveName, queue)
+      setSaveName(null)
+    } catch { showAppToast("Couldn't save the queue as a playlist") } finally { setSaving(false) }
   }
 
   return (
@@ -127,20 +162,57 @@ export default function QueuePanel({ openKey }: {
             <h2 className="text-text-primary font-semibold text-sm uppercase tracking-widest">Queue</h2>
           </div>
           <div className="flex items-center gap-3">
+            {queue.length > 1 && (
+              <button
+                onClick={toggleSave}
+                aria-expanded={saveName !== null}
+                className={`transition-colors text-xs flex items-center gap-1 ${saveName !== null ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`}
+                title="Save the queue as a playlist"
+              >
+                <ListPlus size={13} /> Save
+              </button>
+            )}
             {upcoming.length > 0 && (
               <button
-                onClick={clearQueue}
+                onClick={clearQueueWithUndo}
                 className="text-text-muted hover:text-red-400 transition-colors text-xs flex items-center gap-1"
                 title="Clear upcoming"
               >
                 <Trash2 size={12} /> Clear
               </button>
             )}
-            <button onClick={() => setShowQueue(false)} className="text-text-muted hover:text-text-primary transition-colors">
+            <button aria-label="Close" onClick={() => setShowQueue(false)} className="text-text-muted hover:text-text-primary transition-colors">
               <X size={17} />
             </button>
           </div>
         </div>
+
+        {/* Save as a playlist */}
+        <MotionDisclosure open={saveName !== null} className="shrink-0">
+          <form
+            onSubmit={(e) => { e.preventDefault(); void save() }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSaveName(null) } }}
+            className="px-4 pt-3 flex items-center gap-2"
+          >
+            <input
+              value={saveName ?? ''}
+              onChange={(e) => setSaveName(e.target.value)}
+              onFocus={(e) => e.currentTarget.select()}
+              autoFocus
+              maxLength={120}
+              aria-label="Playlist name"
+              placeholder="Playlist name"
+              className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-surface-overlay text-xs text-text-primary placeholder:text-text-muted outline-none focus:ring-1 focus:ring-accent/50"
+            />
+            <button
+              type="submit"
+              disabled={saving}
+              className="h-8 px-3 rounded-lg bg-accent text-black text-xs font-semibold shrink-0 flex items-center gap-1.5 hover:brightness-105 transition-[filter] disabled:opacity-60"
+            >
+              {saving && <Loader2 size={12} className="animate-spin" />} Save
+            </button>
+          </form>
+        </MotionDisclosure>
 
         {/* Search */}
         {queue.length > 0 && (
@@ -156,6 +228,7 @@ export default function QueuePanel({ openKey }: {
               />
               {search && (
                 <button
+                  aria-label="Clear search"
                   onClick={() => setSearch('')}
                   className="text-text-muted hover:text-text-primary transition-colors shrink-0"
                 >
@@ -171,7 +244,13 @@ export default function QueuePanel({ openKey }: {
         )}
 
         {/* Scrollable body */}
-        <div className="flex-1 overflow-y-auto glass-scroll" style={{ '--scroll-top-inset': '0px' } as React.CSSProperties}>
+        <div
+          className={`flex-1 overflow-y-auto glass-scroll transition-shadow ${songsComing ? overPanel ? 'ring-2 ring-inset ring-accent rounded-xl' : 'ring-1 ring-inset ring-accent/40 rounded-xl' : ''}`}
+          style={{ '--scroll-top-inset': '0px' } as React.CSSProperties}
+          onDragOver={(e) => { if (!isTrackDrag(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOverPanel(true); if (e.target === e.currentTarget) setDragOverIdx(null) }}
+          onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) { setOverPanel(false); if (dragIdx === null) setDragOverIdx(null) } }}
+          onDrop={(e) => { if (isTrackDrag(e)) dropSongs(e, null) }}
+        >
 
           {/* ── History ── (collapsible, above now playing) */}
           {history.length > 0 && (
@@ -273,10 +352,11 @@ export default function QueuePanel({ openKey }: {
           {/* ── Upcoming (non-radio) ── */}
           {!radioMode && filteredUpcoming.length > 0 ? (
             <div ref={upcomingListRef} className="relative px-4 pt-3 pb-6">
+              {(query || ownCount > 0) && (
               <p className="text-text-muted text-[10px] uppercase tracking-widest px-1 mb-2 font-semibold flex items-center gap-1.5">
                 {query ? 'Results' : upcomingLabel}
                 <span className="opacity-60">
-                  · {filteredUpcoming.length}{!query && hasMore ? '+' : ''}
+                  · {query ? filteredUpcoming.length : ownCount}{!query && hasMore ? '+' : ''}
                 </span>
                 <span className="ml-auto flex items-center gap-2">
                   {queueLoadingMore && (
@@ -293,17 +373,26 @@ export default function QueuePanel({ openKey }: {
                   )}
                 </span>
               </p>
+              )}
 
               {(query ? filteredUpcoming : filteredUpcoming.slice(0, visibleCount)).map(({ track, i, key }) => (
+                <Fragment key={`up-${key}`}>
+                {!query && queueIndex + 1 + i === autoFrom && (
+                  <label className="text-text-muted text-[10px] uppercase tracking-widest px-1 pt-4 mb-2 font-semibold flex items-center gap-1.5 cursor-pointer">
+                    <Blend size={11} className="text-accent" />
+                    <span className="flex-1 truncate">Autoplay <span className="opacity-60">· similar songs</span></span>
+                    <Toggle on={autoplaySimilar} onClick={() => setAutoplaySimilar(!autoplaySimilar)} />
+                  </label>
+                )}
                 <SwipeableUpcomingRow
-                  key={`up-${key}`}
                   flipKey={key}
                   query={!!query}
-                  isDragOver={dragOverIdx === i && dragIdx !== i}
+                  // Moved down, a row lands below the one it is dropped on.
+                  landing={dragOverIdx !== i || dragIdx === i || query ? null : dragIdx !== null && dragIdx < i ? 'below' : 'above'}
                   isDragging={dragIdx === i}
                   onDragStart={(e) => handleDragStart(e, i)}
                   onDragOver={(e) => handleDragOver(e, i)}
-                  onDrop={() => handleDrop(i)}
+                  onDrop={(e) => { if (isTrackDrag(e)) dropSongs(e, query ? null : i); else handleDrop(i) }}
                   onDragEnd={handleDragEnd}
                   onRemove={() => removeFromQueue(queueIndex + 1 + i)}
                 >
@@ -319,6 +408,7 @@ export default function QueuePanel({ openKey }: {
                     onRemove={() => removeFromQueue(queueIndex + 1 + i)}
                   />
                 </SwipeableUpcomingRow>
+                </Fragment>
               ))}
 
               {!query && filteredUpcoming.length > visibleCount && (
@@ -339,6 +429,20 @@ export default function QueuePanel({ openKey }: {
               Nothing up next
             </p>
           ) : null}
+
+          {/* The Tracker's shuffle never runs out, so there's nothing to go on after. */}
+          {!radioMode && !query && currentTrack && autoFrom === queue.length && (
+            <label className="mx-4 mb-6 flex items-center gap-3 rounded-xl bg-[var(--fill)] px-3 py-2.5 cursor-pointer">
+              <Blend size={16} className={autoplaySimilar ? 'text-accent shrink-0' : 'text-text-muted shrink-0'} />
+              <span className="flex-1 min-w-0">
+                <span className="block text-xs font-semibold text-text-primary">Autoplay</span>
+                <span className="block text-[11px] leading-snug text-text-muted">
+                  {repeat !== 'none' && autoplaySimilar ? 'Waits while repeat is on' : 'Similar songs once the queue runs out'}
+                </span>
+              </span>
+              <Toggle on={autoplaySimilar} onClick={() => setAutoplaySimilar(!autoplaySimilar)} />
+            </label>
+          )}
         </div>
       </div>
     </div>
@@ -351,16 +455,17 @@ export default function QueuePanel({ openKey }: {
 // leftward swipe uncovers a red delete backdrop instead, mirroring the
 // swipe-to-delete pattern most mail/message apps already teach.
 function SwipeableUpcomingRow({
-  children, flipKey, query, isDragOver, isDragging, onDragStart, onDragOver, onDrop, onDragEnd, onRemove,
+  children, flipKey, query, landing, isDragging, onDragStart, onDragOver, onDrop, onDragEnd, onRemove,
 }: {
   children: ReactNode
   flipKey: string
   query: boolean
-  isDragOver: boolean
+  /** Which side of this row the dragged one would land on. */
+  landing: 'above' | 'below' | null
   isDragging: boolean
   onDragStart: (e: React.DragEvent) => void
   onDragOver: (e: React.DragEvent) => void
-  onDrop: () => void
+  onDrop: (e: React.DragEvent) => void
   onDragEnd: () => void
   onRemove: () => void
 }): JSX.Element {
@@ -426,8 +531,9 @@ function SwipeableUpcomingRow({
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
       onTouchCancel={onTouchEnd}
-      className={`relative overflow-hidden transition-transform ${isDragOver ? 'translate-y-0.5 opacity-70' : ''} ${isDragging ? 'opacity-30' : ''}`}
+      className={`relative overflow-hidden ${isDragging ? 'opacity-30' : ''}`}
     >
+      {landing && <span className={`absolute inset-x-1 h-0.5 rounded-full bg-accent z-10 pointer-events-none ${landing === 'below' ? 'bottom-0' : 'top-0'}`} aria-hidden />}
       <div
         className="absolute inset-0 rounded-lg bg-red-500 flex items-center justify-end pr-5 pointer-events-none"
         style={{ opacity: dragX < 0 ? Math.min(1, -dragX / THRESHOLD) : 0 }}

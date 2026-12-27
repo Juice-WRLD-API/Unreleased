@@ -37,11 +37,14 @@ const background = load('src/renderer/src/lib/lyricBackground.ts')
 const lyrics = load('src/renderer/src/lib/lyrics.ts', { './lyricBackground': background, './lyricColors': colors })
 const timing = load(`${L}timing.ts`, { '../../lib/lyricColors': colors })
 const engine = load('src/renderer/src/desktop/light/engine.ts')
-const brands = load(`${L}brands.ts`)
+const nations = load(`${L}nations.ts`)
+const jewels = load(`${L}jewels.ts`)
+const brands = load(`${L}brands.ts`, { './jewels': jewels, './nations': nations })
 const acts = load(`${L}wordActs.ts`, { '../../lib/lyricColors': colors, './brands': brands })
 const voice = load(`${L}voice.ts`)
 const lists = load(`${L}lists.ts`)
 const noise = load(`${L}noise.ts`)
+const globe = load(`${L}globe.ts`, { './noise': noise })
 const night = load(`${L}nightSky.ts`, { './noise': noise })
 const scene = load(`${L}scene.ts`)
 const backdrops = load(`${L}backdrops.ts`, { './nightSky': night, './noise': noise })
@@ -52,7 +55,7 @@ const type = {
   cssColor: (rgb, a = 1) => `rgba(${rgb.map(v => Math.round(v * 255)).join(', ')}, ${a})`,
 }
 const wordblock = load(`${L}wordblock.ts`, {
-  '../light/engine': engine, '../../lib/lyricColors': colors, './timing': timing, './wordActs': acts, './brands': brands, './voice': voice, './lists': lists, './backdrops': backdrops, './noise': noise,
+  '../light/engine': engine, '../../lib/lyricColors': colors, './timing': timing, './wordActs': acts, './brands': brands, './jewels': jewels, './voice': voice, './lists': lists, './backdrops': backdrops, './noise': noise, './globe': globe, './nations': nations,
   './looks': { STANDARD_FACE: 'Georgia', faceCSS: () => 'Georgia' }, './type': type,
 })
 const { WordBlock } = wordblock
@@ -385,11 +388,11 @@ test('purple, lean and drinks are liquid; other colors are only written in their
   assert.deepEqual(plain(pages.map(c => [c.look, c.color ?? null])), [['plain', colors.LYRIC_COLORS.yellow], ['liquid', colors.LYRIC_COLORS.purple], ['plain', null]])
   assert.equal(acts.liquidColorOf('fire'), undefined)
   assert.deepEqual(['smoker', 'Blunt,', 'weed', 'vape', 'puff', 'diamonds', 'blood', 'stars', "slippin'", 'swerve', 'afraid', 'demons', 'heartbroken', 'heat', 'mud'].map(w => acts.actOf(w)),
-    ['smoke', 'smoke', 'smoke', 'smoke', 'smoke', 'frost', 'liquid', 'float', 'fall', 'spin', 'shiver', 'flame', 'crack', 'flame', 'liquid'])
+    ['smoke', 'smoke', 'smoke', 'smoke', 'smoke', 'jewel', 'liquid', 'float', 'fall', 'spin', 'shiver', 'flame', 'crack', 'flame', 'liquid'])
   // Water is poured blue, drugs are capsules by color, and being hooked on them, or dying of them, is nothing to play with.
   assert.deepEqual(['wet', "Soakin'", 'soaking', 'ocean', 'Sweat'].map(w => acts.liquidColorOf(w)), Array(5).fill('#4fc3f7'))
   assert.deepEqual(['Drugs,', 'perc', 'Percocet', 'dope', 'xanax', 'Molly', 'devil', 'Satan'].map(w => acts.actOf(w)), ['pill', 'pill', 'pill', 'pill', 'pill', 'pill', 'flame', 'flame'])
-  assert.deepEqual(['crystals', 'diamond', 'Diamonds', 'jewelry'].map(w => acts.actOf(w)), Array(4).fill('frost'))
+  assert.deepEqual(['crystals', 'diamond', 'Diamonds', 'jewelry', 'VVS', 'Rollie'].map(w => acts.actOf(w)), ['frost', ...Array(5).fill('jewel')])
   assert.notEqual(acts.pillColorOf('perc'), acts.pillColorOf('molly'))
   assert.deepEqual(plain(['overdose', 'addict', 'addiction', 'numbing'].map(w => acts.actOf(w) ?? null)), [null, null, null, null])
   assert.deepEqual(['hell', 'gone', 'Goodbye,', 'alone', 'lonely', 'broken', 'chains', 'numb'].map(w => acts.actOf(w)), ['flame', 'dust', 'dust', 'alone', 'alone', 'crack', 'chain', 'frost'])
@@ -397,7 +400,7 @@ test('purple, lean and drinks are liquid; other colors are only written in their
   assert.equal(acts.brandOf('A$AP'), undefined)
   assert.equal(acts.actOf('Versace'), 'brand')
   assert.deepEqual(plain([...acts.actsTogether(['Louis', 'V', 'and', 'v'])]), [[0, 'brand'], [1, 'brand']])
-  assert.deepEqual(plain([...acts.actsTogether(['Double', 'V,', 'icy'])]), [[0, 'frost'], [1, 'frost']])
+  assert.deepEqual(plain([...acts.actsTogether(['Double', 'V,', 'yeah'])]), [[0, 'jewel'], [1, 'jewel']])
   assert.deepEqual(['cake', 'Cookies', 'Bentley', "'Rari", 'coupe'].map(w => acts.actOf(w)), ['treat', 'treat', 'car', 'car', 'car'])
   assert.deepEqual(plain([...acts.brandsIn(['Rolls', 'Royce,', 'Range', 'Rover', 'Aston', "Martin's", 'rolls', 'range'])]), [[0, 'royce'], [1, 'royce'], [2, 'rover'], [3, 'rover'], [4, 'aston'], [5, 'aston']])
   assert.ok(['cola', 'Fanta', 'sprite', 'soda'].every(w => acts.actOf(w) === 'liquid' && acts.isFizzy(w)) && !acts.isFizzy('henny'))
@@ -1095,6 +1098,36 @@ test('a list builds up: a row for each thing, each larger and landing harder, th
   later.length = 0
 })
 
+test('ice, rings, stones, shine and a watch are jewelry only where that is what he means', () => {
+  for (const [line, i, want] of [
+    ['Ice on my wrist', 0, 'jewel'], ['My ice be cold like December', 1, 'jewel'], ['My ice be cold like December', 3, 'frost'], ["I'll take my champagne over ice", 5, 'frost'], ['This heart was once cold as the ice', 7, 'frost'],
+    ['Coke in my ice', 3, 'frost'], ['Iced out my pinky', 0, 'jewel'], ['Heart cold, frozen', 2, 'frost'], ['All of my diamonds froze', 4, 'jewel'], ['Codeine got my mind froze', 4, 'frost'],
+    ['Buy you a wedding ring', 4, 'jewel'], ['Ring, ring on my line', 0, 'phone'], ['Lost my ring', 2, 'jewel'], ["Her name rings bells", 2, undefined], ['Sticks and stones may break my bones', 2, undefined], ['All these stones on my body', 2, 'jewel'],
+    ["Diamonds shinin' midnight too", 1, 'jewel'], ['When the sun shine', 3, 'light'], ['Flooded out baguettes', 0, 'jewel'], ['Spent it on my watch, yeah', 4, 'jewel'], ['Watch me fishtail', 0, undefined], ['Make a nigga watch', 3, undefined], ['Not on my watch', 3, undefined],
+    ['Richard Mille', 0, 'jewel'], ['Richard Ramirez', 0, undefined], ['Gold grills, rose gold', 1, 'jewel'], ['Grill a nigga like barbecue', 0, undefined], ['Slit my wrist, ice cold', 3, 'frost'],
+  ]) assert.equal(actIn(line, i), want, `${line}: ${i}`)
+})
+
+test('a diamond is cut in facets that take turns in the light, and flares; a watch is gold set with them', () => {
+  const lrc = '[0:01.00] <0:01.00>My <0:01.20>diamonds<0:02.00>'
+  const block = Object.assign(blockOf(lrc), { arts: new Map() }), art = block.art(1)
+  assert.deepEqual(plain([block.cues[1].look, block.cues[1].act, block.cues[1].full, art.flow.kind, art.flow.gems.length]), ['diamond', 'jewel', true, 'glint', jewels.SHEETS])
+  assert.equal(blockWith('Rollie').cues[0].look, 'watch')
+  assert.equal(blockWith('Rollie').art(0).flow.gems.length, jewels.SHEETS)
+  const cut = cutBlock(lrc, 0.9, { flow: { kind: 'glint', period: 58, gems: ['one', 'two'], round: 100 } })
+  cut.reveal(1, true, 0.9)
+  const off = kind => cut.pageLayers.filter(l => l.className === kind)
+  assert.ok(off('wb-flare').length === 5 && off('wb-flare').every(l => forever(l.moves).length === 1))
+  assert.equal(off('wb-prism').length, 1)
+  // Its sheets keep time across the strips, or a facet cut in two would light in halves; no two sheets do with each other.
+  const strips = cut.words.get(1), timed = n => new Set(strips.map(s => JSON.stringify(forever(s._gems[n].moves).map(m => [m.options.duration, m.options.delay]))))
+  assert.ok(timed(0).size === 1 && timed(1).size === 1 && [...timed(0)][0] !== [...timed(1)][0])
+  // Slow enough never to flicker.
+  assert.ok(strips.every(s => s._gems.every(g => forever(g.moves)[0].options.duration > 1000)))
+  calm = true
+  try { const still = cutBlock(lrc); still.reveal(1, true, 0.9); assert.equal(still.pageLayers.filter(l => l.className === 'wb-flare').length, 0) } finally { calm = false }
+})
+
 test('sprinkles come off a cake and crumbs off a cookie, and neither glints like metal', () => {
   const block = cutBlock('[0:01.00] <0:01.00>Cake <0:01.20>and <0:01.60>cookies<0:02.00>', 0.9, { feet: [30, 60] })
   assert.deepEqual(plain(block.cues.map(c => c.look)), ['cake', 'plain', 'cookie'])
@@ -1333,7 +1366,7 @@ test('sleep, speed, phones and pain are heard where they are meant, and not wher
     ['I see you in my dreams', 5, 'dream'], ['Now I fall asleep', 3, 'dream'], ["I can't sleep at night", 2, undefined], ['They slept on me', 1, undefined], ['Me and the dream team', 3, undefined],
     ['Smokin on blue dream', 3, undefined], ['Put him to sleep forever', 3, undefined], ['Wake up, wake up', 0, 'wake'], ['Wake me up inside', 0, 'wake'], ["A dream I won't wake up from", 4, undefined], ["I'm woke", 1, undefined],
     ['I wake and bake', 1, undefined], ['I drive too fast', 3, 'fast'], ['Keep your seatbelt fastened', 3, undefined], ['Take it slow', 2, 'slow'], ["I can't slow down", 2, undefined], ["I can't lie, slow down", 3, 'slow'], ['In slow motion', 2, 'slow'],
-    ['Goin through the motions', 3, undefined], ['She callin my phone', 3, 'phone'], ['Ring, ring, who that', 1, 'phone'], ['Put a ring on her finger', 2, undefined], ['Hit my cell', 2, 'phone'], ['Sittin in my cell', 3, undefined],
+    ['Goin through the motions', 3, undefined], ['She callin my phone', 3, 'phone'], ['Ring, ring, who that', 1, 'phone'], ['Put a ring on her finger', 2, 'jewel'], ['Hit my cell', 2, 'phone'], ['Sittin in my cell', 3, undefined],
     ['Numb the pain', 2, 'pain'], ['It hurts me', 1, 'pain'], ['Pop a painkiller', 2, 'pill'], ["Don't be scared", 2, 'shiver'], ['I might hurt myself', 2, undefined], ['Scars on my wrists', 0, undefined],
   ]) assert.equal(actIn(line, i), want, `${line} [${i}]`)
 })
@@ -1530,6 +1563,12 @@ test('eyes open, blink, look at the pointer, and are shut where he says so', () 
   const shut = look('With my eyes closed')
   assert.ok(shut.laid.every(eye => lids(eye).every(l => forever(l.moves).length === 0 && l.moves.at(-1).options.delay > 0)))
   assert.equal(look('Red eyes').laid[0].className, 'wb-eye wb-red')
+  for (const line of ['Stop and stare', 'She staring at me', "Hoes starin' again"]) {
+    const { laid, cue, block } = look(line)
+    assert.ok(laid.length === 2 && laid[0]._spot.x < laid[1]._spot.x, line)
+    assert.ok(laid.every(eye => [eye._iris, ...lids(eye)].every(l => !forever(l.moves).length)), 'a stare never blinks nor glances away')
+    assert.ok([...block.words.get(block.cues.indexOf(cue)), ...laid].every(l => l.moves.some(m => m.frames.at(-1).translate?.endsWith(' 35.2px'))), 'and comes closer, all of it together')
+  }
   // Both look toward it, wherever it is; and straight ahead with none.
   open.block.pointer = { x: 900, y: 100 }
   open.block.gaze({ left: 0, top: 0, width: 400, height: 400 })
@@ -1576,12 +1615,12 @@ test('tears run down their word; they are not poured into it', () => {
 
 test('a joined-up word acts as the part that says what it is', () => {
   for (const [act, words] of Object.entries({
-    frost: "diamond-watchin' Diamond-studded iced-out stone-cold cold-hearted", cash: 'money-making twenty-dollar multi-million cash-cash', liquid: 'l-l-lean lean-time wa-wa-water',
+    frost: 'stone-cold cold-hearted', jewel: "diamond-watchin' Diamond-studded iced-out", cash: 'money-making twenty-dollar multi-million cash-cash', liquid: 'l-l-lean lean-time wa-wa-water',
     fast: 'high-speed fast-forward vroom-vroom', car: 'Rolls-Royce', crack: 'heart-broke break-up', night: 'late-night', smoke: 'chain-smoking', shot: 'semi-automatic mini-AK pew-pew', skid: 'sk-sk-skrrt', tears: 'cry-y-y',
   })) for (const word of words.split(' ')) assert.equal(acts.actsTogether([word]).get(0) ?? acts.actOf(word), act, word)
   for (const word of ['G-Money', 'hi-tec', 'one-night', 'semi-addict', 'drug-abusers', 'chain-reaction', 'low-key', 'rock-solid']) assert.equal(acts.actOf(word), undefined, word)
   assert.equal(acts.liquidColorOf('lean-time'), colors.LYRIC_COLORS.purple)
-  assert.equal(actIn("She diamond watchin' me", 2), 'frost')
+  assert.equal(actIn("She diamond watchin' me", 2), 'jewel')
   assert.ok(acts.isRapid('pew-pew') && !acts.isRapid('pew'))
   assert.deepEqual(plain(acts.crackOf('Heart-broken')), { after: 5, pieces: 2 })
 })
@@ -1717,7 +1756,7 @@ test('blades, magic, vampires and bites are told from the same words saying some
     ['I am a vampire', 3, 'fangs'], ['Dracula', 0, 'fangs'], ['Bites in her neck', 0, 'bite'], ['Got bit by one', 1, 'bite'], ['A little bit', 2, undefined], ['All bark no bite', 3, undefined], ["They don't bite", 2, undefined],
     ['Bite the dust', 0, undefined], ['Bite down', 0, undefined], ['Another bite of my style', 1, undefined], ['Grab a bite to eat', 2, undefined], ['Pointers bitin', 1, undefined],
     ['Sip that purp', 2, 'liquid'], ['Smoking purp with her', 1, 'smoke'], ['Purps on the beat', 0, undefined],
-    ['Double R truck', 0, 'car'], ['Double R truck', 1, 'car'], ['Double-R, skrrt', 0, 'car'], ['That RR truck', 1, 'car'], ['Crash the Murciélago', 2, 'car'], ["In the Murciela'", 2, 'car'], ['Wrecked the GT-R', 2, 'car'], ['Matchin the Jag', 2, 'car'], ['In my G-Wagon', 2, 'car'], ['Make it purr', 2, 'purr'], ['Prr, prr', 0, undefined], ['Purr, prr', 1, 'purr'], ['Double cup', 0, undefined], ['Cha-ching', 0, 'till'], ['Ka-ching, yeah', 0, 'till'], ['Hong Kong ching', 2, undefined], ['He fake and he phony', 4, 'phony'], ['Sorrows symphonies', 1, undefined], ['Pick up the phone', 3, 'phone'], ["I'm a rockstar", 2, 'rock'], ["That's a rock star", 2, 'rock'], ["That's a rock star", 3, 'rock'], ['You wear Rockstar denim', 2, undefined], ['Rock my chain', 0, undefined], ['R and B', 0, undefined],
+    ['Double R truck', 0, 'car'], ['Double R truck', 1, 'car'], ['Double-R, skrrt', 0, 'car'], ['That RR truck', 1, 'car'], ['Crash the Murciélago', 2, 'car'], ["In the Murciela'", 2, 'car'], ['Wrecked the GT-R', 2, 'car'], ['Matchin the Jag', 2, 'car'], ['In my G-Wagon', 2, 'car'], ['Make it purr', 2, 'purr'], ['Prr, prr', 0, undefined], ['Purr, prr', 1, 'purr'], ['Double cup', 0, undefined], ['Cha-ching', 0, 'till'], ['Ka-ching, yeah', 0, 'till'], ['Hong Kong ching', 2, undefined], ['She gon snort lines', 2, 'snort'], ["She be snortin' that white", 2, 'snort'], ["I don't sniff Sally", 2, undefined], ['Snort it, then I overdose', 0, undefined], ["I can't help but to stop and stare", 5, 'halt'], ["I can't help but to stop and stare", 7, 'eyes'], ["I can't stop", 2, undefined], ["Can't nobody stop me", 2, undefined], ['Swervin in a Masi', 3, 'car'], ["Swervin' in a Mazi'", 3, 'car'], ['He fake and he phony', 4, 'phony'], ['Sorrows symphonies', 1, undefined], ['Pick up the phone', 3, 'phone'], ["I'm a rockstar", 2, 'rock'], ["That's a rock star", 2, 'rock'], ["That's a rock star", 3, 'rock'], ['You wear Rockstar denim', 2, undefined], ['Rock my chain', 0, undefined], ['R and B', 0, undefined],
     ['My Motorola', 1, 'phone'], ['Got an iPhone', 2, 'phone'], ['A Moto phone', 1, 'phone'], ['Super moto wheels', 1, undefined],
   ]) assert.equal(actIn(line, i), want, line + ' ' + i)
 })
@@ -1774,6 +1813,31 @@ test('noise goes on across its edges and stays within 0 and 1', () => {
   assert.ok(over < 1.5 * inside, `${over} at the edge, ${inside} within`)
 })
 
+test('boobs bounce: the two o\'s more than the rest, the second a beat behind, each with a nipple, and never a booby trap', () => {
+  assert.deepEqual([actIn('Look at them boobs', 3), actIn('Nice boobies', 1), actIn('Set a booby trap', 2)], ['jiggle', 'jiggle', undefined])
+  assert.deepEqual([actIn('Big titty', 1), actIn('Titties out', 0), actIn('Show your tits', 2), actIn('Tit for tat', 0), actIn('Titanic', 0)], ['jiggle', 'jiggle', 'jiggle', undefined, undefined])
+  assert.deepEqual(plain(['boobs', 'Titty', 'titties', 'tits'].map(w => acts.bouncersOf(w))), [[1, 2], [2, 3], [2, 3], [0, 2]])
+  const block = cutBlock(wordsAt(1, 'Look at them boobs')), i = block.cues.findIndex(c => c.act === 'jiggle')
+  block.reveal(i, true, block.cues[i].start - 0.05)
+  const strips = block.words.get(i), moves = strips.map(s => forever(s.moves)[0])
+  assert.ok(moves.every(m => m && m.frames[0].transform === m.frames.at(-1).transform), 'it starts over without a jump')
+  const downs = m => m.frames.map(f => Number(/^translateY\((-?[\d.]+)px\)/.exec(f.transform)[1]))
+  const most = m => Math.max(...downs(m).map(Math.abs)), peak = m => downs(m).findIndex(d => Math.abs(d) === most(m))
+  const nipples = strips.map(s => s.children.filter(c => c.className === 'wb-nipple'))
+  assert.equal(nipples.flat().length, 2, 'one on each o')
+  const on = nipples.flatMap((n, j) => (n.length ? [j] : []))
+  assert.ok(on.every(j => most(moves[j]) > 2 * most(moves.at(-1))), 'the o\'s bounce more than the s')
+  if (on.length === 2) assert.ok(peak(moves[on[1]]) >= peak(moves[on[0]]), 'the second o a beat behind')
+})
+
+test('the i of dick and penis is drawn as one, and the k of cock, but not a gun\'s', () => {
+  const drawn = line => { const b = cutBlock(wordsAt(1, line)), i = b.cues.findIndex(c => c.act === 'stiff'); if (i < 0) return []; b.reveal(i, true, b.cues[i].start - 0.05); return b.words.get(i).flatMap(s => s.children.filter(c => c.className === 'wb-member')) }
+  const [member, ...more] = drawn('Suck my dick')
+  assert.ok(member && !more.length, 'one, over the i')
+  assert.deepEqual(member.children.map(c => c.className), ['wb-ball', 'wb-ball', 'wb-shaft', 'wb-tip'])
+  assert.deepEqual([drawn('My penis').length, drawn('My cock').length, drawn('Cock it').length], [1, 1, 0])
+})
+
 test('a purr goes on for as long as the word is up', () => {
   const block = cutBlock(wordsAt(1, 'Make it purr'))
   block.reveal(2, true, 1.5)
@@ -1827,6 +1891,93 @@ test('a till rings: its drawer springs out, coins fly and fall; an adlib rings s
   const word = actor()
   WordBlock.prototype.actOut.call(block, word, 'Cha-ching', 'till', 0, false)
   assert.equal(word.children.filter(c => c.className === 'wb-coin').length, 5)
+})
+
+test('letters that only look like ours are read as ours, and marks that do not show are dropped', () => {
+  assert.deepEqual(['P\u0435rcs,', 'ho\u200bes', '\u0410lone', '\u0430', 'Percs', 'na\u00efve'].map(timing.mended), ['Percs,', 'hoes', 'Alone', 'a', 'Percs', 'na\u00efve'])
+  assert.equal(timing.mended('\u043b\u044e\u0431\u043e\u0432\u044c'), '\u043b\u044e\u0431\u043e\u0432\u044c', 'another alphabet is left alone')
+  const cues = blockOf("[0:01.00] Xan' with the P\u0435rcs").cues
+  assert.deepEqual([cues[0].act, cues[3].act, cues[3].text], ['pill', 'pill', 'Percs'])
+})
+
+test('a line of powder goes up from the first letter to the last, once', () => {
+  const show = animated => { const b = cutBlock(wordsAt(1, 'She snorted lines'), animated ? 0.9 : 4); b.reveal(1, animated, animated ? 1.2 : 4); return { b, strips: b.words.get(1) } }
+  const { b, strips } = show(true), gone = strips.map(s => s._powder.moves[0])
+  assert.ok(gone.every(m => m.frames[0].opacity === 1 && m.frames.at(-1).opacity === 0))
+  assert.ok(gone.every((m, i) => !i || m.options.delay > gone[i - 1].options.delay), 'along the line')
+  const grains = b.pageLayers.filter(l => l.className === 'wb-grain')
+  assert.ok(grains.length === 3 * strips.length && grains.every(g => g.moves.length === 1 && g.moves[0].frames.at(-1).opacity === 0))
+  const late = show(false)
+  assert.ok(late.strips.every(s => s._powder.style.opacity === '0') && !late.b.pageLayers.some(l => l.className === 'wb-grain'), 'gone to later, it is gone')
+})
+
+test('a country is told from the same word saying something else', () => {
+  const lands = line => plain(line.split(' ').map((_, i, words) => (acts.actsTogether(words).get(i) === 'nation' ? acts.brandsIn(words).get(i) : null)))
+  assert.deepEqual(lands('American, English, Spanish, Chinese and Russian'), ['usa', 'britain', 'spain', 'china', null, 'russia'])
+  assert.deepEqual(lands('From Puerto Rico to London'), [null, 'puertorico', 'puertorico', null, 'britain'])
+  for (const line of ['She love to French kiss', 'Like American Idol', 'Shoot like American Sniper', 'We look Chinese', 'Fine China', 'Russian roulette, okay', 'Playing roulette like a Russian', 'Cuban link']) assert.ok(lands(line).every(land => land === null), line)
+  assert.deepEqual(['Spanish,', 'chinese', 'Russian', 'English'].map(word => nations.calledThere(word)), ['Español', '中文', 'Русский', undefined])
+})
+
+const upTo = (line, now = null, at = 1) => { const b = cutBlock(wordsAt(at, line)); Object.assign(b, { lens: actor(), flashed: 0, host: { clientWidth: 900, clientHeight: 500 } }); b.cues.forEach((c, i) => b.reveal(i, now == null, now ?? c.start - 0.05)); return b }
+const laid = (b, kind) => b.pageLayers.filter(l => l.className === kind)
+
+test('languages turn a globe behind the block, one for all of them, and are put up as they are called there first', () => {
+  const turned = [], real = globe.Globe.prototype.turn
+  globe.Globe.prototype.turn = function (lon, ms) { turned.push([lon, ms > 0]) }
+  try {
+    const b = upTo('Spanish, Chinese, Russian cash'), [spain, china, russia] = ['spain', 'china', 'russia'].map(land => nations.FLAGS[land].nation.at[1])
+    assert.equal(laid(b, 'wb-globe').length, 1)
+    assert.deepEqual(turned, [[spain, true], [china, true], [russia, true]])
+    assert.equal(b.facing, russia)
+    // It stands behind every strip there is.
+    const deep = l => Number(/translate3d\([^,]+, [^,]+, ([^,p]+)px/.exec(l._final)[1])
+    assert.ok(b.pageLayers.filter(l => l.className === 'wb-strip').every(l => deep(l) > deep(laid(b, 'wb-globe')[0])))
+    const boards = laid(b, 'wb-strip wb-there')
+    assert.ok(boards.length >= 3 && boards.every(s => s.style.opacity === '0'), 'gone once it has turned over')
+    for (const strip of b.words.get(0)) assert.ok(strip.moves.some(m => /rotateX\(88deg\)/.test(m.frames[0].transform ?? '') && m.frames[0].opacity === 0 && m.options.fill === 'backwards'), 'unseen until then')
+    assert.deepEqual(laid(b, 'wb-sign').map(s => s.textContent).filter((sign, i, all) => all.indexOf(sign) === i), ['€', '¥', '₽'])
+    assert.equal(laid(upTo('Speaking Spanish'), 'wb-sign').length, 0, 'only where it is about money')
+    turned.length = 0
+    const late = upTo('Spanish, Chinese, Russian cash', 9)
+    assert.deepEqual(turned.map(([, moves]) => moves), [false, false, false], 'gone to later, it is just there')
+    assert.ok(laid(late, 'wb-globe').length === 1 && !laid(late, 'wb-strip wb-there').length)
+  } finally { globe.Globe.prototype.turn = real }
+  const b = blockOf(`${wordsAt(1, 'Like a Russian')}\n${wordsAt(4, 'Like a Russian')}\n${wordsAt(30, 'Like a Russian')}`)
+  assert.deepEqual(plain(b.cues.filter(c => c.act === 'nation').map(c => !!c.full)), [true, false, true], 'not again at once')
+  calm = true
+  try { const still = upTo('In Spanish'); assert.ok(!laid(still, 'wb-globe').length && still.cues[1].look === 'spain') } finally { calm = false }
+})
+
+test('a cigarette burns down to ash from its far end, and smokes', () => {
+  const b = upTo('Smoking cigarettes'), strips = b.words.get(1)
+  assert.deepEqual([b.cues[1].act, b.cues[1].look], ['cig', 'cig'])
+  assert.deepEqual([laid(b, 'wb-wisps').length, laid(b, 'wb-coalglow').length], [1, 1])
+  assert.ok(laid(b, 'wb-ashes').length > 3)
+  const right = shape => Math.max(...[...shape.matchAll(/(-?[\d.]+)px /g)].map(m => Number(m[1])))
+  for (const [n, strip] of strips.entries()) {
+    const [paper, , coal] = strip._bits, burning = paper.moves.find(m => m.options.duration === coal.moves.find(c => c.frames[0].clipPath).options.duration)
+    const reach = burning.frames.map(f => right(f.clipPath))
+    reach.forEach((x, i) => assert.ok(!i || x <= reach[i - 1], 'it never grows back'))
+    if (n === strips.length - 1) assert.equal(reach.at(-1), 0, 'the far end is ash')
+    if (n === 0) assert.ok(reach.at(-1) > 0, 'where it is held is not')
+  }
+  const late = upTo('Smoking cigarettes', 9)
+  assert.equal(right(late.words.get(1).at(-1)._bits[0].style.clipPath), 0)
+  assert.equal(laid(late, 'wb-ashes').length, 0)
+  assert.deepEqual(plain(['cig', "cig'", 'cigs', 'Loosie'].map(word => acts.actsTogether([word]).get(0))), ['cig', 'cig', 'cig', 'cig'])
+  assert.equal(acts.actsTogether(['loosely']).get(0), undefined)
+})
+
+test('Cupid shoots an arrow, and where he is said to it is that word it hits; not in a line about suicide', () => {
+  const arrows = line => laid(upTo(line), 'wb-arrow').map(l => l._seed)
+  assert.deepEqual(arrows('Waiting on Cupid'), [2, 2], 'one arrow, in front and behind')
+  assert.deepEqual(arrows('Cupid shot me'), [1, 1])
+  const does = line => plain(line.split(' ').map((_, i, words) => acts.actsTogether(words).get(i) ?? null))
+  assert.deepEqual(does('Cupid likes to shoot'), ['cupid', null, null, 'cupid'])
+  assert.deepEqual(does('Cupid shot me with a Kel-Tec'), ['cupid', 'cupid', null, null, null, 'shot'])
+  assert.equal(does('He shot him')[1], 'shot')
+  assert.ok(blockOf(wordsAt(1, 'Tell Cupid shoot himself, suicide')).cues.every(c => !c.act))
 })
 
 test('a phony word lands as gold, which comes off it in flakes; gone to later, it has come off', () => {

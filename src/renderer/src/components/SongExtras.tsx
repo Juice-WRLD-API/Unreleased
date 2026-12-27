@@ -13,6 +13,7 @@ import {
 import { attachToMainWindow } from '../lib/windowSync'
 import { showAppToast } from '../lib/appToast'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
+import ScrollRow from './ScrollRow'
 import { UserName } from './queueMenus'
 
 // The song page extras (docs/33-song-page-extras.md): how many people are on
@@ -170,9 +171,9 @@ function RelatedRow({ title, songs, note }: { title: string; songs: JWApiSong[];
         <h3 className={sectionTitle}>{title}</h3>
         {note && <span className="text-[11px] text-text-muted">{note}</span>}
       </div>
-      <div className="-mx-1 flex gap-3 overflow-x-auto px-1 pb-1">
+      <ScrollRow className="-mx-1 flex gap-3 px-1 pb-1">
         {songs.map((s) => <RelatedCard key={s.id} song={s} onPick={() => pick(s)} />)}
-      </div>
+      </ScrollRow>
     </div>
   )
 }

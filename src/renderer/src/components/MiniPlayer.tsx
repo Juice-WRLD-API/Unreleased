@@ -461,26 +461,24 @@ export default function MiniPlayer(): JSX.Element {
   // Follows the clock without re-rendering on it: rebases the lyrics clock,
   // and lets go of a committed drag once the post-seek position arrives.
   useEffect(() => useStore.subscribe((s, prev) => {
-    if (s.currentTime === prev.currentTime) return
+    // Resuming too: the time spent paused isn't time played.
+    if (s.currentTime === prev.currentTime && s.isPlaying === prev.isPlaying) return
     baseRef.current = { t: s.currentTime, at: performance.now() }
+    if (s.currentTime === prev.currentTime) return
     if (seekCommittedRef.current) { seekCommittedRef.current = false; setSeekDrag(null) }
   }), [])
 
   // ── Volume / mute (volume is a synced store key: the main window's
   // Player applies it to the audio element) ─────────────────────────────────
-  const [prevMute, setPrevMute] = useState(0.8)
   const isMuted = volume === 0
-  const toggleMute = (): void => {
-    if (isMuted) setVolume(prevMute || 0.8)
-    else { setPrevMute(volume); setVolume(0) }
-  }
+  const toggleMute = useStore((s) => s.toggleMute)
 
   // Spacebar play/pause, same guard as the main window's shortcut.
   useEffect(() => {
     const handler = (e: KeyboardEvent): void => {
       if (e.code !== 'Space' && e.key !== ' ') return
       const tag = (e.target as HTMLElement).tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) return
+      if ((tag === 'INPUT' && (e.target as HTMLInputElement).type !== 'range') || tag === 'TEXTAREA' || (e.target as HTMLElement).isContentEditable) return
       e.preventDefault()
       sendPlayerCommand('play-pause')
     }
@@ -662,7 +660,7 @@ export default function MiniPlayer(): JSX.Element {
                   <ListMusic size={11} /> Queue
                 </button>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1" data-volume-wheel>
                 <button onClick={toggleMute} className="bar-tool !w-6 !h-6" title={isMuted ? 'Unmute' : 'Mute'}>
                   {isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
                 </button>

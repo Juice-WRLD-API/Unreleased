@@ -6,6 +6,61 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.7.9] — 2026-12-27
+
+Changes since 2.7.8:
+
+- **New** **Quick open** (Ctrl+K, the search button on Home, Edit → Quick open…): find any song, album, person, playlist, page or setting, or run an action, by typing a few letters of it
+- **New** **Start a mix** in a song's menu builds a queue of songs that go with it, by era, producers, tempo and key. Home has a Mixes row, and the terminal has `mix` and `mixes`
+- **New** **Autoplay**, a switch at the end of the queue: similar songs follow when yours run out. Off until you turn it on
+- **New** **Back and Forward** go through everything you opened, songs, albums and people included, not only the pages: the mouse's side buttons, Alt+Left and Alt+Right, and every page's own arrow. Pages come back scrolled to where you left them, with their search, filters and order
+- **New** **Saved searches** in Discography keep a search with its filters and order, and what's listed can be played, shuffled or queued at once
+- **New** Songs can be dragged from any list onto a playlist or the queue, or up next. Arrow keys walk the lists, and a bar with what you can do shows while songs are selected
+- **New** **Stop after this song**, and clearing the queue can be undone
+- **New** A sheet with every shortcut (press ?)
+- **New** The tier list works from the keyboard: 1 to 9 put the picked song in a tier and pick the next one. A bar lets you hear a song before you rank it
+- **New** **Studio** opens the engineer's own Pro Tools arrangement, every clip where they left it. Sessions also open from a zip or folder on your PC
+- **New** Studio has a full mixer: buses, sends, 25 effects, automation on every control and loudness meters. **Auto mix** sets one up for you, in five sounds or like the original
+- **New** Studio exports the mix, the vocals and beat, folders or every track as WAV, AIFF or MP3, at the loudness you pick
+- **New** Studio has Cut, Slip, Mute, Erase and Draw tools, sections, crossfades, swells and echoes, versions and templates, and a list of every step you can undo. It finds the tempo and key, and says which takes are empty, copies or false starts
+- **Improve** Pages show their last answer at once and the fresh one when it comes. When the site is slow or down, Discography, Home and the other pages keep working from what this device has, and the player waits and carries on by itself once the site is back
+- **Improve** Dialogs work from the keyboard: they take the focus, Tab stays inside, and closing goes back to where you were. Moving with Tab outlines the button you're on
+- **Improve** The app fits its smallest window: the player bar no longer runs off the edge beside a docked menu, and Files, Group buys, Statistics and the games' tabs lay themselves out for it
+- **Improve** First visits show placeholders where the songs will be instead of a spinner
+- **Improve** Questions such as "Delete this playlist?" are asked in the app's own dialog instead of a Windows box
+- **Improve** Sliders, date fields, checkboxes and lists of choices have the app's look, and volume sliders show how far they're up
+- **Improve** Library, Your profile, Statistics, games and the Files toolbar are tidier. Pop-out windows have the same backdrop as the main one
+- **Improve** Light skins: colored text is darker and readable, and text on the accent color picks black or white by itself
+- **Improve** The app opens with 14% less code to load, and long grids of covers, snippets and people scroll more smoothly
+- **Improve** The taskbar icon's right-click menu has shortcuts into the app
+- **Improve** Studio stays smooth with sessions that are hours long, and has a new first page, a guide and a searchable list of its keys
+- **Improve** Songs taken out of a playlist, deleted folders and deleted skins can be brought back with Undo. Clearing the 999 FM chat asks first
+- **Improve** Menus: clicking a row no longer closes the submenu that hovering opened, and Enter goes into it
+- **Improve** Playlists without a cover show four different covers, or one, never the same one four times
+- **Improve** The song web, Juice Lore and Contribute come back the way you left them. Notices and questions also show in pop-out windows
+- **Fix** Settings → App → Start on does what it says; it was never read. It also offers Home, WRLD, Library and where you left off (terminal: `set start-page`)
+- **New** A playlist on this device can be made from the Playlists page, reordered by dragging, and songs can be taken out (right-click, Delete, or several at once with Ctrl-click), each with an Undo
+- **Fix** Deleting or leaving a synced playlist asks first, and deleting one on this device can be undone
+- **Fix** In Library, an album with guest artists is one album, a two-disc album plays disc by disc, and a song without an album shows under its own name
+- **Fix** The song web's names no longer lie on top of each other
+- **Fix** Studio: a take from a recording that was cut short no longer shows as hours long, an imported file that went missing can be imported again, and shortcuts no longer type into a track's name
+- **Fix** Settings → Playback → Audio output lists your outputs by name and changes them, also in the Settings window, where it was empty
+- **Fix** Covers picked for an era and the CDN downloads switch take effect right away when they're changed in the Settings window
+- **Fix** Long lists of choices stay inside the window
+- **Fix** Liked Songs opened from Playlists has one back arrow instead of two
+- **Fix** Reviewing edits: only the words that changed are marked, an empty field no longer looks crossed out, and a queue that didn't load no longer says there is nothing to review
+- **Fix** The terminal's cursor blinks, and 999 FM's vote pop-up slides in: the released app dropped both
+- **Fix** Discography's song counts no longer stay a gray bar when the site can't be reached
+- **Fix** A news article or a folder opened from far down a list no longer opens far down too
+- **Fix** The offline library keeps a backup and comes back from it if its file gets damaged. A scan keeps the songs of a drive that isn't connected
+- **Fix** Renaming a song in Library when only capitals change, and no renaming onto another file
+- **Fix** Desktop checks for updates give up when GitHub doesn't answer, instead of waiting forever
+- **Fix** Playing or queueing from a pop-out window reaches the main one
+- **Fix** Resetting a song's personal cover or name is no longer undone by the next sync
+- **Fix** Now Playing takes its colors from the cover for songs with an era's cover, which is most of them
+
+---
+
 ## [2.6.45] — 2026-11-14
 
 Changes since 2.6.44:

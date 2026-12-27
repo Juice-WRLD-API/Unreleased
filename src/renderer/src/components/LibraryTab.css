@@ -45,12 +45,13 @@
   min-width: 0;
   padding: 1rem;
   border-radius: 1rem;
-  background: var(--surface-raised);
+  background: var(--glass-pane);
   border: 1px solid var(--border);
   text-align: left;
+  transition: background-color .2s;
 }
 
-.library-shortcut:hover { background: var(--surface-overlay); }
+.library-shortcut:hover { background: color-mix(in srgb, var(--text-primary) 6%, var(--glass-pane)); }
 
 .library-album-grid {
   display: grid;
@@ -63,13 +64,13 @@
   position: relative;
   min-width: 0;
   height: 8rem;
-  border: 1px solid var(--border);
   border-radius: 1rem;
-  background: var(--surface-raised);
+  background: var(--fill);
+  transition: background-color .2s;
 }
 
 .library-album:hover,
-.library-album:focus-within { background: var(--surface-overlay); }
+.library-album:focus-within { background: var(--fill-strong); }
 
 .library-album-open {
   display: flex;
@@ -88,7 +89,7 @@
   flex-shrink: 0;
   overflow: hidden;
   border-radius: .625rem;
-  background: var(--surface-overlay);
+  background: var(--fill);
 }
 
 .library-album-play {
@@ -101,7 +102,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: var(--surface-highest);
+  background: var(--fill-strong);
   color: var(--text-primary);
 }
 
@@ -117,11 +118,11 @@
   padding: 1rem;
   text-align: left;
   border-radius: 1rem;
-  border: 1px solid var(--border);
-  background: var(--surface-raised);
+  background: var(--fill);
+  transition: background-color .2s;
 }
 
-.library-artist:hover { background: var(--surface-overlay); }
+.library-artist:hover { background: var(--fill-strong); }
 
 .library-collection {
   flex: 1;
@@ -131,7 +132,7 @@
   overflow: hidden;
   border-radius: 1rem;
   border: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--glass-pane);
 }
 
 .library-overview section > div:last-child { overflow: visible; }

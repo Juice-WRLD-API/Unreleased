@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.238** · updated 2026-12-22. Bump the version and date whenever you
+**Version 1.264** · updated 2026-12-27. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -309,8 +309,8 @@ scripts/                  release.bat, beta.bat, run.bat, check-terminal-coverag
 - Don't call `fetch` from components. Go through `lib/`:
   - `lib/apiClient.ts`: `apiRequest` / `authedRequest` / `authHeaders`. It shares
     one round-trip between identical in-flight GETs, falls back to the offline
-    cache on network errors when a `cacheKey` is given (4xx/5xx always throw),
-    and parses error bodies.
+    cache when a `cacheKey` is given and the site can't be reached: a network error, or a gateway's answer
+    in its place (`isGatewayError`: 502, 504, 520-527, 530; a 503 is "busy"). Any other 4xx/5xx throws. It parses error bodies.
   - `lib/juicewrldApi.ts`: catalogue, files, streams, covers, channels.
     `buildStreamUrl`, `buildCoverArtUrl`, `buildImageUrl`, `getSongById`,
     `loadAllSongs` (5-minute TTL).
@@ -662,7 +662,8 @@ edits, Comp files, Applications, Reports, Feedback) are a centered feed of
 cards from `components/adminQueue.tsx`: `QueuePage`, `QueueCard` (the
 header is a button, so no buttons in its eyebrow/title/meta), `ReviewBar`,
 `useQueueOpen` (one card open; the next one opens when the open card is
-reviewed out of the list) and `useQueueKeys` (j / k). Build a new queue
+reviewed out of the list) and `useQueueKeys` (j / k). `QueueEmpty` takes `loading` and
+`failed`, or a queue that didn't load says there is nothing to review. Build a new queue
 from those, not a list-plus-detail split. `QueuePage` also holds the song
 and user menus (`queueMenus.tsx`): pass `songId` to `QueueCard` (and to a
 `CardChip` that names a song), and write people with `UserName` and songs in
@@ -807,24 +808,38 @@ repeated buys together).
 
 **Library tools** (`app` and `web`). One dialog (`LibraryToolsModal`, opened through `useLibraryTools` in `store/libraryToolsStore.ts` from Tools → Library tools…, Home → Tools and the Library's Import menu; on `web` the Playlists New menu and the phones' Playlists sheet), with three tabs. **Spotify import**: `POST /library/import/spotify/` (backend `library/spotify_import.py`, `docs/42-library-import.md`) lists a public playlist's tracks with the server's own Spotify key (`SPOTIFY_CLIENT_ID` / `SPOTIFY_CLIENT_SECRET` in the server env; 501 without them), or a CSV export is parsed on the device. The server reads Spotify's `/playlists/{id}/items` (the `/tracks` route went in 2026) and takes each entry's `item`, falling back to `track`; a playlist Spotify won't show the key is a 404 that points at the CSV, and Spotify's own rate limit comes back as 503 with `Retry-After`. Matching is `lib/spotifyImport.ts`, which imports nothing so `scripts/spotify-import.test.cjs` can run it; keep it that way. Never ask for or send a Spotify login. **Backup**: `lib/libraryBackup.ts`, a JSON file (`format: "unreleased-library"`, `version`) of likes, owned playlists as playlist item inputs, device playlists, folders and song prefs. Import only merges: a same-named playlist that already holds every entry is skipped, otherwise it becomes "(imported)"; donor and local entries never go into a public one; prefs fill empty fields only. Likes go up through `addFavorites` (`POST /library/favorites/` with `song_ids`, 500 a call; one at a time against a server that answers 404), never a request per like. **Download everything**: `lib/libraryZip.ts` plans the files first (count and a size guess from length and file type) and saves through `clientZip`, so call `openLibraryZipTarget` before any await. Songs with no audio go in as `.txt` facts: a `ZipItem` with a `blob` is written as is. The ZIP tab is hidden when `IS_MOBILE`. Terminal: `import spotify`, `library export|import|zip|tools`.
 
-**Studio.** The multitrack editor for studio sessions and fan remasters
-(`studio` view, `/studio`, `SessionMakerView.tsx`; engine `lib/sessionMaker.ts`; server
-`lib/studioApi.ts`, backend `accounts/studio*.py`, `docs/44-studio.md`;
-terminal `studio`; Tools → Studio and the side menu's Listen section). It started as beta's Session Maker, so storage keys still say
-`sessionMaker`/`session-maker`; don't rename them (saved projects live there).
-Takes come from four places, each a `Take` flag: the session zip (read by byte
-range, `remoteZip`), the user's imports (IndexedDB), and server audio
-(`SmProject.remotes`: instrumentals, snippets, separated stems), loaded by URL.
-Vocal separation runs on the server; a project keeps the jobs it asked for in
-`separations`, the editor polls them (dropping a job the server answers 404 for, and waiting a round when
-rate limited), and `applySeparation` swaps the vocal stem
-in for every clip of the separated take (one undo step). Fan remasters
+**Studio.** The multitrack editor for studio sessions and fan remasters (`studio` view, `/studio`, `SessionMakerView.tsx`,
+parts in `components/studio/`; engine `lib/sessionMaker.ts` and `lib/studio/`; server `lib/studioApi.ts`, backend
+`accounts/studio*.py`, `docs/44-studio.md`; terminal `studio`; Tools → Studio and the side menu's Listen section). It started
+as beta's Session Maker, so storage keys still say `sessionMaker`/`session-maker`; don't rename them (saved projects live
+there), and fill in defaults for new fields on load.
+- **The mixer exists twice** and must sound the same: `lib/studio/dsp/` (web, and exports without the host) and
+  `native/vsthost/session_fx.h`, `session_mixer.h`, `session_dsp.h` (Windows). Both follow `lib/studio/mixSpec.ts`. Change
+  both, run `node scripts/build-vsthost.mjs`, then `node --test scripts/studio-native.test.mjs`, which renders through both
+  and fails when they part. A new effect goes in `EFFECTS` (`lib/studio/effects.ts`) and is then tested by itself. Projects
+  from before the mixer keep their old lane effects (`dsp/legacy.ts`).
+- One bad number (NaN) in an effect with feedback silences the lane for good. A read from a ring buffer must allow for
+  `p + n` rounding to `n`.
+- Clips, bar numbers and the grid are drawn only inside `Shown` (`components/studio/shown.ts`). The scroller keeps its class
+  `timeline-scroll`, and every zoom goes through `setZoom`, or clips blink or go missing. Waveform and meter canvases use
+  `KEPT`, or they go blank when the graphics card resets.
+- Fields that save while typing use `leaveField`, or the next shortcut types into them. New keys go in `KEYS` in
+  `GuideDialog.tsx`. Alt+Left and Alt+Right are the app's Back and Forward.
+- Opening a project or session from elsewhere goes through `lib/sessionMakerOpen.ts`. Keep Studio behind `import()`
+  (`scripts/startup-bundle.test.cjs`).
+- Takes come from the session zip (byte ranges, `remoteZip`), a zip or folder on this device
+  (`lib/studio/deviceSession.ts`), imports (IndexedDB) and server audio (`SmProject.remotes`). An import whose audio is gone
+  gets its id back when a file with the same name and size or length is imported (`importAudioFiles`). Pro Tools sessions
+  (`lib/studio/ptx.ts`) carry the engineer's clip positions; Logic's files carry none, so a take's `position` can be null
+  for a whole session. A file's own header can name a length far past its end (a recording cut short): cap it by the size.
+- Vocal separation runs on the server; the editor polls the jobs in `separations` (drops a 404, waits a round when rate
+  limited), and `applySeparation` swaps the stem in as one undo step.
+
+Fan remasters
 (`requestRemaster`, song menu on unsurfaced songs) start from
 `/studio/remasters/{id}/`. On Windows the desktop app mixes in the native
 `vsthost.exe` (`native/vsthost`, VST3; built by `scripts/build-vsthost.mjs` in `build-windows.yml` and
-`release.py`), so a lane effect exists twice: Web Audio
-in `buildChain` and C++ in `session_dsp.h` `LaneDsp`. Change both together and
-keep them sounding the same (drive curves, doubler voice table, order). Settings → Plug-ins shows only where the
+`release.py`). Settings → Plug-ins shows only where the
 host runs (`useVstPlugins().available`). Post to
 the community renders the mix (MP3 through main's ffmpeg on desktop, WAV on
 the web) and opens `CommunityEditSubmitModal` prefilled (`communityEditPrefill`)
@@ -876,11 +891,86 @@ store fills, and `is:grailed` reads `isSongGrailed`, so the search never
 imports a store. `has:groupbuy` also reads `lib/searchLookups.ts`, filled by
 `groupBuySongIds`. `has:snippets` reads the list rows' `snippet_count`. Parsed credits
 are cached per song object (`songBeatCredits`), so typing never reparses.
-There is no app-wide search box: the Beats group lives in the Tracker under
+The app-wide search is quick open (below). The Beats group lives in the Tracker under
 its search (`TrackerBeats`, `lib/beatIndex.ts`). To run a search from
 anywhere, call `openTrackerSearch` (`lib/trackerNav.ts`), which also works
 from Song info's pop-out. Terminal: `tracker <query>` (not `search`, a chat
 slash command), `beats [query]`.
+
+**Quick open** (`app` and `web`; Ctrl+K, Home's search button, Edit menu, terminal `open quick [words]`): `QuickOpen.tsx`,
+matching in `lib/quickSearch.ts` (imports nothing, so `scripts/quick-search.test.cjs` can run it), what it lists
+besides songs and people in `lib/quickOpen.ts`. Settings rows come from `lib/settingsIndex.ts`, which Settings'
+own search uses too; a new page, dialog or setting row is found only once it is in one of those two files.
+Picks are kept as references (`song:123`, `view:charts`), so changing a kind's prefix empties people's recent list.
+The shortcut sheet (`?`, `ShortcutsSheet.tsx`) reads `HOTKEY_ACTIONS`; what the mouse does goes in its `MORE` list.
+
+**Playing, queueing and dragging** (`app` and `web`).
+- `playTrack` or `jumpToTrack` on the song that is already on bumps `replays`, which makes Player start it over;
+  nothing else in the store changes, so an effect that waits for a new `currentTrack` won't see it.
+- A pop-out has its own copy of the store. `playTrack`, `playNext` and `addToQueue` there send a player command to
+  the main window (`leaveToMainWindow` in `queueSlice`); a new queue action a pop-out can reach must do the same.
+- Clear and Save go through `lib/queueTools.ts` (Undo puts the whole queue back, shuffle order included).
+- "Stop after this song" is `sleepAfterSong`. It and `sleepTimerEnd` switch each other off, crossfade is skipped
+  while it is on, and a device being controlled is paused from `deviceSync` just before the end.
+- Songs are dragged with `startTrackDrag` (`lib/trackDrag.ts`), with `data-track-drag` on the row, and a list with
+  a multi-select calls `useDragSelection`. `TrackDropDock` shows where they can go. In a list that can also be
+  reordered pass `copyMove`: the dock then waits until the pointer is at the player bar, or it would cover rows.
+  Rows moved down land *below* the row under the pointer (`.drop-below`), moved up above it.
+- Arrow keys walk any list whose rows have `data-track-drag` (`lib/rowKeys.ts`): Down from the list's search box goes
+  in, Enter clicks the row's button titled "Play", Ctrl+Space selects. A new list gets it from the attribute alone.
+- What can be done with a selection goes in `SelectionBar`, which floats over the list; end the list with
+  `SelectionBarRoom`. A bar in the page's flow ends up behind the player.
+- Testing a drag over CDP: a move onto a new element only fires `dragenter`. Send the last `mouseMoved` a few
+  times on the same spot, or no `dragover` comes and the drop is refused.
+
+**Saved searches** (`app` and `web`; the bookmark button beside Discography's search, quick open, terminal `searches`).
+`lib/savedSearches.ts` (imports nothing, tested) and `store/savedSearchesStore.ts`, kept on the device. One holds the
+query, the filters and the order; a new Discography filter has to go into `SearchSetup`, or saving drops it. Open one
+through `openSavedSearch`. The strip above the search counts and plays what's listed (`listed` in `ApiTrackerView`).
+
+**Going back** (`app` and `web`). `lib/navHistory.ts` keeps the *places* visited, a page plus what was open on it, for the
+mouse's Back and Forward, Alt+Left / Alt+Right and every page's own arrow.
+- A page's arrow calls `goBack(fallback)` from the store, never `setActiveView(previousView)`: that forgot what was
+  open and made two pages bounce off each other.
+- A page with an id of its own (song, album, person, playlist, profile) needs that id in both `placeOf` and
+  `navigateHistory` in `useStore`, or Back skips it. `playlists` holds a number for a site playlist, a string for a device one.
+- Changes of place in one turn count as one step, so `setAlbumsSelectedId` and `setActiveView` may follow each other.
+- What a page opens inside itself (an article, a folder, an album in Library) closes on Back through `usePageBack`;
+  dialogs and menus through `useEscapeToClose`. `pressBack` tries those before it leaves the page.
+- Scroll is put back by itself (`lib/pageScroll.ts`: the largest scroller under the page's `data-view`), and waits
+  while `SkeletonRows` / `SkeletonCards` stand in it. A page that shows one thing after another in one scroller uses
+  `swapScroll`, or the new thing opens as far down as the old one was.
+- Search, filters, order and loaded rows use `useKept(name, initial)` instead of `useState`: kept when the page is
+  come back to, fresh when it's opened anew. An effect that resets something when a filter changes must be
+  `useOnChange`, as an effect also runs on mount and would undo what was kept.
+
+On `web` the browser's own Back and Forward still work: `nav.browserStep` runs first on `popstate`, so what the pages
+change then counts as that step. A folder in Files is in the address, so there `usePageBack` only takes a search. `web`
+has no `queueOriginal` in the queue and no pop-outs, so leave those branches out when porting.
+
+**Last answer first** (`app` and `web`). Pages show the last answer at once and the fresh one when it comes:
+`lastThenFresh(load, signal, show, typed)` in `apiClient`. `load` must pass the signal on and its request needs a
+`cacheKey`, or nothing is kept; `typed` leaves the kept copy out for searches. Don't let anyone edit from a kept copy
+(the Lore page waits for the live one). The catalogue itself is kept in IndexedDB (`lib/keptLists.ts`, `orKept`), so
+`loadAllSongs` can hand out an older copy while the site is slow or down, then the fresh one.
+First visits with nothing kept show `SkeletonRows` / `SkeletonCards`, not a spinner.
+
+**Playlists on this device and local albums** (`app`). A device playlist is one page signed in or out
+(`LocalPlaylistSongs`); reordering works on ids through `lib/listOrder.ts`, as songs whose drive is unplugged are in the
+list but not on screen. Deleting goes through `lib/deletePlaylists.ts`: a synced playlist asks first, one on the device
+goes at once with an Undo. The Library's albums come from `lib/localAlbums.ts` (tags, and the folder where no album
+artist is given); don't group by album and artist by hand, or an album with guests falls apart.
+
+**Mixes and Autoplay** (`app` and `web`). "Start a mix" (the song menu, quick open, terminal) goes through
+`openMix`; Home's Mixes row through `lib/homeMixes.ts`. What goes in is picked on the device: `lib/songMix.ts` and
+`lib/mixPlans.ts` import nothing, so `scripts/song-mix.test.cjs` can run them; keep it that way. Autoplay
+(`lib/autoplay.ts`, the switch at the end of the queue, off by default) adds similar songs once two are left. It runs in
+the main window only, and in a party only for the host. Which songs it added is kept in
+`lib/autoQueued.ts` for as long as the window is open: anything that adds the listener's own songs to the queue goes
+through `withOwnSongs`, which puts them ahead of Autoplay's.
+
+**Song prefs.** A pref changed or reset on this device goes through `markSongPrefUnsent`, or the next account sync
+brings the server's old value back.
 
 **Lyric annotations.** Notes on one to four lyric lines (backend
 `library/annotations.py`, `docs/32-lyric-annotations.md`; client
@@ -1191,13 +1281,16 @@ text.
 
 Repeats in the sync tool (Fill repeats, on by default; Ctrl+C / Ctrl+V):
 stamping the first word (or line) of a section that repeats an earlier,
-fully timed one of at least two lines fills in the rest with the same
+fully timed one fills in the rest with the same
 spacing (`stampAndFill`), and a line's spacing pastes onto another
-(`pasteTiming`). Filled times are marked `copied`, and stamping the start of
+(`pasteTiming`). One matching line is enough to fill its words (it took two
+until 2026-12-24), but over old times two or more are tried first, and one line
+alone only counts when it was timed in the dialog. Filling happens on the
+repeat's own stamp, never when the first copy is finished. Filled times are marked `copied`, and stamping the start of
 a copied line moves the copies after it. Existing times are kept, except when
 the stamp moves the section's start over 2 s (`STRAY`): then lines as far from
 where the repeat puts them are timed over (Whisper can put a chorus minutes
-away). Times stamped or nudged in the dialog are marked `hand`; once the
+away). Times stamped or nudged in the dialog, and a pasted line's start, are marked `hand`; once the
 earlier section is timed that way (or filled), stamping the start of its
 repeat replaces every time that was only read in (Whisper's guesses) up to
 the first `hand` or `copied` one, so a chorus is tapped once even when the
@@ -1205,6 +1298,14 @@ whole song already has rough times. The dialog keeps the lines as LRC,
 which drops those marks, so the tool keeps them itself (`kept`, `copiedKeys` /
 `withCopied`); a new flag on `SyncLine` that must outlive a change needs the
 same.
+
+The dialog's draft (`syncedLyrics:draft`) keeps its song beside it
+(`syncedLyrics:draftSong`), so opening the dialog on no song loads both again.
+Change the lyrics there through `changeSync(lrc, song)`, not the setter: the
+song is the audio they were last *changed* on, so audio only opened beside them
+doesn't take them over. The `hand` / `copied` marks are not kept: after
+reopening, every time counts as read in. `scripts/lyrics-draft-song.test.cjs`
+runs the real dialog.
 
 Background lines (adlibs sung over a line, `lib/lyricBackground.ts`): a
 line wholly in brackets that starts while the word-timed line above is
@@ -1257,10 +1358,71 @@ take painted lines from `usePaintedLines` (WRLD paints once, in
 `peekSongAnnotations` and re-sends on `subscribeSongAnnotations`. A new
 lyrics view draws through `lyricRuns` / `LyricRunsText` with those colors.
 Never over 999 FM (another song's lyrics). One exception, Fisheye only: a word that
-names a color ("purple") is poured in as that color's liquid (`liquidColorOf`), unless a note colors it.
-`desktop/lyrics/wordActs.ts` lists the other words that act out what they say there (lean is purple
-liquid; fire, ice, rain, "high", "fall", "spin"…); the moves are `perform` in `wordblock.ts`, and none run
-under reduced motion or Reduce effects.
+names a color is written in that color (`colorNamedBy`), unless a note colors it; "purple" alone pours in as liquid, since it means lean (`liquidColorOf`).
+`desktop/lyrics/wordActs.ts` lists the other words that act out what they say there ("purple", lean and potions are purple
+liquid, wet words and sweat blue, blood dark red; tears well up on their letters and run down them (`weep`; not poured, the user's call); drugs are two-tone capsules, `pillColorOf`; fire, devils and hell burn; "gone" goes to dust, "broken" cracks,
+round "alone" the other words back away, chains hang gold and iced out, diamonds and jewelry are cut in facets that twinkle and flare (`jewel`, a watch is gold set with stones), a brand's name is cut from its cloth (`brands.ts`),
+drinks pour in their own color and soda fizzes, money drops bills, cake is frosted and cookies have chips (never money, the
+user's call), cars are painted and drive in behind headlights, "lights" flickers on as neon, "dark" and "night" take all of WRLD's background down
+with them, "night" under a starry sky; fire, rain, storms and the sea fill it too, and "skrrt" skids in (`skid`; mostly an adlib, `skidOut`); ice, rain, "high", "fall", "spin"…; 999 turns
+over from 666, `actsTogether`); guns are steel and go off (`shoot`; their sounds, "grrah", "pew", mostly as adlibs, `shootOut`), voices whisper round "crazy",
+"slow" drags whatever is going and WRLD's scene with it, then hurries to catch up (`drag`; the `pace` cue, which slows the visualizer's `time` but never what it hears),
+"fast" streaks by, a phone lights up and buzzes, the two o's of "boobs" (the t's of "titty", `bouncersOf`) bounce one after the other, a nipple pinned in each (`jiggle`, through `bent` so the strips stay joined; not a "booby trap" or "tit for tat"), the i of "dick" and "penis" (the k's upright in "cock") is drawn as one in the word's ink (`member`; `stiff` words don't weigh or outline, so the letter stays hidden under it), pain flinches and bruises (never in a line about hurting oneself, `HARM`),
+"scream" shakes the lens and "quiet" dims the other words; the moves are `perform` in `wordblock.ts` (adlibs: `actOut`), and none run
+under reduced motion or Reduce effects. Left out on purpose: "overdose", "addict" and "addiction" (they are no toy), "numbing" (the user's call), "left" (often a side)
+and "broke" (mostly no money); "band", "check", "paper" and "stack" aren't money for the same reason, and "coke" (hardly ever the soda). "Hell" burns even in "what the hell", also the user's call.
+No gun goes off in a line where someone turns one on himself, nor beside one about suicide (`quietLines`, adlibs too): keep that when adding gun words. A muzzle
+flashes at most once in `FLASHES` (350 ms), under the three a second that can set off a seizure. "Stick", "pole", "heat", "tool", "pop" and "loud" are left out, each mostly something else. The lens leans toward the pointer with the block's CSS `rotate`; its `transform`, `scale` and
+`translate` are taken by the camera, the kick and the slam, so a new move of the whole lens needs an element of its own.
+Fisheye also talks with WRLD's visualizer both ways through `lib/wrldCues.ts`: slams, color words and drops go out (`StageCue`), its palette comes back
+for words to glow in (`sceneGlow`; the widget player gets it as the `sceneGlow` state). A drop is heard, not timed (`hearsDrop`): 4 dB over the loudest moment of the
+last 2.3 s, because masters are so compressed that a real song's drops are only 5-7 dB. A word is cut into upright strips on a sphere; `bulge` narrows
+each toward the top and bottom so neighbors meet, or a letter ends in a straight cut.
+Every plain word there stands as heavy as he sings it: the meter's `voice` (the middle of the mix, 900 Hz to 4 kHz, worked out in both
+`public/desktop/meter-worklet.js` and `MeterMath`; change the two together) beside his usual level (`VoiceFollower`, `lyrics/voice.ts`).
+A word is drawn at its thinnest with three heavier pictures laid over it, shown whole or not at all: a half-seen one looks like an outline.
+What a word puts behind the lyrics (`backdrops.ts`) goes out as a `backdrop` cue and is shown by `WrldBackdrop` over all of WRLD's background, or
+by the block itself where there's no scene. `backdropsIn` picks the words (hell only as a place: "to hell", not "what the hell"), and `typeset` shows
+fire, rain, space and the sea once in 20 s, or a hook would wear them out. Its moving pictures are tiles made with `toBlob` and kept: with `toDataURL` and a blur per
+flame the first fire held the page up 220 ms. A canvas dithers its gradients, which shows as a grid once a coarse sheet is drawn up to size: `soften` it. The fisheye reaches out of the lyrics' box (`StageLook.room`): in WRLD to the page's edges (`open`; its panel and layout don't clip while it's up), in the player widget as far as its frame's clear room goes (`frame`; `PLAYER_ROOM` in the tab, `Widget.roomy` on the desktop, with `#player` in the middle of it), where what comes in from outside (headlights, a skid) calls `soften`, since the frame cuts it off hard. The player's own size and place don't include that room, so measure its menus from `#player`, not the window.
+Two strips lie over each other by one screen pixel, where anything see-through (a glow, a shadow) would show twice as a bright line: `lap` thins it there. `cutsIn` keeps strips to whole pixels for it, as the browser rounds their boxes. Moving strips out along the sphere (`swell`) must widen them by as much, or gaps open.
+Sleep and dreams are the one act that outlasts its word: `sleepsIn` works out from the cues when he's asleep (until "wake up" or "awake" if that comes within
+18 s of the last such word, else 6 s after it), so a seek lands in the right state, and `doze` / `rouse` soften the lens for it. What's on the lens' `filter` must be added (`composite: 'add'`), as the
+dimming and the dream share it. The dream's haze has a place of its own under the other backdrops (`Backdrops.haze`). Words that hang on those beside them ("can't
+sleep", "slept on me", "wake and bake", a wedding "ring", a prison "cell") are told apart in `actBeside`.
+A joined-up word acts as the part that says what it is ("diamond-watchin'", "million-dollar", "l-l-lean", "cash-cash"): `bare` picks it by `LED`, `ENDED` and `APART`.
+Put a new one there, not in the word lists. "G-Money" is a person, "hi-tec" a cough syrup, and words for being hooked stay out.
+A returning chorus shows like any other line, only with the same entrances each time; growing it and hanging outlined copies behind it was tried and taken out (the user's call).
+What marks a repeat is saying a word or a line again *at once*: each knocks the one before it back, smaller and fainter. A word (`oversIn` in `lists.ts`: three times
+or more, or twice with a comma between; `cue.over`, `pile`) stays in its block; a line (`cue.knocks`, exit `knock`) hangs behind the next in `trail`. A line that ends in a dash is
+knocked back the same way by whatever follows within `SOON`, the same words or not. Moves of a word that add up go through `push`, which calls `persist()`: Chromium drops
+an additive animation once a later one on the same property has finished too, so without it the words (and a list's rows) slide back together. It shows only in a picture taken well after they settle.
+"Love" flushes rose; at its fullest (`cue.full`, once in 20 s, as he says it in half his songs) a heart beats behind it and the words round it lean in. Not after a "don't" or "fake", nor for a drug.
+"Stop" (`halt`: also "wait" and "hold up" said to someone) is `drag` at a rate of 0, once in 6 s: everything that runs, WRLD's scene (`viz.pace(0)`, which leaves the last frame up)
+and the backdrops stand still and go grey until the next word lands. `isHalt` keeps out "can't stop", "make me wait" and a heart that stops, which with him is an overdose.
+Bass and singing move live, from what the meter hears (`sound`), not by an animation. A word that bends (singing, a plucked guitar) goes through `bent`, which slants each strip along the
+curve: moved alone the strips cut its letters, and turned they leave gaps. What's only so now and then is at its fullest (`cue.full`) as often as `FULL` says; `gather` is for love alone.
+"Time" at its fullest has a strip per letter, as a 999 has (`turns`). "Every time", "last time" and "times" don't tick (`ONCE`), and "on God", "oh my God" and "swear to God" aren't heaven (`isHoly`).
+A mirror's reflection is `-webkit-box-reflect` on the lens, faded by the registered property `--wb-glass`, so words still to come are in it too; `release` takes it off.
+Blades, knives and "sharp" are steel (`blade` in `brands.ts`) and cut in two (`slice`); not in or beside a line about a cut wrist or hurting oneself (`SLIT` and `HARM` in `quietLines`): keep that when adding any. "Stab", "cut" and "slit" are left out for the same reason. A "spell" is told from spelling by `isMagic`, a bite from "a bit" and "bite the dust" by `isBite`. What sits on a word's letters goes in through `pin`, as part of their strip: laid on its own, a held word grows over it.
+Phrases built the same way three times or more ("money, I'ma make, hearts, I'ma break, and attention, I'ma take"), over lines or commas, share a block, a row each (`patternsIn` in `lists.ts`, `alike` in
+`wordblock.ts`): what stays the same stands in one column and drops from row to row (`carry`), what changes is colored. Two alike are mostly an ordinary sentence, so it takes three; check a change there against every song's lyrics too.
+The night and the sea are painted from noise (`noise.ts`): drawn from plain shapes they looked like a cartoon (the user's call). Each picture is painted once, in a turn of its own (`pictureOf`), which a vm test needs a `setTimeout` for; and each
+tilted sheet of water is tilted by itself, or a line shows across it. "Purp" pours like lean, but smokes where he smokes it. "Double R" is the Rolls. A till ("cha-ching") rings and throws coins, mostly as an adlib (`ringOut`); "rockstar", also in two
+words, has a guitar and stage lights behind at its fullest (not "Rockstar denim"); "phony" lands as gold that flakes off cheap plastic (`gild`).
+Lyrics pasted from some lyrics sites carry Cyrillic letters that look like ours ("Pеrcs", in about 95 songs), so a word looked right and matched nothing: `mended` in `timing.ts` puts them right for every word on its
+way to the styles. Match on words that went through it, never on the raw lyrics. "Can't help but" is no "no" (`isNot`), and "stare" has eyes of its own (`isStare`). "Snort" stays plain where he says he doesn't, and in a line with an overdose (`OVERDOSE`).
+Countries and languages (`nations.ts`: flag, place, money, own name) wear their flag and turn a globe behind the block (`globe.ts`), one for as long as they're listed (`cue.full`, else once in 20 s), and flip over from what they're called there.
+`isElsewhere` keeps out "French kiss", "fine china", how someone looks, and any line with a roulette (suicide): keep that when adding names. The earth is painted in turns (`readyEarth`) and stands behind the block's deepest corner, or it cuts the end off a row.
+"Cig" burns down to ash (`roll`, `burn`). "Cupid" is an arrow (`strike`): on "shot" or "shoot" up to three words after his name, else on the name; a gun he's given still goes off, and neither in a quiet line.
+The two e's of "eyes" are eyes (so it's written small): they blink, look at the pointer (`gaze`) and are shut, half shut or bloodshot where `eyesOf` finds he says so.
+"Chrome" is a cloth like a brand's (`brands.ts`) whose `Flow` is a `mirror`: a reflected horizon that goes by in the letters. Not every effect has to follow the lens (the user's
+call): tears run down the letters and then fall straight past the rows below.
+Jewelry is drawn by `jewels.ts`: the facets, and `SHEETS` of only those with the light, which must stand in exactly the same places (`roundOf` is where they repeat), or a lit one shows beside its facet. The sheets fade
+slowly (over a second each) so nothing flickers, and keep time across a word's strips, or a facet cut in two lights in halves. Which ice, rings, stones, shine and watches are jewelry is told by `isJewelry` and `isWatch`
+("my ice", not "over ice"; "wedding ring", not a phone's); check a change there against every song's lyrics.
+Things he lists ("Percs, Xans, lean") come a row each and build up; `lyrics/lists.ts` finds them by commas, so its `LOOSE` words
+keep sentences out. Check a change there against every song's lyrics, not a few lines.
 
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in
@@ -1317,6 +1479,7 @@ main window), so it is a no-op on the website.
 | Task | Command (in `unreleased-app/`) |
 |---|---|
 | Dev (Vite 3018 + Electron) | `npm run electron:dev` (Linux: `electron:dev:wayland` / `:x11`) |
+| Dev app on a one-time build that edits do not change (stop `electron:dev` first, same port) | `npm run electron:frozen` |
 | Renderer only | `npm run dev` |
 | Typecheck + build renderer | `npm run build` |
 | Typecheck main process | `npm run typecheck:electron` |
@@ -1342,7 +1505,7 @@ Node 22.
   background, roll back with a short error if it fails. See
   `lib/optimisticPlaylist.ts`. Not for destructive actions.
 - **Submenus need a safe triangle**: moving diagonally toward an open submenu
-  must not close it or switch to a sibling's.
+  must not close it or switch to a sibling's. Every menu gets this from `ContextMenu`, which nests to any depth.
 - **Animation**: gentle-start curves (e.g. `cubic-bezier(0.4,0,0.2,1)`, about
   0.45–0.65 s), transform and opacity only, no animating width/height/left on
   heavy elements, no scaling text, no child entrance stacked inside a parent's,
@@ -1369,6 +1532,13 @@ Node 22.
   on for phones (`IS_MOBILE` in `LOW_END_DEVICE`): iPhones report few cores
   whatever they can do, and would all lose the glass. Keep that when copying
   the file.
+- **Covers can't always be read** (`app` and `web`): the era images under the site's `/assets/`, the cover of 95% of songs, come
+  without a CORS header, so a canvas or a `crossOrigin` load of one fails, quietly. What the app needs of them is baked in
+  `lib/eraPalettes.ts` by `npx electron scripts/bake-era-palettes.cjs`: anything new that takes colors from a cover asks
+  `eraAssetPath` / `eraTone` (`lib/eraArt.ts`) first. The Now Playing theme didn't, and stayed gray for most songs.
+- **The startup bundle** (`app`): one plain import of a small helper pulls its whole module into launch (the download
+  manager loaded all of Studio for a prefix check). `scripts/startup-bundle.test.cjs` names the big modules that must stay
+  behind an `import()` and prints the chain when one gets in.
 - **Palette changes**: never transition the skin variables on `<html>`
   (`--surface`, `--accent`…). Every element restyles on every frame and skin
   switches lag. Write them through `paintPalette` in `lib/themeEffects.ts`,
@@ -1435,6 +1605,9 @@ Node 22.
   page it is on. Controls inside a group use `--fill` / `--fill-strong`, not
   `--surface-overlay` with a border. Old tab ids still open the right page
   (`tabFromLink`: Preferences became General and Navigation).
+- **Press and hold is a right-click on iPads** (`web`): iOS never sends `contextmenu` for a held finger, so
+  `lib/touchMenu.ts` sends it, in desktop layouts and in the widget frames. A new menu needs only `onContextMenu`
+  with `preventDefault`. Anything with a touch hold of its own takes `data-own-hold`, or both fire.
 - **backdrop-filter pins fixed children**: it makes its element the containing
   block for `position: fixed` descendants, the way `transform` does. Put it
   straight on an element only if nothing inside is a fixed popover without a
@@ -1443,6 +1616,38 @@ Node 22.
   which blurs from a `::before` layer. That layer shows no blur while an
   ancestor is fading, so a popover that fades in takes the direct classes on
   the element that fades.
+- **Shared page parts** (`app` and `web`): a page's title row is `PageHeader`; the games' corner buttons are
+  `GameCorners` (`gameShell.tsx`). `--bottom-dock` is the player bar plus the menu pill when both sit at
+  the bottom: notices in the middle take `.above-dock`. Rows that scroll sideways use `ScrollRow`. In
+  Settings, a row's own switch goes in `Row`'s `labelExtra` or children and gets its name from the row.
+  Anything marked `data-volume-wheel` changes the volume on the mouse wheel (`lib/volumeWheel.ts`).
+  Video frames in a card go through `VideoPoster`, which cuts off the black bars the API pads them with.
+  Dates read through `lib/dateText.ts`, games' icons through `lib/gameIcons.ts`.
+- **Keyboard focus** (`app` and `web`): `ModalOverlay` and `MotionOverlay` take the focus, keep Tab inside and give it back on
+  closing (`hooks/useDialogFocus.ts`), and name the dialog after its first heading. A dialog drawn any other way has
+  to do that itself. The outline on buttons shows only under `html.tabbing` (`lib/tabbing.ts`): `:focus-visible`
+  alone also lights a button clicked earlier as soon as a shortcut key is pressed.
+- **The smallest window** is 960 by 600, and a docked side menu leaves a page about 700 px of it: look at a new
+  page there. The player bar tightens itself under 780 px (`data-tight`).
+- **Asking first** (`app` and `web`): `await askFirst({ title, text, action, danger })` (`lib/askFirst.ts`, drawn by `AskFirst.tsx`).
+  Never `window.confirm` or `alert`: a Windows box stops the page, and in Electron text fields can stop taking keys after
+  it. The terminal's `confirmAction` returns a promise, so await it. A vm test that loads `terminal/types.ts` must supply
+  `lib/askFirst.ts`.
+- **Sliders** (`app` and `web`) are `components/Slider.tsx`; a bare `<input type="range">` has no visible track on glass.
+- **Plain song rows** (`app` and `web`; charts, statistics) spread `songRowProps(track)` from `lib/trackDrag.ts`: dragging, arrow keys
+  and focus come with it.
+- **Pop-out windows** (`app`) share the app's backdrop (`.window-glass`). A dialog opened in one goes through `ModalOverlay`,
+  whose `floating` variant portals it; without the portal the pane it stands in cuts it off.
+- **Wording**: labels in sentence case ("Release date"), American spelling except "catalogue".
+- **Light skins** (`app` and `web`): the colored text classes (`text-red-400`, `text-amber-300` and so on) turn darker on
+  light skins by themselves (`--tone-*` in index.css). Something that stays dark on every skin, such as a video
+  or a cover's scrim, takes `.on-dark` so its text doesn't. Text on `bg-accent` picks black or white by the
+  accent: write `text-white` or `text-black` and leave it to the rule. A panel made of `.menu-glass` takes
+  `.is-panel`, and its padding needs `!p-3`, as the menu's own beats a plain utility.
+- **Windowed grids** build their cards in one flat array (`flatMap`). An array per row is keyed by its place in the
+  window, so every card is made anew each time the list scrolls a row.
+- **Cards in long grids** (`SnippetCard`, `CoverCard`, `PersonRow`) are memoized, so pass them stable callbacks;
+  an inline arrow redraws every card on each scroll step.
 - Write copy plainly. Match the surrounding code's comment density and naming.
 
 ---
@@ -1479,6 +1684,56 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2026-12-27: Porting to `web`, `StatisticsPanel.tsx` and `ApiFilesBrowser.tsx` were easy to miss: they are
+  `StatisticsPanel.desktop.tsx` and `ApiFilesView.desktop.tsx` there, so a port that goes by file name skips them.
+  `lib/terminal/settings.ts` is stored with CRLF in git on `web`; a `sed -i` on it makes the whole file show as changed.
+  `scripts/bake-era-palettes.mjs` on `web` doesn't write `ERA_TONES`: bake on `app` and copy `eraPalettes.ts` over.
+
+- 2026-12-27: Three components wrote a `<style>` of their own. The dev server allows it, the released app's policy
+  drops it, so the terminal's cursor never blinked there and 999 FM's vote pop-up had no entrance.
+  `scripts/no-inline-style.test.cjs` catches the next one. To look at the released form without packaging it: `vite
+  build`, then start Electron on a small script that sets `app.exit = () => {}` and requires `electron/main.js`, with
+  `--smoke-test` and a `--user-data-dir` of its own. That loads `dist/` from disk and skips the updater.
+
+- 2026-12-27: Settings runs in a window of its own by default, and three things in it never reached the main window:
+  the audio output (a pop-out may not name devices, so its list was empty; the main window now shares `audioOutputs`,
+  `lib/audioOutputs.ts`), covers per era, and the CDN switch (a value read once into a class field). A store field
+  goes in `SYNC_KEYS` (`scripts/popout-sync.test.cjs` checks what Settings uses), a value in localStorage is read
+  when it's needed, and a module's own copy of it is refreshed in `initWindowSync`. Don't give a pop-out the
+  microphone permission to get at the device names.
+
+- 2026-12-27: Settings → App → Start on was saved but read by nothing for as long as it existed. A setting isn't
+  done until something other than Settings, the store and the terminal reads it. Now `lib/startPage.ts`; main hands
+  the choice over as `--start-view`.
+
+- 2026-12-26: A new page address went only into `setActiveView`'s list, so a reload of it opened Home. It goes in
+  `getViewFromPath` too.
+
+- 2026-12-26: A watching `tsc`, two test copies of the app and their live reloads took enough memory for Windows to grow its
+  page file by 11 GB, on a drive with 16 GB left. Look at the free space now and then during long work, run `tsc` once
+  instead of watching, and restart a test copy every hour or so: with hot reload its window grows past 1 GB, though the
+  app itself doesn't leak (60 MB after 200 page switches).
+
+- 2026-12-26: A test copy of the app sent a real crash report to the live feedback queue: "Auto-report
+  app errors" is on by default, and a half-saved edit crashed a page under hot reload. Turn it off in a
+  scratch profile first (`setAutoReportErrors(false)`), and block writes for as long as the copy runs,
+  not only while a CDP script is connected.
+
+- 2026-12-26: The dev server's relaxed CSP (`devCspPlugin`) never parsed in `index.html`, where the
+  tag is written from a JS string: quotes must be escaped there, and only there. The desktop pages hold
+  it as a plain tag, and escaped quotes leave every widget in WRLD blank.
+
+- 2026-12-26: GitHub release checks in `electron/main.js` had three copies of one request and none gave up when the
+  server went quiet. They share `fetchLatestRelease()` now. Any request made in main needs a time limit and a
+  `res.on('error')`, or a dropped connection leaves its promise open for good.
+
+- 2026-12-26: Main-process helpers with tests: `electron/jumpList.js` (the taskbar icon's right-click entries; each
+  starts the exe with `--task=<name>`, and only names on its list do anything), `replaceFile.js` (save by renaming a temp file),
+  `saveNames.js` (`nameTaken`: a rename that only changes case is fine, one onto another file isn't),
+  `libraryScan.js` (a scan keeps the songs of a drive it can't reach), `id3File.js` and
+  `globalShortcuts.js`, `runsCode.js` (file types never opened from the app). A new hotkey id goes into `GLOBAL_SHORTCUT_IDS` in
+  `globalShortcuts.js`, or its test fails.
 
 - 2026-12-22: Device playlists are saved as one whole list, so an edit made before the saved list was
   read replaced it. `app` and the native mobile branches now read it first (`saveLocalPlaylists` in
@@ -1840,13 +2095,9 @@ $//'`) before scripted edits.
   `auto-fill, minmax(…)` sits within a few pixels of losing a column, so
   look for a 6 px or 14 px scrollbar first when one flips.
 
-- 2026-11-12: Tailwind opacity modifiers on the theme colors compile to
-  nothing. `surface`, `text-*` and friends are plain `var(--…)` values in
-  `tailwind.config`, so `bg-surface/85`, `hover:bg-surface-raised/70` or
-  `bg-text-secondary/70` emit no rule at all (many existing
-  `bg-surface-overlay/40` cards are transparent for this reason). Use the
-  plain class, a glass class (`glass-bar` for a sticky header), or
-  `color-mix` in `index.css`.
+- 2026-12-26: Tailwind opacity modifiers on the theme colors (`bg-surface/85`) used to compile to
+  nothing. `themed()` in `tailwind.config.js` now makes them work through `color-mix`. A new theme
+  color there goes through `themed()` too.
 
 - 2026-11-08: iOS v3.2.7 and v3.2.8 failed to archive with "cannot find
   'LocalLibraryPlugin' in scope". Its file reference in `project.pbxproj`
@@ -1867,7 +2118,8 @@ $//'`) before scripted edits.
   file locked for a moment) was treated as an empty library and cached under
   that file's stamp, so the next download or playlist sync saved the empty
   index over the real one. Only a missing file is an empty library. An
-  unreadable index must throw and must not be written. Save it by renaming a
+  unreadable index must throw and must not be written. (Since 2026-12-26 one that opens but is damaged is put aside and
+  `offline-library.backup.json`, kept from the last good start, takes its place.) Save it by renaming a
   temp file over the previous one.
 - 2026-11-03: Discord Rich Presence counted from when Discord reconnected, and
   a playing update sent before `duration` was known omitted timestamps, so

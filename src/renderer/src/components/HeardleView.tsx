@@ -2,16 +2,12 @@ import { MotionOverlay } from './MotionOverlay'
 import { copyText } from '../lib/clipboard'
 import { useOpenUserCard } from './chat/UserCard'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import {
-  ChevronLeft, Play, Pause, Search, X, Music2,
-  BarChart3, Share2, RefreshCw, AlertCircle, Loader2, Volume2, SlidersHorizontal, RotateCcw, Trophy,
-} from 'lucide-react'
+import { Play, Pause, Search, X, Music2, BarChart3, Share2, RefreshCw, AlertCircle, Loader2, Volume2, SlidersHorizontal, RotateCcw, Trophy } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { Avatar } from './adminShared'
 import { getSongById, songToTrack, smallCoverUrl, CATEGORY_LABELS } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import { eraFullName, loadEraFullNames } from '../lib/eras'
-import { ELECTRON_TITLEBAR_CLEARANCE_Y } from '../lib/platform'
 import {
   MIN_TRIES, MAX_TRIES, POOL_LABELS, DEFAULT_SETTINGS,
   loadPools, loadVersionGroups, filterByEra, poolEras,
@@ -30,7 +26,7 @@ import {
 } from '../lib/heardleApi'
 import type { LeaderboardBoard, LeaderboardEntry, PuzzleResponse } from '../lib/heardleApi'
 import VersusPicker from './VersusPicker'
-import { GameSwitcher, GameBackdrop, Field, Segmented, numberInput } from './gameShell'
+import { GameSwitcher, GameBackdrop, GameCorners, Field, Segmented, numberInput } from './gameShell'
 import {
   type Mode, MODES, formatSeconds, formatCountdown, secLabel, formatClock,
   Waveform, SlotRow, GuessRow, lastUsedBucket,
@@ -42,6 +38,7 @@ import { useHeardleLeaderboard } from '../hooks/useHeardleLeaderboard'
 import { useHeardleSettingsPanel } from '../hooks/useHeardleSettingsPanel'
 import { useEscapeToClose } from '../hooks/useEscapeToClose'
 import { glassToolButton } from './glassControls'
+import Slider from './Slider'
 
 // ─── Settings panel ───────────────────────────────────────────────────────────
 //
@@ -392,9 +389,8 @@ function LeaderboardPanel({ initialMode, signedIn, onClose }: {
 // ─── View ─────────────────────────────────────────────────────────────────────
 
 export default function HeardleView(): JSX.Element {
-  const { setActiveView, playTrack, setIsPlaying, isPlaying, volume, setVolume, account, previousView, appMenuPosition } = useStorePick(
-    'setActiveView', 'playTrack', 'setIsPlaying', 'isPlaying', 'volume', 'setVolume', 'account', 'previousView', 'appMenuPosition')
-  const isElectron = navigator.userAgent.includes('Electron')
+  const { playTrack, setIsPlaying, isPlaying, volume, setVolume, account } = useStorePick(
+    'playTrack', 'setIsPlaying', 'isPlaying', 'volume', 'setVolume', 'account')
 
   const [mode, setMode] = useState<Mode>(() => loadGameMode())
   const [settings, setSettings] = useState<HeardleSettings>(() => loadSettings())
@@ -729,37 +725,7 @@ export default function HeardleView(): JSX.Element {
         onError={() => setAudioError(true)}
       />
 
-      {/* Corner controls - the hero owns the middle, so navigation and the
-          panels sit out of its way.
-          z-20 (over the scroll container's z-10): the scroll container fills
-          the whole view and comes later in the DOM, so at equal z it took every
-          click in these corners and left the buttons visible but dead.
-          no-drag: in Electron the frameless window's drag strip runs along the
-          top of this pane, and an app-region rect swallows mouse events no
-          matter what pointer-events says. */}
-      <div
-        className="absolute top-4 left-4 z-20"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        <button
-          onClick={() => setActiveView(previousView && previousView !== 'heardle' ? previousView : 'wrld')}
-          title="Back"
-          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
-        >
-          <ChevronLeft size={22} />
-        </button>
-      </div>
-      {/* isElectron, not a width breakpoint — the extra top offset clears the
-          frameless window's min/max/close buttons (see App.tsx's
-          WindowControls), which only exist in the desktop build and sit
-          right above this corner. */}
-      <div
-        className="absolute right-4 z-20 flex items-center gap-1.5"
-        style={{
-          top: isElectron && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 16,
-          WebkitAppRegion: 'no-drag',
-        } as React.CSSProperties}
-      >
+      <GameCorners current="heardle">
         <button
           onClick={() => setShowSettings(true)}
           title="Game settings"
@@ -781,11 +747,11 @@ export default function HeardleView(): JSX.Element {
         >
           <BarChart3 size={20} />
         </button>
-      </div>
+      </GameCorners>
 
       {/* z-10: the backdrop layers above are absolutely positioned, so content
           has to be positioned too or they paint over it. */}
-      <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-10">
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-player">
         {/* Outside the game column: eight games are wider than max-w-xl. */}
         <GameSwitcher current="heardle" />
         <div className="mx-auto w-full max-w-xl">
@@ -823,32 +789,25 @@ export default function HeardleView(): JSX.Element {
 
           {/* The three modes are easy to confuse at a glance, so spell out what
               you're playing rather than leaving it to the tab labels. */}
-          <p className="text-center text-[10px] font-mono tracking-wider text-text-muted mb-3">
+          <p className="text-center text-[10px] leading-[22px] font-mono tracking-wider text-text-muted mb-5">
             {mode === 'daily' && `#${serverPuzzleNo ?? puzzleNumber(day)} · `}
             {MODES.find((m) => m.id === mode)?.hint.toLowerCase()}
             {mode !== 'versus' && ` · ${ladder.length} tries · up to ${formatSeconds(fullWindow)}`}
             {mode !== 'versus' && rules.startPoint === 'timestamp' ? ' · from a timestamp' : mode !== 'versus' ? ' · from the intro' : ''}
             {mode === 'unlimited' && rules.eras.length > 0 && ` · ${rules.eras.join(', ')}`}
-          </p>
-
-          {/* Reroll - practice rounds aren't scored, so being stuck with a
-              song you have no chance on is just a dead end. Only here: the
-              daily modes get one song a day, and a reroll would be the whole
-              point of them undone. */}
-          <div className="flex justify-center mb-6">
-            {mode === 'unlimited' ? (
+            {/* Practice rounds aren't scored, so a song you have no chance on can be
+                swapped. Not in the daily modes: they get one a day. */}
+            {mode === 'unlimited' && (
               <button
                 onClick={newRound}
                 disabled={playablePool.length === 0}
                 title="Skip this song and draw another"
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[var(--border)] hover:border-accent/40 text-text-muted hover:text-text-primary text-[10px] font-bold uppercase tracking-[0.18em] transition-colors disabled:opacity-40"
+                className="ml-2 inline-flex items-center gap-1 align-[-2px] px-2 py-0.5 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-text-secondary hover:text-text-primary font-sans font-semibold tracking-normal text-[11px] transition-colors disabled:opacity-40"
               >
-                <RefreshCw size={12} /> Reroll
+                <RefreshCw size={11} /> Reroll
               </button>
-            ) : (
-              <div className="h-[30px]" aria-hidden />
             )}
-          </div>
+          </p>
 
           {mode === 'versus' ? (
             <VersusPicker initial="heardle" onClose={() => setMode('daily')} />
@@ -941,15 +900,16 @@ export default function HeardleView(): JSX.Element {
                     slider that only moved a private copy would be a lie. */}
                 <div className="flex items-center gap-3">
                   <Volume2 size={14} className="text-text-muted shrink-0" />
-                  <input
-                    type="range" min={0} max={1} step={0.01}
+                  <Slider
+                    min={0} max={1} step={0.01}
+                    aria-label="Volume"
                     value={volume}
                     onChange={(e) => {
                       const v = Number(e.target.value)
                       setVolume(v)
                       if (audioRef.current) audioRef.current.volume = v
                     }}
-                    className="flex-1 h-1 accent-[var(--accent)] cursor-pointer"
+                    className="flex-1 cursor-pointer"
                   />
                 </div>
 

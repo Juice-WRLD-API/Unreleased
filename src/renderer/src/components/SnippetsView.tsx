@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Clapperboard, Film, Loader2, Search, X } from 'lucide-react'
+import { SkeletonCards } from './Skeletons'
+import { ChevronRight, Film, Loader2, Search, X } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
+import { PageHeader } from './PageHeader'
 import SnippetCard, { useCanFixSnippets, useSnippetMenu } from './SnippetCard'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import ThemedSelect from './ThemedSelect'
 import { useGridMetrics } from '../hooks/useGridMetrics'
 import { useVirtualWindowEl } from '../hooks/useVirtualWindow'
-import { isAbortError } from '../lib/apiClient'
+import { isAbortError, lastThenFresh } from '../lib/apiClient'
 import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import {
   getSnippetFolders, getSnippets, SNIPPET_KIND_LABELS, snippetFolderLabel,
   type Snippet, type SnippetFolders, type SnippetKind, type SnippetQuery, type SnippetSort,
+  type SnippetPage,
 } from '../lib/snippetsApi'
 import { onSnippetChange, openSnippet, withSnippet } from '../lib/snippetViewer'
+import { useKept, useOnChange } from '../hooks/useKept'
 
 // Snippets (/snippets) and Footage (/snippets/footage): the videos under
 // Snippets/ and Footage/ in Files, indexed and matched to songs by the
@@ -46,10 +50,12 @@ function useSnippetPages(query: Omit<SnippetQuery, 'page' | 'pageSize' | 'signal
   retry: () => void
 } {
   const key = JSON.stringify(query)
-  const [list, setList] = useState<Snippet[]>([])
-  const [count, setCount] = useState(0)
-  const [page, setPage] = useState(0)
-  const [hasMore, setHasMore] = useState(true)
+  const [list, setList] = useKept<Snippet[]>('snippets.list', [])
+  // What the list on hand is for, so coming back to it doesn't load it again.
+  const [loaded, setLoaded] = useKept('snippets.loaded', '')
+  const [count, setCount] = useKept('snippets.count', 0)
+  const [page, setPage] = useKept('snippets.page', 0)
+  const [hasMore, setHasMore] = useKept('snippets.hasMore', true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const ctrl = useRef<AbortController | null>(null)
@@ -60,29 +66,34 @@ function useSnippetPages(query: Omit<SnippetQuery, 'page' | 'pageSize' | 'signal
     ctrl.current = c
     setLoading(true)
     setError('')
-    getSnippets({ ...JSON.parse(key), page: nextPage, pageSize: PAGE_SIZE, signal: c.signal })
-      .then((res) => {
-        if (c.signal.aborted) return
-        setList((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results.filter((s) => !prev.some((p) => p.id === s.id))]))
-        setCount(res.count)
-        setPage(nextPage)
-        setHasMore(!!res.next)
-      })
+    const fetchPage = (signal?: AbortSignal): Promise<SnippetPage> => getSnippets({ ...JSON.parse(key), page: nextPage, pageSize: PAGE_SIZE, signal })
+    const show = (res: SnippetPage): void => {
+      if (c.signal.aborted) return
+      setList((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results.filter((s) => !prev.some((p) => p.id === s.id))]))
+      setCount(res.count)
+      setPage(nextPage)
+      setHasMore(!!res.next)
+      setLoaded(key)
+    }
+    ;(nextPage === 1 ? lastThenFresh(fetchPage, c.signal, show, !!JSON.parse(key).q) : fetchPage(c.signal).then(show))
       .catch((err) => {
         if (isAbortError(err) || c.signal.aborted) return
         setError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => { if (!c.signal.aborted) setLoading(false) })
-  }, [key])
+  }, [key, setCount, setHasMore, setList, setLoaded, setPage])
 
   useEffect(() => {
+    if (enabled && loaded === key) return
     setList([])
     setCount(0)
     setPage(0)
     setHasMore(true)
     if (enabled) load(1)
-    return () => ctrl.current?.abort()
+    else ctrl.current?.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load, enabled])
+  useEffect(() => () => ctrl.current?.abort(), [])
 
   useEffect(() => onSnippetChange((s) => setList((prev) => withSnippet(prev, s))), [])
 
@@ -100,6 +111,10 @@ function SnippetGrid({ scrollEl, query, empty }: {
 }): JSX.Element {
   const { list, count, loading, error, loadMore, retry } = useSnippetPages(query)
   const menu = useSnippetMenu()
+  // The cards skip rendering while the grid scrolls, so what they get must stay the same.
+  const listRef = useRef(list)
+  listRef.current = list
+  const view = useCallback((it: Snippet): void => openSnippet(listRef.current, listRef.current.indexOf(it)), [])
   const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null)
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null)
   const { cols, stride } = useGridMetrics(gridEl, 180)
@@ -120,7 +135,7 @@ function SnippetGrid({ scrollEl, query, empty }: {
     )
   }
   if (loading && list.length === 0) {
-    return <div className="flex items-center gap-2 text-text-muted h-40 justify-center"><Loader2 size={18} className="animate-spin" /><span className="text-sm">Loading…</span></div>
+    return <SkeletonCards min="240px" height={190} />
   }
   if (list.length === 0) return <p className="text-text-muted text-sm py-10 text-center">{empty}</p>
 
@@ -133,10 +148,7 @@ function SnippetGrid({ scrollEl, query, empty }: {
           className="grid gap-x-3 gap-y-4 absolute left-0 right-0"
           style={{ gridTemplateColumns: GRID_COLUMNS, top: start * stride }}
         >
-          {list.slice(start * cols, end * cols).map((s, i) => {
-            const idx = start * cols + i
-            return <SnippetCard key={s.id} snippet={s} onWatch={() => openSnippet(list, idx)} onMenu={menu.open} />
-          })}
+          {list.slice(start * cols, end * cols).map((s) => <SnippetCard key={s.id} snippet={s} onWatch={view} onMenu={menu.open} />)}
         </div>
       </div>
       {loading && <div className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-text-muted" /></div>}
@@ -181,24 +193,21 @@ function FootageSection({ kind, count, onAll }: { kind: SnippetKind; count: numb
 }
 
 export default function SnippetsView({ mode }: { mode: 'snippets' | 'footage' }): JSX.Element {
-  const { setActiveView, previousView, appMenuPosition } = useStorePick('setActiveView', 'previousView', 'appMenuPosition')
+  const { setActiveView, goBack, appMenuPosition } = useStorePick('setActiveView', 'goBack', 'appMenuPosition')
   const canFix = useCanFixSnippets()
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const [folders, setFolders] = useState<SnippetFolders | null>(null)
-  const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
-  const [era, setEra] = useState('')
-  const [kind, setKind] = useState<SnippetKind | ''>('')
-  const [sort, setSort] = useState<SnippetSort>('new')
-  const [unmatched, setUnmatched] = useState(false)
-  const backView = previousView && previousView !== 'snippets' && previousView !== 'footage' ? previousView : 'home'
+  const [query, setQuery] = useKept('snippets.query', '')
+  const [q, setQ] = useKept('snippets.q', '')
+  const [era, setEra] = useKept('snippets.era', '')
+  const [kind, setKind] = useKept<SnippetKind | ''>('snippets.kind', '')
+  const [sort, setSort] = useKept<SnippetSort>('snippets.sort', 'new')
+  const [unmatched, setUnmatched] = useKept('snippets.unmatched', false)
   const source = mode === 'footage' ? 'footage' : 'snippets'
 
+  useOnChange(() => { setKind(''); setEra(''); setUnmatched(false) }, [source])
   useEffect(() => {
     setFolders(null)
-    setKind('')
-    setEra('')
-    setUnmatched(false)
     const c = new AbortController()
     getSnippetFolders(source, c.signal).then(setFolders).catch(() => {})
     return () => c.abort()
@@ -207,7 +216,7 @@ export default function SnippetsView({ mode }: { mode: 'snippets' | 'footage' })
     const t = setTimeout(() => setQ(query), 250)
     return () => clearTimeout(t)
   }, [query])
-  useEffect(() => { scrollEl?.scrollTo({ top: 0 }) }, [mode, scrollEl])
+  useOnChange(() => { scrollEl?.scrollTo({ top: 0 }) }, [mode])
 
   const eraOptions = useMemo(() => [
     { value: '', label: mode === 'footage' ? 'All folders' : 'All eras' },
@@ -231,26 +240,18 @@ export default function SnippetsView({ mode }: { mode: 'snippets' | 'footage' })
   return (
     <div ref={setScrollEl} className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div
-        className="w-full max-w-6xl mx-auto px-4 md:px-6 pb-12"
+        className="w-full max-w-[1560px] mx-auto px-4 md:px-6 pb-12"
         style={{ paddingTop: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 24 }}
       >
-        <div className="flex items-center gap-3 mb-1">
-          <button
-            onClick={() => setActiveView(backView)}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          {mode === 'footage' ? <Film size={20} className="text-text-secondary shrink-0" /> : <Clapperboard size={20} className="text-text-secondary shrink-0" />}
-          <h1 className="text-text-primary text-xl font-bold">{mode === 'footage' ? 'Footage' : 'Snippets'}</h1>
-        </div>
-        <p className="text-text-muted text-sm mb-4">
-          {mode === 'footage'
+        <PageHeader
+          view="snippets"
+          title={mode === 'footage' ? 'Footage' : 'Snippets'}
+          icon={mode === 'footage' ? <Film size={20} /> : undefined}
+          subtitle={mode === 'footage'
             ? 'Freestyles, lives, studio sessions, interviews and official uploads from the archive.'
             : 'Short previews of songs, from Instagram, lives and the studio. Each one links to its song.'}
-        </p>
+          onBack={() => goBack('home', ['snippets', 'footage'])}
+        />
         <GlassSegmented<'snippets' | 'footage'>
           className="mb-4"
           ariaLabel="Snippets or footage"
@@ -306,7 +307,7 @@ export default function SnippetsView({ mode }: { mode: 'snippets' | 'footage' })
           />
         )}
         {overview && !folders && (
-          <div className="flex items-center gap-2 text-text-muted h-40 justify-center"><Loader2 size={18} className="animate-spin" /><span className="text-sm">Loading…</span></div>
+          <SkeletonCards min="15rem" height={64} className="gap-2" />
         )}
       </div>
     </div>

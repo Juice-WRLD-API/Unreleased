@@ -21,7 +21,7 @@ import LyricsControls from './LyricsControls'
 import DesktopSettings from './DesktopSettings'
 import { ls } from '../lib/persist'
 import { desktopWindowsSupported } from '../desktop/api'
-import { eraAssetPath } from '../desktop/artColors'
+import { eraAssetPath } from '../lib/eraArt'
 import { acquireWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
 import { useWrldOpenedFrom } from '../lib/wrldExpand'
 import { getSkin } from '../lib/skins'
@@ -659,9 +659,11 @@ export default function WrldVisualizer({
         )}
       </div>
 
+      {/* In the toolbar's row, where no layout puts anything (the bottom has the
+          player and the menu pill); below it once the window is too narrow. */}
       <div
-        className={`absolute left-1/2 bottom-[7vh] z-40 px-[18px] py-[9px] rounded-[20px] bg-black/45 backdrop-blur-lg text-white text-xs font-bold tracking-[0.12em] uppercase pointer-events-none transition-[opacity,transform] duration-300 ${
-          osd.show ? 'opacity-100 -translate-x-1/2 translate-y-0' : 'opacity-0 -translate-x-1/2 translate-y-2'
+        className={`absolute left-1/2 top-[calc(var(--wrld-top,0px)+3rem)] max-[1100px]:top-[calc(var(--wrld-top,0px)+6.5rem)] z-40 px-[18px] py-[9px] rounded-[20px] bg-black/45 backdrop-blur-lg text-white text-xs font-bold tracking-[0.12em] uppercase pointer-events-none transition-[opacity,transform] duration-300 ${
+          osd.show ? 'opacity-100 -translate-x-1/2 translate-y-0' : 'opacity-0 -translate-x-1/2 -translate-y-2'
         }`}
         role="status"
       >

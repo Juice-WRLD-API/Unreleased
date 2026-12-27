@@ -1,4 +1,6 @@
 const fs = require('fs')
+const { replaceFile } = require('./replaceFile')
+const { setAsidePath } = require('./jsonFile')
 
 /** @typedef {{ tracks: Record<string, any>, playlists: Record<string, any> }} OfflineLibrary */
 
@@ -9,6 +11,55 @@ const fs = require('fs')
 // module didn't make changes the stamp and is read fresh.
 /** @type {Map<string, { stamp: string, library: OfflineLibrary }>} */
 const cache = new Map()
+
+/** @param {string} dataPath */
+const backupPath = (dataPath) => dataPath.replace(/\.json$/, '') + '.backup.json'
+
+// The index is all that says which downloaded file is which song, so the
+// first good read of a run leaves a copy of it to go back to.
+/** @type {Map<string, Promise<void>>} */
+const backups = new Map()
+
+/** @param {string} dataPath @param {string} text */
+function keepBackup(dataPath, text) {
+  if (backups.has(dataPath)) return
+  const tmp = `${backupPath(dataPath)}.${process.pid}.tmp`
+  backups.set(dataPath, fs.promises.writeFile(tmp, text, { flush: true })
+    .then(() => fs.promises.rename(tmp, backupPath(dataPath)))
+    .catch(() => fs.promises.unlink(tmp).catch(() => {})))
+}
+
+/** Settles once this run's copy of the index is on disk. @param {string} dataPath */
+const backupKept = (dataPath) => backups.get(dataPath) ?? Promise.resolve()
+
+/** @type {(aside: string) => void} */
+let onRestored = () => {}
+/** `fn` hears where a damaged index was put when the copy took its place. @param {(aside: string) => void} fn */
+function setOnRestored(fn) { onRestored = fn }
+
+/** @param {string} text @returns {OfflineLibrary} */
+function parseLibrary(text) {
+  const data = JSON.parse(text)
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Offline library index is not an object')
+  }
+  return { tracks: data.tracks || {}, playlists: data.playlists || {} }
+}
+
+/** Puts the last good copy in a damaged index's place. Null when there is no copy to use. @param {string} dataPath */
+function restoreBackup(dataPath) {
+  try {
+    const text = fs.readFileSync(backupPath(dataPath), 'utf-8')
+    const library = parseLibrary(text)
+    const aside = setAsidePath(dataPath)
+    fs.copyFileSync(dataPath, aside)
+    replaceFile(dataPath, text)
+    onRestored(aside)
+    return library
+  } catch {
+    return null
+  }
+}
 
 /** @param {string} dataPath */
 function stampOf(dataPath) {
@@ -35,34 +86,33 @@ function loadOfflineLibraryFile(dataPath) {
     return { tracks: {}, playlists: {} }
   }
   let library
+  let text = null
   try {
-    const data = JSON.parse(fs.readFileSync(dataPath, 'utf-8'))
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      throw new Error('Offline library index is not an object')
-    }
-    library = { tracks: data.tracks || {}, playlists: data.playlists || {} }
+    text = fs.readFileSync(dataPath, 'utf-8')
+    library = parseLibrary(text)
   } catch (error) {
+    // Read in full and still no good: it won't get better by itself. A file
+    // that couldn't be opened may be fine a moment later, so that one is left.
+    const restored = text === null ? null : restoreBackup(dataPath)
+    if (restored) {
+      const now = stampOf(dataPath)
+      if (now) cache.set(dataPath, { stamp: now, library: restored })
+      return restored
+    }
     // A failed read used to be cached as an empty library under this stamp.
     // The next download or playlist sync then saved that over the real index.
     cache.delete(dataPath)
     throw error
   }
   cache.set(dataPath, { stamp, library })
+  if (Object.keys(library.tracks).length > 0) keepBackup(dataPath, text)
   return library
 }
 
-// Replace the index by rename so a crash mid-write leaves the previous file
-// in place. Writing straight to `dataPath` could leave it truncated, and the
-// next launch then had nothing it could read.
+// Swapped in whole. Writing straight to `dataPath` could leave it truncated,
+// and the next launch then had nothing it could read.
 function writeOfflineLibraryFile(dataPath, library) {
-  const tmp = `${dataPath}.${process.pid}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(library))
-  try {
-    fs.renameSync(tmp, dataPath)
-  } catch (error) {
-    try { fs.unlinkSync(tmp) } catch {}
-    throw error
-  }
+  replaceFile(dataPath, JSON.stringify(library))
 }
 
 /**
@@ -142,4 +192,4 @@ function pruneUnreferencedTracks(library, holds, deleteFiles) {
   }
 }
 
-module.exports = { loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks }
+module.exports = { backupKept, setOnRestored, loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks }

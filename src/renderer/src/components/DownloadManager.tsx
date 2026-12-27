@@ -6,11 +6,15 @@ import { cancelCompUpload, cancelAllCompUploads } from '../lib/compUploads'
 import { cancelDonorUpload, cancelAllDonorUploads, isDonorUploadId } from '../lib/donorUploads'
 import { cancelChatUpload, cancelAllChatUploads, isChatUploadId } from '../lib/chatUploads'
 import { cancelZipTask, isZipTaskId } from '../lib/clientZip'
-import { cancelSessionDownloadRow, isSessionDownloadId } from '../lib/sessionMaker'
 import { PopLayer } from './PopLayer'
 import { useListMotion } from '../hooks/useListMotion'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { useEscapeToClose } from '../hooks/useEscapeToClose'
+
+// A Studio session's row (MGR_PREFIX in lib/sessionMaker). Studio's sound engine
+// is imported only to cancel one, so it doesn't load with the app.
+const SESSION_ROW = 'session-dl:'
+const cancelSessionRow = (id: string): void => { void import('../lib/sessionMaker').then((m) => m.cancelSessionDownloadRow(id)) }
 
 export default function DownloadManager(): JSX.Element | null {
   const { downloads, showDownloadManager, setShowDownloadManager, addDownload, updateDownload, clearCompletedDownloads, setUpdateStatus, wrldFullscreen } = useStorePick('downloads', 'showDownloadManager', 'setShowDownloadManager', 'addDownload', 'updateDownload', 'clearCompletedDownloads', 'setUpdateStatus', 'wrldFullscreen')
@@ -134,7 +138,7 @@ export default function DownloadManager(): JSX.Element | null {
                 Cancel All
                 </button>
             )}
-          <button onClick={() => setShowDownloadManager(false)} className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors">
+          <button aria-label="Close" onClick={() => setShowDownloadManager(false)} className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors">
             <X size={13} />
           </button>
         </div>
@@ -197,7 +201,7 @@ function DownloadRow({ item }: { item: DownloadItem }): JSX.Element {
   const isUpload = item.type === 'upload'
   // A ZIP being built in the browser (lib/clientZip) - cancellable like an upload.
   const isZip = isZipTaskId(item.id)
-  const isSessionDl = isSessionDownloadId(item.id)
+  const isSessionDl = item.id.startsWith(SESSION_ROW)
 
   const sizeLabel = item.type === 'playlist'
     ? [
@@ -251,7 +255,7 @@ function DownloadRow({ item }: { item: DownloadItem }): JSX.Element {
             </button>
           )}
           {isActive && isSessionDl && (
-            <button onClick={() => cancelSessionDownloadRow(item.id)} title="Cancel download"
+            <button onClick={() => cancelSessionRow(item.id)} title="Cancel download"
               className="p-1 rounded hover:bg-[var(--surface-raised)] text-[var(--text-muted)] hover:text-red-400 transition-colors">
               <X size={12} />
             </button>

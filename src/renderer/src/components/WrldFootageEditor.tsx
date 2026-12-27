@@ -8,6 +8,7 @@ import {
 } from '../lib/wrldFootageApi'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
+import { askFirst } from '../lib/askFirst'
 
 // Cuts WRLD footage out of one video: play it, mark where a good part starts and ends, as many times as the file has
 // good parts. Each mark is a clip of its own; WRLD picks a random clip, then a random stretch inside it. Opened from
@@ -379,8 +380,8 @@ export default function WrldFootageEditor({ path, onClose, onSaved, mode = 'admi
   const dirty = cuts !== null && (snapshot(cuts) !== saved || (proposing && notes !== (initialPick?.notes ?? '')))
   const total = sorted.reduce((sum, c) => sum + Math.max(0, hi(c) - lo(c)), 0)
 
-  const close = (): void => {
-    if (dirty && !window.confirm('Leave without saving these clips?')) return
+  const close = async (): Promise<void> => {
+    if (dirty && !(await askFirst({ title: 'Leave without saving these clips?', action: 'Leave', cancel: 'Stay', danger: true }))) return
     onClose()
   }
 

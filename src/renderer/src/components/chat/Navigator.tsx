@@ -419,7 +419,7 @@ function MyProfileCard({ onEditProfile, onClose }: { onEditProfile: () => void; 
     <div className="fixed inset-0 z-[140]">
       <div
         ref={ref}
-        className="chat-pop absolute left-2 bottom-[60px] w-[280px] rounded-2xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden"
+        className="chat-pop absolute left-2 bottom-[60px] w-[280px] menu-glass is-panel overflow-hidden"
       >
         <div className="h-14 bg-gradient-to-br from-accent/40 to-accent/10" />
         <UserCardBody user={me} bio={account?.bio}>

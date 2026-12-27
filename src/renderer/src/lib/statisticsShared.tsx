@@ -1,6 +1,7 @@
 import { Play, Radio, Music2, MoreVertical } from 'lucide-react'
 import { CATEGORY_LABELS, CATEGORY_COLORS, type JWApiTopSong, type JWApiRecentPlay } from './juicewrldApi'
 import { statsSongToTrack, type StatsSong } from './statsCatalog'
+import { songRowProps } from './trackDrag'
 import { relativeTime } from '../components/adminShared'
 import { AlbumArtThumbnail } from '../components/AlbumArtThumbnail'
 
@@ -186,13 +187,14 @@ export function CategoryCard({ label, songCount, catalogTotal, playCount, playsT
   return (
     <div className={`rounded-xl border px-3 sm:px-4 py-3.5 text-center min-w-0 overflow-hidden ${colorClass}`}>
       <p className="text-[10px] font-semibold uppercase tracking-widest opacity-80 mb-1.5 truncate">{label}</p>
-      <div className="flex flex-col sm:flex-row sm:items-end justify-center gap-2 sm:gap-4">
+      {/* Side by side while both numbers fit whole, one over the other when not. */}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(5.75rem,1fr))] gap-x-3 gap-y-2">
         <div className="min-w-0">
-          <p className="text-xl sm:text-2xl font-bold tabular-nums truncate">{songCount.toLocaleString()}</p>
-          <p className="text-xs opacity-70 mt-0.5">{songPct}% of catalog</p>
+          <p className="text-xl font-bold tabular-nums truncate">{songCount.toLocaleString()}</p>
+          <p className="text-xs opacity-70 mt-0.5">{songPct}% of catalogue</p>
         </div>
-        <div className="min-w-0 pt-2 sm:pt-0 sm:pl-4 border-t sm:border-t-0 sm:border-l border-current/15">
-          <p className="text-xl sm:text-2xl font-bold tabular-nums truncate">{playCount.toLocaleString()}</p>
+        <div className="min-w-0">
+          <p className="text-xl font-bold tabular-nums truncate">{playCount.toLocaleString()}</p>
           <p className="text-xs opacity-70 mt-0.5">{playPct}% of plays</p>
         </div>
       </div>
@@ -251,6 +253,7 @@ export function TopSongRow({ song, cover, rank, max, onPlay, onContextMenu, isMo
 }): JSX.Element {
   return (
     <div
+      {...songRowProps(cover?.path ? statsSongToTrack(cover) : null)}
       onClick={() => onPlay(song.id)}
       onContextMenu={(e) => onContextMenu(song.id, cover, e)}
       className="group w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-[var(--fill)] active:bg-[var(--fill)] transition-colors text-left cursor-pointer"
@@ -305,6 +308,7 @@ export function RecentPlayRow({ play, cover, onPlay, onContextMenu, isMobile }: 
   const id = play.song_id
   return (
     <div
+      {...(id != null ? songRowProps(cover?.path ? statsSongToTrack(cover) : null) : {})}
       onClick={id != null ? () => onPlay(id) : undefined}
       onContextMenu={id != null ? (e) => onContextMenu(id, cover, e) : undefined}
       className={`group w-full flex items-center gap-3 px-2 py-2 rounded-lg transition-colors text-left ${id != null ? 'hover:bg-[var(--fill)] active:bg-[var(--fill)] cursor-pointer' : ''}`}

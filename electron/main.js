@@ -1,8 +1,12 @@
 ﻿const { app, BrowserWindow, shell, dialog, Menu, Tray, ipcMain, nativeImage, protocol, net, globalShortcut, screen, clipboard, session, powerMonitor, desktopCapturer } = require('electron')
 const { autoUpdater } = require('electron-updater')
-const { loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks } = require('./offlineLibrary')
+const { loadOfflineLibraryFile, setOnRestored, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks } = require('./offlineLibrary')
 const { createJsonFile } = require('./jsonFile')
-const { uniqueDestPath, placeInLibrary } = require('./saveNames')
+const { findAudioFiles, unreachableTracks } = require('./libraryScan')
+const { runsCode } = require('./runsCode')
+const { writeId3 } = require('./id3File')
+const { GLOBAL_SHORTCUT_IDS, isAccelerator } = require('./globalShortcuts')
+const { nameTaken, uniqueDestPath, placeInLibrary } = require('./saveNames')
 const { spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
@@ -63,7 +67,10 @@ Menu.setApplicationMenu(null)
 // instead of spinning up a competing process against the same userData files.
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 if (!gotSingleInstanceLock) {
-  app.quit()
+  // Not quit(): that lets the rest of this file run first, whenReady included,
+  // and this copy then clears the running one's half-finished downloads and
+  // takes over its log.
+  app.exit(0)
 }
 
 // Dev mode loads the renderer from http://localhost:3018 (see electron:dev
@@ -312,6 +319,8 @@ function downloadFile(url, dest, onProgress, headers, signal) {
         req.on('error', fail)
       })
       req.on('error', ko)
+      // Time with no data at all, not for the whole file.
+      req.setTimeout(60000, () => req.destroy(new Error('Timed out')))
     }
     doGet(url, headers)
   })
@@ -427,6 +436,7 @@ function fetchBetaVersions(code) {
           resolve(list)
         } catch { reject(new Error('unexpected response')) }
       })
+      res.on('error', reject)
     })
     req.on('timeout', () => req.destroy(new Error('timed out')))
     req.on('error', reject)
@@ -515,14 +525,28 @@ let macDmgPath = null
 function fetchLatestRelease() {
   const { owner, repo } = UPDATE_REPO
   return new Promise((resolve, reject) => {
-    https.get(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, {
-      headers: { 'User-Agent': 'Unreleased-App', 'Accept': 'application/vnd.github+json' }, timeout: 15000,
-    }, (res) => {
-      if (res.statusCode !== 200) { res.resume(); return reject(new Error(`GitHub API HTTP ${res.statusCode}`)) }
-      let data = ''
-      res.on('data', d => { data += d })
-      res.on('end', () => { try { resolve(JSON.parse(data)) } catch (e) { reject(e) } })
-    }).on('error', reject).on('timeout', function () { this.destroy(new Error('GitHub API timed out')) })
+    const get = (url, redirects) => {
+      const req = https.get(url, {
+        headers: { 'User-Agent': 'Unreleased-App', 'Accept': 'application/vnd.github+json' }, timeout: 15000,
+      }, (res) => {
+        // A renamed repo answers with its new address, which may be relative.
+        if (res.statusCode === 301 || res.statusCode === 302) {
+          res.resume()
+          if (!redirects) return reject(new Error('Too many redirects'))
+          try { return get(new URL(res.headers.location || '', url).href, redirects - 1) } catch (e) { return reject(e) }
+        }
+        // A 403 (rate limit) still returns parseable JSON, with no `assets` in it.
+        if (res.statusCode !== 200) { res.resume(); return reject(new Error(`GitHub API HTTP ${res.statusCode}`)) }
+        let data = ''
+        res.on('data', d => { data += d })
+        res.on('end', () => { try { resolve(JSON.parse(data)) } catch (e) { reject(e) } })
+        // A connection dropped halfway gives an error here and no 'end'.
+        res.on('error', reject)
+      })
+      req.on('error', reject)
+      req.on('timeout', () => req.destroy(new Error('GitHub API timed out')))
+    }
+    get(`https://api.github.com/repos/${owner}/${repo}/releases/latest`, 3)
   })
 }
 
@@ -595,6 +619,8 @@ const iconPath = process.platform === 'linux'
 const preloadPath = path.join(__dirname, 'preload.js')
 
 let mainWindow = null
+/** Shown for the first time, so it may be brought forward. */
+let mainWindowReady = false
 // URL of the document the main window actually loaded. The router's pushState
 // rewrites getURL() (file:///C:/tracker in a packaged build), and did-navigate
 // does not fire for in-page changes, so this still names the real document.
@@ -603,6 +629,8 @@ let mainDocumentUrl = ''
 let desktop = null
 let tray = null
 let isQuitting = false
+// When the main window's page last crashed and was loaded again.
+let lastRendererCrash = 0
 // Deliberate/programmatic quits (tray "Quit", restart, update install, OS
 // shutdown) all route through app.quit() → 'before-quit', which sets this
 // before any window 'close' fires. A direct window close (X button, Alt+F4)
@@ -965,6 +993,23 @@ function sendTrayCommand(cmd) {
 // Like / previous / play-pause / next under the taskbar preview (Windows).
 const thumbar = require('./thumbar').createThumbar({ getWindow: () => mainWindow, send: sendTrayCommand, log })
 
+// The taskbar icon's right-click entries (Windows).
+const jumpList = require('./jumpList')
+/** Asked for by the launch itself: waits until the player is there to answer. */
+let launchTask = jumpList.taskFrom(process.argv)
+
+function setJumpList() {
+  // A dev copy would offer entries that start a bare electron.exe.
+  if (process.platform !== 'win32' || !app.isPackaged) return
+  try { app.setUserTasks(jumpList.userTasks(process.execPath)) } catch (e) { log('Jump list failed:', e.message) }
+}
+
+function runTask(name) {
+  if (name === 'mini-player') { createFloatWindow('mini-player'); return }
+  if (name === 'quick-open') showMainWindow()
+  sendTrayCommand(name)
+}
+
 function buildTrayMenu() {
   // `hasTrack` gates the controls (false during FM radio, matching the in-app
   // buttons), but the now-playing label follows `title` so FM still shows
@@ -982,6 +1027,7 @@ function buildTrayMenu() {
     { label: liked ? 'Unlike song' : 'Like song', enabled: hasTrack, click: () => sendTrayCommand('toggle-like') },
     { type: 'separator' },
     { label: 'Open Unreleased', click: () => showMainWindow() },
+    { label: 'Search…', click: () => runTask('quick-open') },
     { label: 'Open mini player', click: () => createFloatWindow('mini-player') },
     ...desktopTrayItems(),
     { label: 'Quit', click: () => { isQuitting = true; app.quit() } },
@@ -1030,7 +1076,11 @@ function startDesktop() {
 }
 
 function showMainWindow() {
-  if (!mainWindow) return
+  if (!mainWindow) {
+    // On macOS the app outlives its window: open a new one.
+    if (process.platform === 'darwin' && !isQuitting && !launchGate) createWindow()
+    return
+  }
   if (mainWindow.isMinimized()) mainWindow.restore()
   mainWindow.show()
   mainWindow.focus()
@@ -1071,6 +1121,11 @@ ipcMain.on('tray-playback-state', (_, state) => {
     liked: !!state.liked,
   }
   updateTray()
+  if (launchTask) {
+    const task = launchTask
+    launchTask = null
+    runTask(task)
+  }
   thumbar.update(trayPlayback)
   updateMainWindowTitle()
 })
@@ -1125,6 +1180,22 @@ function guardNavigation(win) {
   win.webContents.on('will-navigate', (event, url) => {
     if (!isAppNavigation(url)) event.preventDefault()
   })
+  // Electron shows no "Leave?" question of its own: a page that asks to stay
+  // simply never closed, and quitting did nothing. The one page that asks is a
+  // new API key's (ApiKeys.tsx).
+  win.webContents.on('will-prevent-unload', (event) => {
+    const choice = dialog.showMessageBoxSync(win, {
+      type: 'question',
+      buttons: ['Close anyway', 'Stay'],
+      defaultId: 1,
+      cancelId: 1,
+      message: 'Your new API key is still on screen.',
+      detail: "It can't be shown again after this closes.",
+    })
+    if (choice === 0) { event.preventDefault(); return }
+    isQuitting = false
+    skipCloseConfirm = false
+  })
 }
 
 // electron:dev serves the renderer from http://localhost:3018, so its
@@ -1177,6 +1248,8 @@ function createWindow() {
     backgroundColor: '#0a0a0a', icon: iconPath, frame: false,
     webPreferences: {
       nodeIntegration: false, contextIsolation: true, webSecurity: true, preload: preloadPath,
+      // Read by preload.js: the page to open on.
+      additionalArguments: [`--start-view=${appSettings.startupView}`],
     },
     show: false,
   })
@@ -1224,6 +1297,7 @@ function createWindow() {
     // restored size first.
     if (appSettings.rememberWindowSizes && appSettings.windowSizes?.main?.maximized) mainWindow.maximize()
     mainWindow.show()
+    mainWindowReady = true
     updateMainWindowTitle()
   })
 
@@ -1234,6 +1308,12 @@ function createWindow() {
   // is the classic "nearly crashed my PC" hang. Both land in the run log.
   mainWindow.webContents.on('render-process-gone', (_, details) => {
     runLog('renderer', `PROCESS GONE reason=${details.reason} exitCode=${details.exitCode}`)
+    if (isQuitting || details.reason === 'clean-exit') return
+    // The window would stay up, dead. A page that dies again at once is left
+    // alone rather than reloaded in a loop.
+    if (Date.now() - lastRendererCrash < 30000) return
+    lastRendererCrash = Date.now()
+    mainWindow?.webContents.reload()
   })
   mainWindow.webContents.on('unresponsive', () => {
     runLog('renderer', `UNRESPONSIVE (renderer frozen) ${memSnapshot()}`)
@@ -1311,6 +1391,7 @@ function createWindow() {
     desktop?.dispose()
     desktop = null
     mainWindow = null
+    mainWindowReady = false
     closeAllFloatWindows()
   })
 
@@ -1376,8 +1457,15 @@ function trackDownload(_event, item) {
     total: item.getTotalBytes(),
   })
 
+  let resumes = 0
   item.on('updated', (_, state) => {
-    if (state === 'progressing') {
+    if (state === 'interrupted') {
+      // No 'done' comes for a download that could still be resumed, so without
+      // this it sat at its last percentage for good.
+      if (item.canResume() && resumes < 3) {
+        setTimeout(() => { if (item.getState() === 'interrupted') item.resume() }, 2000 * ++resumes)
+      } else item.cancel()
+    } else if (state === 'progressing') {
       const total = item.getTotalBytes()
       send('download-progress', {
         filename,
@@ -1436,26 +1524,10 @@ ipcMain.handle('force-update', async () => {
     }
   }
 
-  function fetchJson(url) {
-    return new Promise((resolve, reject) => {
-      const opts = new URL(url)
-      https.get({ hostname: opts.hostname, path: opts.pathname + opts.search, headers: { 'User-Agent': 'Unreleased-App', 'Accept': 'application/vnd.github+json' } }, (res) => {
-        if (res.statusCode === 302 || res.statusCode === 301) { res.resume(); return fetchJson(new URL(res.headers.location || '', url).href).then(resolve).catch(reject) }
-        // A 403 (rate limit) still returns parseable JSON — without this check
-        // it flowed through and died later on `release.assets` being undefined,
-        // surfacing a cryptic TypeError instead of the real cause.
-        if (res.statusCode !== 200) { res.resume(); return reject(new Error(`GitHub API HTTP ${res.statusCode}`)) }
-        let data = ''
-        res.on('data', d => data += d)
-        res.on('end', () => { try { resolve(JSON.parse(data)) } catch (e) { reject(e) } })
-      }).on('error', reject)
-    })
-  }
 
   try {
     broadcastToWindows('update-status', { type: 'checking' })
-    const { owner, repo } = UPDATE_REPO
-    const release = await fetchJson(`https://api.github.com/repos/${owner}/${repo}/releases/latest`)
+    const release = await fetchLatestRelease()
     // Mac and Linux returned above, so this is the Windows installer.
     const asset = release.assets.find(a => a.name.endsWith('.exe'))
     if (!asset) throw new Error('No installer found in latest release')
@@ -1501,7 +1573,9 @@ ipcMain.handle('check-for-updates', async () => {
       throw err
     }
   }
-  return autoUpdater.checkForUpdatesAndNotify()
+  // Not returned: its result holds a promise, which can't cross IPC, and the
+  // caller then never hears back.
+  await autoUpdater.checkForUpdatesAndNotify()
 })
 ipcMain.handle('install-update', () => {
   log('Manual install-update triggered')
@@ -1568,28 +1642,16 @@ ipcMain.handle('toggle-float-window', (_, view, params) => {
 // them and relays a fire back to the main window's hotkey dispatcher. Each
 // register call replaces the whole set (unregisterAll first), so toggling the
 // feature off is just registerGlobalShortcuts([]).
-// `id` is checked against the app's known hotkey actions (src/renderer/src/lib/hotkeys.ts)
+// `id` is checked against the app's known hotkey actions (globalShortcuts.js)
 // so a compromised renderer can't have main grab arbitrary OS-global combos
 // under a made-up id. `accelerator` is still user-customizable, so it's only
 // sanity-checked against Electron's modifier+key grammar, not an exact allowlist.
-const KNOWN_GLOBAL_SHORTCUT_IDS = new Set([
-  'play-pause', 'play', 'pause', 'next', 'previous', 'seek-forward', 'seek-backward',
-  'speed-up', 'speed-down', 'shuffle', 'loop', 'clear-queue', 'like', 'song-info',
-  'edit-song', 'equalizer', 'ab-loop', 'crossfade', 'smooth-playback', 'prefer-og',
-  'sleep-timer', 'seek-0', 'seek-10', 'seek-20', 'seek-30', 'seek-40', 'seek-50',
-  'seek-60', 'seek-70', 'seek-80', 'seek-90', 'volume-up', 'volume-down', 'mute',
-  'view-tracker', 'view-playlists', 'view-library', 'view-wrld', 'view-admin',
-  'open-settings', 'open-diagnostics', 'toggle-queue', 'focus-search', 'mini-player',
-  'close-float-windows', 'restart-app', 'rescan-library', 'discord-status', 'toggle-devtools',
-  'desktop-light', 'desktop-widgets', 'clear-desk', 'next-light', 'next-lyric-style', 'wrld-widgets',
-])
-const ACCELERATOR_RE = /^(?:Cmd|Command|Ctrl|Control|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)(?:\+(?:Cmd|Command|Ctrl|Control|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta))*\+[A-Za-z0-9`~!@#$%^&*()\-=_+[\]{}\\|;:'",.<>/?]$|^(?:F(?:[1-9]|1[0-9]|2[0-4])|[A-Za-z0-9]|Plus|Space|Tab|Backspace|Delete|Insert|Return|Enter|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|VolumeUp|VolumeDown|VolumeMute|MediaNextTrack|MediaPreviousTrack|MediaStop|MediaPlayPause|PrintScreen)$/
 ipcMain.handle('register-global-shortcuts', (_, entries) => {
   globalShortcut.unregisterAll()
   const failed = []
   for (const { accelerator, id } of entries || []) {
     if (!accelerator || !id) continue
-    if (!KNOWN_GLOBAL_SHORTCUT_IDS.has(id) || !ACCELERATOR_RE.test(accelerator)) { failed.push(accelerator); continue }
+    if (!GLOBAL_SHORTCUT_IDS.has(id) || !isAccelerator(accelerator)) { failed.push(accelerator); continue }
     try {
       // register returns false when the OS/another app already owns the combo.
       const ok = globalShortcut.register(accelerator, () => {
@@ -1643,7 +1705,13 @@ ipcMain.handle('mini-player-set-expanded', (event, expanded) => {
   if (expanded) {
     win.setMaximumSize(100000, 100000)
     win.setMinimumSize(minWidth, MINI_EXPANDED_MIN_HEIGHT)
-    if (h < MINI_EXPANDED_HEIGHT) win.setSize(w, MINI_EXPANDED_HEIGHT)
+    if (h < MINI_EXPANDED_HEIGHT) {
+      // Near the bottom of the screen it grows upwards.
+      const bounds = win.getBounds()
+      const area = screen.getDisplayMatching(bounds).workArea
+      const y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - MINI_EXPANDED_HEIGHT))
+      win.setBounds({ ...bounds, y, height: MINI_EXPANDED_HEIGHT })
+    }
   } else {
     win.setMinimumSize(minWidth, compactHeight)
     win.setSize(w, compactHeight)
@@ -1700,7 +1768,7 @@ ipcMain.handle('hide-other-windows', (event) => {
 // this only rejects structurally-wrong messages (a compromised renderer
 // injecting garbage), it doesn't validate the SYNC_KEYS payload contents,
 // which every receiving window still owns via useStore.setState.
-const WINDOW_SYNC_TYPES = new Set(['patch', 'snapshot', 'request', 'navigate', 'attach', 'command', 'library-patch', 'library-add'])
+const WINDOW_SYNC_TYPES = new Set(['patch', 'snapshot', 'request', 'navigate', 'attach', 'command', 'library-patch', 'library-add', 'debug-toggle', 'debug-state'])
 function isValidWindowSyncMessage(msg) {
   return !!msg && typeof msg === 'object' && typeof msg.type === 'string' && WINDOW_SYNC_TYPES.has(msg.type)
 }
@@ -1851,9 +1919,7 @@ ipcMain.handle('local-rename', async (event, filePath, name) => {
   const target = resolveChildPath(path.dirname(filePath), name)
   if (!target) return { error: 'Invalid name' }
   if (target === path.resolve(filePath)) return { ok: true, path: filePath }
-  // Case-only renames on Windows/macOS look like a collision against the file
-  // itself, so only treat a *different* existing entry as one.
-  if (fs.existsSync(target) && target.toLowerCase() !== path.resolve(filePath).toLowerCase()) {
+  if (nameTaken(path.resolve(filePath), target)) {
     return { error: 'Something with that name already exists' }
   }
   try {
@@ -1941,13 +2007,8 @@ ipcMain.handle('pick-folder', async (event) => {
 // app" (the Local Files browser's legitimate use of this) into launching an
 // arbitrary executable it just wrote via save-image-file/download-to-library.
 // Media/document files (what the browser actually opens) are unaffected.
-const EXECUTABLE_EXTENSIONS = new Set([
-  '.exe', '.bat', '.cmd', '.com', '.msi', '.msp', '.ps1', '.psm1', '.vbs', '.vbe',
-  '.js', '.jse', '.wsf', '.wsh', '.scr', '.jar', '.lnk', '.reg', '.sh', '.bash',
-  '.command', '.app', '.appimage', '.deb', '.rpm', '.apk', '.dmg', '.pkg', '.gadget',
-])
 ipcMain.handle('open-path', (_, p) => {
-  if (EXECUTABLE_EXTENSIONS.has(path.extname(String(p)).toLowerCase())) {
+  if (runsCode(p)) {
     return 'Refused: this file type is not opened directly'
   }
   return shell.openPath(p)
@@ -2031,9 +2092,10 @@ ipcMain.handle('set-app-setting', (_, key, value) => {
 function checkBetaCode(code) {
   return new Promise((resolve, reject) => {
     const url = `${BETA_API_BASE}/unlock?code=${encodeURIComponent(code)}`
-    https.get(url, { headers: { 'User-Agent': 'Unreleased-App' } }, (res) => {
+    const req = https.get(url, { headers: { 'User-Agent': 'Unreleased-App' } }, (res) => {
       let data = ''
       res.on('data', (c) => { data += c })
+      res.on('error', reject)
       res.on('end', () => {
         if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`))
         // The site's SPA serves index.html at 200 for paths it doesn't route,
@@ -2044,7 +2106,9 @@ function checkBetaCode(code) {
         if (!type.includes('json')) return reject(new Error(`beta endpoint returned ${type || 'unknown content-type'}, not JSON`))
         try { resolve(!!JSON.parse(data).valid) } catch (e) { reject(e) }
       })
-    }).on('error', reject)
+    })
+    req.on('error', reject)
+    req.setTimeout(15000, () => req.destroy(new Error('Timed out')))
   })
 }
 
@@ -2079,16 +2143,7 @@ ipcMain.handle('beta-join', async (_, code) => {
 // (the same silent install a beta update uses). Windows only, like beta builds.
 async function installLatestStable() {
   try {
-    const release = await new Promise((resolve, reject) => {
-      https.get('https://api.github.com/repos/' + UPDATE_REPO.owner + '/' + UPDATE_REPO.repo + '/releases/latest', {
-        headers: { 'User-Agent': 'Unreleased-App', 'Accept': 'application/vnd.github+json' }, timeout: 15000,
-      }, (res) => {
-        if (res.statusCode !== 200) { res.resume(); return reject(new Error(`GitHub API HTTP ${res.statusCode}`)) }
-        let data = ''
-        res.on('data', d => { data += d })
-        res.on('end', () => { try { resolve(JSON.parse(data)) } catch (e) { reject(e) } })
-      }).on('error', reject)
-    })
+    const release = await fetchLatestRelease()
     const asset = release.assets.find(a => a.name.endsWith('.exe'))
     if (!asset) throw new Error('No installer found in latest release')
     const version = String(release.tag_name).replace(/^v/, '')
@@ -2449,7 +2504,10 @@ ipcMain.handle('copy-remote-file-to-clipboard', async (_, url, name) => {
   try {
     const dir = fs.mkdtempSync(path.join(app.getPath('temp'), 'unreleased-copy-'))
     const dest = path.join(dir, safe)
-    const res = await net.fetch(url)
+    // Only the wait for an answer has a limit: a big file may take its time.
+    const wait = new AbortController()
+    const limit = setTimeout(() => wait.abort(new Error('Timed out')), 30000)
+    const res = await net.fetch(url, { signal: wait.signal }).finally(() => clearTimeout(limit))
     if (!res.ok || !res.body) return { error: `Download failed (${res.status})` }
     const { Readable } = require('stream')
     const { pipeline } = require('stream/promises')
@@ -2505,6 +2563,8 @@ ipcMain.handle('save-image-file', async (event, payload) => {
 const offlineLibraryDataPath = path.join(app.getPath('userData'), 'offline-library.json')
 function getOfflineAudioDir() { return appSettings.offlineLibraryPath }
 
+setOnRestored((aside) => log('Offline library index was damaged, went back to the last good copy. Kept as', path.basename(aside)))
+
 function loadOfflineLibrary() {
   return loadOfflineLibraryFile(offlineLibraryDataPath)
 }
@@ -2523,7 +2583,7 @@ function fetchImageBuffer(url) {
     const MAX_BYTES = 20 * 1024 * 1024 // guard against a non-image response
     function doGet(u, redirects) {
       const opts = new URL(u)
-      https.get({ hostname: opts.hostname, path: opts.pathname + opts.search, headers: { 'User-Agent': 'Unreleased-App' } }, (res) => {
+      const req = https.get({ hostname: opts.hostname, path: opts.pathname + opts.search, headers: { 'User-Agent': 'Unreleased-App' } }, (res) => {
         if ((res.statusCode === 301 || res.statusCode === 302 || res.statusCode === 307 || res.statusCode === 308) && res.headers.location) {
           res.resume()
           if (redirects <= 0) return reject(new Error('Too many redirects'))
@@ -2539,7 +2599,9 @@ function fetchImageBuffer(url) {
         })
         res.on('end', () => resolve(Buffer.concat(chunks)))
         res.on('error', reject)
-      }).on('error', reject)
+      })
+      req.on('error', reject)
+      req.setTimeout(30000, () => req.destroy(new Error('Timed out')))
     }
     doGet(url, 5)
   })
@@ -2899,9 +2961,20 @@ ipcMain.handle('offline-set-library-path', async (_, newPath) => {
 
   // One file at a time without blocking the main process: with Sync keeping
   // the whole catalogue, a move to another drive copies gigabytes. The index
-  // is repointed in one write at the end, for the files that made it.
+  // follows along the way, a few files at a time, so quitting halfway doesn't
+  // lose the ones already moved.
   const failed = []
-  const moved = {}
+  /** @type {Record<string, string>} */
+  let moved = {}
+  const saveMoved = () => {
+    const batch = moved
+    moved = {}
+    updateOfflineLibrary((library) => {
+      for (const [trackId, newFile] of Object.entries(batch)) {
+        if (library.tracks[trackId]) library.tracks[trackId].localPath = newFile
+      }
+    })
+  }
   for (const [trackId, track] of Object.entries(loadOfflineLibrary().tracks)) {
     const oldFile = track.localPath
     if (!oldFile || !fs.existsSync(oldFile)) continue
@@ -2919,18 +2992,23 @@ ipcMain.handle('offline-set-library-path', async (_, newPath) => {
         failed.push(trackId)
       }
     }
+    if (Object.keys(moved).length >= 25) saveMoved()
   }
-  updateOfflineLibrary((library) => {
-    for (const [trackId, newFile] of Object.entries(moved)) {
-      if (library.tracks[trackId]) library.tracks[trackId].localPath = newFile
-    }
-  })
+  saveMoved()
 
   appSettings.offlineLibraryPath = newPath
   saveSettings()
 
   return failed.length ? { path: newPath, failedCount: failed.length } : { path: newPath }
 })
+
+// Where "Add to library" and "Import from a link" put songs: Music/JuiceWRLD
+// Library. On Linux without xdg-user-dirs set up, getPath('music') throws.
+function libraryImportFolder() {
+  let musicDir
+  try { musicDir = app.getPath('music') } catch { musicDir = path.join(app.getPath('home'), 'Music') }
+  return path.join(musicDir, 'JuiceWRLD Library')
+}
 
 ipcMain.handle('scan-library', async (_, folders, previousTracks) => {
   let mm
@@ -2946,20 +3024,7 @@ ipcMain.handle('scan-library', async (_, folders, previousTracks) => {
   // pool — tag parsing is the expensive part, and strictly one-file-at-a-time
   // left the disk and CPU idling in turns. Results land in indexed slots so
   // the track order still matches the walk order exactly.
-  // Async, so a big library (or a slow network drive) doesn't freeze every
-  // window while it's listed. Still one folder at a time, in order.
-  const files = []
-  async function walk(dirPath) {
-    let entries
-    try { entries = await fs.promises.readdir(dirPath, { withFileTypes: true }) } catch { return }
-    for (const entry of entries) {
-      if (entry.name.startsWith('.')) continue
-      const fullPath = path.join(dirPath, entry.name)
-      if (entry.isDirectory()) await walk(fullPath)
-      else if (entry.isFile() && AUDIO_EXTS.has(path.extname(entry.name).toLowerCase())) files.push(fullPath)
-    }
-  }
-  for (const folder of Array.isArray(folders) ? folders : []) await walk(folder)
+  const { files, unreadable } = await findAudioFiles(folders, libraryImportFolder(), AUDIO_EXTS)
 
   const tracks = new Array(files.length)
   const errors = []
@@ -3014,12 +3079,14 @@ ipcMain.handle('scan-library', async (_, folders, previousTracks) => {
         }
       } catch(e) {
         errors.push({ path: fullPath, error: e.message })
+        // Often a file still being written: it's read again next time.
+        if (prev) tracks[i] = prev
       }
     }
   }
   await Promise.all(Array.from({ length: Math.min(SCAN_CONCURRENCY, files.length) }, scanWorker))
 
-  return { tracks: tracks.filter(Boolean), errors }
+  return { tracks: [...tracks.filter(Boolean), ...unreachableTracks(previousTracks || [], files, unreadable)], errors }
 })
 
 // Embedded album art is often full-resolution (1400px+). Returning it raw meant
@@ -3139,7 +3206,8 @@ ipcMain.handle('read-track-metadata', async (_, filePath) => {
       grouping: common.grouping || '',
       subtitle: (common.subtitle || []).join(', '),
       encodedBy: common.encodedby || '',
-      lyrics: common.lyrics?.[0]?.text || '',
+      // A synced frame has no plain text, and can come first.
+      lyrics: common.lyrics?.find((l) => l.text)?.text || '',
       syncedLyrics: common.lyrics?.find(l => l.syncText)?.syncText?.map(s => `[${formatTime(s.timestamp)}]${s.text}`).join('\n') || '',
       albumArt,
       bitrate: format.bitrate ? Math.round(format.bitrate / 1000) : null,
@@ -3239,33 +3307,8 @@ ipcMain.handle('write-track-metadata', async (_, filePath, metadata) => {
     // is distinct from the key being absent ("leave the cover alone").
     const clearImage = metadata.albumArtBase64 !== undefined && !metadata.albumArtBase64
 
-    const result = NodeID3.update(tags, filePath)
-    // writeSync returns true on success and the fs Error on failure (false only
-    // comes from older paths) — treat anything that isn't success as an error,
-    // otherwise a failed write is reported back as a save.
-    if (/** @type {unknown} */ (result) === false) return { error: 'Failed to write tags' }
-    if (result instanceof Error) return { error: result.message }
-
-    if (clearImage) {
-      // update() merges onto the file's existing raw frame map and can only
-      // add or overwrite frames — there's no way to express "drop this one".
-      // So do the removal as its own pass: re-read the frames the update just
-      // produced, delete the picture frame, and write the rest back. (This is
-      // the same read/modify/write update() itself performs, so it's no more
-      // lossy than an ordinary save.)
-      const current = NodeID3.read(filePath)
-      const raw = /** @type {Record<string, unknown>} */ ((current && current.raw) || {})
-      // APIC is the v2.3/v2.4 identifier, PIC the v2.2 one. Skip the rewrite
-      // entirely when there's no cover to remove, so saving an artless file
-      // doesn't rewrite its whole tag every time.
-      if (raw.APIC !== undefined || raw.PIC !== undefined) {
-        delete raw.APIC
-        delete raw.PIC
-        const cleared = NodeID3.write(raw, filePath)
-        if (/** @type {unknown} */ (cleared) === false) return { error: 'Failed to remove album art' }
-        if (cleared instanceof Error) return { error: cleared.message }
-      }
-    }
+    if (tags.synchronisedLyrics && !tags.synchronisedLyrics.length) delete tags.synchronisedLyrics
+    writeId3(NodeID3, filePath, tags, { syncedLyrics: metadata.syncedLyrics !== undefined, image: clearImage })
     return { success: true }
   } catch(e) { return { error: e.message } }
 })
@@ -3283,11 +3326,7 @@ ipcMain.handle('save-wrlddata', async (_, data) => {
 })
 ipcMain.handle('download-to-library', async (_, { url, songName, artist, songPath }) => {
   if (!isAllowedLibraryDownloadHost(url)) return { error: 'Download blocked: untrusted host' }
-  // Determine save folder: Music/JuiceWRLD Library. On Linux without
-  // xdg-user-dirs configured, getPath('music') throws — fall back to ~/Music.
-  let musicDir
-  try { musicDir = app.getPath('music') } catch { musicDir = path.join(app.getPath('home'), 'Music') }
-  const libraryFolder = path.join(musicDir, 'JuiceWRLD Library')
+  const libraryFolder = libraryImportFolder()
   try { fs.mkdirSync(libraryFolder, { recursive: true }) } catch {}
 
   // Build filename from songPath (keeps original extension)
@@ -3424,25 +3463,25 @@ function sha256File(filePath) {
 // worth downloadAnyUrl's redirect/gunzip machinery) and returns the hex digest
 // for `fileName`, or null if the sums file doesn't mention it.
 function fetchYtDlpChecksum(fileName) {
-  return new Promise((resolve) => {
-    https.get(TOOL_SPECS.ytdlp.checksumsUrl(), { headers: { 'User-Agent': 'Unreleased-App' } }, (res) => {
+  // GitHub sends "latest" through more than one redirect.
+  /** @returns {Promise<string>} */
+  const get = (url, hops) => new Promise((resolve) => {
+    if (hops > 5 || !url.startsWith('https:')) return resolve('')
+    const req = https.get(url, { headers: { 'User-Agent': 'Unreleased-App' } }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
         res.resume()
-        https.get(res.headers.location, { headers: { 'User-Agent': 'Unreleased-App' } }, (res2) => {
-          let body = ''
-          res2.on('data', (c) => { body += c })
-          res2.on('end', () => resolve(body))
-          res2.on('error', () => resolve(''))
-        }).on('error', () => resolve(''))
-        return
+        return resolve(get(new URL(res.headers.location, url).href, hops + 1))
       }
       let body = ''
       res.on('data', (c) => { body += c })
-      res.on('end', () => resolve(body))
+      res.on('end', () => resolve(res.statusCode === 200 ? body : ''))
       res.on('error', () => resolve(''))
-    }).on('error', () => resolve(''))
-  }).then((body) => {
-    const line = body.split('\n').find((l) => l.trim().endsWith(fileName))
+    })
+    req.setTimeout(30000, () => req.destroy(new Error('Timed out')))
+    req.on('error', () => resolve(''))
+  })
+  return get(TOOL_SPECS.ytdlp.checksumsUrl(), 0).then((body) => {
+    const line = body.split('\n').find((l) => l.trim().split(/\s+/)[1] === fileName)
     const match = line && /^([0-9a-f]{64})\s/.exec(line.trim())
     return match ? match[1] : null
   })
@@ -3522,14 +3561,18 @@ function downloadTool(tool, onProgress) {
         try { fs.unlinkSync(gzPath) } catch {}
       }
     } else {
-      await downloadAnyUrl(spec.url(), dest, onProgress, 0, false, true)
+      // Checked before it takes the installed copy's place, so an update that
+      // fails leaves the downloader that worked.
+      const fresh = dest + '.new'
+      await downloadAnyUrl(spec.url(), fresh, onProgress, 0, false, true)
       const expected = await fetchYtDlpChecksum(spec.checksumFileName())
-      if (!expected) { try { fs.unlinkSync(dest) } catch {}; throw new Error('Could not fetch yt-dlp release checksum — refusing to trust an unverified binary') }
-      const actual = await sha256File(dest)
+      if (!expected) { try { fs.unlinkSync(fresh) } catch {}; throw new Error('Could not fetch yt-dlp release checksum — refusing to trust an unverified binary') }
+      const actual = await sha256File(fresh)
       if (actual !== expected) {
-        try { fs.unlinkSync(dest) } catch {}
+        try { fs.unlinkSync(fresh) } catch {}
         throw new Error(`Checksum mismatch for ${tool} — downloaded file discarded`)
       }
+      fs.renameSync(fresh, dest)
     }
     if (process.platform !== 'win32') { try { fs.chmodSync(dest, 0o755) } catch {} }
   })()
@@ -3842,7 +3885,7 @@ function downloadAnyUrl(url, dest, onProgress, depth = 0, gunzip = false, httpsO
     try { parsed = new URL(url) } catch { return reject(new Error('Invalid URL')) }
     if (httpsOnly && parsed.protocol !== 'https:') return reject(new Error('Refused non-HTTPS URL/redirect: ' + url))
     const mod = parsed.protocol === 'http:' ? require('http') : require('https')
-    mod.get({
+    const req = mod.get({
       hostname: parsed.hostname,
       port: parsed.port || undefined,
       path: parsed.pathname + parsed.search,
@@ -3877,7 +3920,11 @@ function downloadAnyUrl(url, dest, onProgress, depth = 0, gunzip = false, httpsO
       sink.on('error', fail)
       out.on('error', fail)
       res.on('error', fail)
-    }).on('error', reject)
+      // An abort mid-body may surface on the request alone.
+      req.on('error', fail)
+    })
+    req.on('error', reject)
+    req.setTimeout(60000, () => req.destroy(new Error('Timed out')))
   })
 }
 
@@ -3915,10 +3962,7 @@ ipcMain.handle('url-import', async (event, { id, url, format, bitrate }) => {
   let mm
   try { mm = require('music-metadata') } catch { return { error: 'music-metadata not installed' } }
 
-  // Destination library folder (same as download-to-library).
-  let musicDir
-  try { musicDir = app.getPath('music') } catch { musicDir = path.join(app.getPath('home'), 'Music') }
-  const libraryFolder = path.join(musicDir, 'JuiceWRLD Library')
+  const libraryFolder = libraryImportFolder()
   try { fs.mkdirSync(libraryFolder, { recursive: true }) } catch {}
 
   const emit = (percent, stage) => {
@@ -4313,6 +4357,7 @@ function launchApp(checkedForUpdates) {
   if (isSmokeTest) return
   startDesktop()
   createTray()
+  setJumpList()
   discordRpc.setOnConnected(() => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('discord-rpc-connected')
   })
@@ -4629,12 +4674,19 @@ app.whenReady().then(() => {
     .then(launchApp)
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0 && !launchGate) createWindow()
+    // Clicking the Dock icon. A window hidden to the tray, or widgets still open
+    // without it, count as windows, so ask for the main one. While it is still
+    // starting it shows itself.
+    if (!launchGate && (!mainWindow || mainWindowReady)) showMainWindow()
   })
 })
 
-app.on('second-instance', () => {
-  if (mainWindow) {
+app.on('second-instance', (_, argv) => {
+  const task = jumpList.taskFrom(argv)
+  if (task && mainWindow && mainWindowReady) {
+    // Playing and skipping leave the window where it is.
+    runTask(task)
+  } else if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
     mainWindow.focus()
@@ -4645,7 +4697,7 @@ app.on('second-instance', () => {
   }
 })
 
-app.on('before-quit', () => { isQuitting = true; skipCloseConfirm = true; discordRpc.setEnabled(false); globalShortcut.unregisterAll() })
+app.on('before-quit', () => { isQuitting = true; skipCloseConfirm = true })
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
@@ -4656,6 +4708,9 @@ app.on('window-all-closed', () => {
 // silently on a plain quit, same as a stable install-on-quit: no relaunch
 // marker, so the app stays closed and the next launch is the new build.
 app.on('will-quit', () => {
+  // Not in before-quit: a window can still refuse to close after that.
+  discordRpc.setEnabled(false)
+  globalShortcut.unregisterAll()
   desktop?.dispose()
   desktop = null
   if (!betaInstallerPath || installingUpdate) return

@@ -321,7 +321,7 @@ export default function SearchPanel({ room, onClose, onNavigate }: {
               onKeyDown={onKeyDown}
               onFocus={() => setFocused(true)}
               onBlur={() => window.setTimeout(() => setFocused(false), 120)}
-              placeholder="Search messages — try from:me has:image"
+              placeholder="Search messages, e.g. from:me has:image"
               spellCheck={false}
               autoComplete="off"
               aria-label="Search messages"
@@ -332,13 +332,13 @@ export default function SearchPanel({ room, onClose, onNavigate }: {
             )}
           </div>
           {sugg.items.length > 0 && (
-            <ul role="listbox" className="chat-pop absolute left-0 right-0 top-[calc(100%+6px)] z-20 overflow-hidden rounded-xl border border-[var(--border)] bg-surface shadow-2xl py-1">
+            <ul role="listbox" className="chat-pop absolute left-0 right-0 top-[calc(100%+6px)] z-20 overflow-hidden menu-glass is-panel !py-1">
               {sugg.items.map((s, i) => (
                 <li key={s.insert + i} role="option" aria-selected={i === pick}>
                   <button
                     onMouseDown={(e) => { e.preventDefault(); applySuggestion(s) }}
                     onMouseEnter={() => setPick(i)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === pick ? 'bg-surface-overlay' : ''}`}
+                    className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === pick ? 'bg-[var(--fill-strong)]' : ''}`}
                   >
                     <span className="shrink-0 text-text-muted"><SuggestIcon kind={s.kind} /></span>
                     <span className="text-sm font-semibold text-text-primary truncate">{s.label}</span>
@@ -489,9 +489,9 @@ export default function SearchPanel({ room, onClose, onNavigate }: {
             </section>
             <section className="rounded-xl bg-surface-raised/60 p-3 text-[11px] leading-relaxed text-text-muted space-y-1">
               <p className="flex items-center gap-1.5 text-text-secondary font-semibold"><Code2 size={12} />Combine them</p>
-              <p><code className="text-text-primary">from:alice has:image after:7d</code> — pictures from Alice this week.</p>
+              <p><code className="text-text-primary">from:alice has:image after:7d</code> finds pictures from Alice this week.</p>
               <p>Put <code className="text-text-primary">-</code> in front to exclude: <code className="text-text-primary">-has:link</code>. Quote exact phrases: <code className="text-text-primary">&quot;set list&quot;</code>. Use commas for either/or: <code className="text-text-primary">has:image,video</code>.</p>
-              <p className="flex items-center gap-1.5 pt-1"><Lock size={11} />Encrypted DMs are searched on this device — nothing is sent to the server.</p>
+              <p className="flex items-center gap-1.5 pt-1"><Lock size={11} />Encrypted DMs are searched on this device. Nothing is sent to the server.</p>
             </section>
           </div>
         )}

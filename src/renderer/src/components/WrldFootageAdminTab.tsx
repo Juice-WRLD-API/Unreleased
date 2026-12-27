@@ -6,6 +6,7 @@ import { showAppToast } from '../lib/appToast'
 import { relativeTime } from './adminShared'
 import WrldFootageEditor, { footageTime } from './WrldFootageEditor'
 import { ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, QueuePage } from './adminQueue'
+import { askFirst } from '../lib/askFirst'
 
 // Admin tab for WRLD's footage: the clips players show, a random stretch at a time, while a song has no video of its
 // own. Clips are cut from videos in Files, several per video if it has several good parts. The editor
@@ -58,7 +59,7 @@ export default function WrldFootageAdminTab(): JSX.Element {
 
   const removeFile = async (g: FileGroup): Promise<void> => {
     const name = g.path.split('/').pop()
-    if (!window.confirm(`Take ${name} (${g.clips.length} clip${g.clips.length === 1 ? '' : 's'}) out of WRLD's footage for every player?`)) return
+    if (!(await askFirst({ title: `Take ${name} out of WRLD’s footage?`, text: `${g.clips.length === 1 ? 'Its clip goes' : `Its ${g.clips.length} clips go`} for every player.`, action: 'Take out', danger: true }))) return
     setRemoving(g.path)
     try {
       await saveWrldFootageFile(g.path, [])

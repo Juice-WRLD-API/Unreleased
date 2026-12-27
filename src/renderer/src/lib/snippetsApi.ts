@@ -8,6 +8,7 @@ import { routeUrl } from './apiServers'
 import { apiFileTrackId, buildStreamUrl } from './juicewrldApi'
 import type { LightboxItem } from '../components/MediaLightbox'
 import { getToken } from './userApi'
+import { dayText } from './dateText'
 
 const SNIPPETS_BASE = routeUrl('/snippets')
 
@@ -300,6 +301,18 @@ export function snippetLabel(s: Snippet): string {
   return s.source === 'footage' ? (s.folder_title || s.title) : s.title
 }
 
+/** The clip's file name when it says something its song's name doesn't: not the
+ *  same words again, and not what a phone or a download called the file. */
+export function clipName(s: Pick<Snippet, 'title' | 'song' | 'source' | 'folder_title'>): string {
+  const label = (s.source === 'footage' ? (s.folder_title || s.title) : s.title).replace(/_+/g, ' ').trim()
+  const words = (x: string): string => x.toLowerCase().normalize('NFKD').replace(/\([^)]*\)/g, '').replace(/[^a-z]+/g, '')
+  const own = words(label)
+  if (own.length < 3 || (s.song && words(s.song.name).startsWith(own))) return ''
+  if (/^(?:copy )?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}/i.test(label)) return ''
+  if (/^(?:screen ?recording|img|vid|mov|video|clip|snapinsta|ssstik|download|rpreplay|lv)[\s\d().-]*/i.test(label) && !/[a-z]{4,}/i.test(label.replace(/screen ?recording|video|snapinsta(?:\.app)?|ssstik(?:\.io)?|download|rpreplay|final/gi, ''))) return ''
+  return label
+}
+
 /** 14.8 -> "0:15". */
 export function formatSnippetDuration(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds)) return ''
@@ -311,7 +324,5 @@ export function formatSnippetDuration(seconds: number | null | undefined): strin
 }
 
 export function formatSnippetDate(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return iso ? dayText(iso) : ''
 }

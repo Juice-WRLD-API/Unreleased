@@ -13,6 +13,7 @@ import { getAudioCurrentTime } from './Player'
 import { PersonAvatar } from './PlaylistCollaborators'
 import { GlassSegmented } from './GlassSegmented'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
+import { askFirst } from '../lib/askFirst'
 
 // Comments on a catalogue song, Spotify-style: top or newest threads, one level
 // of replies, likes. Likes and posting are optimistic; deleting waits for the
@@ -512,7 +513,7 @@ export default function SongComments({ songId, onLeave, className = '', allowTim
 
   const remove = async (c: SongComment): Promise<void> => {
     const question = c.is_mine ? 'Delete your comment?' : `Remove ${c.author?.display_name ?? 'this'}'s comment?`
-    if (!window.confirm(question)) return
+    if (!(await askFirst({ title: question, action: c.is_mine ? 'Delete' : 'Remove', danger: true }))) return
     try {
       await deleteSongComment(c.id)
       const current = findComment(threadsRef.current, c.id)

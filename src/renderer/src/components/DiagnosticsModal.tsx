@@ -129,7 +129,7 @@ export default function DiagnosticsModal(): JSX.Element {
           </div>
           <div className="flex items-center gap-1">
             {canLock && <LockToggle locked={locked} onClick={toggleLock} />}
-            <button onClick={() => setShowDiagnostics(false)} className="text-text-muted hover:text-text-primary transition-colors">
+            <button aria-label="Close" onClick={() => setShowDiagnostics(false)} className="text-text-muted hover:text-text-primary transition-colors">
               <X size={20} />
             </button>
           </div>
@@ -228,7 +228,7 @@ export default function DiagnosticsModal(): JSX.Element {
             </button>
             <button
               onClick={() => el?.toggleDevTools?.()}
-              title="Opens the Network/Console tab — useful for checking whether a request actually reached the server"
+              title="Opens the Network/Console tab, to check whether a request actually reached the server"
               className="flex items-center gap-1.5 text-xs text-text-secondary hover:text-text-primary transition-colors px-3 py-1.5 rounded-lg bg-[var(--surface-overlay)] hover:bg-[var(--surface-raised)] border border-[var(--border)]"
             >
               <Terminal size={13} />

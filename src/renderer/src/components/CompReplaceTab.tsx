@@ -9,6 +9,7 @@ import {
 } from '../lib/compReplace'
 import type { CompReplaceResult } from '../lib/userApi'
 import { QueuePage } from './adminQueue'
+import { askFirst } from '../lib/askFirst'
 
 // Admin tab for managers of a channel: swap the whole comp for a local folder
 // in one step (POST /accounts/admin/comp-replace/). The old comp keeps serving
@@ -63,10 +64,9 @@ export default function CompReplaceTab(): JSX.Element {
 
   async function onReplace(): Promise<void> {
     if (!plan) return
-    const message = `Replace ${channelName} with "${picked?.folder}"?\n\n`
-      + `${plan.upload.length} file${plan.upload.length === 1 ? '' : 's'} to upload, ${plan.removed.length} removed. `
+    const text = `${plan.upload.length} file${plan.upload.length === 1 ? '' : 's'} to upload, ${plan.removed.length} removed. `
       + 'Removed and replaced files are archived and can be restored from their history.'
-    if (!confirm(message)) return
+    if (!(await askFirst({ title: `Replace ${channelName} with “${picked?.folder}”?`, text: text, action: 'Replace', danger: true }))) return
     setError(null)
     setProgress(0)
     try {

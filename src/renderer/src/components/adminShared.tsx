@@ -6,6 +6,7 @@ import type { SongEditProposal } from '../lib/userApi'
 import { copyText } from '../lib/clipboard'
 import { diffWords } from '../lib/textDiff'
 import { diffLines } from './ChangeDiff'
+import { dayText } from '../lib/dateText'
 
 // A field's raw value, not the JSX rendering of it (which may drop blank
 // lines, truncate, or otherwise reformat for display) - copying is for
@@ -43,7 +44,7 @@ export function relativeTime(iso: string | null): string {
 
 export function shortDate(iso: string | null): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return dayText(iso, 'en-US')
 }
 
 export const STATUS_STYLE: Record<string, { bg: string; text: string; dot: string; border: string }> = {
@@ -182,10 +183,12 @@ export function AppSection({ label, value, copyText }: { label: string; value: s
 // field. Used by AdminPage's review queue and by EditorProfileView's "view
 // proposal" panel (the same diff a reviewer sees, for the editor who filed it).
 
+const EMPTY = '(empty)'
+
 function renderValue(v: unknown): string {
-  if (v == null || v === '') return '(empty)'
+  if (v == null || v === '') return EMPTY
   if (typeof v === 'string') return v
-  if (Array.isArray(v)) return v.length ? v.join('\n') : '(empty)'
+  if (Array.isArray(v)) return v.length ? v.join('\n') : EMPTY
   if (typeof v === 'boolean') return v ? 'true' : 'false'
   return JSON.stringify(v, null, 2)
 }
@@ -266,8 +269,8 @@ function diffRows(before: string, after: string, folded: boolean): { rows: DiffR
         else add.push(lines[k].text)
         k++
       }
-      removed += del.length
-      added += add.length
+      if (before !== EMPTY) removed += del.length
+      if (after !== EMPTY) added += add.length
       rows.push({ kind: 'change', del: block(del), add: block(add) })
     }
   }
@@ -277,17 +280,18 @@ function diffRows(before: string, after: string, folded: boolean): { rows: DiffR
 /** One side of a changed row: the words that differ are marked, the rest of
  *  the line stays plain. */
 function ChangeCell({ del, add, side }: { del: string; add: string; side: 'del' | 'add' }): JSX.Element {
-  const parts = useMemo(() => (del && add ? diffWords(del, add) : null), [del, add])
+  const parts = useMemo(() => (del && add && del !== EMPTY && add !== EMPTY ? diffWords(del, add) : null), [del, add])
   const text = side === 'del' ? del : add
   const isDel = side === 'del'
+  if (text === EMPTY) return <div className="min-w-0 px-3 py-0.5 text-text-muted">{EMPTY}</div>
   return (
     <div className={`min-w-0 px-3 py-0.5 whitespace-pre-wrap break-words ${isDel ? 'bg-red-500/10' : 'bg-emerald-500/10'} ${text ? 'text-text-primary' : ''}`}>
       {!text ? null : !parts
-        ? <span className={isDel ? 'text-red-500' : 'text-emerald-600'}>{text}</span>
+        ? <span className={isDel ? 'text-red-400' : 'text-emerald-400'}>{text}</span>
         : parts.map((p, i) => (
           p.kind === 'same' ? <span key={i}>{p.text}</span>
             : (p.kind === 'remove') !== isDel ? null
-              : <span key={i} className={`rounded-sm ${isDel ? 'bg-red-500/30 text-red-500 line-through decoration-red-500/60' : 'bg-emerald-500/30 text-emerald-600'}`}>{p.text}</span>
+              : <span key={i} className={`rounded-sm ${isDel ? 'bg-red-500/30 text-red-400 line-through decoration-red-500/60' : 'bg-emerald-500/30 text-emerald-400'}`}>{p.text}</span>
         ))}
     </div>
   )
@@ -368,8 +372,8 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
           <div className="flex items-center gap-2">
             {diff.added + diff.removed > 0 && (
               <span className="font-mono text-[10px] tabular-nums">
-                <span className="text-emerald-600">+{diff.added}</span>{' '}
-                <span className="text-red-500">−{diff.removed}</span>
+                <span className="text-emerald-400">+{diff.added}</span>{' '}
+                <span className="text-red-400">−{diff.removed}</span>
               </span>
             )}
             {showToggle && (
@@ -381,13 +385,13 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
         </div>
         <div className={stacked ? 'flex border-b border-[var(--border)]' : 'grid grid-cols-2 border-b border-[var(--border)]'}>
           <div className={`flex items-center gap-1.5 px-3 py-1 ${stacked ? 'flex-1' : 'border-r border-[var(--border)]'}`}>
-            <Minus size={9} className="text-red-500 shrink-0" />
-            <span className="text-[9px] font-bold uppercase tracking-wide text-red-500 flex-1">Before</span>
+            <Minus size={9} className="text-red-400 shrink-0" />
+            <span className="text-[9px] font-bold uppercase tracking-wide text-red-400 flex-1">Before</span>
             <CopyButton text={beforeStr} label={`${fieldKey} (before)`} />
           </div>
           <div className={`flex items-center gap-1.5 px-3 py-1 ${stacked ? 'flex-1' : ''}`}>
-            <Plus size={9} className="text-emerald-600 shrink-0" />
-            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-600 flex-1">After</span>
+            <Plus size={9} className="text-emerald-400 shrink-0" />
+            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-400 flex-1">After</span>
             <CopyButton text={afterStr} label={`${fieldKey} (after)`} />
           </div>
         </div>
@@ -422,12 +426,12 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
           {/* Before */}
           <div className="bg-red-500/8 min-w-0">
             <div className="flex items-center gap-1.5 px-3 py-1 border-b border-red-500/15">
-              <Minus size={9} className="text-red-500 shrink-0" />
-              <span className="text-[9px] font-bold uppercase tracking-wide text-red-500 flex-1">Before</span>
+              <Minus size={9} className="text-red-400 shrink-0" />
+              <span className="text-[9px] font-bold uppercase tracking-wide text-red-400 flex-1">Before</span>
               <CopyButton text={beforeStr} label={`${fieldKey} (before)`} />
             </div>
             <div className="px-3 py-2">
-              <pre className="font-mono text-red-500 whitespace-pre-wrap break-words leading-relaxed">{b.text}</pre>
+              <pre className="font-mono text-red-400 whitespace-pre-wrap break-words leading-relaxed">{b.text}</pre>
               {b.hidden > 0 && (
                 <p className="text-[9px] text-red-400 italic mt-1">+{b.hidden} more lines (copy for the full value)</p>
               )}
@@ -437,14 +441,14 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
           {/* After */}
           <div className="bg-emerald-500/8 min-w-0">
             <div className="flex items-center gap-1.5 px-3 py-1 border-b border-emerald-500/15">
-              <Plus size={9} className="text-emerald-600 shrink-0" />
-              <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-600 flex-1">After</span>
+              <Plus size={9} className="text-emerald-400 shrink-0" />
+              <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-400 flex-1">After</span>
               <CopyButton text={afterStr} label={`${fieldKey} (after)`} />
             </div>
             <div className="px-3 py-2">
-              <pre className="font-mono text-emerald-600 whitespace-pre-wrap break-words leading-relaxed">{a.text}</pre>
+              <pre className="font-mono text-emerald-400 whitespace-pre-wrap break-words leading-relaxed">{a.text}</pre>
               {a.hidden > 0 && (
-                <p className="text-[9px] text-emerald-500 italic mt-1">+{a.hidden} more lines (copy for the full value)</p>
+                <p className="text-[9px] text-emerald-400 italic mt-1">+{a.hidden} more lines (copy for the full value)</p>
               )}
             </div>
           </div>
@@ -455,14 +459,14 @@ export function FieldDiff({ fieldKey, before, after, stacked = false }: {
       {!unchanged && !hasBefore && (
         <div className="bg-emerald-500/8">
           <div className="flex items-center gap-1.5 px-3 py-1 border-b border-emerald-500/15">
-            <Plus size={9} className="text-emerald-600 shrink-0" />
-            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-600 flex-1">Value</span>
+            <Plus size={9} className="text-emerald-400 shrink-0" />
+            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-400 flex-1">Value</span>
             <CopyButton text={afterStr} label={fieldKey} />
           </div>
           <div className="px-3 py-2">
-            <pre className="font-mono text-emerald-600 whitespace-pre-wrap break-words leading-relaxed">{a.text}</pre>
+            <pre className="font-mono text-emerald-400 whitespace-pre-wrap break-words leading-relaxed">{a.text}</pre>
             {a.hidden > 0 && (
-              <p className="text-[9px] text-emerald-500 italic mt-1">+{a.hidden} more lines (copy for the full value)</p>
+              <p className="text-[9px] text-emerald-400 italic mt-1">+{a.hidden} more lines (copy for the full value)</p>
             )}
           </div>
         </div>

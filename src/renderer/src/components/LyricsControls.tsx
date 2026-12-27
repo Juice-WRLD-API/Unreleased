@@ -1,6 +1,7 @@
 import { AlignLeft, AlignCenter } from 'lucide-react'
 import ThemedColorPicker from './ThemedColorPicker'
 import { useStore, useStorePick } from '../store/useStore'
+import Slider from './Slider'
 
 // Lyric display controls (size, alignment, blur, colors). Shared by the WRLD
 // tab's Customize lyrics modal and the visualizer toolbar's settings popup.
@@ -129,19 +130,21 @@ export default function LyricsControls(): JSX.Element {
           <div className="flex items-center justify-between mb-1">
             <p className="text-text-primary text-sm">Blur inactive lines</p>
             <button
+              role="switch" aria-checked={lyricsBlur} aria-label="Blur lyrics"
               onClick={() => setLyricsBlur(!lyricsBlur)}
-              className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${lyricsBlur ? 'bg-accent' : 'bg-[var(--surface-overlay)]'}`}
+              className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${lyricsBlur ? 'bg-accent' : 'bg-[var(--fill-strong)]'}`}
             >
               <span className={`absolute inset-y-0 my-auto w-4 h-4 rounded-full bg-white transition-all ${lyricsBlur ? 'left-[22px]' : 'left-0.5'}`} />
             </button>
           </div>
           {lyricsBlur && (
             <div className="flex items-center gap-2 mt-2">
-              <input
-                type="range" min={0.25} max={4} step={0.25}
+              <Slider
+                min={0.25} max={4} step={0.25}
+                aria-label="How much to blur"
                 value={lyricsBlurAmount}
                 onChange={(e) => setLyricsBlurAmount(parseFloat(e.target.value))}
-                className="flex-1 accent-[var(--accent)]"
+                className="flex-1"
               />
               <span className="text-text-muted text-xs tabular-nums w-8 text-right">{lyricsBlurAmount}×</span>
             </div>

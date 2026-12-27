@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { ChevronLeft } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import { showAppToast } from '../lib/appToast'
@@ -7,6 +6,7 @@ import { errorMessage } from '../lib/format'
 import { loadAllSongs, songToTrack } from '../lib/juicewrldApi'
 import { personImageUrl, ROLE_LABELS, type PersonRole } from '../lib/discoveryApi'
 import type { ViewType } from '../types'
+import { PageHeader } from './PageHeader'
 
 // Pieces the discovery pages share: People, Collaborations, Catalogue stats.
 
@@ -21,37 +21,27 @@ export function plural(n: number, one: string, many = `${one}s`): string {
 }
 
 /** The scroller and header every discovery page uses. */
-export function DiscoveryPage({ view, title, subtitle, onBack, actions, children, wide = false }: {
+export function DiscoveryPage({ view, title, subtitle, onBack, actions, icon, children, wide = false }: {
   view: ViewType
   title: ReactNode
   subtitle?: ReactNode
   /** Defaults to the previous view (Home when there is none). */
   onBack?: () => void
   actions?: ReactNode
+  /** The page's own menu icon when left out; null for none. */
+  icon?: ReactNode
   children: ReactNode
   wide?: boolean
 }): JSX.Element {
-  const { setActiveView, previousView, appMenuPosition } = useStorePick('setActiveView', 'previousView', 'appMenuPosition')
-  const back = onBack ?? (() => setActiveView(previousView && previousView !== view ? previousView : 'home'))
+  const { goBack, appMenuPosition } = useStorePick('goBack', 'appMenuPosition')
+  const back = onBack ?? (() => goBack())
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div
         className={`w-full ${wide ? 'max-w-7xl' : 'max-w-6xl'} mx-auto px-4 md:px-6 pb-12`}
         style={{ paddingTop: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 24 }}
       >
-        <div className="flex items-center gap-3 mb-1 min-w-0">
-          <button
-            onClick={back}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <h1 className="text-text-primary text-xl font-bold truncate min-w-0">{title}</h1>
-          {actions && <div className="ml-auto flex items-center gap-2 shrink-0">{actions}</div>}
-        </div>
-        {subtitle && <p className="text-text-muted text-sm mb-5 md:ml-8">{subtitle}</p>}
+        <PageHeader view={view} title={title} subtitle={subtitle} onBack={back} actions={actions} icon={icon} />
         {children}
       </div>
     </div>
@@ -83,7 +73,7 @@ export function PersonAvatar({ name, image, size = 40 }: { name: string; image?:
 export function RoleChip({ role, count }: { role: PersonRole; count?: number }): JSX.Element {
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--fill)] text-[11px] text-text-secondary whitespace-nowrap">
-      {ROLE_LABELS[role]}{count != null && <span className="tabular-nums text-text-muted">{count}</span>}
+      {ROLE_LABELS[role]}{count != null && <span className="tabular-nums text-text-muted">{count.toLocaleString()}</span>}
     </span>
   )
 }

@@ -3,7 +3,7 @@
 // a random id kept on this device (sent as `Authorization: Grail <key>`, so no
 // extra CORS header is needed) and move to the account on sign-in.
 // Backend: library/grails.py, docs/29-grails.md. Songs use the internal id.
-import { authedRequest } from './apiClient'
+import { authedRequest, type ApiRequestOptions } from './apiClient'
 import { routeUrl } from './apiServers'
 import { getToken } from './userApi'
 
@@ -122,7 +122,7 @@ function grailAuth(forWrite: boolean): Record<string, string> {
   return key ? { Authorization: `Grail ${key}` } : {}
 }
 
-function request<T>(url: string, init: RequestInit = {}, forWrite = false): Promise<T> {
+function request<T>(url: string, init: ApiRequestOptions<T> = {}, forWrite = false): Promise<T> {
   const token = getToken()
   return authedRequest<T>(url, { ...init, headers: { ...grailAuth(forWrite), ...(init.headers as Record<string, string>) } }, token)
 }
@@ -145,7 +145,8 @@ export function fetchGrails(opts: FetchGrailsOptions = {}): Promise<GrailsPage> 
   if (opts.era) q.set('era', opts.era)
   if (opts.q?.trim()) q.set('q', opts.q.trim())
   if (opts.pageSize) q.set('page_size', String(opts.pageSize))
-  return request<GrailsPage>(`${GRAILS_BASE}?${q}`, { signal: opts.signal })
+  const url = `${GRAILS_BASE}?${q}`
+  return request<GrailsPage>(url, { signal: opts.signal, cacheKey: url })
 }
 
 /** One song's live count and whether you grail it. */

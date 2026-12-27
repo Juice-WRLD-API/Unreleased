@@ -164,7 +164,7 @@ export default function GameVersusPanel({ game }: { game: 'wordle' | 'hilo' }): 
       )}
       {error && (
         <div className="flex items-center gap-2 rounded-xl bg-red-500/10 px-3 py-2 text-xs text-text-primary">
-          <AlertCircle size={13} className="text-red-500" /> {error}
+          <AlertCircle size={13} className="text-red-400" /> {error}
         </div>
       )}
 
@@ -220,7 +220,7 @@ export default function GameVersusPanel({ game }: { game: 'wordle' | 'hilo' }): 
 
       {phase === 'playing' && (
         <div className="text-center">
-          <button onClick={forfeit} className="text-xs text-text-muted hover:text-red-500">Leave match (counts as a loss)</button>
+          <button onClick={forfeit} className="text-xs text-text-muted hover:text-red-400">Leave match (counts as a loss)</button>
         </div>
       )}
 

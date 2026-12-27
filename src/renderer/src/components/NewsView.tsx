@@ -1,5 +1,5 @@
 import { copyText } from '../lib/clipboard'
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useIsMobile } from '../hooks/useIsMobile'
 import {
   ChevronLeft, Newspaper, RefreshCw, AlertCircle, Plus, Settings2,
@@ -20,6 +20,7 @@ import {
 import { isSubscribed, setSubscribed, ensureNotifyPermission } from '../lib/newsNotifications'
 import { errorMessage } from '../lib/format'
 import { hasChatAccess } from '../lib/chatAccess'
+import { PageHeader } from './PageHeader'
 import NewsComposeModal from './NewsComposeModal'
 import NewsChannelsModal from './NewsChannelsModal'
 import NewsContextMenu, { type NewsMenuState } from './NewsContextMenu'
@@ -29,6 +30,10 @@ import Markdown from './Markdown'
 import { LazyImg } from './LazyImg'
 import { GlassSegmented } from './GlassSegmented'
 import { glassPillButton, glassToolButton } from './glassControls'
+import { dayText } from '../lib/dateText'
+import { askFirst } from '../lib/askFirst'
+import { useKept } from '../hooks/useKept'
+import { usePageBack } from '../hooks/usePageBack'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareNewsModal = lazyOverlay(() => import('./chat/ShareNewsModal'))
@@ -44,29 +49,60 @@ function postIdFromPath(pathname: string): number | null {
 function formatDate(iso: string): string {
   const d = new Date(iso)
   if (isNaN(d.getTime())) return ''
-  return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return dayText(d)
 }
 
 // Crude markdown -> plain text for the summary fallback below: strips the
 // syntax that would otherwise show up as literal symbols (headings,
 // emphasis, links, code, bullets) and collapses all whitespace to single
 // spaces so it reads as one flowing blurb regardless of the source's line
-// breaks.
+// breaks. Dashes and underscores inside words ("two-factor") stay.
 function stripMarkdown(md: string): string {
   return md
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/[#>*_~`-]/g, ' ')
+    .replace(/^\s*(?:#+|>|[-+*])\s+/gm, ' ')
+    .replace(/[*`]|~~|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu, '')
     .replace(/\s+/g, ' ')
     .trim()
+}
+
+// A changelog post opens by repeating its own title ("## [2.6.0] — 2026-10-27",
+// "Changes since 2.5.46:"), which says nothing on a card that already shows both.
+const isPreamble = (line: string): boolean =>
+  !line.trim() || /^#+\s*\[?v?\.?\d+(\.\d+)+/i.test(line) || /^changes since\b.*:?$/i.test(line.trim())
+
+function bodyLines(item: NewsItem): string[] {
+  const lines = (item.body || '').replace(/```[\s\S]*?```/g, ' ').split(/\r?\n/)
+  while (lines.length && isPreamble(lines[0])) lines.shift()
+  return lines
 }
 
 // Falls back to a snippet of the body when no summary was written - the
 // composer no longer requires one.
 function displaySummary(item: NewsItem): string {
   const trimmed = item.summary?.trim()
-  return trimmed || stripMarkdown(item.body || '')
+  return trimmed || stripMarkdown(bodyLines(item).join('\n'))
+}
+
+type ExcerptLine = { kind: 'heading' | 'item' | 'text'; tag?: string; text: string }
+const CHANGE_TAG = /^\*\*(New|Improve|Improved|Fix|Fixed|Change|Changed|Remove|Removed|Add|Added)\*\*\s*/i
+
+/** The first lines of a post, kept as lines: a card without a picture has the
+ *  room, and a changelog run together into one sentence is unreadable. */
+function excerptLines(item: NewsItem, max: number): ExcerptLine[] {
+  const out: ExcerptLine[] = []
+  for (const raw of bodyLines(item)) {
+    if (out.length >= max) break
+    const heading = /^\s*#+\s/.test(raw)
+    const bullet = /^\s*[-*+]\s+/.exec(raw)
+    const rest = bullet ? raw.slice(bullet[0].length) : raw
+    const tag = bullet ? CHANGE_TAG.exec(rest)?.[1] : undefined
+    const text = stripMarkdown(tag ? rest.replace(CHANGE_TAG, '') : rest)
+    if (text) out.push({ kind: heading ? 'heading' : bullet ? 'item' : 'text', tag, text })
+  }
+  return out
 }
 
 function humanSize(bytes: number): string {
@@ -150,7 +186,26 @@ function FeaturedCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu
   )
 }
 
+function CardExcerpt({ lines }: { lines: ExcerptLine[] }) {
+  return (
+    // As tall as a picture and its text beside it in the row, then it fades.
+    <div className="news-excerpt mt-1 max-h-[244px] overflow-hidden space-y-1.5 text-xs text-text-secondary leading-relaxed">
+      {lines.map((l, i) => l.kind === 'heading' ? (
+        <p key={i} className="pt-1 text-[11px] font-semibold text-text-muted">{l.text}</p>
+      ) : l.kind === 'item' ? (
+        <div key={i} className="flex gap-2">
+          {l.tag
+            ? <span className="shrink-0 min-w-[46px] text-[11px] leading-[19.5px] font-semibold text-accent">{l.tag}</span>
+            : <span aria-hidden="true" className="shrink-0 mt-[7px] w-1 h-1 rounded-full bg-[var(--text-muted)]" />}
+          <span className={`min-w-0 ${lines.length > 4 ? 'line-clamp-2' : 'line-clamp-4'}`}>{l.text}</span>
+        </div>
+      ) : <p key={i} className="line-clamp-4">{l.text}</p>)}
+    </div>
+  )
+}
+
 function NewsCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu }: CardProps) {
+  const lines = item.image_url ? [] : excerptLines(item, 9)
   return (
     <div className="relative group h-full">
       <button
@@ -167,7 +222,7 @@ function NewsCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu }: 
             />
           </div>
         )}
-        <div className="min-w-0 flex-1 p-3.5 pr-12">
+        <div className={`min-w-0 flex-1 p-3.5 ${item.image_url ? 'pr-12' : ''}`}>
           <div className="flex items-center gap-2 mb-1.5 flex-wrap">
             {item.category && <CategoryTag label={item.category} />}
             <span className="text-xs text-text-muted">{formatDate(item.published_at)}</span>
@@ -176,7 +231,9 @@ function NewsCard({ item, onOpen, canManage, onEdit, onDelete, onContextMenu }: 
             )}
           </div>
           <h3 className="text-text-primary text-sm font-semibold leading-snug mb-1 line-clamp-2">{item.title}</h3>
-          <p className="text-xs text-text-secondary leading-relaxed line-clamp-2">{displaySummary(item)}</p>
+          {lines.length > 1
+            ? <CardExcerpt lines={lines} />
+            : <p className={`text-xs text-text-secondary leading-relaxed ${item.image_url ? 'line-clamp-2' : 'line-clamp-6'}`}>{displaySummary(item)}</p>}
         </div>
       </button>
       {canManage && <ManageActions onEdit={() => onEdit(item)} onDelete={() => onDelete(item)} />}
@@ -373,7 +430,7 @@ function ArticleDetail({ item, channelLabel, onBack, canManage, onEdit, onDelete
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function NewsView(): JSX.Element {
-  const { setActiveView, previousView, account, appMenuPosition } = useStorePick('setActiveView', 'previousView', 'account', 'appMenuPosition')
+  const { goBack, account, appMenuPosition } = useStorePick('goBack', 'account', 'appMenuPosition')
   // News write access is its own role (is_news), separate from is_editor -
   // admins can post regardless. Only admins manage channels.
   const canPost = !!(account?.is_news || account?.is_administrator)
@@ -385,14 +442,14 @@ export default function NewsView(): JSX.Element {
     !!account && (account.is_administrator || (!!account.is_news && item.author_id != null && item.author_id === account.id))
   const canShareToChat = hasChatAccess(account)
 
-  const [mode, setMode] = useState<NewsMode>('news')
-  const [channel, setChannel] = useState<string>(DEFAULT_NEWS_CHANNEL)
-  const [sort, setSort] = useState<NewsSort>('newest')
+  const [mode, setMode] = useKept<NewsMode>('news.mode', 'news')
+  const [channel, setChannel] = useKept<string>('news.channel', DEFAULT_NEWS_CHANNEL)
+  const [sort, setSort] = useKept<NewsSort>('news.sort', 'newest')
   const [channels, setChannels] = useState<NewsChannel[]>(NEWS_CHANNELS)
   const [items, setItems] = useState<NewsItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<NewsItem | null>(null)
+  const [selected, setSelected] = useKept<NewsItem | null>('news.selected', null)
 
   // Whether the user follows the active channel (drives the bell toggle). "All"
   // isn't subscribable - you follow specific channels.
@@ -501,9 +558,22 @@ export default function NewsView(): JSX.Element {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
+  // An article opens at its top, and closing it goes back to where the list was.
+  const scrollerRef = useRef<HTMLDivElement>(null)
+  const listTop = useRef(0)
+  const [fromList, setFromList] = useKept('news.fromList', false)
+  const shownId = useRef(selected?.id)
+  useLayoutEffect(() => {
+    if (shownId.current === selected?.id) return
+    shownId.current = selected?.id
+    if (scrollerRef.current) scrollerRef.current.scrollTop = selected ? 0 : listTop.current
+  }, [selected])
+
   // Push/pop /news/<id> as an article opens and closes, so the URL always
   // reflects what's on screen and a post can be shared or reloaded directly.
   const openItem = (item: NewsItem): void => {
+    if (!selected) listTop.current = scrollerRef.current?.scrollTop ?? 0
+    setFromList(true)
     setSelected(item)
     if (postIdFromPath(window.location.pathname) !== item.id) {
       window.history.pushState({}, '', `/news/${item.id}`)
@@ -511,10 +581,14 @@ export default function NewsView(): JSX.Element {
   }
   const closeArticle = (): void => {
     setSelected(null)
+    setFromList(false)
     if (postIdFromPath(window.location.pathname) != null) {
       window.history.pushState({}, '', '/news')
     }
   }
+
+  // An article opened from elsewhere (Home, a notice) goes straight back there.
+  usePageBack('news', closeArticle, !!selected && fromList)
 
   const toggleSubscribe = async (): Promise<void> => {
     if (channel === ALL_CHANNEL) return
@@ -530,7 +604,7 @@ export default function NewsView(): JSX.Element {
   const openNew = (): void => { setEditing(null); setComposeOpen(true) }
 
   const handleDelete = async (item: NewsItem): Promise<void> => {
-    if (!window.confirm(`Delete “${item.title}”? This can't be undone.`)) return
+    if (!(await askFirst({ title: `Delete “${item.title}”?`, text: 'This can’t be undone.', action: 'Delete', danger: true }))) return
     try {
       await deleteNewsItem(item.id)
       setItems((prev) => prev.filter((i) => i.id !== item.id))
@@ -559,18 +633,15 @@ export default function NewsView(): JSX.Element {
     <div className="flex-1 flex flex-col h-full overflow-hidden">
       {/* Header */}
       <div className="flex-shrink-0 px-6 pb-3" style={{ paddingTop: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 24 }}>
-        <div className="flex items-center gap-3 mb-4">
-          <button
-            onClick={() => setActiveView(previousView && previousView !== 'news' ? previousView : 'wrld')}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <h1 className="text-text-primary text-xl font-bold">News</h1>
-          {mode === 'news' && (
-          <div className="ml-auto flex items-center gap-2">
+        {/* As wide as the stories, so the two line up on a wide window. */}
+        <div className="max-w-6xl mx-auto">
+        <PageHeader
+          view="news"
+          title="News"
+          className="mb-4"
+          onBack={() => goBack()}
+          actions={mode === 'news' && (
+            <>
             {channel !== ALL_CHANNEL && (
               <button
                 onClick={toggleSubscribe}
@@ -618,9 +689,9 @@ export default function NewsView(): JSX.Element {
                 <Plus size={15} /> New post
               </button>
             )}
-          </div>
+            </>
           )}
-        </div>
+        />
         <div className="flex items-center gap-2 min-w-0">
           <GlassSegmented
             ariaLabel="News or feed"
@@ -639,10 +710,11 @@ export default function NewsView(): JSX.Element {
             />
           )}
         </div>
+        </div>
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-6 pt-3 pb-player">
+      <div ref={scrollerRef} className="flex-1 overflow-y-auto px-6 pt-3 pb-player">
         {mode === 'feed' ? (
           <ChangesFeedPanel />
         ) : selected ? (

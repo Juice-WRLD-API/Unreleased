@@ -1,9 +1,10 @@
-// Lays out the song web (SongWebView) off the main thread: a force layout
-// seeded by era clusters. Eras start on a ring, each song near its era, then
-// links pull related songs together, nearby songs push apart (only within a
-// grid cell's reach, so it stays fast at ~2,800 songs), and a pull toward the
-// song's own era keeps the clusters readable. Deterministic for one graph, so
-// a cached layout (by the graph's hash) matches a fresh one.
+// Lays out the song web (SongWebView) off the main thread. Each era gets a disc
+// sized by its songs, and the discs are packed side by side in rough order of
+// time. Inside its disc a force layout pulls linked songs together and pushes
+// near ones apart. Three links in four run between eras (a shared key or tempo
+// says little), so those barely pull: at full strength they drag every era into
+// one ball. Deterministic for one graph, so a cached layout (by the graph's
+// hash) matches a fresh one.
 
 export interface LayoutRequest {
   /** Era index per node (-1 for none). */
@@ -35,6 +36,43 @@ function rng(seed: number): () => number {
   }
 }
 
+/** Room for `songs` songs at the spacing the repulsion settles at. */
+const discRadius = (songs: number): number => 16 + Math.sqrt(songs) * 9.4
+
+// Discs in the order of the eras, left to right, pulled into a wide pack (the
+// map's box is wide) and pushed off each other. LABEL leaves room for a name
+// between neighbours.
+const LABEL = 26
+function packEras(size: Int32Array): { x: Float32Array; y: Float32Array; r: Float32Array } {
+  const all = [...size.keys()].filter((e) => size[e] > 0)
+  const x = new Float32Array(size.length), y = new Float32Array(size.length), r = new Float32Array(size.length)
+  all.forEach((e, i) => {
+    r[e] = discRadius(size[e])
+    x[e] = (i / Math.max(1, all.length - 1) - 0.5) * 2000
+    y[e] = (i % 2 ? 1 : -1) * 160
+  })
+  const rounds = 900
+  for (let it = 0; it < rounds; it++) {
+    const pull = it < rounds - 200 ? 1 : 0
+    for (const e of all) { x[e] *= 1 - 0.006 * pull; y[e] *= 1 - 0.022 * pull }
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const a = all[i], b = all[j]
+        const dx = x[b] - x[a], dy = y[b] - y[a]
+        const d = Math.sqrt(dx * dx + dy * dy) || 1
+        const over = r[a] + r[b] + LABEL - d
+        if (over <= 0) continue
+        // The bigger disc gives way less.
+        const share = (r[b] * r[b]) / (r[a] * r[a] + r[b] * r[b])
+        const ux = dx / d, uy = dy / d
+        x[a] -= ux * over * share * 0.6; y[a] -= uy * over * share * 0.6
+        x[b] += ux * over * (1 - share) * 0.6; y[b] += uy * over * (1 - share) * 0.6
+      }
+    }
+  }
+  return { x, y, r }
+}
+
 function layout(req: LayoutRequest): Float32Array {
   const n = req.eras.length
   const iterations = req.iterations ?? 260
@@ -42,32 +80,35 @@ function layout(req: LayoutRequest): Float32Array {
   const vel = new Float32Array(n * 2)
   const rand = rng(n * 7919 + req.links.length)
 
-  // Era centres on a ring (a spiral past 12 eras, so neighbours don't crowd).
   const eraCount = Math.max(1, req.eraCount)
-  const size = new Int32Array(eraCount + 1)
-  for (let i = 0; i < n; i++) size[req.eras[i] < 0 ? eraCount : req.eras[i]]++
-  const centres = new Float32Array((eraCount + 1) * 2)
-  for (let e = 0; e <= eraCount; e++) {
-    const a = (e / (eraCount + 1)) * Math.PI * 2 - Math.PI / 2
-    const r = 520 + (e % 2) * 140
-    centres[e * 2] = Math.cos(a) * r
-    centres[e * 2 + 1] = Math.sin(a) * r
-  }
   const eraOf = (i: number): number => (req.eras[i] < 0 ? eraCount : req.eras[i])
+  const size = new Int32Array(eraCount + 1)
+  for (let i = 0; i < n; i++) size[eraOf(i)]++
+  const discs = packEras(size)
+  // A sunflower fills each disc evenly to start from.
+  const placed = new Int32Array(eraCount + 1)
   for (let i = 0; i < n; i++) {
     const e = eraOf(i)
-    const spread = 30 + Math.sqrt(size[e]) * 6
-    const a = rand() * Math.PI * 2
-    const r = Math.sqrt(rand()) * spread
-    pos[i * 2] = centres[e * 2] + Math.cos(a) * r
-    pos[i * 2 + 1] = centres[e * 2 + 1] + Math.sin(a) * r
+    const k = placed[e]++
+    const a = k * 2.39996 + rand() * 0.4
+    const r = Math.sqrt((k + 0.5) / size[e]) * discs.r[e] * 0.92
+    pos[i * 2] = discs.x[e] + Math.cos(a) * r
+    pos[i * 2 + 1] = discs.y[e] + Math.sin(a) * r
   }
 
-  const reach = 34 // repulsion only within this distance
-  const cell = reach
-  const linkLen = 26
   const links = req.links
   const weights = req.weights
+  // A song with many links is pulled no harder than one with few.
+  const inside = new Float32Array(n), outside = new Float32Array(n)
+  for (let l = 0; l < weights.length; l++) {
+    const a = links[l * 2], b = links[l * 2 + 1]
+    const count = eraOf(a) === eraOf(b) ? inside : outside
+    count[a]++; count[b]++
+  }
+
+  const reach = 30 // repulsion only within this distance
+  const cell = reach
+  const linkLen = 20
   const head = new Map<number, number>()
   const next = new Int32Array(n)
   const key = (cx: number, cy: number): number => (cx + 4096) * 8192 + (cy + 4096)
@@ -111,17 +152,22 @@ function layout(req: LayoutRequest): Float32Array {
     // Links pull toward a resting length.
     for (let l = 0; l < weights.length; l++) {
       const a = links[l * 2], b = links[l * 2 + 1]
+      const same = eraOf(a) === eraOf(b)
       const ddx = pos[b * 2] - pos[a * 2], ddy = pos[b * 2 + 1] - pos[a * 2 + 1]
       const d = Math.sqrt(ddx * ddx + ddy * ddy) || 1
-      const f = ((d - linkLen) / d) * 0.012 * (0.4 + weights[l])
+      const count = same ? inside : outside
+      const f = ((d - linkLen) / d) * (same ? 0.16 : 0.0012) * (0.4 + weights[l]) / Math.min(count[a], count[b])
       vel[a * 2] += ddx * f; vel[a * 2 + 1] += ddy * f
       vel[b * 2] -= ddx * f; vel[b * 2 + 1] -= ddy * f
     }
-    // Pull toward the era centre keeps clusters apart.
+    // A light pull to the disc's middle, a firm one back over its edge.
     for (let i = 0; i < n; i++) {
       const e = eraOf(i)
-      vel[i * 2] += (centres[e * 2] - pos[i * 2]) * 0.006
-      vel[i * 2 + 1] += (centres[e * 2 + 1] - pos[i * 2 + 1]) * 0.006
+      const ddx = discs.x[e] - pos[i * 2], ddy = discs.y[e] - pos[i * 2 + 1]
+      const d = Math.sqrt(ddx * ddx + ddy * ddy) || 1
+      const f = 0.004 + (d > discs.r[e] ? ((d - discs.r[e]) / d) * 0.25 : 0)
+      vel[i * 2] += ddx * f
+      vel[i * 2 + 1] += ddy * f
     }
     for (let i = 0; i < n * 2; i++) {
       const v = Math.max(-12, Math.min(12, vel[i])) * step

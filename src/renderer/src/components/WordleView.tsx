@@ -1,16 +1,12 @@
 import { MotionOverlay } from './MotionOverlay'
-import {
-  ChevronLeft, Search, X, Check, Music2, BarChart3, Share2, RefreshCw,
-  AlertCircle, Loader2, Volume2, SlidersHorizontal, RotateCcw, Type, Delete,
-} from 'lucide-react'
-import { useStore } from '../store/useStore'
+import { Search, X, Check, Music2, BarChart3, Share2, RefreshCw, AlertCircle, Loader2, Volume2, SlidersHorizontal, RotateCcw, Type, Delete } from 'lucide-react'
 import { smallCoverUrl, CATEGORY_LABELS } from '../lib/juicewrldApi'
 import { eraFullName } from '../lib/eras'
 import { matchedAlias, POOL_LABELS, puzzleNumber } from '../lib/heardle'
 import type { PoolId, Stats } from '../lib/heardle'
 import { MIN_TRIES, MAX_TRIES, MIN_OPTIONS, DEFAULT_SETTINGS, clampTries, loadStats } from '../lib/wordle'
 import type { WordleMode, WordleSettings, LetterState } from '../lib/wordle'
-import { GameSwitcher, GameBackdrop, Field, Segmented, numberInput } from './gameShell'
+import { GameSwitcher, GameBackdrop, GameCorners, Field, Segmented, numberInput } from './gameShell'
 import { formatCountdown, lastUsedBucket } from '../lib/heardleViewShared'
 import { tileTone, Row, useWordleSettingsForm, statsSummary } from '../lib/wordleViewShared'
 import { useWordleGame, useWordlePhysicalKeyboard, MODES, KEY_ROWS } from '../hooks/useWordleGame'
@@ -260,9 +256,6 @@ function StatsPanel({ onClose }: { onClose: () => void }): JSX.Element {
 // ─── View ─────────────────────────────────────────────────────────────────────
 
 export default function WordleView(): JSX.Element {
-  const setActiveView = useStore((s) => s.setActiveView)
-  const isElectron = navigator.userAgent.includes('Electron')
-  const previousView = useStore((s) => s.previousView)
   const {
     mode, setMode, settings, setSettings, poolLoading, poolError,
     answer, guesses, status,
@@ -282,34 +275,7 @@ export default function WordleView(): JSX.Element {
     <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
 
-      {/* Corner controls - the hero owns the middle, so navigation and the
-          panels sit out of its way. z-20 clears the scroll container; no-drag
-          keeps Electron's title strip from swallowing the clicks (see
-          HeardleView, which has the same corners for the same reasons). */}
-      <div
-        className="absolute top-4 left-4 z-20"
-        style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}
-      >
-        <button
-          onClick={() => setActiveView(previousView && previousView !== 'wordle' ? previousView : 'wrld')}
-          title="Back"
-          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
-        >
-          <ChevronLeft size={22} />
-        </button>
-      </div>
-      {/* isElectron, not a width breakpoint — the offset clears the frameless
-          window's min/max/close buttons (132px, fixed top-right regardless of
-          window size — see App.tsx's WindowControls), which only exist in the
-          desktop build. Sizing this off viewport width would misalign it the
-          moment the Electron window was resized narrow. */}
-      <div
-        className="absolute top-4 z-20 flex items-center gap-1.5"
-        style={{
-          right: isElectron ? 'calc(1rem + 132px)' : '1rem',
-          WebkitAppRegion: 'no-drag',
-        } as React.CSSProperties}
-      >
+      <GameCorners current="wordle">
         <button
           onClick={() => setShowSettings(true)}
           title="Game settings"
@@ -324,9 +290,9 @@ export default function WordleView(): JSX.Element {
         >
           <BarChart3 size={20} />
         </button>
-      </div>
+      </GameCorners>
 
-      <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-10">
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-player">
         {/* Outside the game column: eight games are wider than max-w-xl. */}
         <GameSwitcher current="wordle" />
         <div className="mx-auto w-full max-w-xl">
@@ -360,29 +326,24 @@ export default function WordleView(): JSX.Element {
             ))}
           </div>
 
-          <p className="text-center text-[10px] font-mono tracking-wider text-text-muted mb-3">
+          <p className="text-center text-[10px] leading-[22px] font-mono tracking-wider text-text-muted mb-5">
             {isDaily && `#${puzzleNumber(day)} · `}
             {MODES.find((m) => m.id === mode)?.hint.toLowerCase()}
             {length > 0 && ` · ${length} letters · ${tries} guesses`}
             {mode === 'unlimited' && rules.eras.length > 0 && ` · ${rules.eras.join(', ')}`}
-          </p>
-
-          {/* Reroll - practice rounds aren't scored, so being stuck with a
-              title you have no chance on is just a dead end. */}
-          <div className="flex justify-center mb-6">
-            {mode === 'unlimited' ? (
+            {/* Practice rounds aren't scored, so a title you have no chance on can be
+                swapped. Not in the daily modes: they get one a day. */}
+            {mode === 'unlimited' && (
               <button
                 onClick={newRound}
                 disabled={entries.length === 0}
                 title="Skip this title and draw another"
-                className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border border-[var(--border)] hover:border-accent/40 text-text-muted hover:text-text-primary text-[10px] font-bold uppercase tracking-[0.18em] transition-colors disabled:opacity-40"
+                className="ml-2 inline-flex items-center gap-1 align-[-2px] px-2 py-0.5 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-text-secondary hover:text-text-primary font-sans font-semibold tracking-normal text-[11px] transition-colors disabled:opacity-40"
               >
-                <RefreshCw size={12} /> Reroll
+                <RefreshCw size={11} /> Reroll
               </button>
-            ) : (
-              <div className="h-[30px]" aria-hidden />
             )}
-          </div>
+          </p>
 
           {poolLoading ? (
             <div className="flex flex-col items-center gap-3 py-24 text-text-muted">

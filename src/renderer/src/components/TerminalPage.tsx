@@ -66,10 +66,7 @@ export default function TerminalPage(): JSX.Element {
     else if (firstConvId !== null) useChatStore.getState().openRoom({ kind: 'conversation', id: firstConvId })
   }, [hasChat, active, firstChannelId, firstConvId])
 
-  const leave = (): void => {
-    const s = useStore.getState()
-    s.setActiveView(s.previousView && s.previousView !== 'terminal' ? s.previousView : 'home')
-  }
+  const leave = (): void => useStore.getState().goBack()
 
   if (hasChat && !me) {
     return <div className="flex-1 min-w-0 h-full bg-black flex items-center justify-center font-mono text-xs text-[#8a8a8a]">starting…</div>

@@ -116,7 +116,11 @@ function start() {
   /** @type {NodeJS.Timeout | undefined} */
   let timer
   const later = () => { clearTimeout(timer); timer = setTimeout(refresh, 800) }
-  try { fs.watch(themes(), later) } catch { /* no folder: the frost stays as it is */ }
+  try {
+    // A folder that goes away later is an 'error' event, and one nobody listens for ends the app.
+    const watcher = fs.watch(themes(), later)
+    watcher.on('error', () => watcher.close())
+  } catch { /* no folder: the frost stays as it is */ }
   screen.on('display-metrics-changed', later)
 }
 

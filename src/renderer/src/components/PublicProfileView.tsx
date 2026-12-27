@@ -205,10 +205,10 @@ function PlaylistQuickMenu({ state, onClose, onOpenInLibrary }: {
 
 export default function PublicProfileView(): JSX.Element {
   const {
-    playTrack, playCollection, playNext, addToQueue, setActiveView, previousView, account, playlistFolders, setPendingPlaylistId,
+    playTrack, playCollection, playNext, addToQueue, setActiveView, goBack, account, playlistFolders, setPendingPlaylistId,
     mutedUserIds, toggleMuteUser, playlists: ownPlaylists,
   } = useStorePick(
-    'playTrack', 'playCollection', 'playNext', 'addToQueue', 'setActiveView', 'previousView', 'account', 'playlistFolders', 'setPendingPlaylistId',
+    'playTrack', 'playCollection', 'playNext', 'addToQueue', 'setActiveView', 'goBack', 'account', 'playlistFolders', 'setPendingPlaylistId',
     'mutedUserIds', 'toggleMuteUser', 'playlists',
   )
   const canEdit = useCanEdit()
@@ -481,7 +481,7 @@ export default function PublicProfileView(): JSX.Element {
         <User size={40} className="opacity-20" />
         <p className="text-sm">Profile not found.</p>
         <button
-          onClick={() => setActiveView(previousView && previousView !== 'public-profile' ? previousView : 'wrld')}
+          onClick={() => goBack()}
           className="flex items-center gap-1.5 text-text-muted hover:text-text-primary text-sm transition-colors mt-1"
         >
           <ChevronLeft size={15} /> Back to app
@@ -565,7 +565,7 @@ export default function PublicProfileView(): JSX.Element {
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto px-5 py-6 pb-player">
       <button
-        onClick={() => setActiveView(previousView && previousView !== 'public-profile' ? previousView : 'wrld')}
+        onClick={() => goBack()}
         className="flex items-center gap-1.5 self-start text-text-muted hover:text-text-primary text-sm transition-colors mb-4"
       >
         <ChevronLeft size={15} /> Back to app
@@ -759,7 +759,7 @@ export default function PublicProfileView(): JSX.Element {
 
       {/* Recently played, Wrapped, Playlists - side by side on wide screens to cut down on scrolling */}
       {(showPlayHistory || showPlaylists || publicTierlists.length > 0) && (
-      <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 items-stretch auto-rows-fr">
+      <div className="mt-8 grid grid-cols-[repeat(auto-fit,minmax(min(100%,21rem),1fr))] gap-4 items-stretch auto-rows-fr">
 
       {/* Recently played */}
       {showPlayHistory && (

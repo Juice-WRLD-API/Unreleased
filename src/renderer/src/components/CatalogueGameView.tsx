@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { GameBackdrop, GameSwitcher } from './gameShell'
+import { GameBackdrop, GameCorners, GameSwitcher } from './gameShell'
 import { GlassSegmented } from './GlassSegmented'
 import { glassPillButton } from './glassControls'
 import { GameCover, GameLeaderboardPanel, PairPicker, SongTile, useClipPreview, type TileState } from './catalogueGameParts'
@@ -79,8 +79,8 @@ function BeatPicker({ round, onPick, checking, revealed, clip }: {
               <span className="w-6 h-6 rounded-full bg-[var(--fill-strong)] text-[11px] text-text-muted flex items-center justify-center shrink-0">{i + 1}</span>
               <span className="flex-1 min-w-0 truncate">{name}</span>
               {checking === i && <Loader2 size={15} className="animate-spin text-text-muted" />}
-              {revealed && i === revealed.answer.answer && <Check size={16} className="text-emerald-500" />}
-              {revealed && i === revealed.pick && !revealed.correct && <X size={16} className="text-red-500" />}
+              {revealed && i === revealed.answer.answer && <Check size={16} className="text-emerald-400" />}
+              {revealed && i === revealed.pick && !revealed.correct && <X size={16} className="text-red-400" />}
             </button>
           )
         })}
@@ -127,7 +127,7 @@ function BuyPicker({ round, onPick, checking, revealed }: {
             <div className="text-[10px] uppercase tracking-widest text-text-muted">You said</div>
             <div className="text-lg font-semibold text-text-secondary tabular-nums">{formatUsd(revealed.pick)}</div>
           </div>
-          <div className={`ml-auto text-2xl font-bold tabular-nums ${(revealed.points ?? 0) >= 50 ? 'text-emerald-500' : 'text-text-primary'}`}>
+          <div className={`ml-auto text-2xl font-bold tabular-nums ${(revealed.points ?? 0) >= 50 ? 'text-emerald-400' : 'text-text-primary'}`}>
             +{revealed.points ?? 0}
           </div>
         </div>
@@ -390,6 +390,7 @@ export default function CatalogueGameView({ game }: { game: GameApiId }): JSX.El
   return (
     <div className="relative flex-1 min-w-0 w-full h-full overflow-y-auto pb-player">
       <GameBackdrop />
+      {!isMobile && <GameCorners current={def.view} />}
       <div className={`relative mx-auto w-full max-w-3xl px-4 ${isMobile ? 'pt-4' : 'pt-6'} pb-10`}>
         <GameSwitcher current={def.view} />
 
@@ -468,7 +469,7 @@ export default function CatalogueGameView({ game }: { game: GameApiId }): JSX.El
                   {over ? 'See result' : 'Next'} <ArrowRight size={15} />
                 </button>
               )}
-              {saveError && !revealing && <p className="text-xs text-red-500">{saveError}</p>}
+              {saveError && !revealing && <p className="text-xs text-red-400">{saveError}</p>}
             </div>
           </div>
         )}
@@ -500,7 +501,7 @@ export default function CatalogueGameView({ game }: { game: GameApiId }): JSX.El
                 ))}
               </div>
               {saveError && (
-                <p className="mt-3 text-xs text-red-500">
+                <p className="mt-3 text-xs text-red-400">
                   {saveError} <button className="underline" onClick={() => void finish(played)}>Retry</button>
                 </p>
               )}

@@ -17,7 +17,7 @@ import { watchPlayClock } from './playClock'
 import type { StageClock } from './lyrics/scene'
 import { useStore, type AppStore } from '../store/useStore'
 import { useVizStore } from '../store/vizStore'
-import { eraAssetPath } from './artColors'
+import { eraAssetPath } from '../lib/eraArt'
 import type { DesktopApi } from './api'
 
 /** How often a frame goes to the curtain: about the screen's own rate, as the meter does. */

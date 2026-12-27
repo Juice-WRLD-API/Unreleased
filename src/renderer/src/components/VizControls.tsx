@@ -45,11 +45,12 @@ export function webglAvailable(): boolean {
   return webglProbe
 }
 
-export function Toggle({ on, onClick }: { on: boolean; onClick: () => void }): JSX.Element {
+export function Toggle({ on, onClick, label }: { on: boolean; onClick: () => void; label: string }): JSX.Element {
   return (
     <button
+      role="switch" aria-checked={on} aria-label={label}
       onClick={onClick}
-      className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${on ? 'bg-accent' : 'bg-[var(--surface-overlay)]'}`}
+      className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${on ? 'bg-accent' : 'bg-[var(--fill-strong)]'}`}
     >
       {/* Vertically centered with inset-y-0 + my-auto (an auto-margin flex/
           block centering trick) instead of a manual top offset - a fixed
@@ -159,16 +160,16 @@ export default function VizControls({ modes = true, wrldStyle = false }: { modes
       ))}
       <div className="flex items-center gap-2" title="Footage of Juice, picked by the team, while a song has no video of its own: a random clip at a time, muted">
         <span className="text-text-muted text-[11px] w-[86px] shrink-0">Footage</span>
-        <Toggle on={s.wrldFootage} onClick={() => s.setWrldFootage(!s.wrldFootage)} />
+        <Toggle label="Footage" on={s.wrldFootage} onClick={() => s.setWrldFootage(!s.wrldFootage)} />
       </div>
       <div className="flex items-center gap-2">
         <span className="text-text-muted text-[11px] w-[86px] shrink-0">Artwork colors</span>
-        <Toggle on={s.vizUseArtwork} onClick={() => s.setVizUseArtwork(!s.vizUseArtwork)} />
+        <Toggle label="Artwork colors" on={s.vizUseArtwork} onClick={() => s.setVizUseArtwork(!s.vizUseArtwork)} />
       </div>
       {wrldStyle && (
         <div className="flex items-center gap-2" title="WRLD's own player and lyrics instead of the widgets">
           <span className="text-text-muted text-[11px] w-[86px] shrink-0">Old WRLD style</span>
-          <Toggle on={!s.wrldWidgets} onClick={() => s.setWrldWidgets(!s.wrldWidgets)} />
+          <Toggle label="Old WRLD style" on={!s.wrldWidgets} onClick={() => s.setWrldWidgets(!s.wrldWidgets)} />
         </div>
       )}
     </div>

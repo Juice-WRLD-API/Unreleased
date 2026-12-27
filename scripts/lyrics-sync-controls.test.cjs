@@ -34,10 +34,10 @@ function controls(mode, text) {
     history: { current: { undo: [], redo: [], group: null, at: 0 } }, expectedLrc: { current: '' },
     shifted: 0, setShifted: n => { state.shifted = n }, setEditing: () => {}, HISTORY_MAX: 300, GROUP_MS: 1200,
     kept: { current: { lrc: '', keys: new Set() } }, fillOn: true, clip: null, setClip: l => { state.clip = l },
-    selectingText: () => false, toasts: [], editText: true,
+    selectingText: () => false, toasts: [], editText: true, early: 0,
   }
   state.clock = {
-    ready: true, playing: true, now: () => state.time,
+    ready: true, playing: true, rate: 1, now: () => state.time,
     seek: t => state.seeks.push(t), setPlaying: on => state.toggles.push(on),
   }
   state.onChange = lines => { state.lines = lines }
@@ -133,6 +133,28 @@ test('C picks what is being sung without seeking', () => {
   inLines.state.lit = { line: 0, word: -1, bg: -1, bgWord: -1 }
   inLines.key('c')
   assert.deepEqual({ ...inLines.state.sel }, { line: 0, word: null })
+})
+
+test('Tap early sets stamps before the tap, by less when slowed down and not while paused', () => {
+  const { state, key } = controls('lines', ['One', 'Two', 'Three', 'Four'].join('\n'))
+  state.early = 100
+  state.time = 60
+  key(' ')
+  assert.equal(state.serializeSyncedLyrics([state.lines[0]]), '[0:59.90] One')
+  state.clock.rate = 0.5
+  state.time = 70
+  key(' ')
+  assert.ok(Math.abs(state.lines[1].start - 69.95) < 0.001)
+  state.clock.playing = false
+  state.time = 80
+  key(' ')
+  assert.equal(state.lines[2].start, 80)
+  // Never before the song starts.
+  state.clock.playing = true
+  state.sel = { line: 0, word: null }
+  state.time = 0.01
+  key('Enter')
+  assert.equal(state.lines[0].start, 0)
 })
 
 test('held Space does not stamp or repeatedly toggle playback', () => {

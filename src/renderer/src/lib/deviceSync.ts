@@ -673,6 +673,12 @@ function tick(): void {
       st.setSleepTimer(null)
       st.setIsPlaying(false)
     }
+    // The other device moves on by itself, so stop it just before its song ends.
+    const length = st.progress > 0 ? st.currentTime / st.progress : 0
+    if (st.sleepAfterSong && st.isPlaying && length > 0 && length - st.currentTime < 1.5) {
+      st.setSleepAfterSong(false)
+      st.setIsPlaying(false)
+    }
     if (clock.playing) showPosition()
     return
   }

@@ -80,7 +80,7 @@ export default function AccountSignIn({ account }: { account: AccountUser }): JS
       </div>
 
       {notice && (
-        <p className="flex items-center gap-1.5 text-emerald-500 text-[11px] pb-3 -mt-1">
+        <p className="flex items-center gap-1.5 text-emerald-400 text-[11px] pb-3 -mt-1">
           <Check size={12} />{notice}
         </p>
       )}

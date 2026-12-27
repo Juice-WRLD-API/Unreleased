@@ -11,6 +11,7 @@ import { relativeTime } from './adminShared'
 import { ADMIN_AREA, ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, CardChip, PageSection, Pane, QueueSearchField } from './adminQueue'
 import ThemedSelect from './ThemedSelect'
 import { EmptyPane, Loading, failToast as fail, supportError, useDebounced } from './supportBotShared'
+import { askFirst } from '../lib/askFirst'
 
 // Tickets, conversations and people for the Support bot admin tab (SupportBotAdminTab.tsx).
 
@@ -181,7 +182,7 @@ export function SupportConversations({ user }: { user?: string } = {}): JSX.Elem
 
   const replace = (c: SupportConversation): void => setRows((list) => (list ?? []).map((x) => (x.id === c.id ? { ...x, ...c } : x)))
   const remove = async (c: SupportConversation): Promise<void> => {
-    if (!window.confirm(`Delete this conversation with ${c.discord_username || c.discord_user_id} and its ${c.message_count ?? ''} messages? This can't be undone.`)) return
+    if (!(await askFirst({ title: `Delete this conversation with ${c.discord_username || c.discord_user_id}?`, text: `${c.message_count === undefined ? 'Its messages go' : c.message_count === 1 ? 'Its one message goes' : `Its ${c.message_count} messages go`} too. This can’t be undone.`, action: 'Delete', danger: true }))) return
     try {
       await deleteSupportConversation(c.id)
       setRows((list) => (list ?? []).filter((x) => x.id !== c.id))
@@ -313,7 +314,7 @@ function MessageRow({ message: m, onSaved, onDeleted }: {
     try { onSaved(await updateSupportMessage(m.id, text)); setEditing(false) } catch (e) { fail('save the message', e) } finally { setBusy(false) }
   }
   const remove = async (): Promise<void> => {
-    if (!window.confirm('Delete this message? The bot will no longer remember it being said.')) return
+    if (!(await askFirst({ title: 'Delete this message?', text: 'The bot will no longer remember it being said.', action: 'Delete', danger: true }))) return
     try { await deleteSupportMessage(m.id); onDeleted() } catch (e) { fail('delete the message', e) }
   }
 
@@ -451,8 +452,8 @@ function PersonDetail({ person, onNotes }: { person: SupportPerson; onNotes: (n:
           <div className="flex flex-wrap gap-2">
             <button className={ADMIN_BTN.quiet} onClick={() => setShowChats((v) => !v)}>{showChats ? 'Hide conversations' : 'Their conversations'}</button>
             {data.notes.length > 0 && (
-              <button className={ADMIN_BTN.danger} onClick={() => {
-                if (window.confirm(`Forget all ${data.notes.length} notes about ${person.name || id}?`)) void run('forget them', () => forgetSupportPerson(id))
+              <button className={ADMIN_BTN.danger} onClick={async () => {
+                if (await askFirst({ title: `Forget ${data.notes.length === 1 ? 'the note' : `all ${data.notes.length} notes`} about ${person.name || id}?`, action: 'Forget', danger: true })) void run('forget them', () => forgetSupportPerson(id))
               }}>Forget all notes</button>
             )}
           </div>

@@ -29,8 +29,10 @@ const TIMEOUT_MS = 10_000
 const FAILURE_RUN = 2
 const FAILURE_WINDOW_MS = 60_000
 const POLL_STEPS_MS = [15_000, 30_000, 60_000]
-/** Gateway errors mean the server behind the proxy isn't answering. */
-const OUTAGE_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524])
+/** Errors the proxy in front of the server answers with when the server itself
+ *  doesn't (52x and 530 are Cloudflare's; 530 is its tunnel being down). */
+export const isGatewayError = (status: number): boolean =>
+  status === 502 || status === 504 || (status >= 520 && status <= 527) || status === 530
 
 const apiOrigin = ((): string => {
   try { return new URL(JWAPI_BASE).origin } catch { return '' }
@@ -56,6 +58,11 @@ export function subscribeStatus(l: () => void): () => void {
 
 export function useServiceStatus(): LiveStatus {
   return useSyncExternalStore(subscribeStatus, getStatus, getStatus)
+}
+
+/** Just the state, for something that needn't redraw with every check. */
+export function useServiceState(): LiveStatus['state'] {
+  return useSyncExternalStore(subscribeStatus, () => snap.state, () => snap.state)
 }
 
 /** Whether a response is the IP blocklist's refusal. Reads a copy, so the caller can still use the body. */
@@ -160,7 +167,7 @@ export function noteApiResult(url: string, status: number | null): void {
     if (status !== null && status < 400) void recheck()
     return
   }
-  const failed = status === null || OUTAGE_STATUSES.has(status)
+  const failed = status === null || status === 503 || isGatewayError(status)
   if (!failed) {
     failures = []
     if (snap.state === 'down' || snap.state === 'offline') void recheck()

@@ -24,7 +24,7 @@ interface FormatOption {
 
 const FORMATS: FormatOption[] = [
   { id: 'mp3',  label: 'MP3',  blurb: 'Universal, small files', lossy: true },
-  { id: 'm4a',  label: 'M4A',  blurb: 'AAC — efficient',        lossy: true },
+  { id: 'm4a',  label: 'M4A',  blurb: 'AAC, small files',        lossy: true },
   { id: 'alac', label: 'ALAC', blurb: 'Apple Lossless',         lossy: false },
   { id: 'opus', label: 'Opus', blurb: 'Best quality per KB',    lossy: true },
   { id: 'flac', label: 'FLAC', blurb: 'Lossless',              lossy: false },
@@ -47,7 +47,7 @@ const STAGE_LABEL: Record<string, string> = {
 // tools-download: 'needs-download' fetches whatever is missing, 'needs-update'
 // force-refreshes yt-dlp to the latest release.
 const UNAVAILABLE_COPY: Record<string, string> = {
-  'needs-download': 'Site imports use two small open-source components — a downloader and an audio converter. They download once (~60 MB) and stay on this device.',
+  'needs-download': 'Site imports use two small open-source components, a downloader and an audio converter. They download once (~60 MB) and stay on this device.',
   'needs-update': "The site changed something the downloader doesn't support yet. Updating the downloader usually fixes it.",
 }
 
@@ -220,6 +220,7 @@ export default function UrlImportModal(): JSX.Element | null {
           <div className="flex items-center gap-1">
             {canLock && <LockToggle locked={locked} onClick={toggleLock} />}
             <button
+              aria-label="Close"
               onClick={dismiss}
               disabled={busy}
               className="text-text-muted hover:text-text-primary transition-colors disabled:opacity-40"
@@ -316,14 +317,14 @@ export default function UrlImportModal(): JSX.Element | null {
                     className="w-full px-3 py-2 bg-surface-overlay border border-[var(--border)] rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent transition-colors disabled:opacity-50"
                   />
                   <p className="text-[10px] text-text-muted opacity-70 mt-1.5">
-                    YouTube, SoundCloud, Bandcamp and ~1800 other sites — or a direct file link.
+                    YouTube, SoundCloud, Bandcamp and ~1800 other sites, or a direct file link.
                   </p>
                 </div>
 
                 {/* Target format */}
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-text-muted mb-2">Format</p>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-5 gap-2">
                     {FORMATS.map((f) => {
                       const active = f.id === format
                       return (
@@ -374,7 +375,7 @@ export default function UrlImportModal(): JSX.Element | null {
                   </div>
                 ) : (
                   <p className="text-[11px] text-text-muted opacity-75">
-                    {selected.label} is lossless — the source is re-encoded at full quality.
+                    {selected.label} is lossless: the source is re-encoded at full quality.
                   </p>
                 )}
 

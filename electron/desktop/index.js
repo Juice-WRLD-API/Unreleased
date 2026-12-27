@@ -8,7 +8,7 @@ const { pathToFileURL } = require('url')
 const { EdgeLights } = require('./light')
 const { Widget, displayName } = require('./widgets')
 const { ClearDesk } = require('./cleardesk')
-const { closeHost } = require('./windows')
+const { closeHost, whenLost, fewTimes } = require('./windows')
 const { screenWatch } = require('./screenwatch')
 const { fitOf } = require('./fit')
 const frost = require('./frost')
@@ -183,6 +183,19 @@ function createDesktop(options) {
     sendSettings()
   }
 
+  // The process the widgets share crashed: their windows are still there, but blank. Close them and open new ones.
+  const again = fewTimes(3, 5 * 60 * 1000)
+  /** @type {NodeJS.Timeout | undefined} */
+  let reopening
+  whenLost(() => {
+    if (disposed) return
+    clear.set(false)
+    for (const widget of Object.values(widgets)) widget.hide()
+    if (!again()) return
+    clearTimeout(reopening)
+    reopening = setTimeout(() => { if (!disposed) applyAll() }, 1000)
+  })
+
   const onDisplays = () => {
     lastDisplays = ''
     applyAll()
@@ -323,6 +336,8 @@ function createDesktop(options) {
       disposed = true
       // A lingering light's timer would run updateLight after this and start the screen watch again.
       clearTimeout(lingering)
+      clearTimeout(reopening)
+      whenLost(null)
       screenWatch.off('front', sendHidden)
       for (const channel of Object.keys(handlers)) ipcMain.removeAllListeners(channel)
       for (const channel of Object.keys(invokers)) ipcMain.removeHandler(channel)

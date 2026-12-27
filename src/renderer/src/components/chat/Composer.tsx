@@ -24,6 +24,7 @@ import ReactionPicker from './ReactionPicker'
 import { emojiGlyph, EMOJI_IMG } from './emoji'
 import { EVERYONE_HANDLE, mentionIdsIn } from './people'
 import { autoApproveApplies } from '../../hooks/useAdminUsersList'
+import { askFirst } from '../../lib/askFirst'
 
 const EMOJI_NAMES = Object.keys(EMOJI_IMG).sort()
 import { ChatAvatar, errorText, formatBytes, useChatToast } from './ui'
@@ -552,7 +553,7 @@ const Composer = forwardRef<ComposerHandle, {
       .reverse()
     const whose = target ? `${target.label}'s` : 'the latest'
     if (victims.length === 0) { toast(target ? `No loaded messages from ${target.label} in this room` : 'No messages to delete here'); return }
-    if (!window.confirm(`Delete ${victims.length} of ${whose} message${victims.length === 1 ? '' : 's'} in this room? This can't be undone.`)) return
+    if (!(await askFirst({ title: `Delete ${victims.length} of ${whose} message${victims.length === 1 ? '' : 's'} in this room?`, text: 'This can’t be undone.', action: 'Delete', danger: true }))) return
 
     let removed = 0
     for (const m of victims) {
@@ -831,7 +832,7 @@ const Composer = forwardRef<ComposerHandle, {
     if (!parsed.message) throw new Error('Usage: /broadcast [-l level] <message>  (or /broadcast -h for history)')
     if (parsed.message.length > BROADCAST_MAX_MESSAGE) throw new Error(`Broadcasts are limited to ${BROADCAST_MAX_MESSAGE} characters`)
     const level = parsed.level ?? 'info'
-    if (!window.confirm(`Send this ${level} broadcast to everyone connected? It can't be recalled.\n\n${parsed.message}`)) return
+    if (!(await askFirst({ title: `Send this ${level} broadcast to everyone connected?`, text: `It can’t be recalled.\n\n${parsed.message}`, action: 'Send' }))) return
     await sendBroadcast({ message: parsed.message, level })
     report('Broadcast', `Broadcast sent to everyone connected (${level}): ${parsed.message}`, parsed.share)
   }
@@ -1085,7 +1086,7 @@ const Composer = forwardRef<ComposerHandle, {
   return (
     <div className={`relative ${compact ? 'px-3 pb-3' : 'px-4 md:px-5 pb-4'}`}>
       {slashQuery && slashCandidates.length > 0 && (
-        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 rounded-xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden">
+        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 menu-glass is-panel overflow-hidden">
           <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Commands</p>
           <div className="max-h-64 overflow-y-auto chat-scroll">
             {slashCandidates.map((c, i) => (
@@ -1093,7 +1094,7 @@ const Composer = forwardRef<ComposerHandle, {
                 key={c.name}
                 onMouseDown={(e) => { e.preventDefault(); applySlashCommand(c) }}
                 onMouseEnter={() => setSlashQuery({ ...slashQuery, index: i })}
-                className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === slashQuery.index ? 'bg-surface-overlay' : ''}`}
+                className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === slashQuery.index ? 'bg-[var(--fill-strong)]' : ''}`}
               >
                 <Command size={14} className="shrink-0 text-text-muted" />
                 <span className="min-w-0 flex-1">
@@ -1112,7 +1113,7 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       {!(slashQuery && slashCandidates.length > 0) && activeCommand && (
-        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 rounded-xl border border-[var(--border)] bg-surface shadow-2xl px-3 py-2">
+        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 menu-glass is-panel !px-3 !py-2">
           <div className="flex items-center gap-1.5 flex-wrap text-sm font-mono">
             <span className="text-text-primary">/{activeCommand.info.name}</span>
             {activeCommand.info.params.length === 0 ? (
@@ -1135,7 +1136,7 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       {searchPick && searchPick.results.length > 0 && (
-        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 rounded-xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden">
+        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 menu-glass is-panel overflow-hidden">
           <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Results for "{searchPick.query}"</p>
           <div className="max-h-64 overflow-y-auto chat-scroll">
             {searchPick.results.map((song, i) => (
@@ -1143,7 +1144,7 @@ const Composer = forwardRef<ComposerHandle, {
                 key={song.id}
                 onMouseDown={(e) => { e.preventDefault(); pickSearchResult(song) }}
                 onMouseEnter={() => setSearchPick({ ...searchPick, index: i })}
-                className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === searchPick.index ? 'bg-surface-overlay' : ''}`}
+                className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === searchPick.index ? 'bg-[var(--fill-strong)]' : ''}`}
               >
                 <Music size={14} className="shrink-0 text-text-muted" />
                 <span className="min-w-0 flex-1">
@@ -1157,14 +1158,14 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       {mention && candidates.length > 0 && (
-        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 rounded-xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden">
+        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 menu-glass is-panel overflow-hidden">
           <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Members</p>
           {candidates.map((p, i) => (
             <button
               key={p === EVERYONE_HANDLE ? EVERYONE_HANDLE : p.id}
               onMouseDown={(e) => { e.preventDefault(); applyMention(p) }}
               onMouseEnter={() => setMention({ ...mention, index: i })}
-              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === mention.index ? 'bg-surface-overlay' : ''}`}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === mention.index ? 'bg-[var(--fill-strong)]' : ''}`}
             >
               {p === EVERYONE_HANDLE ? (
                 <>
@@ -1185,14 +1186,14 @@ const Composer = forwardRef<ComposerHandle, {
       )}
 
       {!mention && emojiQuery && emojiCandidates.length > 0 && (
-        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 rounded-xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden">
+        <div className="chat-pop absolute left-4 right-4 md:left-5 md:right-5 bottom-full mb-2 z-20 menu-glass is-panel overflow-hidden">
           <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Emoji</p>
           {emojiCandidates.map((name, i) => (
             <button
               key={name}
               onMouseDown={(e) => { e.preventDefault(); applyEmoji(name) }}
               onMouseEnter={() => setEmojiQuery({ ...emojiQuery, index: i })}
-              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === emojiQuery.index ? 'bg-surface-overlay' : ''}`}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === emojiQuery.index ? 'bg-[var(--fill-strong)]' : ''}`}
             >
               <img src={EMOJI_IMG[name]} alt="" className="h-5 w-5 shrink-0 object-contain" />
               <span className="text-sm text-text-primary truncate">:{name}:</span>

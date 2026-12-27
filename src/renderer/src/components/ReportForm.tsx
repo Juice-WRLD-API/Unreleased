@@ -81,7 +81,7 @@ export default function ReportForm({ mode, onDone }: {
       <div className="flex flex-col items-center text-center py-6 px-2">
         {delivered
           ? <CheckCircle2 size={34} className="text-accent mb-3" />
-          : <CloudOff size={34} className="text-amber-500 mb-3" />}
+          : <CloudOff size={34} className="text-amber-400 mb-3" />}
         <p className="text-text-primary text-sm font-semibold">
           {delivered ? 'Sent - your report reached the team.' : "Saved, but it hasn't sent yet."}
         </p>

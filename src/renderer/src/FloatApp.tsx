@@ -26,9 +26,11 @@ import ReportModal from './components/ReportModal'
 import CoverArtSubmitModal from './components/CoverArtSubmitModal'
 import ConvertFormatModal from './components/ConvertFormatModal'
 import AppToastHost from './components/AppToastHost'
+import AskFirstHost from './components/AskFirst'
 import { requestEditorField } from './lib/editorFocus'
 import SnippetViewerHost from './components/SnippetViewerHost'
 import CoverViewerHost from './components/CoverViewerHost'
+import AmbientBackdrop from './components/AmbientBackdrop'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const el = (window as any).electron
@@ -130,7 +132,6 @@ function FloatEditor(): JSX.Element {
           <Suspense fallback={null}><LyricsGenModal /></Suspense>
         </ErrorBoundary>
       )}
-      <AppToastHost />
     </div>
   )
 }
@@ -283,7 +284,6 @@ function FloatAdmin(): JSX.Element {
   return (
     <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
       <AdminPage initialTab={bootTab} />
-      <AppToastHost />
     </div>
   )
 }
@@ -303,11 +303,10 @@ export default function FloatApp({ view }: { view: string }): JSX.Element {
   }, [view])
 
   return (
-    // The equalizer pop-out matches the in-app popover's surface (bg-surface-
-    // highest) so detaching it doesn't visibly change the panel's color. The
-    // mini player paints no background: its blurred cover (AmbientBackdrop)
-    // sits behind every box, like the main window's.
-    <div className={`h-dvh overflow-hidden flex flex-col ${view === 'equalizer' ? 'bg-surface-highest' : view === 'mini-player' ? '' : 'bg-surface'}`}>
+    // No background of its own: the playing cover, blurred, sits behind every
+    // box, like the main window's. The mini player brings its own.
+    <div className={`h-dvh overflow-hidden flex flex-col ${view === 'equalizer' || view === 'plugin-controls' ? 'window-glass' : ''}`}>
+      {view !== 'mini-player' && <ErrorBoundary fallback={null}><AmbientBackdrop /></ErrorBoundary>}
       {(view === 'editor' || view === 'local-editor' || view === 'equalizer' || view === 'profile' || view === 'admin' || view === 'plugin-controls') && <FloatTitleBar bordered={view !== 'editor'} title={view === 'plugin-controls' ? initialParam('title') ?? undefined : undefined} />}
       {/* A pop-out's view is the whole window's content, so an uncaught render
           error left nothing but a blank window with no way back — the boundary
@@ -341,6 +340,9 @@ export default function FloatApp({ view }: { view: string }): JSX.Element {
           setting off, openConvert falls back to an in-app dialog). The convert
           window itself renders it as its own view above, so skip it there. */}
       {view !== 'convert' && <ConvertFormatModal />}
+      {/* Notices and questions, in the window they are about. The mini player has no room for them. */}
+      {view !== 'mini-player' && <AppToastHost />}
+      {view !== 'mini-player' && <AskFirstHost />}
       {/* Song info's snippets play in this window's own viewer. */}
       {view === 'song-info' && <SnippetViewerHost />}
       {view === 'song-info' && <CoverViewerHost />}

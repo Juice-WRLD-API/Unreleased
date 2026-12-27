@@ -47,6 +47,7 @@ function load(responses) {
     console: { warn: (m) => logs.push(m) }, runLog() {},
     window: { addEventListener() {}, removeEventListener() {} }, navigator: { onLine: true },
     cdnService: { tryDownload: async () => null },
+    retryAfterMs: () => null,
     fetch: async (url, init = {}) => {
       calls.push(init.headers?.Range ?? 'full')
       const next = responses.shift()

@@ -56,6 +56,8 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <functional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>

@@ -280,19 +280,20 @@ async function listTracks(id: string): Promise<Track[]> {
   const cached = listCache.get(id)
   if (cached) return cached
   let tracks: Track[] = []
+  let failed = false
   if (id === 'liked') {
-    const api = s.account ? await userApi.getFavorites().then((f) => f.map((e) => userApi.liteSongToTrack(e.song))).catch(() => []) : []
+    const api = s.account ? await userApi.getFavorites().then((f) => f.map((e) => userApi.liteSongToTrack(e.song))).catch(() => { failed = true; return [] }) : []
     const liked = new Set(s.likedTrackIds)
     const local = s.libraryTracks.filter((t) => liked.has(t.id)).map(libraryTrackToTrack)
     // Liked comp files are stored locally by id, which carries the comp.
     const files = s.likedTrackIds.map((tid) => { const ref = apiFileIdToRef(tid); return ref ? apiFileRefToTrack(ref) : null }).filter((t): t is Track => t != null)
     tracks = [...api, ...local, ...files]
   } else if (id.startsWith('playlist:')) {
-    const detail = await userApi.getPlaylist(Number(id.slice('playlist:'.length))).catch(() => null)
+    const detail = await userApi.getPlaylist(Number(id.slice('playlist:'.length))).catch(() => { failed = true; return null })
     tracks = detail ? playlistItemsToTracks(detail.items).filter((t) => t.path) : []
   }
   tracks = tracks.slice(0, LIST_LIMIT)
-  listCache.set(id, tracks)
+  if (!failed) listCache.set(id, tracks)
   return tracks
 }
 

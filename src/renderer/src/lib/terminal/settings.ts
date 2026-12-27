@@ -11,6 +11,7 @@ import {
 } from '../navItems'
 import { IS_ELECTRON } from '../platform'
 import { LOW_END_DEVICE, type ReduceEffectsMode } from '../reduceEffects'
+import { START_PAGES, setStartPage, startPageSetting } from '../startPage'
 import { hasChatAccess } from '../chatAccess'
 import type { ViewType } from '../../types'
 import { DEFAULT_JWAPI_BASE, JWAPI_BASE, getServerOverride, getRouteRules, normalizePrefix, normalizeServerUrl, setRouteRules, setServerOverride } from '../apiServers'
@@ -26,6 +27,7 @@ import { isTrusted, showStaffProfile, updatePrivacySettings } from '../userApi'
 import type { AudioFx } from '../audioEffects'
 import { debugRecordingCount, debugRecordingStartedAt, discardDebugRecording, getDebugAnonymousPref, isDebugRecording, isDebugRecordingAnonymous, setDebugAnonymousPref, startDebugRecording, stopAndDownloadDebugRecording } from '../debugRecorder'
 import { describeEntry, describeLog, formatOffset, isProblem, openDebugLogBlob, openDebugLogFile, type DebugLog } from '../debugLog'
+import { outputChoices } from '../audioOutputs'
 import { asJson, fail, oneLine, parseArgs, parseBool, pickByName, type TermCommand, type TermCtx } from './types'
 
 const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
@@ -63,11 +65,6 @@ const fx = (): AudioFx => st().audioFx
 const setFx = (patch: Partial<AudioFx>): void => st().setAudioFx(patch)
 const pills = (...values: string[]): Setting['options'] => () => values.map((v) => ({ value: v, label: v }))
 
-// The Settings screen lists output devices from enumerateDevices(), which is
-// async; keep the last answer here so the (sync) option list has something.
-let audioDevices: MediaDeviceInfo[] = []
-navigator.mediaDevices?.enumerateDevices().then((d) => { audioDevices = d.filter((x) => x.kind === 'audiooutput') }).catch(() => {})
-
 type PrivacyField = 'public_play_history' | 'public_playlists' | 'public_now_playing' | 'hidden_from_community'
 // Optimistic like the Settings toggles; a failed save puts the old value back.
 const privacy = (key: string, desc: string, field: PrivacyField, trustedOnly = false): Setting =>
@@ -86,6 +83,7 @@ const privacy = (key: string, desc: string, field: PrivacyField, trustedOnly = f
 const SETTINGS: Setting[] = [
   choice('theme', 'Colour theme', () => allSkins().map((s) => ({ value: s.id, label: s.name })), () => st().theme, (v) => st().setTheme(v)),
   color('accent', 'Accent colour (#rrggbb)', () => st().accentColor, (v) => { if (v) st().setAccentColor(v) }),
+  ...(IS_ELECTRON ? [choice('start-page', 'The page the app opens on (last: where you left off)', () => START_PAGES, startPageSetting, setStartPage)] : []),
   choice('sidebar', 'Where the navigation sits', () => ['left', 'right', 'top', 'bottom'].map((v) => ({ value: v, label: v })), () => st().sidebarPosition, (v) => st().setSidebarPosition(v as 'left' | 'right' | 'top' | 'bottom')),
   choice('nav-style', 'Navigation style (classic or floating pill)', () => ['classic', 'pill'].map((v) => ({ value: v, label: v })), () => st().navStyle, (v) => st().setNavStyle(v as 'classic' | 'pill')),
   bool('auto-hide-nav', 'Hide the navigation until you reach for it', () => st().autoHideNav, (v) => st().setAutoHideNav(v)),
@@ -110,6 +108,7 @@ const SETTINGS: Setting[] = [
   bool('full-era-names', 'Show full era names', () => st().fullEraNames, (v) => st().setFullEraNames(v)),
   bool('row-ratings', 'Show star ratings on Discography rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),
   bool('rate-prompts', 'Ask to rate a song after hearing most of it', () => st().ratePrompts, (v) => st().setRatePrompts(v)),
+  bool('autoplay', 'Go on with similar songs once the queue runs out', () => st().autoplaySimilar, (v) => st().setAutoplaySimilar(v)),
   bool('prefer-og', 'Play the OG version when one is linked', () => st().preferOgVersion, (v) => st().setPreferOgVersion(v)),
   bool('rotate-covers', 'Rotate suggested covers on each play', () => st().rotateSuggestedCovers, (v) => st().setRotateSuggestedCovers(v)),
   bool('all-comp-covers', 'Suggest and pick covers from every comp, not just the main one', () => st().coversFromAllComps, (v) => st().setCoversFromAllComps(v)),
@@ -175,7 +174,7 @@ const SETTINGS: Setting[] = [
   bool('wrld-comments', 'The comments card in WRLD (the playing song’s comments), opened from WRLD’s toolbar', () => vz().wrldComments, (v) => vz().setWrldComments(v)),
   bool('wrld-comments-open', 'Show the comments card in WRLD', () => vz().wrldCommentsOpen, (v) => vz().setWrldCommentsOpen(v)),
   bool('viz-artwork', 'WRLD background and visualizer use colours from the artwork', () => vz().vizUseArtwork, (v) => vz().setVizUseArtwork(v)),
-  choice('audio-output', 'Audio output device (default = system)', () => [{ value: 'default', label: 'system default' }, ...audioDevices.map((d) => ({ value: d.deviceId, label: d.label || `Device ${d.deviceId.slice(0, 6)}` }))], () => st().audioOutput || 'default', (v) => st().setAudioOutput(v === 'default' ? '' : v)),
+  choice('audio-output', 'Audio output device (default = system)', () => outputChoices(st().audioOutputs, st().audioOutput).map((o) => ({ ...o, value: o.value || 'default' })), () => st().audioOutput || 'default', (v) => st().setAudioOutput(v === 'default' ? '' : v)),
   choice('notification-sound', 'Sound for chat and news notifications', () => NOTIFICATION_SOUNDS.map((x) => ({ value: x.id, label: x.label })), () => getNotificationSoundId(), (v) => { setNotificationSoundId(v); playNotificationSound(v) }),
   bool('lastfm', 'Last.fm scrobbling (connect it in Settings first)', () => st().lastfmEnabled, (v) => { if (!st().lastfmUser) fail('connect Last.fm in Settings > Playback first'); st().setLastfmEnabled(v) }),
   privacy('public-history', 'Show your listening history on your profile', 'public_play_history'),

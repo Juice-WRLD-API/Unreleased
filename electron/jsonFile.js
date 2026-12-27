@@ -1,5 +1,6 @@
 const fs = require('fs')
 const path = require('path')
+const { replaceFile } = require('./replaceFile')
 
 /** `name.unreadable-<time>.json`, next to the file it's a copy of. */
 function setAsidePath(filePath) {
@@ -78,21 +79,10 @@ function createJsonFile(filePath, { empty, isValid, space, onError = () => {} })
       onError(new Error('Not saved: the file on disk could not be read'))
       return false
     }
-    // Written in full next to the file and then swapped in, so a crash or a
-    // full disk partway leaves the previous version.
-    const tmp = `${filePath}.${process.pid}.tmp`
     try {
-      fs.writeFileSync(tmp, JSON.stringify(data, null, space), { flush: true })
-      try {
-        fs.renameSync(tmp, filePath)
-      } catch {
-        // Windows refuses the swap while another program has the file open.
-        fs.copyFileSync(tmp, filePath)
-        try { fs.unlinkSync(tmp) } catch {}
-      }
+      replaceFile(filePath, JSON.stringify(data, null, space))
       return true
     } catch (error) {
-      try { fs.unlinkSync(tmp) } catch {}
       onError(error)
       return false
     }
@@ -101,4 +91,4 @@ function createJsonFile(filePath, { empty, isValid, space, onError = () => {} })
   return { read, readOrEmpty, save }
 }
 
-module.exports = { createJsonFile }
+module.exports = { createJsonFile, setAsidePath }

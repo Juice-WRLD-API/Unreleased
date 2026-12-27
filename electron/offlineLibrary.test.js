@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
-const { loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks } = require('./offlineLibrary')
+const { backupKept, setOnRestored, loadOfflineLibraryFile, updateOfflineLibraryFile, createTrackHolds, pruneUnreferencedTracks } = require('./offlineLibrary')
 
 test('download completions merge into the latest offline library index', async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unreleased-offline-library-'))
@@ -45,7 +45,7 @@ test('an unchanged index is parsed once, and a change on disk is read fresh', (t
   assert.deepEqual(Object.keys(loadOfflineLibraryFile(dataPath).tracks), ['jw-2'])
 })
 
-test('an unreadable index is left untouched and is not cached as empty', (t) => {
+test('an unreadable index is left untouched and is not cached as empty', async (t) => {
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unreleased-offline-library-'))
   t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }))
   const dataPath = path.join(tempDir, 'offline-library.json')
@@ -60,6 +60,39 @@ test('an unreadable index is left untouched and is not cached as empty', (t) => 
 
   fs.writeFileSync(dataPath, JSON.stringify({ tracks: { 'jw-1': { localPath: 'a.mp3' } }, playlists: {} }))
   assert.deepEqual(Object.keys(loadOfflineLibraryFile(dataPath).tracks), ['jw-1'])
+  await backupKept(dataPath)
+})
+
+test('a damaged index goes back to the last good copy, and is kept beside it', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unreleased-offline-library-'))
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }))
+  const dataPath = path.join(tempDir, 'offline-library.json')
+  const good = JSON.stringify({ tracks: { 'jw-1': { localPath: 'a.mp3' } }, playlists: { p: { songIds: ['jw-1'] } } })
+  fs.writeFileSync(dataPath, good)
+  loadOfflineLibraryFile(dataPath)
+  await backupKept(dataPath)
+
+  const broken = good.slice(0, 40)
+  fs.writeFileSync(dataPath, broken)
+  let aside = null
+  setOnRestored((p) => { aside = p })
+  t.after(() => setOnRestored(() => {}))
+  assert.deepEqual(Object.keys(loadOfflineLibraryFile(dataPath).tracks), ['jw-1'])
+  assert.equal(fs.readFileSync(dataPath, 'utf8'), good)
+  assert.equal(fs.readFileSync(aside, 'utf8'), broken)
+
+  updateOfflineLibraryFile(dataPath, (library) => { library.tracks['jw-2'] = { localPath: 'b.mp3' } })
+  assert.deepEqual(Object.keys(loadOfflineLibraryFile(dataPath).tracks).sort(), ['jw-1', 'jw-2'])
+})
+
+test('an empty index never takes the place of a copy with songs in it', async (t) => {
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'unreleased-offline-library-'))
+  t.after(() => fs.rmSync(tempDir, { recursive: true, force: true }))
+  const dataPath = path.join(tempDir, 'offline-library.json')
+  fs.writeFileSync(dataPath, JSON.stringify({ tracks: {}, playlists: {} }))
+  loadOfflineLibraryFile(dataPath)
+  await backupKept(dataPath)
+  assert.deepEqual(fs.readdirSync(tempDir), ['offline-library.json'])
 })
 
 test('a mutation that throws leaves the index as it is on disk', (t) => {

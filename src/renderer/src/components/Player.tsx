@@ -22,8 +22,13 @@ import {
   Info,
   SlidersHorizontal,
 } from 'lucide-react'
+import { pressBack } from '../lib/pressBack'
+import { namedOutputs, outputChoices, outputInUse } from '../lib/audioOutputs'
 import { useStore, useStorePick } from '../store/useStore'
+import type { PlayTrackOpts, QueueFilter } from '../store/queueSlice'
 import { useVizStore } from '../store/vizStore'
+import { useQuickOpen } from '../store/quickOpenStore'
+import { useShortcutsSheet } from '../store/shortcutsStore'
 import { registerPlayerCommandHandler, runPlayerCommand } from '../lib/windowSync'
 import { eventToCombo, resolveAction, getAction, effectiveGlobalBinding, comboToAccelerator, registerHotkeyDispatch, HOTKEY_ACTIONS } from '../lib/hotkeys'
 import { formatDuration } from '../lib/format'
@@ -34,6 +39,7 @@ import { offlineCoverUrl, playingCover } from '../lib/playingCover'
 import { trackIdToSongId, showStaffProfile, staffProfileView, isTrusted } from '../lib/userApi'
 import { rememberRecentTrack } from '../lib/recentTracks'
 import { useCanEdit } from '../hooks/useChannelRoles'
+import { toggleRadioFm } from '../hooks/useWrldCore'
 import { toFileUrl } from '../lib/fileTypes'
 import { openPerson } from '../lib/peopleNav'
 import { FullTrack, OfflineTrackMeta, Track } from '../types'
@@ -62,7 +68,10 @@ import WaveformSeek from './WaveformSeek'
 import PlaybackNotice from './PlaybackNotice'
 import { ensureDonorCover } from '../lib/donorCoverArt'
 import { showAppToast } from '../lib/appToast'
+import { clearQueueWithUndo } from '../lib/queueTools'
 import { expandToWrld as runWrldExpand, isExpandingToWrld } from '../lib/wrldExpand'
+import { API_HOST } from '../lib/apiServers'
+import { getStatus, recheck, subscribeStatus, useServiceState } from '../lib/serviceStatus'
 import { runLog } from '../lib/runLog'
 import { isOfflineCopyUnreadable, markOfflineCopyUnreadable } from '../lib/offlineCopies'
 import { CoverFade, LikePop, SwapIcon, TrackSwap } from './PlayerMotion'
@@ -342,7 +351,7 @@ function SeekRange({ seekDrag, radioFmActive, ...rest }: SeekRangeProps): JSX.El
   const v = radioFmActive ? fmProgress : (seekDrag !== null ? seekDrag : progress)
   return (
     <input
-      type="range" min={0} max={1} step={0.001} value={v} className="w-full"
+      type="range" min={0} max={1} step={0.001} value={v} className="w-full" aria-label="Seek"
       style={{ '--val': `${v * 100}%`, ...(radioFmActive ? { pointerEvents: 'none' as const } : {}) } as React.CSSProperties}
       {...rest}
     />
@@ -395,7 +404,6 @@ export default function Player(): JSX.Element {
     crossfadeEnabled,
     crossfadeDuration,
     sleepTimerEnd,
-    setSleepTimer,
     audioOutput,
     setAudioOutput,
     playbackSpeed,
@@ -489,8 +497,6 @@ export default function Player(): JSX.Element {
   const slotB = useRef<HTMLAudioElement>(null)
   const activeSlot = useRef<'A' | 'B'>('A')
 
-  const [prevMute, setPrevMute] = useState(0.8)
-
   // Seek drag buffering — only commit audio.currentTime on mouse release
   const [seekDrag, setSeekDrag] = useState<number | null>(null)
 
@@ -557,6 +563,13 @@ export default function Player(): JSX.Element {
   // Shown only after a short delay so cached and offline songs that start at
   // once never flash it.
   const audioLoading = usePlayerLoading((s) => s.on)
+  // What a song that won't start is waiting for, said in place of the artist.
+  const service = useServiceState()
+  // One that does start says the outage may be over, before the next check would.
+  useEffect(() => { if (!audioLoading && isPlaying && service === 'down') void recheck() }, [audioLoading, isPlaying, service])
+  const waitingFor = !audioLoading || radioFmActive || (service !== 'down' && service !== 'offline')
+    || !currentTrack || !resolvePlaybackUrl(currentTrack)?.startsWith('http')
+    ? null : service === 'offline' ? 'Waiting for a connection…' : `Waiting for ${API_HOST}…`
   const loadingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isAudioLoading = (): boolean => {
     const s = useStore.getState()
@@ -592,7 +605,10 @@ export default function Player(): JSX.Element {
   // (recovery, the watchdog, repeat-one), not just the play button.
   const pendingPlays = useRef(new WeakMap<HTMLAudioElement, Promise<unknown>>()).current
 
-  const playSlot = (audio: HTMLAudioElement, onRejected: (err: unknown) => void = console.error): void => {
+  const playSlot = (audio: HTMLAudioElement, onRejected: (err: unknown) => void = (err) => {
+    // Skipping on before a song has loaded: nothing went wrong.
+    if ((err as Error | null)?.name !== 'AbortError') console.error(err)
+  }): void => {
     if (remotePlayer()) return
     // The first one builds the effects graph on desktop; it must exist before
     // play() so the element never starts out unrouted.
@@ -801,7 +817,8 @@ export default function Player(): JSX.Element {
       audio.volume = volumeRef.current
       try { audio.currentTime = target } catch { /* recovery will apply it once seekable */ }
       setCurrentTime(target)
-      if (audio.duration) setProgress(target / audio.duration)
+      const dur = isFinite(audio.duration) ? audio.duration : (useStore.getState().currentTrack?.duration || 0)
+      if (dur > 0) setProgress(Math.min(target / dur, 1))
     }
     _getAudioDuration = () => remotePlayer()?.duration() ?? getActive()?.duration ?? 0
     _getAudioCurrentTime = () => remotePlayer()?.position() ?? (resumeTrackId.current ? useStore.getState().currentTime : getActive()?.currentTime ?? 0)
@@ -1374,6 +1391,13 @@ export default function Player(): JSX.Element {
   const skipUnplayableTrack = (reason: string, detail: string): void => {
     const track = useStore.getState().currentTrack
     const label = track ? `"${track.title}" (${track.id})` : 'the current track'
+    // Repeat one would only pick the same song again.
+    if (track && useStore.getState().repeat === 'one' && !useStore.getState().radioMode) {
+      runLog('playback', `stopping on ${label}, on repeat one: ${detail}`)
+      showAppToast(`"${track.title}" can't be played (${reason})`)
+      automatically('failed', () => setIsPlaying(false))
+      return
+    }
     if (consecutiveSkips.current >= MAX_CONSECUTIVE_SKIPS) {
       const count = consecutiveSkips.current + 1
       runLog('playback', `stopping after ${count} unplayable songs in a row, the last ${label}: ${detail}`)
@@ -1608,18 +1632,55 @@ export default function Player(): JSX.Element {
     // Connectivity came back — retry immediately with a clean slate instead of
     // waiting out a backoff that was scheduled against a dead network.
     const onOnline = (): void => {
+      const waiting = recoveryTimer.current != null
+      clearRecoveryTimer()
       recoveryAttempts.current = 0
       lastProgressAt.current = Date.now()
-      check()
+      if (waiting) recoverPlayback('reconnected')
+      else check()
     }
+    // So is the server answering again after an outage.
+    let service = getStatus().state
+    const offStatus = subscribeStatus(() => {
+      const now = getStatus().state
+      if (now === 'up' && service !== 'up' && service !== 'unknown') onOnline()
+      service = now
+    })
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('online', onOnline)
     return () => {
+      offStatus()
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('online', onOnline)
     }
   }, [isPlaying])
+
+  // Sleep timer, on a clock of its own: timeupdate stops while paused (so a timer that ran out then paused the next
+  // Play) and never fires here for 999 FM. While another device plays, deviceSync does this.
+  useEffect(() => {
+    if (!sleepTimerEnd || remoteOn) return
+    const id = setInterval(() => {
+      const s = useStore.getState()
+      if (!s.sleepTimerEnd || Date.now() < s.sleepTimerEnd) return
+      s.setSleepTimer(null)
+      if (s.radioFmActive) s.setRadioFmActive(false)
+      if (s.isPlaying) s.setIsPlaying(false)
+    }, 1000)
+    return () => clearInterval(id)
+  }, [sleepTimerEnd, remoteOn])
+
+  // "Stop after this song" on 999 FM: off once the station moves on to the next one.
+  const fmSong = radioFmActive ? radioFmNowPlaying?.title ?? null : null
+  const fmSongWas = useRef(fmSong)
+  useEffect(() => {
+    const before = fmSongWas.current
+    fmSongWas.current = fmSong
+    const s = useStore.getState()
+    if (!s.sleepAfterSong || !before || !fmSong || before === fmSong) return
+    s.setSleepAfterSong(false)
+    s.setRadioFmActive(false)
+  }, [fmSong])
 
   // Volume — only change if not mid-crossfade or mid-pause-fade (the resume
   // ramp reads volumeRef per-frame, so slider moves still apply through it)
@@ -1774,18 +1835,32 @@ export default function Player(): JSX.Element {
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
     if (!mediaSessionActive) return
-    navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused'
-  }, [isPlaying, mediaSessionActive])
+    navigator.mediaSession.playbackState = isPlaying || radioFmActive ? 'playing' : 'paused'
+  }, [isPlaying, radioFmActive, mediaSessionActive])
 
   // Media Session action handlers — play/pause/skip
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
     if (!mediaSessionActive) return
-    navigator.mediaSession.setActionHandler('play',  () => setIsPlaying(true))
-    navigator.mediaSession.setActionHandler('pause', () => setIsPlaying(false))
+    // The keys work 999 FM while it's on: Pause turns it off, and Play brings
+    // back whichever of the two was paused. (Play used to start the song over it.)
+    let fmPaused = false
+    const stopWatching = useStore.subscribe((s) => { if (s.isPlaying) fmPaused = false })
+    navigator.mediaSession.setActionHandler('play', () => {
+      const { radioFmActive: fm } = useStore.getState()
+      if (fm) return
+      if (fmPaused) { fmPaused = false; toggleRadioFm(); return }
+      setIsPlaying(true)
+    })
+    navigator.mediaSession.setActionHandler('pause', () => {
+      fmPaused = useStore.getState().radioFmActive
+      if (fmPaused) toggleRadioFm()
+      else setIsPlaying(false)
+    })
     navigator.mediaSession.setActionHandler('nexttrack',     () => runPlayerCommand('next'))
     navigator.mediaSession.setActionHandler('previoustrack', () => runPlayerCommand('previous'))
     return () => {
+      stopWatching()
       navigator.mediaSession.setActionHandler('play',          null)
       navigator.mediaSession.setActionHandler('pause',         null)
       navigator.mediaSession.setActionHandler('nexttrack',     null)
@@ -1931,14 +2006,6 @@ export default function Player(): JSX.Element {
 
     if (!audio.paused) creditPlayIfListened(audio.currentTime, dur)
 
-    // Sleep timer
-    if (sleepTimerEnd && Date.now() >= sleepTimerEnd) {
-      audio.pause()
-      setIsPlaying(false)
-      setSleepTimer(null)
-      return
-    }
-
     // A-B loop: keep playback pinned inside the marked region. Checked before
     // (and — via the guard below — instead of) the crossfade logic, so a
     // looped section can never bleed into the next track.
@@ -1957,7 +2024,7 @@ export default function Player(): JSX.Element {
     // still fire right after the user pauses (it was already in flight),
     // so without this guard a crossfade — and the next song's playback —
     // could kick off even though playback was just paused.
-    if (!abLooping && crossfadeEnabled && crossfadeDuration > 0 && !cfActive.current && useStore.getState().isPlaying && dur > 0) {
+    if (!abLooping && crossfadeEnabled && crossfadeDuration > 0 && !cfActive.current && useStore.getState().isPlaying && dur > 0 && !useStore.getState().sleepAfterSong) {
       const remaining = dur - audio.currentTime
 
       if (remaining > 0 && remaining <= crossfadeDuration) {
@@ -2016,7 +2083,6 @@ export default function Player(): JSX.Element {
           })
 
           // Fade OUT active audio
-          const startVol  = audio.volume
           const startTime = performance.now()
           const fadeDur   = remaining * 1000
 
@@ -2024,21 +2090,20 @@ export default function Player(): JSX.Element {
             const a = getActive()
             if (!a) return
             const t = Math.min((performance.now() - startTime) / fadeDur, 1)
-            a.volume = startVol * (1 - t)
+            a.volume = volumeRef.current * (1 - t)
             if (t < 1) cfOutRaf.current = requestAnimationFrame(tickOut)
             else { a.volume = 0; cfOutRaf.current = null }
           }
           cfOutRaf.current = requestAnimationFrame(tickOut)
 
           // Fade IN next audio
-          const targetVol = volumeRef.current
           const tickIn = (): void => {
             const n = getNext()
             if (!n) return
             const t = Math.min((performance.now() - startTime) / fadeDur, 1)
-            n.volume = targetVol * t
+            n.volume = volumeRef.current * t
             if (t < 1) cfInRaf.current = requestAnimationFrame(tickIn)
-            else { n.volume = targetVol; cfInRaf.current = null }
+            else { n.volume = volumeRef.current; cfInRaf.current = null }
           }
           cfInRaf.current = requestAnimationFrame(tickIn)
         }
@@ -2067,6 +2132,8 @@ export default function Player(): JSX.Element {
       if (cfOutRaf.current != null) { cancelAnimationFrame(cfOutRaf.current); cfOutRaf.current = null }
       if (cfInRaf.current  != null) { cancelAnimationFrame(cfInRaf.current);  cfInRaf.current  = null }
       cfActive.current = false
+      // A loop comes round already seconds in, past the check for a restart in creditPlayIfListened.
+      creditedTrackId.current = null
 
       const targetIdx = cfTargetIdx.current
       const targetUrl = cfTargetUrl.current
@@ -2150,7 +2217,16 @@ export default function Player(): JSX.Element {
       notePlayerSeek()
     }
   }
-  const onAudioEnded = (audio: HTMLAudioElement): void => automatically('ended', () => advanceAfterEnd(audio))
+  const onAudioEnded = (audio: HTMLAudioElement): void => {
+    // Asked to stop after this song. Like the timer running out, it counts as the listener's own pause.
+    const s = useStore.getState()
+    if (s.sleepAfterSong && s.isPlaying && !cfActive.current && audio === getActive()) {
+      s.setSleepAfterSong(false)
+      s.setIsPlaying(false)
+      return
+    }
+    automatically('ended', () => advanceAfterEnd(audio))
+  }
   const handleEnded = (e: React.SyntheticEvent<HTMLAudioElement>): void => onAudioEnded(e.currentTarget)
 
   const restartCurrentTrack = (shouldPlay = isPlaying): void => {
@@ -2167,6 +2243,15 @@ export default function Player(): JSX.Element {
     setProgress(0)
     notePlayerSeek()
   }
+
+  // The song that is on was picked again (playTrack counts it in `replays`). A
+  // second click of a double-click lands within a moment of the start: that one
+  // changes nothing. Another device hears of it from the store (deviceSync).
+  const playAgainRef = useRef<() => void>(() => {})
+  playAgainRef.current = () => {
+    if (!remotePlayer() && loadedTrackId.current === useStore.getState().currentTrack?.id && (getActive()?.currentTime ?? 0) > 1.5) restartCurrentTrack(true)
+  }
+  useEffect(() => useStore.subscribe((s, prev) => { if (s.replays !== prev.replays) playAgainRef.current() }), [])
 
   const handlePrev = (): void => {
     const remote = remotePlayer()
@@ -2255,6 +2340,7 @@ export default function Player(): JSX.Element {
     'next':        () => { if (currentTrack && !radioFmActive) handleNext() },
     'previous':    () => { if (currentTrack && !radioFmActive) handlePrev() },
     'toggle-like': () => { if (currentTrack && !radioFmActive) toggleLike(currentTrack.id) },
+    'quick-open':  () => useQuickOpen.getState().show(),
     'toggle-shuffle': () => { if (!radioFmActive) toggleShuffle() },
     'toggle-repeat':  () => { if (!radioFmActive) toggleRepeat() },
     'seek': (arg) => { if (typeof arg === 'number' && currentTrack && !radioFmActive) seekAudio(arg) },
@@ -2264,7 +2350,23 @@ export default function Player(): JSX.Element {
       if (q[arg]) useStore.getState().jumpToTrack(q[arg], arg)
     },
     'remove-queue': (arg) => { if (typeof arg === 'number') useStore.getState().removeFromQueue(arg) },
-    'clear-queue': () => useStore.getState().clearQueue(),
+    'clear-queue': clearQueueWithUndo,
+    // A song's Play, Play next and Add to queue in a pop-out window.
+    'play-track': (arg) => {
+      const a = arg as { track?: Track; context?: Track[]; filter?: QueueFilter | null; source?: 'tracker' | 'playlist' | null; opts?: PlayTrackOpts } | undefined
+      if (a?.track?.id) useStore.getState().playTrack(a.track, a.context, a.filter, a.source, a.opts)
+    },
+    'queue-track': (arg) => {
+      const a = arg as { track?: Track; next?: boolean } | undefined
+      if (!a?.track?.id) return
+      if (a.next) useStore.getState().playNext(a.track)
+      else useStore.getState().addToQueue(a.track)
+    },
+    // "Start a mix" in a pop-out's song menu.
+    'start-mix': (arg) => {
+      const track = arg as Track | undefined
+      if (track?.id) void import('../lib/mixes').then((m) => m.startMix(track))
+    },
     // Song info's "Show in Files" from its pop-out window.
     'open-in-files': (arg) => {
       const at = arg as { folder?: unknown; channel?: unknown } | undefined
@@ -2326,7 +2428,7 @@ export default function Player(): JSX.Element {
     'mute':        () => toggleMute(),
     'shuffle':     () => { if (!radioFmActive) toggleShuffle() },
     'loop':        () => { if (!radioFmActive) toggleRepeat() },
-    'clear-queue': () => useStore.getState().clearQueue(),
+    'clear-queue': clearQueueWithUndo,
     'like':        () => { if (currentTrack && !radioFmActive) toggleLike(currentTrack.id) },
     'toggle-lyrics': () => { const s = useStore.getState(); s.setLyricsOverride(!s.lyricsOverride) },
     'song-info':   () => { if (currentTrack || radioFmActive) openSongInfo() },
@@ -2346,7 +2448,17 @@ export default function Player(): JSX.Element {
     'crossfade':   () => { const s = useStore.getState(); s.setCrossfade(!s.crossfadeEnabled, s.crossfadeDuration) },
     'smooth-playback': () => { const s = useStore.getState(); s.setPauseFade(!s.pauseFadeEnabled) },
     'prefer-og':   () => { const s = useStore.getState(); s.setPreferOgVersion(!s.preferOgVersion) },
-    'sleep-timer': () => { const s = useStore.getState(); s.setSleepTimer(s.sleepTimerEnd ? null : Date.now() + 30 * 60 * 1000) },
+    'sleep-timer': () => {
+      const s = useStore.getState()
+      const off = !!s.sleepTimerEnd || s.sleepAfterSong
+      s.setSleepTimer(off ? null : Date.now() + 30 * 60 * 1000)
+      showAppToast(off ? 'Sleep timer off' : 'Playback stops in 30 minutes', { tone: 'info' })
+    },
+    'stop-after-song': () => {
+      const s = useStore.getState()
+      s.setSleepAfterSong(!s.sleepAfterSong)
+      showAppToast(s.sleepAfterSong ? 'Playback carries on after this song' : 'Playback stops after this song', { tone: 'info' })
+    },
     'seek-0':  () => seekToPercent(0),
     'seek-10': () => seekToPercent(0.1),
     'seek-20': () => seekToPercent(0.2),
@@ -2357,6 +2469,8 @@ export default function Player(): JSX.Element {
     'seek-70': () => seekToPercent(0.7),
     'seek-80': () => seekToPercent(0.8),
     'seek-90': () => seekToPercent(0.9),
+    'nav-back':       pressBack,
+    'nav-forward':    () => useStore.getState().navigateHistory('forward'),
     'view-tracker':   () => setActiveView('api-tracker'),
     'view-playlists': () => setActiveView('playlists'),
     'view-library':   () => setActiveView('library'),
@@ -2368,7 +2482,9 @@ export default function Player(): JSX.Element {
     'open-settings':    () => useStore.getState().setShowSettings(true),
     'open-diagnostics': () => useStore.getState().setShowDiagnostics(true),
     'toggle-queue':     () => { const s = useStore.getState(); s.setShowQueue(!s.showQueue) },
-    'open-terminal':    () => { const s = useStore.getState(); s.setActiveView(s.activeView === 'terminal' ? (s.previousView ?? 'home') : 'terminal') },
+    'open-terminal':    () => { const s = useStore.getState(); if (s.activeView === 'terminal') s.goBack(); else s.setActiveView('terminal') },
+    'quick-open':       () => useQuickOpen.getState().toggle(),
+    'shortcuts':        () => useShortcutsSheet.getState().toggle(),
     'focus-search':     () => {
       // The open view gets first claim (e.g. a playlist's collapsed track search).
       if (!window.dispatchEvent(new Event('app:focus-search', { cancelable: true }))) return
@@ -2415,11 +2531,16 @@ export default function Player(): JSX.Element {
       // never part of typed text, so a focused input shouldn't swallow them.
       const target = e.target as HTMLElement | null
       const tag = target?.tagName
-      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || !!target?.isContentEditable
+      // A slider keeps the focus after a click; only the keys that move it are its own.
+      const slider = tag === 'INPUT' && (target as HTMLInputElement).type === 'range'
+      if (slider && /^(Arrow(Up|Down|Left|Right)|Home|End|PageUp|PageDown)$/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey) return
+      const typing = (tag === 'INPUT' && !slider) || tag === 'TEXTAREA' || !!target?.isContentEditable
       const isFKey = /^F([1-9]|1[0-9]|2[0-4])$/.test(combo.split('+').pop() ?? '')
       // The terminal's own input has focus while it is open, so its hotkey has
-      // to get through typing too or it could never close the terminal.
-      if (typing && !combo.startsWith('Media') && !isFKey && resolveAction(combo, useStore.getState().hotkeyBindings) !== 'open-terminal') return
+      // to get through typing too or it could never close the terminal. Quick
+      // open works from any text box, unless the box has a use for the key itself.
+      const bound = typing ? resolveAction(combo, useStore.getState().hotkeyBindings) : null
+      if (typing && !combo.startsWith('Media') && !isFKey && bound !== 'open-terminal' && (bound !== 'quick-open' || e.defaultPrevented)) return
       // Leave Space/Enter alone when a button/link/select is focused so they
       // still activate it (native keyboard behavior) instead of toggling play.
       const clickable = tag === 'BUTTON' || tag === 'A' || tag === 'SELECT' || target?.getAttribute('role') === 'button'
@@ -2540,13 +2661,9 @@ export default function Player(): JSX.Element {
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
     const val = parseFloat(e.target.value)
     setVolume(val)
-    if (val > 0) setPrevMute(val)
   }
 
-  const toggleMute = (): void => {
-    if (isMuted) setVolume(prevMute || 0.8)
-    else { setPrevMute(volume); setVolume(0) }
-  }
+  const toggleMute = useStore((s) => s.toggleMute)
 
   const isMuted = volume === 0
   const activeDuration = getActive()?.duration
@@ -2618,7 +2735,8 @@ export default function Player(): JSX.Element {
   const swapOrder = radioFmActive ? undefined : queueIndex
 
   // Output device picker
-  const [outputDevices, setOutputDevices] = useState<MediaDeviceInfo[]>([])
+  const audioOutputs = useStore((s) => s.audioOutputs)
+  const outputs = outputChoices(audioOutputs, audioOutput)
   const [showOutputPicker, setShowOutputPicker] = useState(false)
   const outputBtnRef = useRef<HTMLButtonElement>(null)
   const [outputRect, setOutputRect] = useState<{ left: number; top: number; bottom: number } | null>(null)
@@ -2630,7 +2748,8 @@ export default function Player(): JSX.Element {
     const enumerate = async (): Promise<void> => {
       try {
         const devices = await navigator.mediaDevices.enumerateDevices()
-        setOutputDevices(devices.filter((d) => d.kind === 'audiooutput'))
+        const found = namedOutputs(devices)
+        if (JSON.stringify(found) !== JSON.stringify(useStore.getState().audioOutputs)) useStore.setState({ audioOutputs: found })
       } catch { /* ignore */ }
     }
     enumerate()
@@ -2666,9 +2785,12 @@ export default function Player(): JSX.Element {
       if (h === 0 && isExpandingToWrld()) return
       root.style.setProperty('--player-dock', h > 0 ? `${h + PLAYER_DOCK_GAP * 2}px` : '0px')
     }
+    // A small window with the side menu docked leaves the bar this little.
+    const fit = (): void => { el?.toggleAttribute('data-tight', el.offsetWidth < 780) }
     if (!el) { publish(0); return }
     publish(el.offsetHeight)
-    const ro = new ResizeObserver(() => publish(el.offsetHeight))
+    fit()
+    const ro = new ResizeObserver(() => { publish(el.offsetHeight); fit() })
     ro.observe(el)
     return () => { ro.disconnect(); publish(0) }
   }, [barShown])
@@ -2724,7 +2846,7 @@ export default function Player(): JSX.Element {
           <div className="fixed inset-0 z-40" onClick={() => setShowEqPanel(false)} />
           <PopLayer
             onMouseDown={(e) => e.stopPropagation()}
-            className="fixed z-50 flex flex-col bg-surface-highest border border-[var(--border)] rounded-xl shadow-2xl overflow-hidden animate-menu-pop"
+            className="fixed z-50 flex flex-col menu-glass is-panel overflow-hidden animate-menu-pop"
             // Cap below the title bar; the panel keeps its header and tabs
             // and scrolls its body instead of growing under the window controls. Grows out of the
             // corner nearest the EQ button.
@@ -2807,6 +2929,7 @@ export default function Player(): JSX.Element {
         {/* Track row */}
         <div className="flex items-center px-3 py-2 gap-3 h-14">
           <button
+            aria-label="Open WRLD"
             className="w-10 h-10 rounded bg-surface-overlay shrink-0 overflow-hidden"
             onClick={expandToWrld}
           >
@@ -2840,21 +2963,23 @@ export default function Player(): JSX.Element {
             <p className="text-xs text-text-muted truncate">
               {radioFmActive && radioFmNowPlaying
                 ? radioFmNowPlaying.artist
-                : (currentTrack?.artist || '')}
+                : (waitingFor ?? (currentTrack?.artist || ''))}
             </p>
           </TrackSwap>
           <div className="flex items-center gap-0.5 shrink-0">
             {!radioFmActive && (
-              <button onClick={toggleShuffle} className={`p-1.5 transition-colors ${shuffle ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
+              <button title={shuffle ? 'Shuffle on' : 'Shuffle'} aria-pressed={shuffle} onClick={toggleShuffle} className={`p-1.5 transition-colors ${shuffle ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
                 <Shuffle size={15} />
               </button>
             )}
-            <button onClick={handlePrev} disabled={radioFmActive} className="p-2 text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+            <button title="Previous" onClick={handlePrev} disabled={radioFmActive} className="p-2 text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
               <SkipBack size={18} fill="currentColor" />
             </button>
             <button
               onClick={() => setIsPlaying(!isPlaying)}
               disabled={!currentTrack || radioFmActive}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              title={isPlaying ? 'Pause' : 'Play'}
               className="w-9 h-9 rounded-full bg-white flex items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-30"
             >
               <SwapIcon swapKey={isPlaying}>
@@ -2863,11 +2988,11 @@ export default function Player(): JSX.Element {
                   : <Play  size={16} fill="#000" className="text-black ml-0.5" />}
               </SwapIcon>
             </button>
-            <button onClick={handleNext} disabled={radioFmActive} className="p-2 text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+            <button title="Next" onClick={handleNext} disabled={radioFmActive} className="p-2 text-text-secondary hover:text-text-primary transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
               <SkipForward size={18} fill="currentColor" />
             </button>
             {!radioFmActive && (
-              <button onClick={toggleRepeat} className={`p-1.5 transition-colors ${repeat !== 'none' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
+              <button title={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'} aria-pressed={repeat !== 'none'} onClick={toggleRepeat} className={`p-1.5 transition-colors ${repeat !== 'none' ? 'text-accent' : 'text-text-secondary hover:text-text-primary'}`}>
                 {repeat === 'one' ? <Repeat1 size={15} /> : <Repeat size={15} />}
               </button>
             )}
@@ -2883,7 +3008,7 @@ export default function Player(): JSX.Element {
           them to it. Expanding (the chevron) grows the bar into WRLD, see
           expandToWrld; the cover opens the Now Playing panel (999 FM has none,
           so there it still opens WRLD). */}
-      <div ref={dockRef} className={`app-player player-dock hidden md:grid grid-cols-[minmax(13rem,1fr)_minmax(14rem,1.4fr)_minmax(max-content,1fr)] glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
+      <div ref={dockRef} className={`app-player player-dock hidden md:grid grid-cols-[minmax(13rem,1fr)_minmax(14rem,1.4fr)_minmax(max-content,1fr)] data-[tight]:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_max-content] data-[tight]:gap-2.5 data-[tight]:px-3 glass-backdrop glass-specular glass-lift absolute z-30 left-2 right-2 bottom-2 mx-auto max-w-[1080px] items-center h-[88px] rounded-[22px] px-4 gap-4`} data-wrld-expand="bar" onContextMenu={(e) => { e.preventDefault(); if (currentTrack) { setCtxMenuPos({ x: e.clientX, y: e.clientY }); setShowContextMenu(true) } }}>
         {/* Track info */}
         <div className="bar-song flex items-center gap-3 min-w-0">
           <button
@@ -2986,7 +3111,7 @@ export default function Player(): JSX.Element {
 
             {/* Artist + radio badge */}
             <div className="flex items-center gap-1.5">
-              <p className="text-text-muted text-xs truncate">{radioFmActive && radioFmNowPlaying ? radioFmNowPlaying.artist : (currentTrack?.artist || '')}</p>
+              <p className="text-text-muted text-xs truncate">{radioFmActive && radioFmNowPlaying ? radioFmNowPlaying.artist : (waitingFor ?? (currentTrack?.artist || ''))}</p>
               {(radioMode || radioFmActive) && (
                 <span className={`flex items-center gap-0.5 text-[9px] font-semibold uppercase tracking-widest shrink-0 ${radioFmActive ? 'text-red-400' : 'text-accent'}`}>
                   <Radio size={9} /> {radioFmActive ? '999 FM' : 'Random'}
@@ -3018,6 +3143,8 @@ export default function Player(): JSX.Element {
             <button
               onClick={() => setIsPlaying(!isPlaying)}
               disabled={!currentTrack || radioFmActive}
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              title={isPlaying ? 'Pause' : 'Play'}
               className="w-9 h-9 rounded-full bg-white flex items-center justify-center hover:scale-105 active:scale-95 transition-transform disabled:opacity-30"
             >
               <SwapIcon swapKey={isPlaying}>
@@ -3126,24 +3253,24 @@ export default function Player(): JSX.Element {
 
           {/* Volume: mute + slider. Right-clicking mute picks the output
               device (only offered when there's more than one). */}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1" data-volume-wheel>
             <button
               ref={outputBtnRef}
               onClick={() => { setShowOutputPicker(false); toggleMute() }}
-              onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+              onContextMenu={outputs.length > 2 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
               className="bar-tool"
-              title={outputDevices.length > 1 ? `${isMuted ? 'Unmute' : 'Mute'} · right-click for audio output` : isMuted ? 'Unmute' : 'Mute'}
+              title={outputs.length > 2 ? `${isMuted ? 'Unmute' : 'Mute'} · right-click for audio output` : isMuted ? 'Unmute' : 'Mute'}
             >
               {isMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
 
-            <div className="relative w-20 progress-track flex items-center group/vol">
+            <div className="bar-volume relative w-20 progress-track flex items-center group/vol">
               <span
                 className="absolute -top-8 left-1/2 -translate-x-1/2 px-2.5 py-1 rounded-lg bg-surface-highest border border-[var(--border)] text-text-primary text-sm font-semibold tabular-nums opacity-0 group-hover/vol:opacity-100 transition-opacity pointer-events-none"
               >
                 {Math.round(volume * 100)}%
               </span>
-              <input type="range" min={0} max={1} step={0.01} value={volume}
+              <input type="range" min={0} max={1} step={0.01} value={volume} aria-label="Volume"
                 onChange={handleVolumeChange} className="w-full block"
                 style={{ '--val': `${volume * 100}%` } as React.CSSProperties} />
             </div>
@@ -3166,16 +3293,15 @@ export default function Player(): JSX.Element {
             y={outputRect.bottom + 2}
             anchor={outputRect}
             ignoreRef={outputBtnRef}
-            title="Audio Output"
+            title="Audio output"
             onClose={() => setShowOutputPicker(false)}
             className="min-w-[220px]"
             checkColumn="auto"
             items={[
-              { label: 'System default', checked: audioOutput === '', onSelect: () => setAudioOutput('') },
-              ...outputDevices.map((d) => ({
-                label: d.label || `Output ${d.deviceId.slice(0, 8)}`,
-                checked: audioOutput === d.deviceId,
-                onSelect: () => setAudioOutput(d.deviceId),
+              ...outputs.map((o) => ({
+                label: o.label,
+                checked: outputInUse(audioOutput) === o.value,
+                onSelect: () => setAudioOutput(o.value),
               })),
             ]}
           />

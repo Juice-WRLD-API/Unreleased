@@ -16,6 +16,7 @@ import { invalidateCompactGroupsCache } from '../lib/compactGroups'
 import { cleanDate, errorMessage } from '../lib/format'
 import { diff, isGeniusUrl, extractGeniusLyrics } from '../lib/editorPageShared'
 import { loadEraFullNames, listEras } from '../lib/eras'
+import { askFirst } from '../lib/askFirst'
 
 export type SubmitState = 'idle' | 'submitting' | 'submitted' | 'error'
 export type LyricsTab = 'lyrics' | 'synced'
@@ -545,8 +546,8 @@ export function useEditorPageState(initialSongId: number | null = null) {
 
   // Close, Back and Pop out all drop the form, so ask first while it holds
   // edits that haven't been sent.
-  const confirmDiscard = (): boolean =>
-    changedCount === 0 || alreadySubmitted || confirm('Discard your unsent changes to this song?')
+  const confirmDiscard = async (): Promise<boolean> =>
+    changedCount === 0 || alreadySubmitted || askFirst({ title: 'Discard your changes to this song?', text: 'They haven’t been sent.', action: 'Discard', cancel: 'Keep editing', danger: true })
 
   const cancelEditProposal = (): void => {
     setEditingPropId(null)

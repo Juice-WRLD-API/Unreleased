@@ -138,7 +138,7 @@ export const PARTY_COMMANDS: TermCommand[] = [
           return
         case 'end':
           needHost()
-          if (!confirmAction(ctx, 'End the party for everyone?', bool.has('y'))) return
+          if (!(await confirmAction(ctx, 'End the party for everyone?', bool.has('y')))) return
           endParty()
           return
         case 'say': {

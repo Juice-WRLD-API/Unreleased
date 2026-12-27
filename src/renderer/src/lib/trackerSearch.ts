@@ -269,6 +269,16 @@ export function textMatches(haystack: string, needle: string): boolean {
   return normalize(haystack).includes(normalize(needle))
 }
 
+/** The songs the server's own search would find (`searchall`: every word in the
+ *  name, artists, producers or titles), for when it isn't answering. */
+export function searchSongs(songs: JWApiSong[], freeText: string): JWApiSong[] {
+  const words = normalize(freeText).split(/\s+/).filter(Boolean)
+  return songs.filter((s) => {
+    const text = normalize([s.name, s.credited_artists, s.producers, ...(s.track_titles ?? [])].join('\n'))
+    return words.every((word) => text.includes(word))
+  })
+}
+
 /** Optional /songs/ fields the given filters read - see useTrackerOmit. */
 export function filterApiFields(filters: FieldFilter[]): string[] {
   return filters.flatMap(({ field }) => FIELD_LOOKUP.get(field)?.api ?? [])

@@ -44,7 +44,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
     if (r) return (
       <div className="flex flex-col h-full overflow-hidden">
         <div className="shrink-0 flex items-center gap-1.5 pb-2">
-          <button onClick={() => setSelected(null)}
+          <button aria-label="Back" onClick={() => setSelected(null)}
             className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors">
             <ChevronLeft size={16} />
           </button>

@@ -228,7 +228,7 @@ export const SONG_COMMENT_COMMANDS: TermCommand[] = [
       }
       if (sub === 'delete') {
         const yes = /(^|\s)-y(?=\s|$)/i.test(rest)
-        if (!confirmAction(ctx, `Delete comment #${id}?`, yes)) return
+        if (!(await confirmAction(ctx, `Delete comment #${id}?`, yes))) return
         await deleteSongComment(id)
         ctx.print(`deleted #${id}`, 'ok')
         return

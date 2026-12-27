@@ -9,6 +9,7 @@ import type { BetaCode, BetaVersion } from '../lib/betaAdminApi'
 import { errorMessage } from '../lib/format'
 import { shortDate } from './adminShared'
 import { ADMIN_AREA, ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, PageSection, Pane, QueueError, QueuePage, RefreshButton } from './adminQueue'
+import { askFirst } from '../lib/askFirst'
 
 // Admin tab for beta gating (/beta/admin/): publish installer builds that
 // code holders see in the installer's version picker, and hand out / revoke
@@ -113,7 +114,7 @@ function BuildsSection({ versions, setVersions, loading }: {
   }
 
   const remove = async (v: BetaVersion): Promise<void> => {
-    if (!confirm(`Delete beta ${v.version}? Code holders can no longer download it.`)) return
+    if (!(await askFirst({ title: `Delete beta ${v.version}?`, text: 'Code holders can no longer download it.', action: 'Delete', danger: true }))) return
     setRowBusy(v.id)
     try {
       await betaAdminApi.deleteBetaVersion(v.id)
@@ -223,7 +224,7 @@ function CodesSection({ codes, setCodes, loading }: {
   }
 
   const remove = async (c: BetaCode): Promise<void> => {
-    if (!confirm(`Delete code ${c.code}? Anyone using it loses beta access. Turning it off does the same but keeps the record.`)) return
+    if (!(await askFirst({ title: `Delete code ${c.code}?`, text: 'Anyone using it loses beta access. Turning it off does the same but keeps the record.', action: 'Delete', danger: true }))) return
     setRowBusy(c.id)
     try {
       await betaAdminApi.deleteBetaCode(c.id)

@@ -1,5 +1,8 @@
 import { useContentMotion } from '../hooks/useContentMotion'
 import { useState, useEffect, useLayoutEffect, useRef, useMemo, createContext, useContext } from 'react'
+import ThemedSelect from './ThemedSelect'
+import SelectionBar, { SELECT_BTN, SELECT_BTN_MAIN, SELECT_LINK, SelectionBarRoom } from './SelectionBar'
+import { GLASS_SEARCH, GLASS_SEARCH_WRAP } from './glassControls'
 import {
   Music, Play, Pause, Shuffle, Search, MoreHorizontal,
   ChevronLeft, ChevronRight, User, Disc3, Library,
@@ -9,6 +12,8 @@ import {
 import { useStore, useStorePick } from '../store/useStore'
 import { LibraryTrack } from '../types'
 import { libraryTrackToTrack as toQueueTrack } from '../lib/fileTypes'
+import { albumsWith, artistOf, byTrackNumber, localAlbums, UNKNOWN_ARTIST, type LocalAlbum } from '../lib/localAlbums'
+import { startTrackDrag, useDragSelection } from '../lib/trackDrag'
 import { loadAllSongs, normalizeSongTitle } from '../lib/juicewrldApi'
 import { IS_ELECTRON, ELECTRON_TITLEBAR_CLEARANCE_X } from '../lib/platform'
 import * as userApi from '../lib/userApi'
@@ -18,6 +23,10 @@ import { formatDuration, formatTotalDuration } from '../lib/format'
 import { AnchoredContextMenu } from './ContextMenu'
 import { addTracksInBackground } from '../lib/optimisticPlaylist'
 import { Tile } from './Tile'
+import { useKept } from '../hooks/useKept'
+import { usePageBack } from '../hooks/usePageBack'
+import type { Place } from '../lib/navHistory'
+import { putScrollBack, rememberScroll } from '../lib/pageScroll'
 import './LibraryTab.css'
 
 // Windowing geometry — kept in sync with the row/card markup below.
@@ -29,7 +38,6 @@ const CARD_H = 128          // horizontal album/artist card, px
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
-const byTrackNo = (a: LibraryTrack, b: LibraryTrack) => (a.trackNumber ?? 999) - (b.trackNumber ?? 999)
 
 // ─── multi-select ─────────────────────────────────────────────────────────────
 // Song rows appear three levels down in some views (song list, album detail,
@@ -58,15 +66,7 @@ function useVisibleTracks(tracks: LibraryTrack[]): void {
 
 // ─── album / artist models ───────────────────────────────────────────────────
 
-interface Album {
-  key: string
-  name: string
-  artist: string
-  year: number | null
-  addedAt: number
-  tracks: LibraryTrack[]
-  coverTrack: LibraryTrack
-}
+type Album = LocalAlbum
 
 interface Artist {
   name: string
@@ -92,18 +92,21 @@ interface Artist {
 // readAlbumArt parse before the first result landed in the store.
 const inflightArt = new Set<string>()
 
-function useTrackArt(track: LibraryTrack): string | null | undefined {
+/** Reads a file's cover into the store, once. */
+export function loadTrackArt(track: LibraryTrack): void {
   const el = (window as any).electron
-  const { applyLibraryArt } = useStorePick('applyLibraryArt')
+  const { applyLibraryArt, libraryArt } = useStore.getState()
+  if (!el || libraryArt[track.id] !== undefined || inflightArt.has(track.id)) return
+  inflightArt.add(track.id)
+  el.readAlbumArt(track.filePath)
+    .then((a: string | null) => applyLibraryArt(track.id, a ?? null))
+    .catch(() => applyLibraryArt(track.id, null)) // end the shimmer rather than spin forever
+    .finally(() => inflightArt.delete(track.id))
+}
+
+function useTrackArt(track: LibraryTrack): string | null | undefined {
   const art = useStore((s) => s.libraryArt[track.id])
-  useEffect(() => {
-    if (!el || art !== undefined || inflightArt.has(track.id)) return
-    inflightArt.add(track.id)
-    el.readAlbumArt(track.filePath)
-      .then((a: string | null) => applyLibraryArt(track.id, a ?? null))
-      .catch(() => applyLibraryArt(track.id, null)) // end the shimmer rather than spin forever
-      .finally(() => inflightArt.delete(track.id))
-  }, [track.id, art])
+  useEffect(() => { if (art === undefined) loadTrackArt(track) }, [track.id, art])
   return art
 }
 
@@ -116,7 +119,7 @@ export function AlbumArtThumb({ track, size = 48 }: { track: LibraryTrack; size?
   const rem = `${size / 16}rem`
   if (art) return <img src={art} alt="" className="object-cover" style={{ width: rem, height: rem }} />
   return (
-    <div className="flex items-center justify-center bg-surface-overlay text-text-muted" style={{ width: rem, height: rem }}>
+    <div className="flex items-center justify-center bg-[var(--fill)] text-text-muted" style={{ width: rem, height: rem }}>
       <Music size={`${(size * 0.4) / 16}rem`} />
     </div>
   )
@@ -155,11 +158,11 @@ function SongRow({ track, index, queue, onContext, showAlbum = true }: {
     <div>
       <div
         className={`group flex items-center gap-3 pl-3 pr-2 h-16 border-b border-[var(--border)] transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
-          isSelected ? 'bg-accent/10' : isCurrent ? 'bg-accent/5' : 'hover:bg-surface-raised'
+          isSelected ? 'bg-accent/10' : isCurrent ? 'bg-accent/5' : 'hover:bg-[var(--fill)]'
         }`}
         role="group"
         tabIndex={0}
-        aria-label={`${track.title}, ${track.artist || 'Unknown Artist'}${selectMode ? isSelected ? ', selected' : ', not selected' : ''}`}
+        aria-label={`${track.title}, ${track.artist || UNKNOWN_ARTIST}${selectMode ? isSelected ? ', selected' : ', not selected' : ''}`}
         onClick={handleClick}
         onDoubleClick={() => { if (!selectMode) play() }}
         onKeyDown={e => {
@@ -169,6 +172,8 @@ function SongRow({ track, index, queue, onContext, showAlbum = true }: {
           else play()
         }}
         onContextMenu={e => { e.preventDefault(); onContext(track, queue, e.clientX, e.clientY) }}
+        draggable data-track-drag
+        onDragStart={e => startTrackDrag(e, toQueueTrack(track))}
       >
         <div className="relative w-5 shrink-0 flex items-center justify-center">
           {selectMode
@@ -186,12 +191,12 @@ function SongRow({ track, index, queue, onContext, showAlbum = true }: {
               </button>
             </>}
         </div>
-        <div className="w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-surface-overlay">
+        <div className="w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-[var(--fill)]">
           <AlbumArtThumb track={track} size={44} />
         </div>
         <div className="flex-1 min-w-0">
           <p className={`text-sm truncate ${isCurrent ? 'text-accent font-medium' : 'text-text-primary'}`} title={track.title}>{track.title}</p>
-          <p className="text-text-muted text-xs truncate">{track.artist || 'Unknown Artist'}</p>
+          <p className="text-text-muted text-xs truncate">{track.artist || UNKNOWN_ARTIST}</p>
         </div>
         {showAlbum && <span className="text-text-muted text-xs truncate w-[180px] shrink-0 hidden lg:block">{track.album}</span>}
         <span className="text-text-muted text-xs shrink-0 tabular-nums w-10 text-right">{formatDuration(track.duration, '--:--')}</span>
@@ -199,7 +204,7 @@ function SongRow({ track, index, queue, onContext, showAlbum = true }: {
           onClick={e => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); onContext(track, queue, r.right, r.bottom) }}
           onDoubleClick={e => e.stopPropagation()}
           aria-label={`More options for ${track.title}`}
-          className="w-7 h-7 shrink-0 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-opacity focus-visible:ring-2 focus-visible:ring-accent"
+          className="w-7 h-7 shrink-0 flex items-center justify-center rounded opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-text-muted hover:text-text-primary hover:bg-[var(--fill-strong)] transition-opacity focus-visible:ring-2 focus-visible:ring-accent"
         >
           <MoreHorizontal size={15} />
         </button>
@@ -241,7 +246,7 @@ function ArtistCard({ artist, onOpen }: { artist: Artist; onOpen: () => void }):
   const art = useTrackArt(artist.coverTrack)
   return (
     <button onClick={onOpen} className="library-artist">
-        <div className="w-20 h-20 shrink-0 rounded-full overflow-hidden bg-surface-overlay">
+        <div className="w-20 h-20 shrink-0 rounded-full overflow-hidden bg-[var(--fill)]">
           {art === undefined
             ? <div className="w-full h-full art-shimmer" />
             : art
@@ -250,7 +255,7 @@ function ArtistCard({ artist, onOpen }: { artist: Artist; onOpen: () => void }):
         </div>
       <div className="min-w-0 flex-1">
         <p className="text-text-primary text-base font-semibold truncate">{artist.name}</p>
-        <p className="text-text-secondary text-xs mt-2">{artist.albums} {artist.albums === 1 ? 'album' : 'albums'}</p>
+        {artist.albums > 0 && <p className="text-text-secondary text-xs mt-2">{artist.albums} {artist.albums === 1 ? 'album' : 'albums'}</p>}
         <p className="text-text-muted text-xs mt-1">{artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'}</p>
       </div>
       <ChevronRight size={16} className="shrink-0 text-text-muted" />
@@ -333,6 +338,7 @@ function SongList({ tracks, header, onContext, showAlbum = true }: {
 }): JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const selecting = !!useContext(SelectionCtx)?.selectMode
   // Windowed row height must be concrete px, so scale it with the app text-size
   // setting — the row's rem-based cover/text grow with it, and a fixed 56 would
   // otherwise clip them (and shrink the cover) at larger scales.
@@ -357,6 +363,7 @@ function SongList({ tracks, header, onContext, showAlbum = true }: {
           })}
         </div>
       )}
+      {selecting && <SelectionBarRoom />}
     </div>
   )
 }
@@ -382,8 +389,8 @@ function DetailHeader({ art, eyebrow, title, subtitle, meta, round, onBack, onPl
           <ChevronLeft size={15} /> Back to collection
         </button>
       )}
-      <div className="flex flex-wrap items-center gap-5 p-5 mb-5 rounded-2xl bg-surface-raised border border-[var(--border)]">
-        <div className={`w-24 h-24 overflow-hidden shrink-0 bg-surface-overlay flex items-center justify-center ${round ? 'rounded-full' : 'rounded-xl'}`}>
+      <div className="flex flex-wrap items-center gap-5 p-5 mb-5 rounded-2xl bg-[var(--fill)]">
+        <div className={`w-24 h-24 overflow-hidden shrink-0 bg-[var(--fill)] flex items-center justify-center ${round ? 'rounded-full' : 'rounded-xl'}`}>
           {art === undefined ? <div className="w-full h-full art-shimmer" />
             : art ? <img src={art} alt={title} className="w-full h-full object-cover" />
             : fallbackIcon}
@@ -398,7 +405,7 @@ function DetailHeader({ art, eyebrow, title, subtitle, meta, round, onBack, onPl
           <button onClick={onPlay} aria-label={`Play ${title}`} className="flex items-center justify-center w-12 h-12 bg-accent text-black rounded-full hover:bg-accent-hover">
             <Play size={21} fill="currentColor" className="ml-0.5" />
           </button>
-          {onShuffle && <button onClick={onShuffle} aria-label={`Shuffle ${title}`} className="flex items-center justify-center w-10 h-10 text-text-secondary rounded-full hover:text-text-primary hover:bg-surface-overlay"><Shuffle size={18} /></button>}
+          {onShuffle && <button onClick={onShuffle} aria-label={`Shuffle ${title}`} className="flex items-center justify-center w-10 h-10 text-text-secondary rounded-full hover:text-text-primary hover:bg-[var(--fill-strong)]"><Shuffle size={18} /></button>}
         </div>
       </div>
     </>
@@ -412,14 +419,14 @@ function AlbumDetail({ album, onBack, onContext }: {
 }): JSX.Element {
   const { playCollection, shufflePlay } = useStorePick('playCollection', 'shufflePlay')
   const art = useTrackArt(album.coverTrack)
-  const tracks = useMemo(() => [...album.tracks].sort(byTrackNo), [album])
+  const tracks = useMemo(() => [...album.tracks].sort(byTrackNumber), [album])
   const total = tracks.reduce((s, t) => s + t.duration, 0)
   const play = (list: LibraryTrack[]) => { const q = list.map(toQueueTrack); if (q.length) playCollection(q) }
   const shuffle = (list: LibraryTrack[]) => { void shufflePlay(list.map(toQueueTrack)) }
   return (
     <SongList tracks={tracks} onContext={onContext} showAlbum={false} header={
       <DetailHeader
-        art={art} eyebrow="Album" title={album.name}
+        art={art} eyebrow={!album.loose ? 'Album' : tracks.length === 1 ? 'Song' : 'Not on an album'} title={album.name}
         subtitle={`${album.artist}${album.year ? ` · ${album.year}` : ''}`}
         meta={`${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'} · ${formatTotalDuration(total)}`}
         onBack={onBack} onPlay={() => play(tracks)} onShuffle={() => shuffle(tracks)}
@@ -448,7 +455,7 @@ function ArtistDetail({ artist, albums, onBack, onOpenAlbum, onContext }: {
     <SongList tracks={allTracks} onContext={onContext} header={<>
       <DetailHeader
         art={art} round eyebrow="Artist" title={artist.name}
-        subtitle={`${albums.length} ${albums.length === 1 ? 'album' : 'albums'}`}
+        subtitle={artist.albums > 0 ? `${artist.albums} ${artist.albums === 1 ? 'album' : 'albums'}` : ''}
         meta={`${artist.tracks.length} ${artist.tracks.length === 1 ? 'song' : 'songs'} · ${formatTotalDuration(total)}`}
         onBack={onBack} onPlay={() => play(allTracks)} onShuffle={() => shuffle(allTracks)}
         fallbackIcon={<User size={48} className="text-text-muted" />}
@@ -457,7 +464,7 @@ function ArtistDetail({ artist, albums, onBack, onOpenAlbum, onContext }: {
         <div className="py-4">
           <h3 className="text-text-primary text-sm font-semibold mb-4">Albums</h3>
           <div className="library-album-grid">
-            {albums.map(a => <AlbumCard key={a.key} album={a} onOpen={() => onOpenAlbum(a)} onPlay={() => play([...a.tracks].sort(byTrackNo))} />)}
+            {albums.map(a => <AlbumCard key={a.key} album={a} onOpen={() => onOpenAlbum(a)} onPlay={() => play([...a.tracks].sort(byTrackNumber))} />)}
           </div>
         </div>
       )}
@@ -485,12 +492,12 @@ function EmptyState({ onOpenSettings, onImportUrl, onScan, hasFolders }: {
         <div className="library-album-grid mt-8">
           <button onClick={hasFolders ? onScan : onOpenSettings} className="flex items-start gap-4 p-5 text-left rounded-2xl border border-[var(--border)] bg-[var(--fill)] hover:bg-[var(--fill-strong)]">
             <FolderOpen size={22} className="text-accent shrink-0 mt-1" />
-            <span><span className="block text-sm font-semibold text-text-primary">{hasFolders ? 'Scan music folders' : 'Choose music folders'}</span><span className="block text-xs text-text-muted leading-relaxed mt-2">{hasFolders ? 'Find audio in the folders you have already added.' : 'Use the audio files already on your computer.'}</span></span>
+            <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-text-primary">{hasFolders ? 'Scan music folders' : 'Choose music folders'}</span><span className="block text-xs text-text-muted leading-relaxed mt-2">{hasFolders ? 'Find audio in the folders you have already added.' : 'Use the audio files already on your computer.'}</span></span>
             <ChevronRight size={16} className="text-text-muted shrink-0 mt-1" />
           </button>
           <button onClick={onImportUrl} className="flex items-start gap-4 p-5 text-left rounded-2xl border border-[var(--border)] bg-[var(--fill)] hover:bg-[var(--fill-strong)]">
             <Link2 size={22} className="text-accent shrink-0 mt-1" />
-            <span><span className="block text-sm font-semibold text-text-primary">Import from a link</span><span className="block text-xs text-text-muted leading-relaxed mt-2">Download audio into your local collection.</span></span>
+            <span className="flex-1 min-w-0"><span className="block text-sm font-semibold text-text-primary">Import from a link</span><span className="block text-xs text-text-muted leading-relaxed mt-2">Download audio into your local collection.</span></span>
             <ChevronRight size={16} className="text-text-muted shrink-0 mt-1" />
           </button>
         </div>
@@ -568,7 +575,7 @@ function LibraryOverview({ tracks, albums, artists, onNav, onOpenAlbum, onOpenAr
           </Tile>
           <Tile title="Artists" icon={<User size={15} />} action={{ label: 'All', onClick: () => onNav({ kind: 'lib', key: 'artists' }) }} span="shrink-0">
             <div className="space-y-1 -mx-1">
-              {featuredArtists.map(artist => <button key={artist.name} onClick={() => onOpenArtist(artist.name)} className="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-surface-raised">
+              {featuredArtists.map(artist => <button key={artist.name} onClick={() => onOpenArtist(artist.name)} className="w-full flex items-center gap-3 p-2 rounded-xl text-left hover:bg-[var(--fill)]">
                 <span className="w-10 h-10 shrink-0 rounded-full overflow-hidden"><AlbumArtThumb track={artist.coverTrack} size={40} /></span>
                 <span className="min-w-0 flex-1"><span className="block text-sm font-medium text-text-primary truncate">{artist.name}</span><span className="block text-xs text-text-muted mt-0.5">{artist.tracks.length} {artist.tracks.length === 1 ? 'song' : 'songs'}</span></span>
                 <ChevronRight size={13} className="text-text-muted shrink-0" />
@@ -583,7 +590,7 @@ function LibraryOverview({ tracks, albums, artists, onNav, onOpenAlbum, onOpenAr
               </div>)}
               {libraryFolders.length > 3 && <button onClick={onSettings} className="text-xs text-text-secondary hover:text-text-primary">{libraryFolders.length - 3} more folders</button>}
             </div> : <p className="text-xs text-text-muted leading-relaxed mb-4">Add your music folders to keep this collection up to date.</p>}
-            <button onClick={() => scanLibrary()} disabled={libraryScanning || libraryFolders.length === 0} className="flex items-center justify-center gap-2 py-2 rounded-lg bg-surface-raised text-xs font-medium text-text-secondary hover:text-text-primary disabled:opacity-40">
+            <button onClick={() => scanLibrary()} disabled={libraryScanning || libraryFolders.length === 0} className="flex items-center justify-center gap-2 py-2 rounded-lg bg-[var(--fill)] text-xs font-medium text-text-secondary hover:text-text-primary disabled:opacity-40">
               <RefreshCw size={13} className={libraryScanning ? 'animate-spin' : undefined} />{libraryScanning ? 'Scanning…' : 'Scan for music'}
             </button>
             {!!libraryLastScanned && <p className="text-[11px] text-text-muted mt-2.5" title={new Date(libraryLastScanned).toLocaleString()}>Last scan {new Date(libraryLastScanned).toLocaleDateString()}</p>}
@@ -627,10 +634,10 @@ function ApiCompareDropdown({ value, onChange, disabled, failed, onRetry }: {
     return (
       <button
         onClick={onRetry}
-        title="Couldn't load the API song list — click to retry"
-        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-surface-overlay text-text-muted hover:text-text-primary transition-colors focus-visible:ring-2 focus-visible:ring-accent"
+        title="Couldn't load the API song list. Click to retry"
+        className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-[var(--fill)] text-text-muted hover:text-text-primary transition-colors focus-visible:ring-2 focus-visible:ring-accent"
       >
-        Compare failed — retry
+        Compare failed, retry
       </button>
     )
   }
@@ -644,20 +651,20 @@ function ApiCompareDropdown({ value, onChange, disabled, failed, onRetry }: {
         aria-haspopup="true"
         title="Compare your local titles against the API's song list"
         className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-accent ${
-          open || value !== 'all' ? 'bg-accent/15 text-accent' : 'bg-surface-overlay text-text-muted hover:text-text-primary'
+          open || value !== 'all' ? 'bg-accent/15 text-accent' : 'bg-[var(--fill)] text-text-muted hover:text-text-primary'
         }`}
       >
         {currentLabel}
         <ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-40 bg-surface border border-[var(--border)] rounded-xl shadow-2xl z-50 p-1.5">
+        <div className="absolute right-0 top-full mt-2 w-40 menu-glass z-50">
           {options.map(o => (
             <button
               key={o.value}
               onClick={() => { onChange(o.value); setOpen(false) }}
               className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-sm transition-colors text-left focus-visible:ring-2 focus-visible:ring-accent ${
-                value === o.value ? 'bg-accent/12 text-accent font-medium' : 'text-text-secondary hover:text-text-primary hover:bg-surface-raised'
+                value === o.value ? 'bg-accent/12 text-accent font-medium' : 'text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]'
               }`}
             >
               {value === o.value
@@ -677,15 +684,15 @@ function ApiCompareDropdown({ value, onChange, disabled, failed, onRetry }: {
 export default function LibraryTab(): JSX.Element {
   const { libraryTracks, libraryScanning, libraryLastScanned, scanLibrary, libraryFolders, loadLibrary, openSettings, playTrack, playCollection, shufflePlay, playNext, addToQueue, account, openLocalEditor, likedTrackIds, toggleLike, openUrlImport, openBulkTrackEditor, localPlaylists, addToLocalPlaylist, createLocalPlaylist, playlists } = useStorePick('libraryTracks', 'libraryScanning', 'libraryLastScanned', 'scanLibrary', 'libraryFolders', 'loadLibrary', 'openSettings', 'playTrack', 'playCollection', 'shufflePlay', 'playNext', 'addToQueue', 'account', 'openLocalEditor', 'likedTrackIds', 'toggleLike', 'openUrlImport', 'openBulkTrackEditor', 'localPlaylists', 'addToLocalPlaylist', 'createLocalPlaylist', 'playlists')
 
-  const [nav, setNav] = useState<Nav>({ kind: 'lib', key: 'overview' })
-  const [drill, setDrill] = useState<{ kind: 'album'; album: Album } | { kind: 'artist'; name: string } | null>(null)
-  const [searchQ, setSearchQ] = useState('')
+  const [nav, setNav] = useKept<Nav>('library.nav', { kind: 'lib', key: 'overview' })
+  const [drill, setDrill] = useKept<{ kind: 'album'; album: Album } | { kind: 'artist'; name: string } | null>('library.drill', null)
+  const [searchQ, setSearchQ] = useKept('library.searchQ', '')
   // Shared song context menu (same one the Tracker/Playlists/Player use). The
   // queue captured at open-time drives its Play/Play-next/Add-to-queue actions.
   const [ctx, setCtx] = useState<{ track: LibraryTrack; queue: LibraryTrack[]; x: number; y: number } | null>(null)
-  const [sortField, setSortField] = useState<'title' | 'album' | 'duration'>('title')
-  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
-  const [apiFilter, setApiFilter] = useState<'all' | 'matched' | 'unmatched'>('all')
+  const [sortField, setSortField] = useKept<'title' | 'album' | 'duration'>('library.sortField', 'title')
+  const [sortDir, setSortDir] = useKept<'asc' | 'desc'>('library.sortDir', 'asc')
+  const [apiFilter, setApiFilter] = useKept<'all' | 'matched' | 'unmatched'>('library.apiFilter', 'all')
   const [apiSongNames, setApiSongNames] = useState<Set<string> | null>(null)
   const [apiSongNamesFailed, setApiSongNamesFailed] = useState(false)
   const [apiLoadAttempt, setApiLoadAttempt] = useState(0)
@@ -768,6 +775,7 @@ export default function LibraryTab(): JSX.Element {
   }, [selectMode])
 
   const selectedTracks = useMemo(() => [...selected.values()], [selected])
+  useDragSelection(() => selectedTracks.map(toQueueTrack))
 
   // ── Bulk "Add to playlist" ──
   // Either kind of playlist: a synced one holds them as local-file entries
@@ -821,28 +829,17 @@ export default function LibraryTab(): JSX.Element {
   useEffect(() => { loadLibrary() }, [])
 
   // ── derived collections ──
-  const albums = useMemo<Album[]>(() => {
-    const map = new Map<string, Album>()
-    for (const t of libraryTracks) {
-      const key = `${t.album || 'Unknown Album'}__${t.albumArtist || t.artist || 'Unknown Artist'}`
-      let a = map.get(key)
-      if (!a) { a = { key, name: t.album || 'Unknown Album', artist: t.albumArtist || t.artist || 'Unknown Artist', year: t.year, addedAt: 0, tracks: [], coverTrack: t }; map.set(key, a) }
-      a.tracks.push(t)
-      a.addedAt = Math.max(a.addedAt, t.addedAt || 0)
-      if (t.trackNumber === 1 || (!a.coverTrack.hasAlbumArt && t.hasAlbumArt)) a.coverTrack = t
-    }
-    return [...map.values()]
-  }, [libraryTracks])
+  const albums = useMemo(() => localAlbums(libraryTracks), [libraryTracks])
 
   const artists = useMemo<Artist[]>(() => {
     const map = new Map<string, Artist>()
     const albumSets = new Map<string, Set<string>>()
     for (const t of libraryTracks) {
-      const name = t.albumArtist || t.artist || 'Unknown Artist'
+      const name = artistOf(t)
       let a = map.get(name)
       if (!a) { a = { name, tracks: [], albums: 0, coverTrack: t }; map.set(name, a); albumSets.set(name, new Set()) }
       a.tracks.push(t)
-      albumSets.get(name)!.add(t.album || 'Unknown Album')
+      if (t.album) albumSets.get(name)!.add(t.album)
       if (!a.coverTrack.hasAlbumArt && t.hasAlbumArt) a.coverTrack = t
     }
     for (const [name, a] of map) a.albums = albumSets.get(name)!.size
@@ -882,14 +879,14 @@ export default function LibraryTab(): JSX.Element {
 
   const drillArtist = drill?.kind === 'artist' ? artists.find(a => a.name === drill.name) : undefined
   const drillAlbum = drill?.kind === 'album' ? albums.find(a => a.key === drill.album.key) : undefined
-  const drillArtistAlbums = drillArtist ? albums.filter(a => a.artist === drillArtist.name).sort((x, y) => (y.year ?? 0) - (x.year ?? 0)) : []
+  const drillArtistAlbums = drillArtist ? albumsWith(albums, drillArtist.name).sort((x, y) => (y.year ?? 0) - (x.year ?? 0)) : []
 
   // Collection playback follows the visible search results and their order.
   const browseTracks = useMemo(() => {
     if (nav.key === 'overview') return libraryTracks
     if (nav.key === 'songs') return songs
     if (nav.key === 'artists') return artistsFiltered.flatMap(a => [...a.tracks].sort((x, y) => x.title.localeCompare(y.title)))
-    return albumsSorted.flatMap(a => [...a.tracks].sort(byTrackNo))
+    return albumsSorted.flatMap(a => [...a.tracks].sort(byTrackNumber))
   }, [nav.key, songs, artistsFiltered, albumsSorted, libraryTracks])
 
   useEffect(() => {
@@ -898,10 +895,12 @@ export default function LibraryTab(): JSX.Element {
   }, [browseTracks, drill, drillAlbum, drillArtist, nav.key])
 
   const playAll = (list: LibraryTrack[], rnd = false) => { const q2 = list.map(toQueueTrack); if (!q2.length) return; if (rnd) void shufflePlay(q2); else playCollection(q2) }
-  const playAlbum = (a: Album) => playAll([...a.tracks].sort(byTrackNo))
-  const openAlbum = (album: Album): void => { exitSelectMode(); closeBulkPlaylists(); setDrill({ kind: 'album', album }) }
-  const openArtist = (name: string): void => { exitSelectMode(); closeBulkPlaylists(); setDrill({ kind: 'artist', name }) }
-  const backToLibrary = (): void => { exitSelectMode(); closeBulkPlaylists(); setDrill(null) }
+  const playAlbum = (a: Album) => playAll([...a.tracks].sort(byTrackNumber))
+  const listPlace: Place = { view: 'library', id: `list:${nav.key}` }
+  const openAlbum = (album: Album): void => { if (!drill) rememberScroll(listPlace); exitSelectMode(); closeBulkPlaylists(); setDrill({ kind: 'album', album }) }
+  const openArtist = (name: string): void => { if (!drill) rememberScroll(listPlace); exitSelectMode(); closeBulkPlaylists(); setDrill({ kind: 'artist', name }) }
+  const backToLibrary = (): void => { exitSelectMode(); closeBulkPlaylists(); setDrill(null); putScrollBack(listPlace) }
+  usePageBack('library', backToLibrary, !!drill)
 
   const showEmpty = libraryTracks.length === 0 && !libraryScanning
   const isOverview = nav.key === 'overview' && !drill
@@ -930,20 +929,19 @@ export default function LibraryTab(): JSX.Element {
             <ChevronRight size={14} className="text-text-muted shrink-0" />
             {drill
               ? <span className="text-sm text-text-secondary truncate max-w-[14rem]">{drillAlbum?.name ?? drillArtist?.name}</span>
-              : <select value={nav.key} onChange={e => navTo({ kind: 'lib', key: e.target.value as LibKey })} aria-label="Library view"
-                  className="max-w-[10rem] bg-transparent text-sm text-text-secondary rounded-lg py-1.5 pr-1 cursor-pointer">
-                  {LIB_SECTIONS.map(s => <option key={s.key} value={s.key}>{s.label}</option>)}
-                </select>}
+              : <ThemedSelect value={nav.key} onChange={v => navTo({ kind: 'lib', key: v as LibKey })} title="Library view"
+                  options={LIB_SECTIONS.map(s => ({ value: s.key, label: s.label }))}
+                  className="max-w-[12rem] text-sm text-text-secondary hover:text-text-primary rounded-lg px-2 py-1.5" />}
           </>}
         </div>
-        {!drill && libraryTracks.length > 0 && <div className="relative flex-1 min-w-[11rem] ml-auto" style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
+        {!drill && libraryTracks.length > 0 && <div className={`${GLASS_SEARCH_WRAP} flex-1 min-w-[11rem] ml-auto`} style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
           <input value={searchQ} onChange={e => {
             if (isOverview) navTo({ kind: 'lib', key: 'songs' })
             setSearchQ(e.target.value)
           }} aria-label="Search library"
             placeholder={nav.key === 'artists' ? 'Find an artist…' : nav.key === 'albums' || nav.key === 'recent' ? 'Find an album…' : 'Find music in your library…'}
-            className="w-full pl-9 pr-8 py-2 rounded-full bg-surface-raised border border-[var(--border)] text-sm text-text-primary placeholder:text-text-muted" />
+            className={`${GLASS_SEARCH} pl-9 pr-8`} />
           {searchQ && <button onClick={() => setSearchQ('')} aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-text-muted hover:text-text-primary"><X size={13} /></button>}
         </div>}
         <div className={'relative shrink-0 ' + (drill || libraryTracks.length === 0 ? 'ml-auto' : '')} style={{ WebkitAppRegion: 'no-drag' } as React.CSSProperties}>
@@ -970,11 +968,11 @@ export default function LibraryTab(): JSX.Element {
             {nav.key === 'songs' && <ApiCompareDropdown value={apiFilter} onChange={setApiFilter} disabled={!apiSongNames}
               failed={apiSongNamesFailed} onRetry={() => setApiLoadAttempt(n => n + 1)} />}
             <button onClick={() => playAll(browseTracks)} disabled={browseTracks.length === 0}
-              className="flex items-center gap-1.5 px-3 py-2 bg-accent text-black rounded-full text-xs font-semibold hover:bg-accent-hover disabled:opacity-40">
+              className="flex items-center gap-1.5 px-3 py-2 bg-accent text-white rounded-full text-xs font-semibold hover:bg-accent-hover disabled:opacity-40">
               <Play size={12} fill="currentColor" /> Play all
             </button>
             <button onClick={() => playAll(browseTracks, true)} disabled={browseTracks.length === 0} aria-label="Shuffle this collection"
-              className="flex items-center justify-center w-8 h-8 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface-overlay disabled:opacity-40">
+              className="flex items-center justify-center w-8 h-8 rounded-full text-text-secondary hover:text-text-primary hover:bg-[var(--fill-strong)] disabled:opacity-40">
               <Shuffle size={15} />
             </button>
           </div>
@@ -1035,26 +1033,17 @@ export default function LibraryTab(): JSX.Element {
 
         {/* Bulk selection action bar */}
         {selectMode && (
-          <div className="relative z-30 shrink-0 rounded-xl border border-[var(--border)] bg-surface-raised mx-3 mb-3 mt-2 px-4 py-3 flex flex-wrap items-center gap-2">
-            <span className="text-sm text-text-primary font-medium flex-1">
-              {selected.size} selected
-            </span>
+          <SelectionBar label={`${selected.size} selected`} onExit={exitSelectMode}>
             <button
               onClick={() => setSelected(new Map(visibleRef.current.map(t => [t.id, t])))}
-              className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors"
+              className={SELECT_LINK}
             >
               Select all
             </button>
             <button
-              onClick={exitSelectMode}
-              className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors"
-            >
-              Clear
-            </button>
-            <button
               onClick={() => { selectedTracks.forEach(t => addToQueue(toQueueTrack(t))) }}
               disabled={selected.size === 0}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-overlay hover:bg-surface-raised text-text-primary rounded-lg text-xs font-medium disabled:opacity-50 transition-colors"
+              className={SELECT_BTN}
             >
               <ListPlus size={13} /> Add to queue
             </button>
@@ -1063,7 +1052,7 @@ export default function LibraryTab(): JSX.Element {
                 ref={bulkPlBtnRef}
                 onClick={() => setShowBulkPlaylists(v => !v)}
                 disabled={selected.size === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-overlay hover:bg-surface-raised text-text-primary rounded-lg text-xs font-medium disabled:opacity-50 transition-colors"
+                className={SELECT_BTN}
               >
                 <Plus size={13} /> Add to playlist
               </button>
@@ -1086,7 +1075,7 @@ export default function LibraryTab(): JSX.Element {
                         onChange={e => setBulkNewName(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') bulkCreateAndAdd() }}
                         placeholder="New playlist…"
-                        className="flex-1 min-w-0 bg-surface-overlay border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
+                        className="flex-1 min-w-0 bg-[var(--fill)] border border-[var(--border)] rounded-lg px-2 py-1.5 text-xs text-text-primary placeholder:text-text-muted focus:outline-none focus:border-accent"
                       />
                       <button
                         onClick={bulkCreateAndAdd}
@@ -1105,11 +1094,11 @@ export default function LibraryTab(): JSX.Element {
               onClick={() => openBulkTrackEditor(selectedTracks)}
               disabled={selected.size === 0}
               title="Edit tags across every selected file"
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-accent text-white rounded-lg text-xs font-medium disabled:opacity-50 hover:opacity-90 transition-opacity"
+              className={SELECT_BTN_MAIN}
             >
               <Pencil size={13} /> Edit tags
             </button>
-          </div>
+          </SelectionBar>
         )}
       </div>
 

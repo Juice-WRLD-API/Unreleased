@@ -90,7 +90,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     setActiveView, setShowDownloadManager, clearCompletedDownloads,
     showQueue, showNowPlaying, setShowNowPlaying,
     showEqPanel, shuffle, repeat, isPlaying, currentTrack,
-    sleepTimerEnd, crossfadeEnabled, crossfadeDuration, setCrossfade,
+    sleepTimerEnd, sleepAfterSong, crossfadeEnabled, crossfadeDuration, setCrossfade,
     preferOgVersion, pauseFadeEnabled,
     playbackSpeed, setPlaybackSpeed,
     eqEnabled, setEqEnabled, eqMono, setEqMono,
@@ -109,7 +109,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     'setActiveView', 'setShowDownloadManager', 'clearCompletedDownloads',
     'showQueue', 'showNowPlaying', 'setShowNowPlaying',
     'showEqPanel', 'shuffle', 'repeat', 'isPlaying', 'currentTrack',
-    'sleepTimerEnd', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade',
+    'sleepTimerEnd', 'sleepAfterSong', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade',
     'preferOgVersion', 'pauseFadeEnabled',
     'playbackSpeed', 'setPlaybackSpeed',
     'eqEnabled', 'setEqEnabled', 'eqMono', 'setEqMono',
@@ -279,6 +279,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
         { kind: 'item', label: 'Report an issue with this song', onClick: run(() => { if (currentSongId != null) openReport({ kind: 'song', songId: currentSongId, songName: currentTrack?.title ?? '' }) }), disabled: currentSongId == null },
         { kind: 'item', label: 'Submit cover art for this song…', onClick: run(() => { if (currentSongId != null) openCoverArtSubmit({ songId: currentSongId, songName: currentTrack?.title ?? '', currentCover: currentTrack?.apiImageUrl ?? currentTrack?.imageUrl }) }), disabled: currentSongId == null || !account },
         { kind: 'sep' },
+        { kind: 'item', label: 'Quick open…', hotkey: 'quick-open', onClick: hk('quick-open') },
         { kind: 'item', label: 'Focus search', hotkey: 'focus-search', onClick: hk('focus-search') },
         { kind: 'item', label: 'Clear queue', hotkey: 'clear-queue', onClick: hk('clear-queue') },
         { kind: 'sep' },
@@ -288,6 +289,9 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
     {
       id: 'view', label: 'View',
       entries: [
+        { kind: 'item', label: 'Back', hotkey: 'nav-back', onClick: hk('nav-back') },
+        { kind: 'item', label: 'Forward', hotkey: 'nav-forward', onClick: hk('nav-forward') },
+        { kind: 'sep' },
         // Every nav destination — including tabs the user has hidden from the
         // side menu — generated from the shared registry, in their arranged
         // order, so a new tab shows here automatically. (electronOnly items are
@@ -355,6 +359,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
         ] },
         { kind: 'sep' },
         { kind: 'item', label: 'Sleep timer', hotkey: 'sleep-timer', onClick: hk('sleep-timer'), checked: !!sleepTimerEnd },
+        { kind: 'item', label: 'Stop after this song', hotkey: 'stop-after-song', onClick: hk('stop-after-song'), checked: sleepAfterSong },
       ],
     },
     {
@@ -401,7 +406,7 @@ export default function AppMenu({ variant = 'bar', collapsed = false }: { varian
         { kind: 'item', label: "Juice WRLD's story", onClick: run(() => setActiveView('lore')) },
         { kind: 'item', label: 'Official socials', onClick: run(() => setActiveView('socials')) },
         { kind: 'sep' },
-        { kind: 'item', label: 'Keyboard shortcuts', onClick: run(() => openSettings('shortcuts')) },
+        { kind: 'item', label: 'Keyboard shortcuts', hotkey: 'shortcuts', onClick: hk('shortcuts') },
         { kind: 'item', label: 'Send feedback…', onClick: run(() => openReport({ kind: 'feedback' })) },
         { kind: 'sep' },
         // keepOpen — the row reports progress in place.

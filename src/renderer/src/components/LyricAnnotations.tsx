@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Clock, Lightbulb, Link2, Loader2, LogIn, MessageSquareQuote, Palette, Pencil, ThumbsUp, Trash2, X } from 'lucide-react'
 import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
@@ -20,7 +20,15 @@ import {
 } from '../hooks/useSongAnnotations'
 import { PersonAvatar } from './PlaylistCollaborators'
 import { UserName } from './queueMenus'
-import Markdown from './Markdown'
+import { lazyView } from '../lib/lazyView'
+import { askFirst } from '../lib/askFirst'
+
+// The markdown reader is big and most sessions never open a note, so it loads
+// with the first one. The plain text holds its place meanwhile.
+const Markdown = lazyView(() => import('./Markdown'))
+const NoteText = ({ children }: { children: string }): JSX.Element => (
+  <Suspense fallback={<p className="text-sm text-text-secondary leading-relaxed whitespace-pre-wrap">{children}</p>}><Markdown>{children}</Markdown></Suspense>
+)
 
 // Lyric annotations (docs/32-lyric-annotations.md): community notes on lyric
 // lines. Annotated lines carry a dotted underline in the lyrics views; tapping
@@ -261,7 +269,7 @@ function SimilarNoteRow({ note, onOpenSong, onUse }: { note: SimilarNote; onOpen
         title={full ? 'Show less' : 'Show all'}
         className={`block w-full text-left text-xs text-text-secondary ${full ? '' : 'line-clamp-3'}`}
       >
-        <Markdown>{note.body}</Markdown>
+        <NoteText>{note.body}</NoteText>
       </button>
       <div className="flex items-center gap-2">
         <span className="text-[10px] text-text-muted truncate min-w-0 flex-1">{note.author?.display_name ?? 'Someone'} · {commentAge(note.created_at)}</span>
@@ -389,7 +397,7 @@ export function AnnotationCard({ note, onGone, onLeave }: {
   const account = useStore((s) => s.account)
 
   const remove = async (): Promise<void> => {
-    if (!window.confirm('Delete this note?')) return
+    if (!(await askFirst({ title: 'Delete this note?', text: 'This can’t be undone.', action: 'Delete', danger: true }))) return
     setBusy(true)
     try {
       await removeAnnotation(note)
@@ -424,7 +432,7 @@ export function AnnotationCard({ note, onGone, onLeave }: {
           <NoteColorPreview note={note} />
         </div>
       ) : null}
-      {note.body && <div className="text-sm"><Markdown>{note.body}</Markdown></div>}
+      {note.body && <div className="text-sm"><NoteText>{note.body}</NoteText></div>}
       <div className="flex items-center gap-2 mt-2">
         {note.author && <PersonAvatar person={note.author} size={18} />}
         <span className="text-[11px] text-text-muted truncate min-w-0 flex-1">

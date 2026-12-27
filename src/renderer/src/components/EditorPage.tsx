@@ -81,7 +81,7 @@ const fieldInputClass = (changed: boolean, mono: boolean): string =>
 function SuggestDropdown({ matches, onPick }: { matches: string[]; onPick: (v: string) => void }): JSX.Element | null {
   if (matches.length === 0) return null
   return (
-    <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto rounded-lg border border-[var(--border)] bg-surface-raised shadow-2xl py-1">
+    <div className="absolute z-20 top-full left-0 right-0 mt-1 max-h-48 overflow-y-auto menu-glass is-panel !rounded-xl !py-1">
       {matches.map(m => (
         <button
           key={m}
@@ -314,7 +314,7 @@ export function BasicSelect({ label, value, original, onChange, options, placeho
       </div>
 
       {open && (
-        <div className="absolute left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto rounded-lg border border-[var(--border)] bg-surface-raised shadow-2xl py-1">
+        <div className="absolute left-0 right-0 top-full mt-1 max-h-60 overflow-y-auto menu-glass is-panel !rounded-xl !py-1">
           {[{ value: '', label: placeholder || '—' }, ...options].map(o => {
             const active = o.value === value
             return (
@@ -440,7 +440,7 @@ export default function EditorPage({ initialSongId = null }: {
         {/* Back - only in the in-app editor; the pop-out window has nowhere to go back to */}
         {!IS_FLOAT_WINDOW && (
           <button
-            onClick={() => { if (confirmDiscard()) setActiveView(backView) }}
+            onClick={async () => { if (await confirmDiscard()) setActiveView(backView) }}
             title="Back"
             style={NO_DRAG}
             className="p-1.5 -ml-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0"
@@ -454,9 +454,9 @@ export default function EditorPage({ initialSongId = null }: {
             song to hand off (e.g. a brand-new draft). */}
         {!IS_FLOAT_WINDOW && (window as any).electron?.openFloatWindow && song?.id != null && (
           <button
-            onClick={() => {
+            onClick={async () => {
               // The pop-out opens the saved song, not this form's edits.
-              if (!song || !confirmDiscard()) return
+              if (!song || !(await confirmDiscard())) return
               const el = (window as any).electron
               el.openFloatWindow('editor', { songId: song.id })
               // Clear the in-app editor so the song isn't open in two places.
@@ -723,7 +723,7 @@ export default function EditorPage({ initialSongId = null }: {
                     </button>
                   )}
                   <button
-                    onClick={() => { if (confirmDiscard()) closeSong() }}
+                    onClick={async () => { if (await confirmDiscard()) closeSong() }}
                     className="px-2.5 py-1.5 text-[11px] font-bold text-text-muted opacity-65 hover:opacity-100 transition-opacity">
                     Close
                   </button>
@@ -761,7 +761,7 @@ export default function EditorPage({ initialSongId = null }: {
                         {album && <p className="text-text-muted opacity-75 text-[11px] truncate mt-1">{album}</p>}
                       </div>
                       <button
-                        onClick={() => { if (confirmDiscard()) closeSong() }}
+                        onClick={async () => { if (await confirmDiscard()) closeSong() }}
                         className="flex items-center gap-1.5 text-[11px] text-text-muted opacity-60 hover:opacity-100 transition-colors">
                         <X size={11} /> Close
                       </button>
@@ -909,7 +909,7 @@ export default function EditorPage({ initialSongId = null }: {
                           className="w-full bg-[var(--fill)] border border-transparent rounded-lg px-2.5 py-1.5 text-xs text-text-primary focus:outline-none focus:border-accent/40"
                         />
                         {showTitleSuggestions && titleSuggestions.length > 0 && (
-                          <div className="absolute z-10 top-full left-0 right-0 mt-1 max-h-40 overflow-y-auto bg-surface border border-[var(--border)] rounded-lg shadow-2xl py-1">
+                          <div className="absolute z-10 top-full left-0 right-0 mt-1 max-h-40 overflow-y-auto menu-glass is-panel !rounded-xl !py-1">
                             {titleSuggestions.map(s => (
                               <button
                                 key={s.groupId}

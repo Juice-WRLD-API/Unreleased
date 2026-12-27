@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, Play, ListMusic, Gamepad2, Flame, Music2, Disc3, Newspaper, Radio, Heart, Album, Music, Wrench, MicVocal, RefreshCw, AudioLines, Upload, Users, Library, BookOpenText, AtSign } from 'lucide-react'
+import { Children, useEffect, useState } from 'react'
+import { Album, AudioLines, Check, ChevronLeft, ChevronRight, Disc3, Flame, Heart, Library, ListMusic, MicVocal, Music, Music2, Newspaper, Play, Plus, Radio, RefreshCw, Upload, Users, Wrench } from 'lucide-react'
+import { startTrackDrag } from '../lib/trackDrag'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { FallbackImg, ProgressiveCover } from './ProgressiveCover'
 import { Tile } from './Tile'
 import HomeHero from './HomeHero'
 import OnThisDayTile from './OnThisDayTile'
+import HomeMixesTile from './HomeMixesTile'
 import { useHomeData, HOME_ALBUMS_SHOWN, type GameCard, type HomePlaylistCard, type HomeAlbumCard } from '../hooks/useHomeData'
 import { useElementSize } from '../hooks/useElementSize'
 import { useStore, useStorePick } from '../store/useStore'
@@ -18,6 +20,8 @@ import type { NewsItem } from '../lib/newsApi'
 import type { Track } from '../types'
 import { hasChatAccess } from '../lib/chatAccess'
 import { IS_ELECTRON } from '../lib/platform'
+import { gameIcon } from '../lib/gameIcons'
+import { attachSidewaysWheel } from '../lib/sidewaysWheel'
 import { useCatalogSync, catalogSyncSummary } from '../store/catalogSyncStore'
 import { openPartyDialog, usePartyStore } from '../store/partyStore'
 import { formatPartyCode } from '../lib/partyApi'
@@ -88,6 +92,10 @@ function CoverStrip({ minRows, controlsRef, children }: {
   const [strip, setStrip] = useState<HTMLDivElement | null>(null)
   const [edges, setEdges] = useState({ prev: false, next: false })
   const { cover, rows, minHeight } = stripGeometry(width, height, minRows)
+  // A handful of covers that all fit reads left to right; only a strip that
+  // scrolls sideways fills its columns first.
+  const cols = Math.max(1, Math.floor((width + GAP) / (cover + GAP)))
+  const allFit = Children.count(children) <= cols * rows
 
   useEffect(() => {
     if (!strip) return
@@ -95,47 +103,18 @@ function CoverStrip({ minRows, controlsRef, children }: {
       const max = strip.scrollWidth - strip.clientWidth
       const prev = strip.scrollLeft > 1
       const next = strip.scrollLeft < max - 1
+      strip.toggleAttribute('data-more-left', prev)
+      strip.toggleAttribute('data-more-right', next)
       setEdges((e) => (e.prev === prev && e.next === next ? e : { prev, next }))
     }
-    // The wheel scrolls the strip sideways while it can still move that
-    // way; at either end it falls through to the page. Each notch moves a
-    // target, and the strip eases toward it frame by frame, so a mouse wheel
-    // glides instead of jumping 100px at a time.
-    let target = strip.scrollLeft
-    let frame = 0
-    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    const glide = (): void => {
-      const diff = target - strip.scrollLeft
-      if (Math.abs(diff) < 0.5) { strip.scrollLeft = target; frame = 0; return }
-      strip.scrollLeft += diff * 0.2
-      frame = requestAnimationFrame(glide)
-    }
-    const onWheel = (e: WheelEvent): void => {
-      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return
-      const max = strip.scrollWidth - strip.clientWidth
-      if (max <= 0) return
-      const from = frame ? target : strip.scrollLeft
-      if ((e.deltaY < 0 && from <= 0) || (e.deltaY > 0 && from >= max - 1)) return
-      e.preventDefault()
-      const delta = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * strip.clientWidth : e.deltaY
-      target = Math.max(0, Math.min(max, from + delta))
-      if (reduceMotion) { strip.scrollLeft = target; return }
-      if (!frame) frame = requestAnimationFrame(glide)
-    }
-    // An arrow click or a drag takes over: start the next wheel from there.
-    const onScroll = (): void => {
-      if (!frame) target = strip.scrollLeft
-      update()
-    }
     update()
-    strip.addEventListener('scroll', onScroll, { passive: true })
-    strip.addEventListener('wheel', onWheel, { passive: false })
+    const detachWheel = attachSidewaysWheel(strip)
+    strip.addEventListener('scroll', update, { passive: true })
     const ro = new ResizeObserver(update)
     ro.observe(strip)
     return () => {
-      cancelAnimationFrame(frame)
-      strip.removeEventListener('scroll', onScroll)
-      strip.removeEventListener('wheel', onWheel)
+      detachWheel()
+      strip.removeEventListener('scroll', update)
       ro.disconnect()
     }
   }, [strip, cover, rows])
@@ -161,8 +140,10 @@ function CoverStrip({ minRows, controlsRef, children }: {
     <div ref={boxRef} className="relative flex-1" style={{ minHeight }}>
       <div
         ref={setStrip}
-        className="absolute inset-0 overflow-x-auto overflow-y-hidden no-scrollbar grid gap-3 grid-flow-col"
-        style={{ gridTemplateRows: `repeat(${rows}, ${cover + COVER_TEXT_H}px)`, gridAutoColumns: `${cover}px` }}
+        className={`scroll-row absolute inset-0 overflow-x-auto overflow-y-hidden no-scrollbar grid gap-3 ${allFit ? '' : 'grid-flow-col'}`}
+        style={allFit
+          ? { gridTemplateColumns: `repeat(${cols}, ${cover}px)`, gridAutoRows: `${cover + COVER_TEXT_H}px` }
+          : { gridTemplateRows: `repeat(${rows}, ${cover + COVER_TEXT_H}px)`, gridAutoColumns: `${cover}px` }}
       >
         {children}
       </div>
@@ -191,6 +172,13 @@ function StripArrow({ dir, disabled, onClick }: { dir: -1 | 1; disabled: boolean
 // section gets its own row again. Class names are spelled out for Tailwind.
 type MainSection = 'recent' | 'onthisday' | 'playlists' | 'albums' | 'tools'
 const BENTO_MIN_WIDTH = 900
+
+// Home's two columns scroll on their own. On md+ each runs from above the hero
+// to the bottom of the window, under the floating player: the page's own room
+// there (.pb-player, plus the 1.25rem of py-5 under the columns) is taken back
+// with a negative margin and handed to the column as padding, so the last tile
+// still ends above the player and the menu pill.
+const COLUMN_SCROLLER = 'min-h-0 overflow-y-auto no-scrollbar -mx-6 px-6 -mt-4 pt-4 -mb-5 pb-5 md:mb-[calc(-1.75rem-var(--bottom-dock))] md:pb-[calc(1.25rem+var(--bottom-dock))]'
 const BENTO_SPLITS: [string, string][] = [
   ['col-span-7', 'col-span-5'],
   ['col-span-5', 'col-span-7'],
@@ -234,6 +222,7 @@ function RecentTile({ tracks, onPlay, onContextMenu, span }: {
             key={track.id}
             onClick={() => onPlay(track)}
             onContextMenu={(e) => { e.preventDefault(); onContextMenu(track, e) }}
+            draggable data-track-drag onDragStart={(e) => startTrackDrag(e, track)}
             className="group text-left min-w-0"
           >
             <div className="relative aspect-square rounded-lg overflow-hidden bg-surface-raised mb-1.5">
@@ -262,7 +251,10 @@ function PlaylistsTile({ playlists, onAll, onContextMenu, span }: {
   return (
     <Tile title="Playlists" icon={<ListMusic size={15} />} controls={controls} action={{ label: 'All', onClick: onAll }} span={span}>
       {playlists.length === 0 ? (
-        <EmptyNote>No playlists yet - build one from any song&apos;s menu.</EmptyNote>
+        <button onClick={onAll} className="group flex-1 min-h-[7rem] flex flex-col items-center justify-center gap-2.5 rounded-lg text-center">
+          <span className="w-12 h-12 rounded-2xl bg-[var(--fill)] group-hover:bg-[var(--fill-strong)] flex items-center justify-center text-text-muted group-hover:text-accent transition-colors"><Plus size={20} /></span>
+          <span className="text-text-muted text-xs leading-relaxed max-w-[15rem] text-balance">No playlists yet. Start one here, or from any song&apos;s menu.</span>
+        </button>
       ) : (
         <CoverStrip minRows={1} controlsRef={setControls}>
           {playlists.map((p) => (
@@ -335,6 +327,17 @@ function AlbumsTile({ albums, onAll, span }: {
 
 // ─── Row A side: the one tile that scrolls ───────────────────────────────────
 
+/** "Today", "3 days ago", then the date. */
+function newsDay(iso: string): string {
+  const d = new Date(iso)
+  if (isNaN(d.getTime())) return ''
+  const now = new Date()
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86_400_000)
+  if (days <= 0) return 'Today'
+  if (days < 7) return days === 1 ? 'Yesterday' : `${days} days ago`
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() === now.getFullYear() ? null : { year: 'numeric' }) })
+}
+
 function NewsTile({ items, onOpen, onContextMenu, onAll, span }: {
   items: NewsItem[]
   onOpen: (item: NewsItem) => void
@@ -359,7 +362,9 @@ function NewsTile({ items, onOpen, onContextMenu, onAll, span }: {
             </span>
             <span className="flex-1 min-w-0">
               <span className="block text-text-primary text-xs leading-snug line-clamp-2 group-hover:text-accent transition-colors">{item.title}</span>
-              {item.category && <span className="block text-text-muted text-[11px] truncate mt-0.5">{item.category}</span>}
+              <span className="block text-text-muted text-[11px] truncate mt-0.5">
+                {[item.category, newsDay(item.published_at)].filter(Boolean).join(' · ')}
+              </span>
             </span>
           </button>
         ))}
@@ -370,13 +375,15 @@ function NewsTile({ items, onOpen, onContextMenu, onAll, span }: {
 
 // ─── Row B side + row C: the compact shortcut tiles ──────────────────────────
 
-function ShortcutCard({ icon, title, subtitle, tone = 'accent', progress = null, onClick }: {
+function ShortcutCard({ icon, title, subtitle, tone = 'accent', progress = null, wrap = false, onClick }: {
   icon: JSX.Element
   title: React.ReactNode
   subtitle: React.ReactNode
   tone?: 'accent' | 'live'
   /** 0-1: a thin bar along the card's foot (Sync's progress). */
   progress?: number | null
+  /** A subtitle that explains the card: two lines instead of cutting it off. */
+  wrap?: boolean
   onClick: () => void
 }): JSX.Element {
   return (
@@ -398,7 +405,7 @@ function ShortcutCard({ icon, title, subtitle, tone = 'accent', progress = null,
       </span>
       <span className="flex-1 min-w-0">
         <span className="flex items-center gap-1.5 text-text-primary text-sm font-semibold">{title}</span>
-        <span className="block text-text-muted text-xs truncate mt-0.5">{subtitle}</span>
+        <span className={`block text-text-muted text-xs mt-0.5 ${wrap ? 'leading-snug line-clamp-2' : 'truncate'}`}>{subtitle}</span>
       </span>
       <ChevronRight size={15} className="text-text-muted shrink-0 group-hover:text-text-primary transition-colors" />
     </button>
@@ -411,15 +418,23 @@ function GamesCard({ games, onOpen }: {
 }): JSX.Element {
   return (
     <div data-swap className="w-full flex items-stretch gap-1.5 rounded-xl glass-pane px-2 py-2.5">
-      {games.map((g) => (
+      {games.map((g) => {
+        const Icon = gameIcon(g.view)
+        const done = g.kind === 'daily' && g.done
+        return (
         <button
           key={g.view}
           onClick={() => onOpen(g.view)}
-          title={g.label}
+          title={done ? `${g.label}: played today` : g.label}
           className="group flex-1 min-w-0 flex flex-col items-center gap-1 rounded-lg py-1 hover:bg-[var(--fill)] transition-colors"
         >
-          <span className="w-9 h-9 rounded-lg bg-accent/15 flex items-center justify-center shrink-0">
-            <Gamepad2 size={16} className="text-accent" />
+          <span className="relative w-9 h-9 rounded-lg bg-accent/15 flex items-center justify-center shrink-0">
+            <Icon size={16} className="text-accent" />
+            {done && (
+              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-accent text-black flex items-center justify-center">
+                <Check size={10} strokeWidth={3} />
+              </span>
+            )}
           </span>
           <span className="text-text-primary text-[11px] font-semibold leading-tight truncate max-w-full">{g.label}</span>
           {g.kind === 'daily' ? (
@@ -431,7 +446,8 @@ function GamesCard({ games, onOpen }: {
             <span className="text-[10px] text-text-muted truncate max-w-full">{g.sub}</span>
           )}
         </button>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -444,15 +460,9 @@ function GamesCard({ games, onOpen }: {
 // row of the bento, and a header line of its own pushed it past the window.
 function ToolsTile({ children, span }: { children: React.ReactNode; span: string }): JSX.Element {
   return (
-    <Tile span={span}>
-      <div className="flex items-center gap-4">
-        <div className="flex items-center gap-2 shrink-0">
-          <Wrench size={15} className="text-text-muted" />
-          <h2 className="text-text-primary text-sm font-bold uppercase tracking-wider">Tools</h2>
-        </div>
-        <div className="flex-1 min-w-0 grid gap-3 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
-          {children}
-        </div>
+    <Tile title="Tools" icon={<Wrench size={15} />} span={span}>
+      <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
+        {children}
       </div>
     </Tile>
   )
@@ -472,6 +482,7 @@ function SyncToolCard(): JSX.Element {
       title="Sync"
       subtitle={catalogSyncSummary({ phase, have, target, failures })}
       progress={showProgress ? have / target : null}
+      wrap
       onClick={() => useCatalogSync.getState().setOpen(true)}
     />
   )
@@ -484,6 +495,7 @@ function PartyToolCard(): JSX.Element {
   return (
     <ShortcutCard
       icon={<Users size={18} className="text-accent" />}
+      wrap
       title="Listening party"
       subtitle={party ? `In party ${formatPartyCode(party.code)} · ${listening} listening` : 'Listen together with friends, in sync'}
       onClick={() => openPartyDialog()}
@@ -507,6 +519,7 @@ export default function HomeView(): JSX.Element {
 
   const showRecent = showSection('recent') && recent.length > 0
   const showOnThisDay = showSection('onthisday')
+  const showMixes = showSection('mixes')
   const showNews = showSection('news') && newsItems.length > 0
   const showPlaylists = showSection('playlists')
   const showAlbums = HOME_ALBUMS_SHOWN && showSection('albums') && (albumRow.length > 0 || albumsPending)
@@ -518,7 +531,7 @@ export default function HomeView(): JSX.Element {
   const showChat = showSection('chat') && hasChatAccess(account)
   const showTools = showSection('tools')
 
-  const mainShown = showRecent || showOnThisDay || showPlaylists || showAlbums || showTools
+  const mainShown = showRecent || showOnThisDay || showMixes || showPlaylists || showAlbums || showTools
   const sideShown = showChat || showNews || showRadio || showLiked || showGrails || showSnippets || showGames
   const mainSections = ([
     showRecent && 'recent',
@@ -528,6 +541,9 @@ export default function HomeView(): JSX.Element {
     showTools && 'tools',
   ] as const).filter((s): s is MainSection => !!s)
   const spans = bentoSpans(mainSections, mainWidth >= BENTO_MIN_WIDTH)
+  // Mixes is one low row across the page, under the first pair of tiles.
+  const mixesTile = showMixes && <HomeMixesTile key="mixes" span="col-span-12" />
+  const mixesUnder = mainSections[Math.min(1, mainSections.length - 1)]
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto glass-scroll pb-player">
@@ -541,17 +557,18 @@ export default function HomeView(): JSX.Element {
         {(mainShown || sideShown) && (
           <div className="flex-1 min-h-0 flex gap-7">
             {mainShown && (
-              <div className="flex-1 min-w-0 min-h-0 overflow-y-auto no-scrollbar -mx-6 px-6 -mt-4 pt-4 -mb-5 pb-5 md:-mb-16 md:pb-16">
+              <div className={`flex-1 min-w-0 ${COLUMN_SCROLLER}`}>
               {/* A scroller clips its children's shadows at its edge, which drew a
                   hard seam where each gap between tiles met the column's side.
                   The padding gives the tiles' glass shadow room inside, and the
                   matching negative margin keeps the layout where it was. On md+
-                  the bottom room reaches past the shadow (12px + 36px blur) into
-                  the page's space under the player bar; 20px cut it off in a
-                  line beside the bar.
+                  the column runs to the bottom of the window (COLUMN_SCROLLER):
+                  ending it any higher cut its tiles off in a line beside the
+                  player bar.
                   The grid sits inside the scroller, not on it: a grid of definite
                   height squeezes its auto rows to fit, and tiles then scroll inside. */}
               <div ref={mainRef} className="grid grid-cols-12 gap-4">
+                {!mixesUnder && mixesTile}
                 {showRecent && (
                   <RecentTile
                     tracks={recent}
@@ -560,12 +577,14 @@ export default function HomeView(): JSX.Element {
                     span={spans.recent ?? 'col-span-12'}
                   />
                 )}
+                {mixesUnder === 'recent' && mixesTile}
                 {showOnThisDay && (
                   <OnThisDayTile
                     onContextMenu={(track, e) => setCtxMenu({ track, songId: userApi.trackIdToSongId(track.id), x: e.clientX, y: e.clientY })}
                     span={spans.onthisday ?? 'col-span-12'}
                   />
                 )}
+                {mixesUnder === 'onthisday' && mixesTile}
                 {showPlaylists && (
                   <PlaylistsTile
                     playlists={playlistRow}
@@ -574,6 +593,7 @@ export default function HomeView(): JSX.Element {
                     span={spans.playlists ?? 'col-span-12'}
                   />
                 )}
+                {mixesUnder === 'playlists' && mixesTile}
                 {showAlbums && (
                   <AlbumsTile
                     albums={albumRow}
@@ -581,32 +601,37 @@ export default function HomeView(): JSX.Element {
                     span={spans.albums ?? 'col-span-12'}
                   />
                 )}
+                {(mixesUnder === 'albums' || mixesUnder === 'tools') && mixesTile}
                 {showTools && (
                   <ToolsTile span={spans.tools ?? 'col-span-12'}>
                     {IS_ELECTRON && <SyncToolCard />}
                     <PartyToolCard />
                     <ShortcutCard
                       icon={<MicVocal size={18} className="text-accent" />}
+                      wrap
                       title="Synced lyrics"
                       subtitle="Time a song's lyrics by the line or the word"
                       onClick={() => useStore.getState().openLyricsGen()}
                     />
                     <ShortcutCard
                       icon={<AudioLines size={18} className="text-accent" />}
+                      wrap
                       title="Identify song"
                       subtitle="Name a song from the mic, this PC or a file"
                       onClick={() => useStore.getState().setShowRecognition(true)}
                     />
                     <ShortcutCard
                       icon={<Upload size={18} className="text-accent" />}
+                      wrap
                       title="Submit"
                       subtitle="Cover art, a remix or edit, or footage"
                       onClick={() => useStore.getState().openSubmitChooser()}
                     />
                     <ShortcutCard
                       icon={<Library size={18} className="text-accent" />}
+                      wrap
                       title="Library tools"
-                      subtitle="Import from Spotify, back up, download everything"
+                      subtitle="Import, back up or download it all"
                       onClick={() => useLibraryTools.getState().openTools('spotify')}
                     />
                   </ToolsTile>
@@ -621,7 +646,7 @@ export default function HomeView(): JSX.Element {
               // Games all on, "what's left" was nothing and News shrank to its
               // header. The rail scrolls instead, with the same shadow room as
               // the main column (so 300px wide plus 2 x 24px padding).
-              <div className="w-[348px] shrink-0 min-h-0 overflow-y-auto no-scrollbar -mx-6 px-6 -mt-4 pt-4 -mb-5 pb-5 md:-mb-16 md:pb-16 flex flex-col gap-3">
+              <div className={`w-[348px] shrink-0 ${COLUMN_SCROLLER} flex flex-col gap-3`}>
                 {showChat && <HomeChatCard variant="desktop" />}
                 {showNews && (
                   <NewsTile
@@ -629,17 +654,17 @@ export default function HomeView(): JSX.Element {
                     onOpen={openNewsItem}
                     onContextMenu={(item, e) => setNewsMenu({ item, x: e.clientX, y: e.clientY })}
                     onAll={() => setActiveView('news')}
-                    span="flex-1 min-h-[230px]"
+                    span="flex-1 min-h-[252px]"
                   />
                 )}
                 {showRadio && (
                   <ShortcutCard
                     tone={radioFmIsLive ? 'live' : 'accent'}
-                    icon={<Radio size={18} className={radioFmIsLive ? 'text-red-500 animate-pulse' : 'text-accent'} />}
+                    icon={<Radio size={18} className={radioFmIsLive ? 'text-red-400 animate-pulse' : 'text-accent'} />}
                     title={
                       <>
                         999 FM
-                        {radioFmIsLive && <span className="text-red-500 text-[10px] font-bold uppercase tracking-widest">Live</span>}
+                        {radioFmIsLive && <span className="text-red-400 text-[10px] font-bold uppercase tracking-widest">Live</span>}
                       </>
                     }
                     subtitle={

@@ -1,6 +1,6 @@
 // Included after the existing VST host types. A persistent native transport and
 // mixer; the pipe carries commands/assets, never the realtime audio stream.
-#include "session_dsp.h"
+#include "session_mixer.h"
 
 constexpr int sessionBlock = 256;
 
@@ -99,73 +99,114 @@ struct SessionPlugin : IComponentHandler
 };
 
 struct SessionAsset { double sr {}; std::vector<std::vector<float>> channels; };
+
+// Reads a clip off its take: the twin of lib/studio/dsp/clips.ts. Audio at the mix's own
+// rate is copied sample for sample, the rest goes through a windowed sinc.
+constexpr int sincTaps = 16, sincPhases = 512;
+const std::vector<float>& sincTable () {
+	static const std::vector<float> table=[] {
+		std::vector<float> t(sincTaps*(sincPhases+1));
+		for(int p=0;p<=sincPhases;p++) {
+			double f=static_cast<double>(p)/sincPhases, sum=0, row[sincTaps];
+			for(int k=0;k<sincTaps;k++) {
+				double x=k-(sincTaps/2-1)-f, y=x/(sincTaps/2);
+				double w=std::abs(y)>=1 ? 0 : .42+.5*std::cos(pi*y)+.08*std::cos(2*pi*y);
+				row[k]=(x==0 ? 1 : std::sin(pi*x)/(pi*x))*w; sum+=row[k];
+			}
+			for(int k=0;k<sincTaps;k++) t[p*sincTaps+k]=static_cast<float>(row[k]/sum);
+		}
+		return t;
+	}();
+	return table;
+}
+/** A fade at x (0 to 1): straight at 0, rising sooner above and later below; .5 is equal power. */
+inline double fadeShape (double x, double curve) { return curve==0 ? x : std::pow(x,std::pow(4.,-curve)); }
+
 struct SessionClip {
 	std::shared_ptr<SessionAsset> asset;
-	double start {}, offset {}, length {}, rate {1}, gain {1}, fadeIn {}, fadeOut {};
+	double start {}, offset {}, length {}, rate {1}, gain {1}, pan {}, fadeIn {}, fadeOut {}, fadeInCurve {}, fadeOutCurve {};
 	std::vector<std::pair<double,double>> silence;
-	float sample (double t, int c) const {
-		double u=t-start;
-		if(!asset || u<0 || u>=length) return 0;
-		double at=(offset+u*rate)*asset->sr;
-		const auto& samples=asset->channels[std::min<size_t>(c,asset->channels.size()-1)];
-		if(at<0 || at>=samples.size()) return 0;
-		size_t i=static_cast<size_t>(at); double frac=at-i;
-		double g=gain;
-		if(fadeIn>0) g*=unit(u/fadeIn);
-		if(fadeOut>0) g*=unit((length-u)/fadeOut);
-		double comp=1;
-		for(auto& span:silence) {
-			double down=span.first<=0 ? 0 : unit((span.first+.005-u)/.01);
-			double up=span.second>=length ? 0 : unit((u-(span.second-.005))/.01);
-			comp=std::min(comp,std::max(down,up));
+	/** Adds n frames from timeline time t on. */
+	void add (double t, int n, double sr, float* L, float* R) const {
+		double u0=t-start;
+		if(!asset) return;
+		// The frames it covers, with room for rounding: a clip never gains or loses one at its edges.
+		int first=static_cast<int>(std::clamp(std::ceil(-u0*sr-1e-3),0.,static_cast<double>(n))), last=static_cast<int>(std::clamp(std::ceil((length-u0)*sr-1e-3),0.,static_cast<double>(n)));
+		if(first>=last) return;
+		const auto& a=asset->channels[0]; const auto& b=asset->channels.size()>1 ? asset->channels[1] : a;
+		int64 len=static_cast<int64>(a.size()); double step=rate*asset->sr/sr;
+		bool plain=std::abs(step-1)<1e-9; int64 base=plain ? static_cast<int64>(studio::jsRound((offset+u0)*sr)) : 0;
+		const float* tab=sincTable().data();
+		double pa=(pan<=0 ? pan+1 : pan)*pi/2, ps=std::sin(pa), pc=std::cos(pa);
+		for(int i=first;i<last;i++) {
+			double u=u0+i/sr;
+			double l=0, r=0;
+			if(plain) {
+				int64 k=base+i; if(k<0 || k>=len) continue;
+				l=a[k]; r=b[k];
+			} else {
+				double pos=(offset+u*rate)*asset->sr; int64 k=static_cast<int64>(std::floor(pos));
+				if(k<-1 || k>=len) continue;
+				double place=(pos-k)*sincPhases; int cell=static_cast<int>(std::floor(place)); double f=place-cell;
+				const float* row=tab+cell*sincTaps; int64 from=k-(sincTaps/2-1);
+				for(int j=0;j<sincTaps;j++) { int64 x=from+j; if(x<0 || x>=len) continue; double w=row[j]*(1-f)+row[sincTaps+j]*f; l+=a[x]*w; r+=b[x]*w; }
+			}
+			double g=gain;
+			if(fadeIn>0 && u<fadeIn) g*=fadeShape(unit(u/fadeIn),fadeInCurve);
+			if(fadeOut>0 && u>length-fadeOut) g*=fadeShape(unit((length-u)/fadeOut),fadeOutCurve);
+			if(!silence.empty()) {
+				double comp=1;
+				for(auto& span:silence) {
+					double down=span.first<=0 ? 0 : unit((span.first+.005-u)/.01);
+					double up=span.second>=length ? 0 : unit((u-(span.second-.005))/.01);
+					comp=std::min(comp,std::max(down,up));
+				}
+				g*=comp;
+			}
+			l*=g; r*=g;
+			if(pan<0) { l+=r*pc; r*=ps; } else if(pan>0) { r+=l*ps; l*=pc; }
+			L[i]=static_cast<float>(L[i]+l); R[i]=static_cast<float>(R[i]+r);
 		}
-		return static_cast<float>((samples[i]*(1-frac)+(i+1<samples.size()?samples[i+1]:0)*frac)*g*comp);
 	}
 };
 
+/** A lane's audio and plug-ins, ahead of its strip in the mixer. */
 struct SessionLane {
 	std::string id;
 	std::vector<SessionClip> clips;
 	std::vector<std::unique_ptr<SessionPlugin>> plugins;
-	LaneDsp dsp;
-	double gain {1}, pan {}, sends[3] {}, latency {};
-	bool audible {true};
+	/** Frames its plug-ins hold the audio back. */
+	double latency {};
+	float audio[2][sessionBlock] {};
 };
 
 struct SessionMixer {
-	double sr {48000}, position {}, bpm {120}, master {1}, ab {}, abTarget {}, end {}, loopStart {}, loopEnd {};
+	double sr {48000}, position {}, bpm {120}, ab {}, abTarget {}, end {}, loopStart {}, loopEnd {};
 	double startedFrom {};
 	int64 renderedFrames {};
 	bool playing {false}, loop {false};
 	std::map<std::string,std::shared_ptr<SessionAsset>> assets;
 	std::vector<std::unique_ptr<SessionLane>> lanes;
 	SessionClip reference;
-	SendDsp sends;
-	Compressor limiter;
-	explicit SessionMixer (double rate=48000) : sr(rate) { sends.init(sr); limiter.set(-1.5,20,.001,.12,0,1,sr); }
+	studio::MixEngine mix;
+	explicit SessionMixer (double rate=48000) : sr(rate), mix(rate) { sincTable(); }
 	SessionClip clip (const Json& c) {
 		SessionClip out;
 		auto it=assets.find(c["asset"].str());
 		if(it==assets.end()) throw std::runtime_error("Audio asset missing");
 		out.asset=it->second; out.start=c["start"].num(); out.offset=c["offset"].num(); out.length=c["length"].num();
-		out.rate=c["rate"].num(1); out.gain=c["gain"].num(1); out.fadeIn=c["fadeIn"].num(); out.fadeOut=c["fadeOut"].num();
+		out.rate=c["rate"].num(1); out.gain=c["gain"].num(1); out.pan=std::clamp(c["pan"].num(),-1.,1.); out.fadeIn=c["fadeIn"].num(); out.fadeOut=c["fadeOut"].num();
+		out.fadeInCurve=c["fadeInCurve"].num(); out.fadeOutCurve=c["fadeOutCurve"].num();
 		for(auto& s:c["silence"].a) if(s.a.size()==2) out.silence.emplace_back(s.a[0].num(),s.a[1].num());
 		return out;
 	}
 	void configure (const Json& p, bool timeline) {
-		bpm=p["bpm"].num(120); master=p["masterGain"].num(1); sends.set(p);
+		bpm=p["bpm"].num(120);
 		std::vector<std::unique_ptr<SessionLane>> next;
-		bool solo=false; for(auto& t:p["tracks"].a) solo |= t["solo"].b;
 		for(auto& t:p["tracks"].a) {
 			std::unique_ptr<SessionLane> lane;
 			for(auto& old:lanes) if(old && old->id==t["id"].str()) { lane=std::move(old); break; }
 			if(!lane) { lane=std::make_unique<SessionLane>(); lane->id=t["id"].str(); }
-			lane->gain=t["gain"].num(1); lane->pan=std::clamp(t["pan"].num(),-1.,1.);
-			lane->audible=!t["muted"].b && (!solo || t["solo"].b);
-			lane->dsp.set(t["chain"],sr);
-			lane->sends[0]=unit(t["fx"]["reverb"].num())*.9;
-			lane->sends[1]=unit(t["fx"]["echo"].num())*.7;
-			lane->sends[2]=unit(t["fx"]["chorus"].num())*.7;
 			std::vector<std::unique_ptr<SessionPlugin>> chain;
 			lane->latency=0;
 			for(auto& spec:t["plugins"].a) {
@@ -174,7 +215,7 @@ struct SessionMixer {
 				for(auto& old:lane->plugins) if(old && old->id==spec["id"].str() && old->path==spec["path"].str() && old->cid==spec["cid"].str()) { plugin=std::move(old); break; }
 				if(!plugin) { plugin=std::make_unique<SessionPlugin>(); plugin->load(spec,sr); }
 				else plugin->restore(spec["state"].str(),sr);
-				lane->latency+=plugin->latency/sr;
+				lane->latency+=plugin->latency;
 				chain.push_back(std::move(plugin));
 			}
 			lane->plugins=std::move(chain);
@@ -182,6 +223,7 @@ struct SessionMixer {
 			next.push_back(std::move(lane));
 		}
 		lanes=std::move(next);
+		mix.configure(p,p["tracks"]);
 		if(timeline) {
 			reference=p["reference"].kind==Json::Obj ? clip(p["reference"]) : SessionClip{};
 			end=p["end"].num(); loopStart=p["loop"]["start"].num(); loopEnd=p["loop"]["end"].num();
@@ -196,51 +238,68 @@ struct SessionMixer {
 			if(!target) continue;
 			if(cmd["op"].str()=="parameter") p->parameter(static_cast<ParamID>(cmd["param"].num()),cmd["value"].num());
 			else p->editorState(cmd["state"].str(),cmd["parametersOnly"].b,sr);
-			lane->latency=0; for(auto& plugin:lane->plugins) lane->latency+=plugin->latency/sr;
+			lane->latency=0; for(auto& plugin:lane->plugins) lane->latency+=plugin->latency;
 		}
 	}
 	double timelineTime (double t) const { return loop && t>=loopEnd ? loopStart+std::fmod(t-loopStart,loopEnd-loopStart) : t; }
+	/** Reads n frames of a set of clips from t on, round the loop when it comes to it. */
+	template <typename Each> void around (double t, int n, Each each) const {
+		for(int at=0;at<n;) {
+			double from=timelineTime(t+at/sr); int k=n-at;
+			if(loop && from<loopEnd) k=std::min(k,std::max(1,static_cast<int>(std::ceil((loopEnd-from)*sr-1e-6))));
+			each(from,k,at); at+=k;
+		}
+	}
 	void render (float* output, int n) {
-		float mix[2][sessionBlock] {}, rev[2][sessionBlock] {}, ech[2][sessionBlock] {}, cho[2][sessionBlock] {};
 		for(auto& lane:lanes) {
-			lane->latency=0; for(auto& p:lane->plugins) { p->refresh(sr); lane->latency+=p->latency/sr; }
-			float audio[2][sessionBlock] {};
-			for(int i=0;i<n;i++) {
-				double t=timelineTime(position+i/sr+lane->latency);
-				for(auto& c:lane->clips) { audio[0][i]+=c.sample(t,0); audio[1][i]+=c.sample(t,1); }
-			}
-			double pluginTime=position+lane->latency;
-			for(auto& p:lane->plugins) { p->process(audio,n,sr,bpm,pluginTime,playing); pluginTime-=p->latency/sr; }
-			for(int i=0;i<n;i++) {
-				float l=audio[0][i]*static_cast<float>(lane->gain), r=audio[1][i]*static_cast<float>(lane->gain);
-				lane->dsp.tick(l,r);
-				double pan=lane->pan;
-				if(pan<=0) { double a=(pan+1)*pi/2; l+=r*static_cast<float>(std::cos(a)); r*=static_cast<float>(std::sin(a)); }
-				else { double a=pan*pi/2; r+=l*static_cast<float>(std::sin(a)); l*=static_cast<float>(std::cos(a)); }
-				if(!lane->audible) l=r=0;
-				float v[2] {l,r};
-				for(int c=0;c<2;c++) { mix[c][i]+=v[c]; rev[c][i]+=v[c]*static_cast<float>(lane->sends[0]); ech[c][i]+=v[c]*static_cast<float>(lane->sends[1]); cho[c][i]+=v[c]*static_cast<float>(lane->sends[2]); }
-			}
+			lane->latency=0; for(auto& p:lane->plugins) { p->refresh(sr); lane->latency+=p->latency; }
+			auto& audio=lane->audio;
+			std::fill_n(audio[0],n,0.f); std::fill_n(audio[1],n,0.f);
+			const auto* strip=stripOf(lane->id);
+			double t=position+(lane->latency+(strip ? strip->depth : 0))/sr;
+			around(t,n,[&](double from, int k, int at) { for(auto& c:lane->clips) c.add(from,k,sr,audio[0]+at,audio[1]+at); });
+			for(auto& p:lane->plugins) { p->process(audio,n,sr,bpm,timelineTime(t),playing); t-=p->latency/sr; }
 		}
-		for(int i=0;i<n;i++) {
-			float l=mix[0][i], r=mix[1][i], rv[2] {rev[0][i],rev[1][i]}, ec[2] {ech[0][i],ech[1][i]}, ch[2] {cho[0][i],cho[1][i]};
-			sends.tick(rv,ec,ch,l,r); limiter.tick(l,r);
-			double time=timelineTime(position+i/sr); ab+=(abTarget-ab)/(sr*.01);
-			l=static_cast<float>((l*(1-ab)+reference.sample(time,0)*ab)*master);
-			r=static_cast<float>((r*(1-ab)+reference.sample(time,1)*ab)*master);
-			output[2*i]=std::isfinite(l)?l:0; output[2*i+1]=std::isfinite(r)?r:0;
+		mix.loopStart=loop ? loopStart : 0; mix.loopEnd=loop ? loopEnd : 0;
+		mix.ab=ab; mix.abTo=abTarget;
+		bool original=ab>1e-6 || abTarget>0;
+		for(int at=0;at<n;at+=studio::blockFrames) {
+			int k=std::min(studio::blockFrames,n-at); float out[2][studio::blockFrames];
+			for(auto& lane:lanes) if(auto* strip=stripOf(lane->id)) { std::copy_n(lane->audio[0]+at,k,strip->L); std::copy_n(lane->audio[1]+at,k,strip->R); }
+			std::fill_n(mix.refL,k,0.f); std::fill_n(mix.refR,k,0.f);
+			if(original) around(position+at/sr,k,[&](double from, int c, int i) { reference.add(from,c,sr,mix.refL+i,mix.refR+i); });
+			mix.block(out[0],out[1],k,position+at/sr);
+			for(int i=0;i<k;i++) for(int c=0;c<2;c++) { float v=out[c][i]; output[2*(at+i)+c]=std::isfinite(v)?v:0; }
 		}
+		ab=mix.ab;
 		position=timelineTime(position+n/sr);
 		renderedFrames+=n;
 	}
+	studio::Strip* stripOf (const std::string& id) { for(auto& s:mix.lanes) if(s->id==id) return s.get(); return nullptr; }
 	void seek (double from) {
-		for(auto& lane:lanes) { lane->dsp.clear(); for(auto& p:lane->plugins) { p->plug.stop(); p->data.unprepare(); p->start(sr); } }
-		sends.clear(); limiter.envelope=0;
-		double warm=0; for(auto& lane:lanes) warm=std::max(warm,lane->latency);
-		int frames=static_cast<int>(std::ceil(warm*sr)); position=from-frames/sr;
+		double warm=mix.latency;
+		for(auto& lane:lanes) {
+			for(auto& p:lane->plugins) { p->plug.stop(); p->data.unprepare(); p->start(sr); }
+			auto* strip=stripOf(lane->id); warm=std::max(warm,lane->latency+(strip ? strip->depth : 0));
+		}
+		mix.clear();
+		int frames=static_cast<int>(std::ceil(warm/studio::blockFrames))*studio::blockFrames; position=from-frames/sr;
+		bool looped=loop; loop=false;
 		float scratch[sessionBlock*2];
 		while(frames>0) { int n=std::min(frames,sessionBlock); render(scratch,n); frames-=n; }
+		loop=looped; mix.meters();
 		position=startedFrom=from; renderedFrames=0;
+	}
+	/** The effect being looked at, before and after: its newest samples as 16-bit base64. */
+	std::string scope () {
+		if(mix.scope.empty()) return "";
+		std::string out=",\"scope\":{\"id\":"+jsonStr(mix.scope);
+		for(int side=0;side<2;side++) {
+			std::vector<int16_t> v(studio::scopeSize); const float* from=side ? mix.scopeOut : mix.scopeIn;
+			for(int i=0;i<studio::scopeSize;i++) v[i]=static_cast<int16_t>(std::clamp(from[(mix.scopeAt+i)&(studio::scopeSize-1)]*32767.f,-32767.f,32767.f));
+			out+=std::string(side ? ",\"out\":\"" : ",\"in\":\"")+b64encode(std::vector<uint8_t>(reinterpret_cast<const uint8_t*>(v.data()),reinterpret_cast<const uint8_t*>(v.data()+v.size())))+"\"";
+		}
+		return out+"}";
 	}
 };
 
@@ -337,7 +396,7 @@ int runSessionRender () {
 		double rate=head["sampleRate"].num(48000);
 		if(rate<8000 || rate>192000) throw std::runtime_error("Unsupported render sample rate");
 		SessionMixer mixer(rate); mixer.assets=std::move(assets); mixer.configure(head["project"],true);
-		mixer.loop=false; mixer.playing=true; mixer.seek(0);
+		mixer.loop=false; mixer.playing=true; mixer.seek(std::max(0.,head["project"]["from"].num()));
 		int64 frames=static_cast<int64>(std::ceil(head["duration"].num()*rate));
 		if(frames<=0 || frames>rate*60*60) throw std::runtime_error("Invalid render duration");
 		std::vector<float> left(static_cast<size_t>(frames)), right(static_cast<size_t>(frames));
@@ -410,7 +469,7 @@ int runSession () {
 				if(GetTickCount()-lastStatus>=50) {
 					lastStatus=GetTickCount(); UINT32 pending=0; device.check(device.client->GetCurrentPadding(&pending));
 					double pos=mixer.timelineTime(mixer.startedFrom+std::max<int64>(0,mixer.renderedFrames-pending)/mixer.sr);
-					events.send("{\"type\":\"position\",\"position\":"+std::to_string(std::max(0.,pos))+"}",true);
+					events.send("{\"type\":\"position\",\"position\":"+std::to_string(std::max(0.,pos))+",\"meters\":"+mixer.mix.meters()+mixer.scope()+"}",true);
 				}
 			}
 		}

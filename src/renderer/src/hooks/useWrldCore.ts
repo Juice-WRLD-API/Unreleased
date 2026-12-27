@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { AccountUser } from '../lib/userApi'
 import type { Track, FullTrack } from '../types'
 import type { RadioTrack, RadioVote } from '../lib/radioLive'
-import { buildImageUrl, getSongById, songToTrack, smallCoverUrl } from '../lib/juicewrldApi'
+import { buildImageUrl, getSongById, songToTrack } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import { playingCover } from '../lib/playingCover'
 import * as userApi from '../lib/userApi'
@@ -55,14 +55,11 @@ export function useWrldArt(
   return { artSrc, artError, setArtError, coverSongId }
 }
 
-/** Text/track-trough colors read off the cover art's brightness (dark image
- * -> light text). `override` lets a caller skip the sampling entirely and
- * force a value - WrldView.desktop uses this for the "theme background"
- * option, which has no art to sample from; mobile has no such option and
- * always passes null. */
-/** Text contrast per cover (and skin darkness), as sampled. */
-const contrastCache = new Map<string, boolean>()
-
+/** Whether WRLD's text is dark: only with no cover up on a light skin. Over a
+ * cover it is always light, however bright the art: the backdrop dims it to
+ * 45% (22% on dark skins), and even plain white at 45% is a gray that white
+ * text reads better on than black. `override` forces a value - the "theme
+ * background" option, which has no art behind the text. */
 export function useArtTextContrast(
   artSrc: string | null,
   artError: boolean,
@@ -70,52 +67,7 @@ export function useArtTextContrast(
   radioFmActive: boolean,
   override: boolean | null,
 ): boolean {
-  const sampleKey = artSrc && !artError && override == null ? `${isDarkSkin ? 1 : 0}|${artSrc}` : null
-  const [textIsDark, setTextIsDark] = useState(() => (
-    override != null ? override
-      : !artSrc || artError ? !isDarkSkin && !radioFmActive
-      : contrastCache.get(sampleKey!) ?? false
-  ))
-  useEffect(() => {
-    if (override != null) { setTextIsDark(override); return }
-    if (!artSrc || artError) {
-      setTextIsDark(!isDarkSkin && !radioFmActive)
-      return
-    }
-    // Sampled before: WRLD remounts on every visit, and reading the cover back
-    // each time cost an image load and a getImageData, then a second render.
-    const known = contrastCache.get(sampleKey!)
-    if (known !== undefined) { setTextIsDark(known); return }
-    // A quick skip leaves the last cover loading: its answer is dropped.
-    let live = true
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.onload = () => {
-      if (!live) return
-      try {
-        const canvas = document.createElement('canvas')
-        canvas.width = 50; canvas.height = 50
-        const ctx = canvas.getContext('2d')
-        if (!ctx) { setTextIsDark(false); return }
-        ctx.drawImage(img, 0, 0, 50, 50)
-        const data = ctx.getImageData(0, 0, 50, 50).data
-        let sum = 0
-        for (let i = 0; i < data.length; i += 4)
-          sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
-        const avg = sum / (data.length / 4)
-        const factor = isDarkSkin ? 0.22 : 0.45
-        const dark = avg * factor > 90
-        if (contrastCache.size >= 200) contrastCache.delete(contrastCache.keys().next().value as string)
-        contrastCache.set(sampleKey!, dark)
-        setTextIsDark(dark)
-      } catch { setTextIsDark(false) }
-    }
-    img.onerror = () => { if (live) setTextIsDark(false) }
-    // Averaged over 50x50, so the degraded copy reads the same as the original.
-    img.src = smallCoverUrl(artSrc) ?? artSrc
-    return () => { live = false }
-  }, [artSrc, artError, isDarkSkin, radioFmActive, override, sampleKey])
-  return textIsDark
+  return override ?? ((!artSrc || artError) && !isDarkSkin && !radioFmActive)
 }
 
 /** Lyrics derived from whichever source is live (FM match vs local track),

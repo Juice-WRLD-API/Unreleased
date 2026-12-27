@@ -6,6 +6,7 @@ import { runHotkeyAction } from '../hotkeys'
 import { getSongById, getSongsByIds, loadAllSongs, loadAllSongsWithLyricsAbortable, normalizeSongTitle, resolveTitleToSong, searchSongs, songToTrack, type JWApiSong } from '../juicewrldApi'
 import { displaySongName, renamedSongs } from '../songPrefs'
 import { parseSearchQuery, matchesFieldFilters, songsById, textMatches } from '../trackerSearch'
+import { canSaveQueue, queuePlaylistName, saveQueueAsPlaylist } from '../queueTools'
 import { trackIdToSongId } from '../userApi'
 import { loadCatalog, statsSongToTrack } from '../statsCatalog'
 import { bestLyricLine, searchLyrics } from '../lyricSearch'
@@ -263,6 +264,7 @@ export const PLAYER_COMMANDS: TermCommand[] = [
         ...(t ? [`  ${progressBar(getAudioCurrentTime(), dur)} ${clock(getAudioCurrentTime())}${dur ? ` / ${clock(dur)}` : ''}${s.likedTrackIds.includes(t.id) ? '  ♥' : ''}`] : []),
         `volume ${Math.round(s.volume * 100)}%  speed ${s.playbackSpeed}x  shuffle ${s.shuffle ? 'on' : 'off'}  repeat ${s.repeat}`,
         `queue ${s.queue.length} track${s.queue.length === 1 ? '' : 's'}${s.queueIndex >= 0 ? ` (at ${s.queueIndex + 1})` : ''}`,
+        ...(s.sleepAfterSong ? ['stops after this song'] : []),
         ...(s.sleepTimerEnd ? [`sleep timer: ${clock(Math.max(0, (s.sleepTimerEnd - Date.now()) / 1000))} left`] : []),
       ]
       ctx.print(lines.join('\n'))
@@ -297,10 +299,10 @@ export const PLAYER_COMMANDS: TermCommand[] = [
     },
   },
   {
-    name: 'queue', aliases: ['q'], group: 'Player', usage: 'queue [list [filter] | clear | add <song> | next <song> | remove N | jump N|title | history [N|title] | radio | random [on|off]]',
-    description: 'Show or change the play queue. <song> is a title or a number from find. list <filter> takes the Discography search syntax (plain words, field:"value"). history lists what was played before this song (newest first); history N|title replays one; radio switches to random catalogue songs now; random on keeps this song and plays random ones after it (Random in WRLD), random off stops it',
+    name: 'queue', aliases: ['q'], group: 'Player', covers: ['queueTools.saveQueueAsPlaylist'], usage: 'queue [list [filter] | clear | save [name] | add <song> | next <song> | remove N | jump N|title | history [N|title] | radio | random [on|off]]',
+    description: 'Show or change the play queue. <song> is a title or a number from find. list <filter> takes the Discography search syntax (plain words, field:"value"). save makes a playlist of the whole queue. history lists what was played before this song (newest first); history N|title replays one; radio switches to random catalogue songs now; random on keeps this song and plays random ones after it (Random in WRLD), random off stops it',
     complete: (before, partial) => {
-      if (before.length === 0) return ['list', 'clear', 'add', 'next', 'remove', 'jump', 'history', 'radio', 'random'].filter((w) => w.startsWith(partial))
+      if (before.length === 0) return ['list', 'clear', 'save', 'add', 'next', 'remove', 'jump', 'history', 'radio', 'random'].filter((w) => w.startsWith(partial))
       if (before.length === 1 && before[0].toLowerCase() === 'random') return ['on', 'off'].filter((w) => w.startsWith(partial))
       return ['add', 'next'].includes(before[0].toLowerCase()) ? completeSongs(before.slice(1), partial) : []
     },
@@ -337,6 +339,13 @@ export const PLAYER_COMMANDS: TermCommand[] = [
           return
         }
         case 'clear': s.clearQueue(); ctx.print('queue cleared', 'ok'); return
+        case 'save': {
+          if (!s.queue.length) fail('the queue is empty')
+          if (!canSaveQueue(s.queue)) fail('sign in first: login discord')
+          const { added, left } = await saveQueueAsPlaylist(rest || queuePlaylistName())
+          ctx.print(`saved ${added} song${added === 1 ? '' : 's'}${left ? `, ${left} left out` : ''}`, 'ok')
+          return
+        }
         case 'add': { if (!rest) fail('usage: queue add <title | N>'); const song = await songFromArg(rest); st().addToQueue(songToTrack(song)); ctx.print(`queued ${displaySongName(song)}`, 'ok'); return }
         case 'next': { if (!rest) fail('usage: queue next <title | N>'); const song = await songFromArg(rest); st().playNext(songToTrack(song)); ctx.print(`playing ${displaySongName(song)} next`, 'ok'); return }
         case 'remove': case 'rm': {
@@ -491,14 +500,47 @@ ${describeFx()}`); return }
     },
   },
   {
-    name: 'sleep', group: 'Player', usage: 'sleep [minutes | off]', description: 'Stop playback after a delay',
+    name: 'mix', group: 'Player', usage: 'mix [title | N]', covers: ['mixes.startMix', 'mixes.mixAfter', 'mixes.loadMixIndex'],
+    description: 'Play similar songs after a song: the one that is on, or one by title (or its number from the last find). set autoplay on does it by itself when the queue runs out',
+    complete: completeSongs,
+    run: async (args, ctx) => {
+      const arg = args.trim()
+      const track = arg ? songToTrack(await songFromArg(arg)) : currentTrack()
+      const { startMix } = await import('../mixes')
+      const n = await startMix(track)
+      if (!n) fail(`nothing to go by for a mix from "${track.title}"`)
+      ctx.print(`mix from ${track.title}: ${n} song${n === 1 ? '' : 's'} up next (queue lists them)`, 'ok')
+    },
+  },
+  {
+    name: 'mixes', group: 'Player', usage: 'mixes [N | new]', covers: ['homeMixes.homeMixes'],
+    description: "List today's mixes from Home, play one by its number, or make other ones",
+    complete: (before, partial) => (before.length === 0 && 'new'.startsWith(partial) ? ['new'] : []),
+    run: async (args, ctx) => {
+      const arg = args.trim().toLowerCase()
+      const { homeMixes } = await import('../homeMixes')
+      const mixes = await homeMixes(arg === 'new')
+      if (!mixes.length) fail('nothing to make a mix of yet')
+      if (arg && arg !== 'new') {
+        const mix = mixes[Number(arg) - 1] ?? fail(`no mix "${arg}" (1-${mixes.length}, or new)`)
+        st().playCollection(mix.tracks)
+        ctx.print(`playing ${mix.title}: ${mix.tracks.length} songs`, 'ok')
+        return
+      }
+      mixes.forEach((mix, i) => ctx.print(`${String(i + 1).padStart(2)}  ${mix.title} · ${mix.why.toLowerCase()} · ${mix.tracks.length} songs`, 'plain'))
+    },
+  },
+  {
+    name: 'sleep', group: 'Player', usage: 'sleep [minutes | song | off]', description: 'Stop playback after a delay, or when this song ends',
+    complete: (before, partial) => (before.length === 0 ? ['song', 'off', '30', '60'].filter((w) => w.startsWith(partial)) : []),
     run: (args, ctx) => {
       const arg = args.trim().toLowerCase()
       const s = st()
-      if (!arg) { ctx.print(s.sleepTimerEnd ? `sleep timer: ${clock(Math.max(0, (s.sleepTimerEnd - Date.now()) / 1000))} left` : 'no sleep timer', 'plain'); return }
+      if (!arg) { ctx.print(s.sleepAfterSong ? 'stops after this song' : s.sleepTimerEnd ? `sleep timer: ${clock(Math.max(0, (s.sleepTimerEnd - Date.now()) / 1000))} left` : 'no sleep timer', 'plain'); return }
       if (arg === 'off' || arg === 'cancel') { s.setSleepTimer(null); ctx.print('sleep timer off', 'ok'); return }
+      if (arg === 'song' || arg === 'end') { s.setSleepAfterSong(true); ctx.print('stops after this song', 'ok'); return }
       const minutes = Number(arg)
-      if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) fail('usage: sleep <minutes 1-1440 | off>')
+      if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 1440) fail('usage: sleep <minutes 1-1440 | song | off>')
       s.setSleepTimer(Date.now() + minutes * 60_000)
       ctx.print(`sleep timer: ${minutes} minute${minutes === 1 ? '' : 's'}`, 'ok')
     },

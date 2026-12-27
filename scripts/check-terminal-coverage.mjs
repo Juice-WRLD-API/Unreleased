@@ -27,6 +27,12 @@ const LIB = join(SRC, 'lib')
 const NOT_APPLICABLE = {
   'requestLimiter.createRequestLimiter': 'no request: a queue that caps how many lookups run at once (its run helper shares a name with the upload modules\' run); callers make the requests',
   'requestLimiter.songLookups': 'no request: the shared six-at-a-time queue for song lookups; getSongsByIds makes the requests',
+  'queueTools.clearQueueWithUndo': 'no request: the Clear button with its Undo note; queue clear empties the queue',
+  'autoplay.startAutoplay': 'keeps the queue going with similar songs while the player runs; set autoplay switches it, and mix makes the same picks',
+  'openMix.openMix': 'no request of its own: hands Start a mix to the main window or to startMix, which is the mix command',
+  'deletePlaylists.*': 'the page side of deleting: asks first or offers an Undo around calls the terminal has as playlist rm, remove, add and move',
+  'startPage.START_PAGES': 'no request: the list of pages the app can open on; set start-page picks one',
+  'quickOpen.openQuickRef': 'no request: opens what was picked in quick open; pages, songs, albums and settings each have their own command',
   // Live sockets: the terminal can't hold a streaming screen open as a command.
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
   // Same request as another function that is covered.
@@ -103,6 +109,9 @@ const NOT_APPLICABLE = {
   'presenceApi.startPresence': "the main window's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'annotationAnchors.lyricLinesOf': 'no request: splits lyrics into lines (lyrics.parseLrc is counted as one by a false name match); annotations --lines prints them',
+  'keptLists.orKept': 'keeps the song list in IndexedDB for outages, no request of its own',
+  'keptLists.readKept': 'reads that copy',
+  'keptLists.clearKeptLists': 'empties it (Settings, Clear cache)',
   'songWeb.songWebLayout': 'no request: lays the song web out in a worker and caches it in IndexedDB (indexedDB.open matches the open helper of the socket modules by a false name match); songweb reads the graph itself',
 }
 

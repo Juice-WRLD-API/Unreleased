@@ -12,10 +12,9 @@ const SECTION_ICONS: Record<ThanksIcon, LucideIcon | null> = {
 }
 
 export default function ThankYouView(): JSX.Element {
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
+  const { goBack } = useStorePick('goBack')
   // Back to wherever this was opened from (Settings, most likely), like the
   // app's other pushed pages.
-  const backView = previousView && previousView !== 'thanks' ? previousView : 'wrld'
   const [page, setPage] = useState<ThanksPageContent>(() => resolveThanks(null))
 
   useEffect(() => {
@@ -25,10 +24,10 @@ export default function ThankYouView(): JSX.Element {
   }, [])
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+    <div className="pb-player flex-1 flex flex-col min-h-0 overflow-y-auto">
       <div className="md:hidden sticky top-0 z-10 shrink-0 px-2 pt-2">
         <button
-          onClick={() => setActiveView(backView)}
+          onClick={() => goBack()}
           aria-label="Back"
           className="w-11 h-11 flex items-center justify-center rounded-full bg-surface/80 backdrop-blur text-text-primary active:bg-surface-overlay"
         >
@@ -54,7 +53,7 @@ export default function ThankYouView(): JSX.Element {
             const Icon = SECTION_ICONS[section.icon] ?? null
             return (
               <div key={i}>
-                <div className={`rounded-2xl border border-[var(--border)] bg-surface-overlay/40 p-6 md:p-8 ${i > 0 ? 'mt-6' : ''}`}>
+                <div className={`glass-pane relative rounded-2xl p-6 md:p-8 ${i > 0 ? 'mt-6' : ''}`}>
                   {section.title && (
                     <p className="text-text-muted text-xs font-semibold uppercase tracking-wide mb-4 flex items-center justify-center gap-1.5">
                       {Icon && <Icon size={13} />} {section.title}
@@ -64,7 +63,7 @@ export default function ThankYouView(): JSX.Element {
                     {section.names.map((name) => (
                       <li
                         key={name}
-                        className="px-3 py-1.5 rounded-full bg-surface-raised border border-[var(--border)] text-text-primary text-sm font-medium"
+                        className="px-3 py-1.5 rounded-full bg-[var(--fill-strong)] text-text-primary text-sm font-medium"
                       >
                         {name}
                       </li>

@@ -3,6 +3,7 @@ import { staffProfileView } from './userApi'
 import { setSongPrefsCache } from './songPrefs'
 import { requestEditorField } from './editorFocus'
 import { setCustomSkinsCache } from './skins'
+import { getEraCovers, replaceEraCovers } from './eraCovers'
 import type { ViewType, LibraryTrack } from '../types'
 import type { AdminTab } from '../hooks/useAdminQueue'
 
@@ -30,10 +31,13 @@ const SYNC_KEYS = [
   // only) keys off these store fields, so they must be mirrored.
   'lastfmUser', 'lastfmEnabled',
   'popoutWindows',
-  'hotkeyBindings', 'hotkeySeekSeconds', 'globalHotkeysEnabled',
-  'playbackSpeed', 'lyricsOffset', 'audioOutput', 'pauseOnDisconnect', 'connectDevices', 'sleepTimerEnd', 'coversFromAllComps',
+  'playlistHeroEnabledDark', 'playlistHeroEnabledLight',
+  // Not shown by a pop-out, but its settings push sends the whole blob, these included.
+  'mutedUserIds', 'chatMutedServers', 'chatMutedConversations', 'favoriteGifs', 'donorPlaylists',
+  'hotkeyBindings', 'globalHotkeyBindings', 'hotkeySeekSeconds', 'globalHotkeysEnabled',
+  'playbackSpeed', 'lyricsOffset', 'audioOutput', 'audioOutputs', 'pauseOnDisconnect', 'connectDevices', 'sleepTimerEnd', 'sleepAfterSong', 'coversFromAllComps', 'eraCovers',
   // Settings changes these; the main window's player bar reads them.
-  'waveformSeek', 'seekBarComments', 'commentPopups', 'ratePrompts',
+  'waveformSeek', 'seekBarComments', 'commentPopups', 'ratePrompts', 'autoplaySimilar',
   // Settings changes it; the mini player reads it.
   'miniLyricLine',
   // Full equalizer/effects state, so the EQ pop-out window's controls drive
@@ -208,8 +212,15 @@ export function initWindowSync(isFloat: boolean): void {
 
   el.onWindowSync((msg: SyncMessage) => {
     if (msg.type === 'patch' || msg.type === 'snapshot') {
+      const coversWere = getEraCovers()
+      // Songs read their era's cover from the module's own copy (lib/eraCovers).
+      if (msg.payload.eraCovers) replaceEraCovers(msg.payload.eraCovers)
       applyingRemote = true
       try { useStore.setState(msg.payload) } finally { applyingRemote = false }
+      if (msg.payload.eraCovers && !isFloat) {
+        const now = getEraCovers()
+        useStore.getState()._redrawEras(new Set([...Object.keys(coversWere), ...Object.keys(now)].filter((era) => coversWere[era] !== now[era])))
+      }
       // A scan finishing in the other window just saved library-data.json —
       // reload it so this window's track list isn't stale (the tracks
       // themselves are far too big to ship through the sync channel).

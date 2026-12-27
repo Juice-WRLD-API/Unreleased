@@ -86,7 +86,7 @@ function NewKeyReveal({ created, onDone }: { created: UserApiKeyCreated; onDone:
         title="Click to copy"
       >
         <code className="flex-1 text-left text-[11px] font-mono text-text-primary break-all">{created.key}</code>
-        <span className={`shrink-0 flex items-center gap-1 text-[10px] font-medium ${copied ? 'text-emerald-500' : 'text-text-muted group-hover:text-text-primary'}`}>
+        <span className={`shrink-0 flex items-center gap-1 text-[10px] font-medium ${copied ? 'text-emerald-400' : 'text-text-muted group-hover:text-text-primary'}`}>
           {copied ? 'Copied!' : <><Copy size={11} /> Copy</>}
         </span>
       </button>

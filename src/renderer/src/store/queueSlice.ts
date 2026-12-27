@@ -31,10 +31,22 @@ import type { SongUnit } from '../lib/compactGroups'
 import { ls } from '../lib/persist'
 import { hasPlayableSessionEdit } from '../lib/sessionEditsApi'
 import { trackIdToSongId } from '../lib/userApi'
+import { queueRanOut, withOwnSongs } from '../lib/autoQueued'
 import { resolveQueueContext } from './queueContext'
 import { clearQueueSession, loadQueueSession, watchQueueSession } from './queuePersistence'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
+// A pop-out only mirrors the queue. Playing from one by changing its own copy
+// left the main window with the old list's source order and filter, so turning
+// shuffle off (or reaching the end) there brought the old list back. It asks the
+// main window instead (Player's command table).
+const IN_POPOUT = typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').has('float')
+function leaveToMainWindow(cmd: string, arg: unknown): boolean {
+  if (!IN_POPOUT) return false
+  ;(window as unknown as { electron?: { windowSyncSend?: (m: unknown) => void } }).electron?.windowSyncSend?.({ type: 'command', cmd, arg })
+  return true
+}
 
 export interface QueueFilter {
   /** Empty string = no filter (full catalog). */
@@ -113,6 +125,11 @@ export interface QueueSlice {
    * replay moves it to the front), capped at PLAY_HISTORY_LIMIT.
    */
   playHistory: Track[]
+
+  /** Goes up when the song that is already playing is picked again. The Player
+   *  loads a song when its id changes, so it can't tell otherwise, and starts
+   *  it over. */
+  replays: number
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
@@ -222,6 +239,8 @@ export interface QueueSlice {
   // Queue editing
   addToQueue: (track: Track) => void
   playNext: (track: Track) => void
+  /** Puts songs into what's coming up, before upcoming row `at`; null is the end. Starts them when nothing is on. */
+  insertInQueue: (tracks: Track[], at: number | null) => void
   removeFromQueue: (absoluteIndex: number) => void
   clearQueue: () => void
   reorderQueue: (fromIdx: number, toIdx: number) => void
@@ -495,6 +514,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   _radioWaiting: false,
   radioFilter: null,
   playHistory: [],
+  replays: 0,
   ...restored,
 
   // ── Simple setters ─────────────────────────────────────────────────────────
@@ -509,6 +529,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
 
   // ── playTrack ──────────────────────────────────────────────────────────────
   playTrack: (track, context?, filter = null, source = null, opts = {}) => {
+    if (leaveToMainWindow('play-track', { track, context, filter, source, opts })) return
     // Without an explicit context this is a standalone play request, not a
     // request to graft the song onto whatever queue happened to be active.
     // Always keep currentTrack aligned with queue[queueIndex], including when
@@ -536,6 +557,10 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
     }
 
     _queueLoadSession++
+    // Picking the song that is on: playing, it starts over; paused, it goes on
+    // from where it was.
+    const { currentTrack: on, isPlaying, radioFmActive, replays, progress, currentTime } = get()
+    const again = on?.id === track.id && !radioFmActive
     set({
       queue: finalQueue,
       // The context as the view listed it, before the shuffle above - exactly
@@ -553,8 +578,9 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       radioNext: null,
       _radioWaiting: false,
       radioFmActive: false,
-      progress: 0,
-      currentTime: 0,
+      progress: again && !isPlaying ? progress : 0,
+      currentTime: again && !isPlaying ? currentTime : 0,
+      replays: again && isPlaying ? replays + 1 : replays,
     })
     if (filter?.hasMore) get()._loadMore()
     if (opts.autoPick) get()._maybeSwapToPreferredVersion(track)
@@ -675,7 +701,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       // consuming the pre-fetched radio track.
       if (queueIndex < queue.length - 1) {
         const track = queue[queueIndex + 1]
-        set({ queueIndex: queueIndex + 1, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
+        set({ _radioWaiting: false, queueIndex: queueIndex + 1, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
         get()._maybeSwapToPreferredVersion(track)
         return track
       }
@@ -722,6 +748,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
           void get()._repickBySong()
           return first
         } else {
+          queueRanOut()
           set({ isPlaying: false }); return null
         }
       }
@@ -729,7 +756,10 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       nextIdx = queueIndex + 1
       if (nextIdx >= queue.length) {
         if (repeat === 'all') nextIdx = 0
-        else { set({ isPlaying: false }); return null }
+        else {
+          queueRanOut()
+          set({ isPlaying: false }); return null
+        }
       }
     }
 
@@ -742,8 +772,17 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
 
   // ── prevTrack ──────────────────────────────────────────────────────────────
   prevTrack: () => {
-    const { queue, queueIndex, repeat, shuffle, radioMode, playHistory } = get()
+    const { queue, queueIndex, repeat, shuffle, radioMode, playHistory, currentTrack } = get()
     if (queue.length === 0) return null
+
+    // The song playing was taken out of the queue (its file was deleted), and
+    // the index was left on the song before it: that one is the previous song.
+    if (queueIndex >= 0 && currentTrack && !queue.some((t: Track) => t.id === currentTrack.id)) {
+      const before = queue[queueIndex]
+      set({ _radioWaiting: false, currentTrack: before, currentTrackFull: fullFor(before), isPlaying: true, progress: 0, currentTime: 0 })
+      get()._maybeSwapToPreferredVersion(before)
+      return before
+    }
 
     if (queueIndex <= 0) {
       // Repeat-all came round to the top (a shuffled wrap even reshuffles to
@@ -767,7 +806,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
 
     const prevIdx = queueIndex - 1
     const track = queue[prevIdx]
-    set({ queueIndex: prevIdx, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
+    set({ _radioWaiting: false, queueIndex: prevIdx, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
     get()._maybeSwapToPreferredVersion(track)
     return track
   },
@@ -780,7 +819,13 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       : queue.findIndex((t: Track) => t.id === track.id)
     if (idx < 0) return
     // A row the user clicked - plays as that exact version, no preferred swap.
-    set({ queueIndex: idx, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
+    // The same song further down the queue: nothing reloads, so it starts over.
+    const { currentTrack: on, isPlaying, radioFmActive, replays } = get()
+    const again = on?.id === track.id && !radioFmActive && isPlaying
+    set({
+      radioFmActive: false, _radioWaiting: false, queueIndex: idx, currentTrack: track, currentTrackFull: fullFor(track),
+      isPlaying: true, progress: 0, currentTime: 0, replays: again ? replays + 1 : replays,
+    })
     get()._loadMore()
   },
 
@@ -985,13 +1030,13 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   // shuffle off later restores a list the user still recognises — with their
   // hand-queued tracks in it and their removals honoured — instead of the
   // pristine playlist the session happened to start from.
-  addToQueue: (track) =>
-    set((s: QueueSlice) => ({
-      queue: [...s.queue, track],
-      queueOriginal: s.queueOriginal ? [...s.queueOriginal, track] : null,
-    })),
+  addToQueue: (track) => {
+    if (leaveToMainWindow('queue-track', { track })) return
+    set((s: QueueSlice) => withOwnSongs(s, [track]))
+  },
 
-  playNext: (track) =>
+  playNext: (track) => {
+    if (leaveToMainWindow('queue-track', { track, next: true })) return
     set((s: QueueSlice) => {
       const after = s.queueIndex + 1
       // Positioned relative to the current track in *each* list: the shuffled
@@ -1006,7 +1051,25 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
           ? [...s.queueOriginal.slice(0, oAfter), track, ...s.queueOriginal.slice(oAfter)]
           : s.queueOriginal,
       }
-    }),
+    })
+  },
+
+  insertInQueue: (tracks, at) => {
+    if (!tracks.length) return
+    const { currentTrack, queue, queueIndex } = get()
+    if (!currentTrack && !queue.length) { get().playCollection(tracks); return }
+    // At the end is after the songs someone asked for, ahead of Autoplay's.
+    if (at == null) { set((s: QueueSlice) => withOwnSongs(s, tracks)); return }
+    set((s: QueueSlice) => {
+      const pos = Math.min(s.queue.length, queueIndex + 1 + Math.max(0, at))
+      const next = [...s.queue.slice(0, pos), ...tracks, ...s.queue.slice(pos)]
+      if (!s.shuffle || !s.queueOriginal) return { queue: next, queueOriginal: s.queueOriginal ? next : null }
+      // Shuffled, the source order is another list: after the song that's on, or at its end.
+      const cur = s.queue[s.queueIndex]
+      const oAfter = !cur ? s.queueOriginal.length : s.queueOriginal.findIndex((t) => t.id === cur.id) + 1
+      return { queue: next, queueOriginal: [...s.queueOriginal.slice(0, oAfter), ...tracks, ...s.queueOriginal.slice(oAfter)] }
+    })
+  },
 
   removeFromQueue: (index) =>
     set((s: QueueSlice) => {
@@ -1056,6 +1119,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       const base = s.queueIndex + 1
       const upcoming = [...s.queue.slice(base)]
       const [moved] = upcoming.splice(fromIdx, 1)
+      if (!moved) return {}
       upcoming.splice(toIdx, 0, moved)
       const next = [...s.queue.slice(0, base), ...upcoming]
       // With shuffle off the two lists are the same order, so a drag is really

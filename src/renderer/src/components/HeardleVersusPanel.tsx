@@ -21,6 +21,7 @@ import {
 import type { PuzzleResponse } from '../lib/heardleApi'
 import type { Guess, GameStatus, HeardleSong } from '../lib/heardle'
 import { loadPools, searchPool, unlockedSeconds, revealCoverUrl } from '../lib/heardle'
+import Slider from './Slider'
 
 interface Props {
   embedded?: boolean
@@ -566,15 +567,16 @@ export default function HeardleVersusPanel({ embedded, onClose }: Props): JSX.El
             </button>
             <div className="flex items-center gap-3">
               <Volume2 size={14} className="text-text-muted shrink-0" />
-              <input
-                type="range" min={0} max={1} step={0.01}
+              <Slider
+                min={0} max={1} step={0.01}
+                aria-label="Volume"
                 value={volume}
                 onChange={(e) => {
                   const v = Number(e.target.value)
                   setVolume(v)
                   if (audioRef.current) audioRef.current.volume = v
                 }}
-                className="flex-1 h-1 accent-[var(--accent)] cursor-pointer"
+                className="flex-1 cursor-pointer"
               />
             </div>
             {audioError && <p className="text-center text-xs text-red-400">Couldn&apos;t stream this clip.</p>}

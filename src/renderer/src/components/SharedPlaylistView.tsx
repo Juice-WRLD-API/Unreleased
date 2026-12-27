@@ -7,6 +7,7 @@ import { liteSongToTrack, ApiSongLite } from '../lib/userApi'
 import type { PlaylistItemEntry } from '../lib/userApi'
 import { playlistItemsToTracks } from '../lib/playlistItems'
 import { Track } from '../types'
+import { startTrackDrag } from '../lib/trackDrag'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { clickable } from '../lib/a11y'
 
@@ -21,7 +22,7 @@ function pathToTrack(path: string): Track {
     imageUrl: buildCoverArtUrl(path),
     title: path.split('/').pop()?.replace(/\.[^.]+$/, '') ?? path,
     artist: 'Juice WRLD',
-    album: 'Shared Playlist',
+    album: 'Shared playlist',
     albumArtist: 'Juice WRLD',
     year: null,
     trackNumber: null,
@@ -104,8 +105,7 @@ function parseTracks(data: unknown): Track[] {
 }
 
 export default function SharedPlaylistView(): JSX.Element {
-  const { playTrack, playCollection, setActiveView, previousView } = useStorePick('playTrack', 'playCollection', 'setActiveView', 'previousView')
-  const backView = previousView && previousView !== 'shared-playlist' ? previousView : 'wrld'
+  const { playTrack, playCollection, goBack } = useStorePick('playTrack', 'playCollection', 'goBack')
   const shareId = window.location.pathname.split('/shared/')[1]?.split('/')[0] ?? ''
 
   const [tracks, setTracks] = useState<Track[]>([])
@@ -138,7 +138,7 @@ export default function SharedPlaylistView(): JSX.Element {
         <Music2 size={40} className="opacity-20" />
         <p className="text-sm">Shared playlist not found or expired.</p>
         <button
-          onClick={() => setActiveView(backView)}
+          onClick={() => goBack()}
           className="flex items-center gap-1.5 text-text-muted hover:text-text-primary text-sm transition-colors mt-1"
         >
           <ChevronLeft size={15} /> Back to app
@@ -151,7 +151,7 @@ export default function SharedPlaylistView(): JSX.Element {
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto px-5 py-6 pb-player">
       {/* Header */}
       <button
-        onClick={() => setActiveView(backView)}
+        onClick={() => goBack()}
         className="flex items-center gap-1.5 self-start text-text-muted hover:text-text-primary text-sm transition-colors mb-4"
       >
         <ChevronLeft size={15} /> Back to app
@@ -162,7 +162,7 @@ export default function SharedPlaylistView(): JSX.Element {
         </div>
         <div>
           <p className="text-text-muted text-xs uppercase tracking-widest font-semibold mb-1">Shared playlist</p>
-          <h1 className="text-text-primary text-2xl font-bold">Shared Playlist</h1>
+          <h1 className="text-text-primary text-2xl font-bold">Shared playlist</h1>
           <p className="text-text-muted text-sm">{tracks.length} tracks</p>
         </div>
       </div>
@@ -186,6 +186,7 @@ export default function SharedPlaylistView(): JSX.Element {
             key={t.id}
             className="group flex items-center gap-3 px-3 py-2.5 hover:bg-[var(--fill)] rounded-lg cursor-pointer transition-colors"
             {...clickable(() => playTrack(t, tracks, null, 'playlist'))}
+            draggable data-track-drag onDragStart={(e) => startTrackDrag(e, t)}
           >
             <span className="text-text-muted text-xs w-6 text-right tabular-nums shrink-0">{i + 1}</span>
             <div className="relative w-9 h-9 rounded-lg overflow-hidden bg-surface-overlay shrink-0 flex items-center justify-center">

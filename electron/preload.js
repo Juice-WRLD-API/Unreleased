@@ -133,6 +133,8 @@ contextBridge.exposeInMainWorld('electron', {
 
   // App settings
   getAppSettings:  ()           => ipcRenderer.invoke('get-app-settings'),
+  // The page to open on (main window only), known before the first paint.
+  startView: process.argv.find((a) => a.startsWith('--start-view='))?.slice('--start-view='.length),
   setAppSetting:   (key, value) => ipcRenderer.invoke('set-app-setting', key, value),
 
   // Beta channel

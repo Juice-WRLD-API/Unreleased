@@ -18,6 +18,7 @@ import RoleBadges from './RoleBadges'
 import { Tile } from './Tile'
 import HomeHero from './HomeHero'
 import ProposalListItem from './ProposalListItem'
+import { QueueMenusProvider } from './queueMenus'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 import BroadcastModal from './BroadcastModal'
 import AddSongModal from './AddSongModal'
@@ -446,6 +447,7 @@ export default function EditorProfileView(): JSX.Element {
                         </p>
                       </div>
                     ) : (
+                      <QueueMenusProvider>
                       <div className="space-y-1.5">
                         {filteredProposals.map((p) => (
                           <ProposalListItem
@@ -465,6 +467,7 @@ export default function EditorProfileView(): JSX.Element {
                         ))}
                         <LoadMoreSentinel hasMore={hasMoreProposals} loading={loadingMoreProposals} onVisible={loadMoreProposals} />
                       </div>
+                      </QueueMenusProvider>
                     )}
                   </div>
                 </>

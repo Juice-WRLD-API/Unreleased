@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import {
   RotateCcw, PictureInPicture2, X, Save, Trash2, Power,
   Waves, Repeat2, Orbit, Gauge, Filter, FastForward,
@@ -16,15 +16,20 @@ import { useContentMotion } from '../hooks/useContentMotion'
 import ThemedSelect from './ThemedSelect'
 import { useHostSound } from '../lib/partyEq'
 import { setUseHostEq } from '../store/partyStore'
+import { RowSwitchId } from './SettingsRow'
+import Slider from './Slider'
+import { outputChoices, outputInUse } from '../lib/audioOutputs'
 
 function Toggle({ on, onClick, title }: { on: boolean; onClick: () => void; title?: string }): JSX.Element {
+  const id = useContext(RowSwitchId)
   return (
     <button
+      id={id}
       onClick={onClick}
       title={title}
       role="switch"
       aria-checked={on}
-      className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${on ? 'bg-accent' : 'bg-[var(--surface-overlay)]'}`}
+      className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${on ? 'bg-accent' : 'bg-[var(--fill-strong)]'}`}
     >
       <span className={`absolute inset-y-0 my-auto w-4 h-4 rounded-full bg-white transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
@@ -61,13 +66,14 @@ function SliderRow({ label, value, min, max, step, onChange, reset, format, titl
   return (
     <div className="flex items-center gap-3 px-4 py-1.5">
       <span className="text-xs text-text-secondary w-24 shrink-0">{label}</span>
-      <input
-        type="range"
+      <Slider
+        from={Math.max(log ? 0 : min, toPos(reset))}
+        aria-label={label} aria-valuetext={format(value)}
         min={log ? 0 : min} max={log ? LOG_STEPS : max} step={log ? 1 : step}
         value={toPos(value)}
         onChange={(e) => onChange(fromPos(parseFloat(e.target.value)))}
         onDoubleClick={() => onChange(reset)}
-        className="flex-1 min-w-0 accent-[var(--accent)]"
+        className="flex-1 min-w-0"
         title={`${title} - double-click to reset`}
       />
       <span className="text-xs text-text-muted tabular-nums w-14 text-right shrink-0">{format(value)}</span>
@@ -82,13 +88,14 @@ function Row({ title, sub, children, accentSub = false }: {
   children: ReactNode
   accentSub?: boolean
 }): JSX.Element {
+  const id = useId()
   return (
     <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-      <div className="min-w-0">
-        <p className="text-xs text-text-secondary">{title}</p>
-        <p className={`text-[10px] truncate ${accentSub ? 'text-accent font-medium' : 'text-text-muted'}`}>{sub}</p>
-      </div>
-      <div className="flex items-center gap-2 shrink-0">{children}</div>
+      <label htmlFor={id} className="min-w-0">
+        <span className="block text-xs text-text-secondary">{title}</span>
+        <span className={`block text-[10px] truncate ${accentSub ? 'text-accent font-medium' : 'text-text-muted'}`}>{sub}</span>
+      </label>
+      <RowSwitchId.Provider value={id}><div className="flex items-center gap-2 shrink-0">{children}</div></RowSwitchId.Provider>
     </div>
   )
 }
@@ -227,10 +234,10 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
     communityEdits, playCommunityEdit,
     abLoopStart, abLoopEnd, setAbLoopPoint, clearAbLoop,
     preferOgVersion, setPreferOgVersion,
-    sleepTimerEnd, setSleepTimer,
+    sleepTimerEnd, setSleepTimer, sleepAfterSong, setSleepAfterSong,
     audioOutput, setAudioOutput,
     radioFmActive, currentTrack,
-    balanceLabel, outputDevices,
+    balanceLabel, audioOutputs,
     instrumentalsSong, instrumentals, playInstrumental,
   } = useEqualizerPanelData()
   const setShowEqPanel = useStore((s) => s.setShowEqPanel)
@@ -353,7 +360,7 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
     eq: eqEnabled && (eqGains.some((g) => g !== 0) || audioFx.preamp !== 0) || eqBoost !== 1,
     mix: eqBalance !== 0 || eqMono || audioFx.width !== DEFAULT_FX.width || audioFx.drive !== 0 || audioFx.vocals !== VOCALS_OFF,
     fx: effects.some((e) => e.on),
-    play: playbackSpeed !== 1 || abLoopStart != null || sleepTimerEnd != null || preferOgVersion,
+    play: playbackSpeed !== 1 || abLoopStart != null || sleepTimerEnd != null || sleepAfterSong || preferOgVersion,
     edits: false,
   }
   const editCount = (instrumentals?.length ?? 0) + communityEdits.length
@@ -540,6 +547,7 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
                       <div key={freq} className="eq-band relative h-24 flex items-center justify-center">
                         <input
                           type="range"
+                          aria-label={`${bandLabel(freq)} Hz`} aria-valuetext={`${gain} dB`}
                           min={-EQ_GAIN_LIMIT} max={EQ_GAIN_LIMIT} step={0.5}
                           value={gain}
                           onChange={(e) => setEqBand(i, parseFloat(e.target.value))}
@@ -613,12 +621,13 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
             <div className="flex items-center gap-3 px-4 py-2">
               <span className="text-xs text-text-secondary w-24 shrink-0">Balance</span>
               <span className="text-[10px] text-text-muted">L</span>
-              <input
-                type="range" min={-1} max={1} step={0.05}
+              <Slider
+                from={0} min={-1} max={1} step={0.05}
+                aria-label="Left/right balance"
                 value={eqBalance}
                 onChange={(e) => setEqBalance(parseFloat(e.target.value))}
                 onDoubleClick={() => setEqBalance(0)}
-                className="flex-1 min-w-0 accent-[var(--accent)]"
+                className="flex-1 min-w-0"
                 title="Left/right balance - double-click to center"
               />
               <span className="text-[10px] text-text-muted">R</span>
@@ -705,12 +714,13 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
               <>
                 <div className="flex items-center gap-3 px-4 pt-1 pb-1.5">
                   <span className="text-xs text-text-secondary w-24 shrink-0">Speed</span>
-                  <input
-                    type="range" min={0.5} max={2} step={0.05}
+                  <Slider
+                    from={1} min={0.5} max={2} step={0.05}
+                    aria-label="Playback speed" aria-valuetext={`${playbackSpeed.toFixed(2)}x`}
                     value={playbackSpeed}
                     onChange={(e) => setPlaybackSpeed(parseFloat(e.target.value))}
                     onDoubleClick={() => setPlaybackSpeed(1)}
-                    className="flex-1 min-w-0 accent-[var(--accent)]"
+                    className="flex-1 min-w-0"
                     title="Playback speed - double-click to reset"
                   />
                   <span className="text-xs text-text-muted tabular-nums w-12 text-right shrink-0">{playbackSpeed.toFixed(2)}x</span>
@@ -770,12 +780,12 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
             {/* Sleep timer - a chip starts it straight away. */}
             <Row
               title="Sleep timer"
-              accentSub={!!sleepTimerEnd}
+              accentSub={!!sleepTimerEnd || sleepAfterSong}
               sub={sleepTimerEnd
                 ? `${Math.max(0, Math.ceil((sleepTimerEnd - Date.now()) / 60000))} min left`
-                : 'Pause playback after a delay'}
+                : sleepAfterSong ? 'Stops after this song' : 'Pause playback after a delay'}
             >
-              {sleepTimerEnd && (
+              {(sleepTimerEnd || sleepAfterSong) && (
                 <button
                   onClick={() => setSleepTimer(null)}
                   className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500/15 text-red-400 hover:bg-red-500/25 transition-colors"
@@ -784,29 +794,26 @@ export default function EqualizerPanel({ floating = false }: { floating?: boolea
                 </button>
               )}
             </Row>
-            {!sleepTimerEnd && (
+            {!sleepTimerEnd && !sleepAfterSong && (
               <Chips
-                values={[15, 30, 45, 60, 90]}
+                values={[0, 15, 30, 45, 60, 90]}
                 value={null}
-                onPick={(m) => setSleepTimer(Date.now() + m * 60 * 1000)}
-                format={(m) => `${m} min`}
-                title={(m) => `Pause in ${m} minutes`}
+                onPick={(m) => (m ? setSleepTimer(Date.now() + m * 60 * 1000) : setSleepAfterSong(true))}
+                format={(m) => (m ? `${m}m` : 'This song')}
+                title={(m) => (m ? `Pause in ${m} minutes` : 'Pause when this song ends')}
               />
             )}
 
             {/* Output device */}
-            {outputDevices.length > 0 && (
+            {audioOutputs.length > 0 && (
               <>
                 <Divider />
                 <div className="flex items-center justify-between gap-3 px-4 py-2">
                   <p className="text-xs text-text-secondary shrink-0">Output</p>
                   <ThemedSelect
-                    value={audioOutput}
+                    value={outputInUse(audioOutput)}
                     onChange={setAudioOutput}
-                    options={[
-                      { value: '', label: 'Default' },
-                      ...outputDevices.map((d) => ({ value: d.deviceId, label: d.label || `Output ${d.deviceId.slice(0, 8)}` })),
-                    ]}
+                    options={outputChoices(audioOutputs, audioOutput)}
                     className="bg-[var(--surface-overlay)] text-text-primary text-xs rounded-lg px-2 py-1.5 border border-[var(--border)] min-w-0 max-w-[230px]"
                   />
                 </div>

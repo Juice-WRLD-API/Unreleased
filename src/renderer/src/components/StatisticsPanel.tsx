@@ -6,11 +6,13 @@ import {
   CATEGORY_ORDER, LIST_MAX_HEIGHT_DESKTOP,
   EraTimeline, CategoryCard, Bar, RecentPlayRow,
 } from '../lib/statisticsShared'
+import type { ReactNode } from 'react'
 import SongContextMenu from './SongContextMenu'
 import SongChartCard from './SongChartCard'
 
-// The body of the Statistics page (StatisticsView draws the title).
-export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraName: string) => void }): JSX.Element {
+// The body of the Statistics page. StatisticsView hands it the title row, so
+// that scrolls with the rest.
+export default function StatisticsPanelDesktop({ header, onOpenEra }: { header: ReactNode; onOpenEra: (eraName: string) => void }): JSX.Element {
   const {
     canEdit, playTrack, playNext,
     stats, playStats, songMap, playById, ctxMenu, setCtxMenu, openContextMenu,
@@ -21,8 +23,9 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-4 md:p-6 pb-player">
-        <div className="max-w-[1600px] mx-auto space-y-5 md:space-y-6">
+      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-player">
+        <div className="max-w-[1600px] mx-auto space-y-5 md:space-y-6 pb-12">
+          {header}
           {loading ? (
             <div className="space-y-4">
               <div className="h-24 bg-[var(--fill)] animate-pulse rounded-xl" />
@@ -41,7 +44,7 @@ export default function StatisticsPanelDesktop({ onOpenEra }: { onOpenEra: (eraN
                   </div>
                   <div className="min-w-0">
                     <p className="text-text-primary text-2xl md:text-3xl font-bold tabular-nums">{(stats?.total_songs ?? 0).toLocaleString()}</p>
-                    <p className="text-text-muted text-sm">songs in the catalog</p>
+                    <p className="text-text-muted text-sm">songs in the catalogue</p>
                   </div>
                 </div>
                 {playStats && (

@@ -10,6 +10,7 @@ import { buildImageUrl } from '../lib/juicewrldApi'
 import { routeUrl } from '../lib/apiServers'
 import { copyText } from '../lib/clipboard'
 import { showAppToast } from '../lib/appToast'
+import { sureToLeave } from '../lib/deletePlaylists'
 
 // Collaborative playlists, Spotify-style: the owner turns on an invite link
 // and whoever opens it joins. Collaborators add, remove and reorder songs;
@@ -138,7 +139,7 @@ export function PlaylistCollaboratorsModal({ playlistId, playlistName, onClose, 
   }
 
   const leave = async (): Promise<void> => {
-    if (!account) return
+    if (!account || !(await sureToLeave(playlistName))) return
     setBusy('leave')
     try { await userApi.leavePlaylist(playlistId, account.id); onLeft?.(); onClose() }
     catch { showAppToast("Couldn't leave the playlist"); setBusy(null) }

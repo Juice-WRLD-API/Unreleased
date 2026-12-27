@@ -5,10 +5,13 @@
 // swaps children: each game owns a full-page layout with its own corner
 // controls, and nesting those under a shared chrome bar meant two rows of
 // chrome doing the same job.
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
+import { ChevronLeft } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { rememberTabView } from '../lib/navItems'
 import { useIsMobile } from '../hooks/useIsMobile'
+import ScrollRow from './ScrollRow'
+import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import type { ViewType } from '../types'
 
 export type GameId = Extract<ViewType, 'games' | 'heardle' | 'wordle' | 'hilo' | 'leakedfirst' | 'beatcredit' | 'buyin' | 'tierlist'>
@@ -32,17 +35,25 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
   const isMobile = useIsMobile()
   // Whichever game is on screen is the one the Games tab reopens on.
   useEffect(() => { rememberTabView(current) }, [current])
+  const here = useRef<HTMLButtonElement>(null)
+  // Not scrollIntoView: that would scroll the page's own boxes sideways too.
+  useLayoutEffect(() => {
+    const tab = here.current
+    const row = tab?.closest<HTMLElement>('.scroll-row')
+    if (tab && row) row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - tab.offsetWidth) / 2
+  }, [])
   // A visible floating nav pill on the top edge is centred over this row, so
   // drop the row below it. (Mobile has no pill; its caller already offsets.)
   const belowPill = !isMobile && navStyle === 'pill' && sidebarPosition === 'top' && !autoHideNav
   return (
-    // Eight games don't fit a phone's width: the row scrolls sideways there
-    // and centres once it fits.
-    <div className={`flex mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar ${belowPill ? 'mt-14' : ''}`} data-native-wheel>
+    // The row scrolls sideways where the games don't fit, between the page's
+    // corner buttons, and centers once they do.
+    <ScrollRow className={`flex mb-5 ${isMobile ? '-mx-4 px-4' : 'mx-[7.75rem]'} ${belowPill ? 'mt-14' : ''}`}>
       <div className="glass-seg glass-specular shrink-0 mx-auto">
         {GAMES.map((g) => (
           <button
             key={g.id}
+            ref={current === g.id ? here : undefined}
             onClick={() => setActiveView(g.id)}
             className={`px-3.5 py-1.5 rounded-full whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
               current === g.id
@@ -54,7 +65,39 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
           </button>
         ))}
       </div>
-    </div>
+    </ScrollRow>
+  )
+}
+
+/** A game page's corners: back on the left, its own buttons on the right. The
+ *  hero owns the middle, so they sit out of its way. On desktop the right-hand
+ *  ones go below the window's own buttons, which are in that same corner. */
+export function GameCorners({ current, children }: { current: GameId; children?: ReactNode }): JSX.Element {
+  const { setActiveView, goBack, appMenuPosition } = useStorePick('setActiveView', 'goBack', 'appMenuPosition')
+  // From another game, back goes to the page all of them hang off.
+  // no-drag keeps Electron's title strip from swallowing the clicks.
+  const noDrag = { WebkitAppRegion: 'no-drag' } as CSSProperties
+  return (
+    <>
+      <div className="absolute top-4 left-4 z-20" style={noDrag}>
+        <button
+          onClick={() => goBack(current === 'games' ? 'home' : 'games', GAMES.map((g) => g.id).filter((id) => id !== 'games'))}
+          title="Back"
+          aria-label="Back"
+          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <ChevronLeft size={22} />
+        </button>
+      </div>
+      {children && (
+        <div
+          className="absolute right-4 z-20 flex items-center gap-1.5"
+          style={{ ...noDrag, top: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 16 }}
+        >
+          {children}
+        </div>
+      )}
+    </>
   )
 }
 

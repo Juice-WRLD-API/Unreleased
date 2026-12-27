@@ -12,6 +12,7 @@ import { errorMessage, formatDuration } from '../lib/format'
 import ThemedSelect from './ThemedSelect'
 import ThemedDatePicker from './ThemedDatePicker'
 import FilePickerModal from './FilePickerModal'
+import { askFirst } from '../lib/askFirst'
 
 // The album editor (administrators, PATCH/POST/DELETE /accounts/admin/albums/).
 // The Albums page (AlbumsView) shows it in place of an album's page when
@@ -296,7 +297,7 @@ export default function AlbumEditor({ album, artists, pathIndex, groupSize, onBa
   }
 
   const remove = async (): Promise<void> => {
-    if (!confirm(`Delete "${album.title}"? This can't be undone.`)) return
+    if (!(await askFirst({ title: `Delete “${album.title}”?`, text: 'This can’t be undone.', action: 'Delete', danger: true }))) return
     setDeleting(true)
     setError(null)
     try {
@@ -339,7 +340,7 @@ export default function AlbumEditor({ album, artists, pathIndex, groupSize, onBa
         <div className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1400px] mx-auto">
           <div className="flex items-center gap-3 mb-3">
             <button
-              onClick={() => { if (!dirty || confirm('Leave without saving your changes to this album?')) onBack() }}
+              onClick={async () => { if (!dirty || await askFirst({ title: 'Leave without saving?', text: 'Your changes to this album are lost.', action: 'Leave', cancel: 'Stay', danger: true })) onBack() }}
               className="relative z-10 flex items-center gap-0.5 -ml-1.5 px-1 py-1 rounded-lg text-accent text-[15px] hover:opacity-80 transition-opacity"
             >
               <ChevronLeft size={20} />

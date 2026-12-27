@@ -146,7 +146,7 @@ function CommentPopup({ timed, durationMs, width, songId }: {
       type="button"
       key={shown.key}
       onClick={() => openComments({ songId, commentId: shown.c.id })}
-      className={`waveform-popup absolute bottom-full mb-1.5 z-20 text-left rounded-xl px-2.5 py-2 bg-surface-highest border border-[var(--border)] shadow-xl ${visible ? 'is-visible' : ''}`}
+      className={`waveform-popup absolute bottom-full mb-1.5 z-20 text-left menu-glass !px-2.5 !py-2 ${visible ? 'is-visible' : ''}`}
       style={{ left, width: cardW, ['--tail' as string]: `${Math.max(10, Math.min(cardW - 10, x - left))}px` }}
       title="Open in comments"
     >
@@ -269,7 +269,7 @@ export default function WaveformSeek({ seekDrag, radioFmActive, comments = true,
           })}
           {hoverCard && (
             <div
-              className="absolute bottom-full mb-1.5 z-20 rounded-xl px-2.5 py-2 bg-surface-highest border border-[var(--border)] shadow-xl flex flex-col gap-2 pointer-events-none animate-menu-pop"
+              className="absolute bottom-full mb-1.5 z-20 menu-glass !px-2.5 !py-2 flex flex-col gap-2 pointer-events-none animate-menu-pop"
               style={{ left: cardLeft(hoverCard.x, width, 240), width: 240 }}
             >
               {hoverCard.items.slice(0, 3).map((c) => <CommentCard key={c.id} c={c} />)}

@@ -3,7 +3,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const test = require('node:test')
-const { uniqueDestPath, placeInLibrary } = require('./saveNames')
+const { nameTaken, uniqueDestPath, placeInLibrary } = require('./saveNames')
 
 function setup(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unreleased-save-names-'))
@@ -55,4 +55,22 @@ test('a copy whose tags were edited is not replaced', async (t) => {
   fs.writeFileSync(first, 'one with my tags')
   await placeInLibrary(download('one'), dir, 'Song', '.mp3')
   assert.equal(read('Song.mp3'), 'one with my tags')
+})
+
+test('a rename stops at another file, not at a change of case', (t) => {
+  const { dir } = setup(t)
+  const at = (name) => path.join(dir, name)
+  fs.writeFileSync(at('song.mp3'), 'one')
+  fs.writeFileSync(at('other.mp3'), 'two')
+  assert.equal(nameTaken(at('song.mp3'), at('new.mp3')), false)
+  assert.equal(nameTaken(at('song.mp3'), at('other.mp3')), true)
+  // Finds the file itself where the disk ignores case, nothing where it doesn't.
+  assert.equal(nameTaken(at('song.mp3'), at('Song.mp3')), false)
+  if (!fs.existsSync(at('SONG.mp3'))) {
+    fs.writeFileSync(at('SONG.mp3'), 'three')
+    assert.equal(nameTaken(at('song.mp3'), at('SONG.mp3')), true)
+  }
+  // A second name for the same file is still another file to the listener.
+  fs.linkSync(at('song.mp3'), at('link.mp3'))
+  assert.equal(nameTaken(at('song.mp3'), at('link.mp3')), true)
 })

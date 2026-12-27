@@ -96,6 +96,10 @@ export interface Bridge {
   on(channel: 'desktop:shelved', cb: (on: boolean) => void): () => void
   /** A word from the desktop itself, for the player to show (the desk not cleared). */
   on(channel: 'desktop:notice', cb: (note: { title: string; detail: string }) => void): () => void
+  /** In the WRLD tab: the app's search hotkey, for the player to open its search. */
+  on(channel: 'desktop:open-search', cb: () => void): () => void
+  /** In the WRLD tab: pressed outside the page, or on its clear parts (`at`, in the page). */
+  on(channel: 'desktop:press-outside', cb: (at: { x: number; y: number } | null) => void): () => void
   command(cmd: string, arg?: unknown): void
   request<T = unknown>(kind: string, arg?: unknown): Promise<T | null>
   solid(on: boolean): void

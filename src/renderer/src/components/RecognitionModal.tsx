@@ -7,6 +7,7 @@ import { checkRecognition, identifyClip } from '../lib/recognitionApi'
 import { canCaptureSystemAudio, recordRecognitionClip, type RecognitionSource } from '../lib/recognitionCapture'
 import { decodeRecognitionFile, sliceRecognitionClip, type DecodedRecognitionFile } from '../lib/recognitionFile'
 import { RECOGNITION_SECONDS, validateRecognitionClip, type RecognitionMatch, type RecognitionResult } from '../lib/recognitionContract'
+import Slider from './Slider'
 
 type Phase = 'checking' | 'unavailable' | 'ready' | 'requesting' | 'listening' | 'decoding' | 'trimming' | 'identifying' | 'result'
 type Source = RecognitionSource | 'file'
@@ -344,7 +345,7 @@ export default function RecognitionModal(): JSX.Element {
     : result?.status === 'match' ? 'Matched against the Juice WRLD catalogue.'
     : result?.status === 'no_match' ? 'Try a clearer section with vocals. The recording may not be in the catalogue yet.'
     : source === 'file' ? 'Drop an audio or video file of any length, then pick the part to identify.'
-    : system ? `Records ${RECOGNITION_SECONDS} seconds of whatever is playing — any app, including this one.`
+    : system ? `Records ${RECOGNITION_SECONDS} seconds of whatever is playing in any app, including this one.`
     : `Listens through your microphone for ${RECOGNITION_SECONDS} seconds.`
   const note = source === 'file' ? 'Files are read on this device and only the part you pick is uploaded. Short clips this device can’t read are uploaded as they are.'
     : system ? 'Only audio is recorded, nothing on your screen. The clip is sent to the recognition server to identify the song and is not saved.'
@@ -444,10 +445,10 @@ export default function RecognitionModal(): JSX.Element {
                     <span className="absolute inset-y-0 left-0 w-0.5 -ml-px bg-text-primary rounded-full" />
                   </div>}
                 </div>
-                <input type="range" min={0} max={Math.max(0, decoded.duration - segment)} step={0.5} value={start}
+                <Slider min={0} max={Math.max(0, decoded.duration - segment)} step={0.5} value={start}
                   onChange={event => moveTo(Number(event.target.value))}
                   aria-label="Start of the part to identify" aria-valuetext={`${formatTime(start)} to ${formatTime(start + segment)}`}
-                  className="w-full mt-3 accent-[var(--accent)]" />
+                  className="w-full mt-3" />
                 <div className="flex items-center justify-between gap-2 mt-1 text-xs">
                   <span className="text-text-secondary tabular-nums">{formatTime(start)} – {formatTime(start + segment)}</span>
                   {Math.abs(start - decoded.suggestedStart) < 0.05 && <span className="text-text-muted">Loudest part picked for you</span>}

@@ -239,7 +239,7 @@ export default function PersonEditor({ person, direct, onClose, onSaved }: {
               </div>
               {adds.map((c) => (
                 <div key={`${c.song}-${c.role}`} className="flex items-center gap-2 text-xs py-1">
-                  <Plus size={12} className="text-emerald-500 shrink-0" />
+                  <Plus size={12} className="text-emerald-400 shrink-0" />
                   <span className="flex-1 truncate text-text-primary">{c.song_name}</span>
                   <span className="text-text-muted">{ROLE_LABELS[c.role]}</span>
                   <button type="button" onClick={() => setAdds((list) => list.filter((x) => x !== c))} aria-label="Remove" className="p-1 rounded text-text-muted hover:text-text-primary"><X size={12} /></button>

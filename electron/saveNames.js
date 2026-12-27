@@ -21,6 +21,24 @@ function uniqueDestPath(destDir, baseName, taken) {
   return candidate
 }
 
+/**
+ * Whether renaming `from` to `to` would run over something else. A change of
+ * case only finds the file itself there, except on a disk that tells the two
+ * apart (Linux), where it can be another file.
+ *
+ * @param {string} from @param {string} to
+ */
+function nameTaken(from, to) {
+  let there
+  try { there = fs.statSync(to, { bigint: true }) } catch { return false }
+  try {
+    const own = fs.statSync(from, { bigint: true })
+    return !(own.ino === there.ino && own.dev === there.dev && from.toLowerCase() === to.toLowerCase())
+  } catch {
+    return true
+  }
+}
+
 /** @param {string} filePath @returns {Promise<string>} */
 function hashFile(filePath) {
   return new Promise((resolve, reject) => {
@@ -66,4 +84,4 @@ async function placeInLibrary(tmpPath, dir, base, ext) {
   return candidate
 }
 
-module.exports = { uniqueDestPath, placeInLibrary }
+module.exports = { nameTaken, uniqueDestPath, placeInLibrary }

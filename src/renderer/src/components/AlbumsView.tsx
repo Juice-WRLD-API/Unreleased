@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Play, Shuffle, MoreHorizontal, Music, ListEnd, ListPlus, ListMusic, Plus, Loader2, CheckSquare2, Square, X, Layers, Star, Copy, Pencil } from 'lucide-react'
+import { CheckSquare2, ChevronLeft, Copy, Disc3, Layers, ListEnd, ListMusic, ListPlus, Loader2, MoreHorizontal, Music, Pencil, Play, Plus, Shuffle, Square, Star, X } from 'lucide-react'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useStore, useStorePick } from '../store/useStore'
 import * as albumsApi from '../lib/albumsApi'
@@ -7,14 +7,22 @@ import type { Album, AlbumSongEntry, Artist } from '../lib/albumsApi'
 import { loadAllSongs, songToTrack, parseDuration, type JWApiSong } from '../lib/juicewrldApi'
 import { errorMessage, formatDuration } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
+import { ELECTRON_TITLEBAR_CLEARANCE_Y, IS_ELECTRON } from '../lib/platform'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { useMultiSelect } from '../hooks/useMultiSelect'
 import { useLongPress } from '../hooks/useLongPress'
+import { startTrackDrag, useDragSelection } from '../lib/trackDrag'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import AlbumEditor, { CreatePanel } from './AlbumEditor'
+import { GlassSegmented } from './GlassSegmented'
+import { glassPillButton, glassToolButton } from './glassControls'
+import SelectionBar, { SELECT_BTN, SELECT_BTN_MAIN, SELECT_LINK, SelectionBarRoom } from './SelectionBar'
+import { PageHeader } from './PageHeader'
 import type { Track } from '../types'
+import { SkeletonCards } from './Skeletons'
+import { useKept } from '../hooks/useKept'
 
 // Albums laid out like Apple Music: a cover grid, and an album page with the
 // artwork beside its title, Play / Shuffle, a numbered tracklist and the
@@ -128,14 +136,14 @@ function Shelf({ title, albums, coverOf, onOpen, onPlay, onMenu }: {
 }
 
 export default function AlbumsView(): JSX.Element {
-  const { albumsSelectedId: selectedId, setAlbumsSelectedId: setSelectedId, songPrefs, currentTrack, isPlaying, playTrack, shufflePlay, playNext, addToQueue, setActiveView, previousView, playlists, account, refreshPlaylists, setShowUserAuth } =
-    useStorePick('albumsSelectedId', 'setAlbumsSelectedId', 'songPrefs', 'currentTrack', 'isPlaying', 'playTrack', 'shufflePlay', 'playNext', 'addToQueue', 'setActiveView', 'previousView', 'playlists', 'account', 'refreshPlaylists', 'setShowUserAuth')
+  const { albumsSelectedId: selectedId, setAlbumsSelectedId: setSelectedId, songPrefs, currentTrack, isPlaying, playTrack, shufflePlay, playNext, addToQueue, goBack, appMenuPosition, playlists, account, refreshPlaylists, setShowUserAuth } =
+    useStorePick('albumsSelectedId', 'setAlbumsSelectedId', 'songPrefs', 'currentTrack', 'isPlaying', 'playTrack', 'shufflePlay', 'playNext', 'addToQueue', 'goBack', 'appMenuPosition', 'playlists', 'account', 'refreshPlaylists', 'setShowUserAuth')
   const canEdit = useCanEdit()
   const [albums, setAlbums] = useState<Album[] | null>(null)
   const [error, setError] = useState(false)
   const [songIndex, setSongIndex] = useState<Map<string, JWApiSong>>(new Map())
   const [catalogReady, setCatalogReady] = useState(false)
-  const [type, setType] = useState<string>('All')
+  const [type, setType] = useKept<string>('albums.type', 'All')
   const [ctxMenu, setCtxMenu] = useState<SongContextMenuState | null>(null)
   // The "…" actions menu, for the whole album or for the selected tracks.
   const [albumMenu, setAlbumMenu] = useState<{ x: number; y: number; anchor?: { top: number; bottom: number }; scope: 'album' | 'selection' } | null>(null)
@@ -261,10 +269,11 @@ export default function AlbumsView(): JSX.Element {
   }
   const selectedRows = [...selected.keys()].sort((x, y) => x - y).map((i) => albumRows[i]).filter((r): r is Row => !!r?.song)
   const selectedTracks = selectedRows.map((r) => songToTrack(r.song!))
+  useDragSelection(() => selectedTracks)
   const selectedSongIds = selectedRows.flatMap((r) => (r.songId != null ? [r.songId] : []))
 
   const menuItems = (tracks: Track[], songIds: number[], done: () => void): ContextMenuEntry[] => [
-    { label: 'Play Next', icon: ListPlus, onSelect: () => { [...tracks].reverse().forEach((t) => playNext(t)); done() } },
+    { label: 'Play next', icon: ListPlus, onSelect: () => { [...tracks].reverse().forEach((t) => playNext(t)); done() } },
     { label: 'Add to Queue', icon: ListEnd, onSelect: () => { tracks.forEach((t) => addToQueue(t)); done() } },
     {
       label: 'Add to Playlist',
@@ -356,7 +365,7 @@ export default function AlbumsView(): JSX.Element {
 
   const back = (): void => {
     if (album) setSelectedId(null)
-    else setActiveView(previousView && previousView !== 'albums' ? previousView : 'home')
+    else goBack()
   }
 
   // ── editor (administrators) ──────────────────────────────────────────────────
@@ -396,36 +405,32 @@ export default function AlbumsView(): JSX.Element {
   // ── grid ───────────────────────────────────────────────────────────────────
   const grid = (
     <>
-      <div className="flex items-center gap-3">
-        <h1 className="flex-1 min-w-0 text-text-primary text-[28px] md:text-[32px] font-bold leading-tight">Albums</h1>
-        {isAdmin && albums !== null && (
-          <button
-            onClick={() => { if (creating || canEditAlbums()) setCreating((c) => !c) }}
-            className="flex items-center gap-1.5 h-8 px-3.5 rounded-full bg-surface-raised text-accent text-[13px] font-semibold hover:bg-surface-overlay transition-colors"
-          >
+      <PageHeader
+        view="albums"
+        title="Albums"
+        icon={<Disc3 size={20} />}
+        subtitle="Every album, EP and mixtape, newest first."
+        onBack={back}
+        actions={isAdmin && albums !== null && (
+          <button onClick={() => { if (creating || canEditAlbums()) setCreating((c) => !c) }} className={glassPillButton(false)}>
             {creating ? <><X size={14} /> Cancel</> : <><Plus size={14} /> New album</>}
           </button>
         )}
-      </div>
+      />
       {types.length > 0 && (
-        <div className="flex gap-1.5 mt-4 overflow-x-auto no-scrollbar">
-          {types.map((t) => (
-            <button
-              key={t}
-              onClick={() => setType(t)}
-              className={`px-3.5 py-1 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors ${type === t ? 'bg-text-primary text-surface' : 'bg-surface-raised text-text-secondary hover:text-text-primary'}`}
-            >
-              {t === 'All' ? 'All' : t === 'EP' ? 'EPs' : `${t}s`}
-            </button>
-          ))}
-        </div>
+        <GlassSegmented
+          ariaLabel="Kind of release"
+          value={type}
+          onChange={setType}
+          options={types.map((t) => ({ value: t, label: t === 'All' ? 'All' : t === 'EP' ? 'EPs' : `${t}s` }))}
+        />
       )}
       {albums === null && !error && (
-        <div className="flex justify-center py-24"><Loader2 size={22} className="animate-spin text-text-muted" /></div>
+        <SkeletonCards count={12} min="170px" className="gap-x-5 gap-y-7 mt-5" />
       )}
       {error && <p className="text-text-muted text-sm py-24 text-center">Couldn't load albums. Check your connection and try again.</p>}
       {albums !== null && (
-        <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-5 gap-y-7 mt-6">
+        <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-5 gap-y-7 mt-5">
           {creating && (
             <div className="col-span-2 sm:col-span-1">
               <CreatePanel
@@ -490,6 +495,8 @@ export default function AlbumsView(): JSX.Element {
             onClick={(e) => { if (longPress.consumeFired()) return; activate(e) }}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e) } }}
             onContextMenu={(e) => { e.preventDefault(); openMenu(e.clientX, e.clientY) }}
+            draggable={!!r.song} data-track-drag
+            onDragStart={(e) => { longPress.cancel(); if (r.song) startTrackDrag(e, songToTrack(r.song)) }}
             className={`group flex items-center gap-3 h-11 px-2 md:px-3 md:rounded-md select-none ${isSelected ? 'bg-accent/10 md:bg-accent/10' : at % 2 === 0 ? 'md:bg-[color-mix(in_srgb,var(--text-primary)_4%,transparent)]' : ''} ${r.song ? `cursor-default ${isSelected ? '' : 'hover:bg-[var(--fill)] md:hover:bg-[var(--fill)]'}` : 'opacity-45'} transition-colors`}
           >
             <span className="w-6 shrink-0 flex items-center justify-center text-[13px] tabular-nums">
@@ -550,14 +557,15 @@ export default function AlbumsView(): JSX.Element {
                 <button onClick={() => playAlbum(a)} disabled={playable === 0} className={`${playButton} flex-1 md:flex-none bg-surface-raised text-accent md:bg-accent md:text-white hover:opacity-90`}>
                   {waiting ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} fill="currentColor" />} Play
                 </button>
-                <button onClick={() => void shufflePlay(tracksOf(a))} disabled={playable === 0} className={`${playButton} flex-1 md:flex-none bg-surface-raised text-accent md:bg-accent md:text-white hover:opacity-90`}>
+                <button onClick={() => void shufflePlay(tracksOf(a))} disabled={playable === 0} className={`${playButton} flex-1 md:flex-none relative glass-field glass-specular text-text-primary`}>
                   <Shuffle size={14} /> Shuffle
                 </button>
                 <button
                   onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setCardMenu(null); setAlbumMenu({ x: r.left, y: r.bottom + 6, scope: 'album' }) }}
                   disabled={playable === 0 && !isAdmin}
                   aria-label="More"
-                  className="hidden md:flex ml-auto w-9 h-9 rounded-full bg-surface-raised text-accent items-center justify-center hover:bg-surface-overlay transition-colors disabled:opacity-40"
+                  title="More"
+                  className={`hidden md:flex ${glassToolButton(false)}`}
                 >
                   <MoreHorizontal size={18} />
                 </button>
@@ -595,7 +603,7 @@ export default function AlbumsView(): JSX.Element {
             </section>
           )}
 
-          <Shelf title="Other Versions" albums={versions} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
+          <Shelf title="Other versions" albums={versions} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
           <Shelf title={`More by ${a.artist?.name || 'Juice WRLD'}`} albums={more} coverOf={coverOf} onOpen={(o) => setSelectedId(o.id)} onPlay={(o) => playAlbum(o)} onMenu={openCardMenu} />
         </div>
 
@@ -616,7 +624,7 @@ export default function AlbumsView(): JSX.Element {
   }
 
   return (
-    <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+    <div className="relative flex-1 min-w-0 min-h-0 flex flex-col">
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto relative isolate pb-player">
         {/* Artwork tint behind the header, the way Apple Music washes the
             page top in the cover's colors. */}
@@ -625,42 +633,45 @@ export default function AlbumsView(): JSX.Element {
             <img src={coverOf(album)} alt="" className="w-full h-full object-cover scale-125 blur-[80px] opacity-25" />
           </div>
         )}
-        <div ref={contentRef} className="relative px-5 md:px-8 pt-5 pb-12 max-w-[1400px] mx-auto">
-          <button
-            onClick={back}
-            aria-label="Back"
-            title="Back"
-            className="relative z-10 flex items-center gap-0.5 -ml-1.5 mb-3 px-1 py-1 rounded-lg text-accent text-[15px] hover:opacity-80 transition-opacity"
-          >
-            <ChevronLeft size={20} />
-            {album && <span>Albums</span>}
-          </button>
+        <div
+          ref={contentRef}
+          className="relative px-4 md:px-6 pb-12 max-w-[1400px] mx-auto"
+          style={{ paddingTop: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 24 }}
+        >
+          {album && (
+            <button
+              onClick={back}
+              aria-label="Back to albums"
+              title="Back to albums"
+              className="relative z-10 flex items-center gap-1.5 min-h-9 -ml-1 mb-3 pl-1 pr-2 rounded-lg text-text-muted text-sm hover:text-text-primary hover:bg-[var(--fill)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            >
+              <ChevronLeft size={18} /> Albums
+            </button>
+          )}
           {album ? detail(album) : grid}
+          {album && selectMode && <SelectionBarRoom />}
         </div>
       </div>
 
       {album && selectMode && (
-        <div className="shrink-0 border-t border-[var(--border)] bg-surface px-4 py-2.5 flex items-center gap-2 relative z-30">
-          <span className="text-sm text-text-primary font-medium flex-1 min-w-0 truncate">
-            {selected.size} {selected.size === 1 ? 'song' : 'songs'} selected
-          </span>
-          <button onClick={selectAll} className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors">
+        <SelectionBar onExit={exitSelectMode} label={<>{selected.size} {selected.size === 1 ? 'song' : 'songs'} selected</>}>
+          <button onClick={selectAll} className={SELECT_LINK}>
             Select all
           </button>
-          <button onClick={clear} className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors">
+          <button onClick={clear} className={SELECT_LINK}>
             Clear
           </button>
           <button
             onClick={() => { if (selectedTracks.length) { playTrack(selectedTracks[0], selectedTracks); exitSelectMode() } }}
             disabled={selectedTracks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-accent text-white hover:opacity-90 rounded-lg text-xs font-medium disabled:opacity-50 transition-opacity"
+            className={SELECT_BTN_MAIN}
           >
             <Play size={12} fill="currentColor" /> Play
           </button>
           <button
             onClick={() => { selectedTracks.forEach((t) => addToQueue(t)); exitSelectMode() }}
             disabled={selectedTracks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-surface-overlay hover:bg-surface-raised text-text-primary rounded-lg text-xs font-medium disabled:opacity-50 transition-colors"
+            className={SELECT_BTN}
           >
             <ListEnd size={13} /> Add to queue
           </button>
@@ -669,14 +680,11 @@ export default function AlbumsView(): JSX.Element {
             disabled={selectedTracks.length === 0}
             aria-label="More actions"
             title="More actions"
-            className="p-1.5 rounded-lg bg-surface-overlay hover:bg-surface-raised text-text-primary disabled:opacity-50 transition-colors"
+            className={`${SELECT_BTN} !w-8 !px-0 justify-center`}
           >
             <MoreHorizontal size={15} />
           </button>
-          <button onClick={exitSelectMode} className="p-1.5 rounded-lg hover:bg-surface-overlay transition-colors" title="Exit selection" aria-label="Exit selection">
-            <X size={15} className="text-text-muted" />
-          </button>
-        </div>
+        </SelectionBar>
       )}
 
       {cardMenu && cardMenuAlbum && (

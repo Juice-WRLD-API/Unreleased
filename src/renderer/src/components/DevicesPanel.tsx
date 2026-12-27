@@ -9,6 +9,7 @@ import { useRemotePlayback } from '../lib/remotePlayback'
 import { closeDevicesPanel, DEVICES_PANEL_WIDTH, deviceLabel, useDevicesPanel, useDevicesStore } from '../store/devicesStore'
 import { useStore } from '../store/useStore'
 import { PopLayer } from './PopLayer'
+import Slider from './Slider'
 
 const ICONS = { desktop: Laptop, web: Globe, phone: Smartphone, tablet: Tablet } as const
 
@@ -94,11 +95,11 @@ export function DevicesList({ onPicked }: { onPicked?: () => void }): JSX.Elemen
       {remote && state?.volume != null && (
         <label className="flex items-center gap-3 px-2.5 pt-2.5 pb-2">
           <Volume2 size={18} className="shrink-0 text-text-secondary" aria-hidden />
-          <input
-            type="range" min={0} max={1} step={0.01} value={volume}
+          <Slider
+            min={0} max={1} step={0.01} value={volume}
             onChange={(e) => setVolume(parseFloat(e.target.value))}
             aria-label={`Volume on ${devices.find((d) => d.id === active)?.name ?? 'the other device'}`}
-            className="flex-1 min-w-0 accent-[var(--accent)]"
+            className="flex-1 min-w-0"
           />
         </label>
       )}
@@ -132,7 +133,7 @@ export default function DevicesPanel(): JSX.Element | null {
       <PopLayer
         role="dialog"
         aria-label="Your devices"
-        className="fixed z-[61] flex flex-col bg-surface-highest border border-[var(--border)] rounded-2xl shadow-2xl overflow-hidden animate-menu-pop"
+        className="fixed z-[61] flex flex-col menu-glass is-panel overflow-hidden animate-menu-pop"
         style={{
           ...place, width: DEVICES_PANEL_WIDTH, maxWidth: 'calc(100vw - 16px)',
           maxHeight: `calc(100vh - ${(place.bottom ?? place.top ?? 0) + 48}px)`,

@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent } from 'react'
-import {
-  AudioLines, ChevronLeft, Disc3, Ellipsis, FolderOpen, ListEnd, ListPlus, Loader2, PencilLine, Play, Plus, Search, Trash2, Upload, UserRound, X,
-} from 'lucide-react'
+import { SkeletonRows } from './Skeletons'
+import { AudioLines, Disc3, Ellipsis, FolderOpen, ListEnd, ListPlus, PencilLine, Play, Plus, Search, Trash2, Upload, UserRound, X } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
+import { startTrackDrag } from '../lib/trackDrag'
+import { PageHeader } from './PageHeader'
 import { GlassSegmented, SegCount } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
@@ -22,6 +23,9 @@ import { isTrusted } from '../lib/userApi'
 import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import CommunityEditEditDialog from './CommunityEditEditDialog'
+import { dayText } from '../lib/dateText'
+import { askFirst } from '../lib/askFirst'
+import { useKept } from '../hooks/useKept'
 
 // Discography → Community works (/community-works): session edits, the
 // archive's remixes and edits, and approved fan uploads, each linked to its
@@ -49,7 +53,7 @@ function relativeDay(iso: string | null): string {
   if (days < 1) return 'today'
   if (days === 1) return 'yesterday'
   if (days < 30) return `${days} days ago`
-  return new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  return dayText(t)
 }
 
 function WorkCover({ work, className }: { work: CommunityWork; className: string }): JSX.Element {
@@ -85,6 +89,7 @@ function FreshCard({ work, onPlay, onMenu }: { work: CommunityWork; onPlay: () =
       className="glass-pane relative rounded-2xl p-2.5 group cursor-pointer"
       onClick={onPlay}
       onContextMenu={onMenu}
+      draggable data-track-drag onDragStart={(e) => startTrackDrag(e, work.track)}
     >
       <div className="relative">
         <WorkCover work={work} className="w-full aspect-square rounded-xl" />
@@ -113,8 +118,8 @@ function SubmitCard(): JSX.Element {
 }
 
 export default function CommunityWorksView(): JSX.Element {
-  const { setActiveView, previousView, appMenuPosition, appTextScale, playTrack, playNext, addToQueue, openPublicProfile } = useStorePick(
-    'setActiveView', 'previousView', 'appMenuPosition', 'appTextScale', 'playTrack', 'playNext', 'addToQueue', 'openPublicProfile',
+  const { goBack, appMenuPosition, appTextScale, playTrack, playNext, addToQueue, openPublicProfile } = useStorePick(
+    'goBack', 'appMenuPosition', 'appTextScale', 'playTrack', 'playNext', 'addToQueue', 'openPublicProfile',
   )
   const currentId = useStore((s) => s.currentTrack?.id)
   const trusted = useStore((s) => isTrusted(s.account))
@@ -122,14 +127,13 @@ export default function CommunityWorksView(): JSX.Element {
   const [data, setData] = useState<CommunityWorks | null>(null)
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
-  const [tab, setTab] = useState<Tab>('all')
-  const [sort, setSort] = useState<Sort>('sections')
-  const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
+  const [tab, setTab] = useKept<Tab>('works.tab', 'all')
+  const [sort, setSort] = useKept<Sort>('works.sort', 'sections')
+  const [query, setQuery] = useKept('works.query', '')
+  const [q, setQ] = useKept('works.q', '')
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const [listEl, setListEl] = useState<HTMLDivElement | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; work: CommunityWork; list: CommunityWork[] } | null>(null)
-  const backView = previousView && previousView !== 'community-works' ? previousView : 'home'
 
   useEffect(() => {
     let live = true
@@ -213,7 +217,7 @@ export default function CommunityWorksView(): JSX.Element {
   const takeDown = async (work: CommunityWork): Promise<void> => {
     const edit = work.edit
     if (!edit) return
-    if (!confirm(`Take down “${work.title}”? It leaves Community works and is taken out of Files (Community channel). You can find it again in Admin → Remixes & edits.`)) return
+    if (!(await askFirst({ title: `Take down “${work.title}”?`, text: 'It leaves Community works and is taken out of Files (Community channel). You can find it again in Admin → Remixes & edits.', action: 'Take down', danger: true }))) return
     try {
       await adminReverseCommunityEdit(edit.id)
       setData((d) => (d ? replaceCachedWork(d, work.id, null) : d))
@@ -241,30 +245,21 @@ export default function CommunityWorksView(): JSX.Element {
   return (
     <div ref={setScrollEl} className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div
-        className="w-full max-w-6xl mx-auto px-4 md:px-6 pb-12"
+        className="w-full max-w-[1560px] mx-auto px-4 md:px-6 pb-12"
         style={{ paddingTop: IS_ELECTRON && appMenuPosition !== 'title-bar' ? ELECTRON_TITLEBAR_CLEARANCE_Y : 24 }}
       >
-        <div className="flex items-start justify-between gap-4 mb-4">
-          <div className="min-w-0">
-            <div className="flex items-center gap-3 mb-1">
-              <button
-                onClick={() => setActiveView(backView)}
-                title="Back"
-                aria-label="Back"
-                className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <AudioLines size={20} className="text-text-secondary shrink-0" />
-              <h1 className="text-text-primary text-xl font-bold">Community works</h1>
-            </div>
-            <p className="text-text-muted text-sm">Session edits, remixes and edits, from the archive and from fans. Each one links to the song it comes from.</p>
-          </div>
-          <button onClick={() => useStore.getState().openCommunityEditSubmit()} className={`${glassPillButton(true)} shrink-0 gap-1.5`}>
-            <Upload size={14} />
-            Submit your edit
-          </button>
-        </div>
+        <PageHeader
+          view="community-works"
+          title="Community works"
+          subtitle="Session edits, remixes and edits, from the archive and from fans. Each one links to the song it comes from."
+          onBack={() => goBack()}
+          actions={(
+            <button onClick={() => useStore.getState().openCommunityEditSubmit()} className={`${glassPillButton(true)} shrink-0 gap-1.5`}>
+              <Upload size={14} />
+              Submit your edit
+            </button>
+          )}
+        />
 
         <GlassSegmented<Tab>
           className="mb-4"
@@ -331,7 +326,7 @@ export default function CommunityWorksView(): JSX.Element {
             <button onClick={() => setAttempt((a) => a + 1)} className={glassPillButton(false)}>Try again</button>
           </div>
         ) : !data ? (
-          <div className="flex items-center gap-2 text-text-muted h-40 justify-center"><Loader2 size={18} className="animate-spin" /><span className="text-sm">Loading…</span></div>
+          <SkeletonRows count={9} height={56} className="space-y-1.5" />
         ) : items.length === 0 ? (
           <p className="text-text-muted text-sm py-10 text-center">{empty}</p>
         ) : (
@@ -361,6 +356,7 @@ export default function CommunityWorksView(): JSX.Element {
                     onClick={() => playIn(w, visible)}
                     onKeyDown={(e) => { if (e.key === 'Enter') playIn(w, visible) }}
                     onContextMenu={(e) => openMenu(e, w, visible)}
+                    draggable data-track-drag onDragStart={(e) => startTrackDrag(e, w.track)}
                     className={`absolute left-0 right-0 grid items-center gap-3 px-2 rounded-xl cursor-pointer group transition-colors hover:bg-[var(--fill)] ${playing ? 'bg-[var(--fill)]' : ''}`}
                     style={{ top, height: rowH, gridTemplateColumns: '2.5rem minmax(0,1fr) auto 3rem 2rem' }}
                   >
