@@ -11,6 +11,12 @@ const compiled = ts.transpileModule(fs.readFileSync(path.join(__dirname,
     jsx: ts.JsxEmit.ReactJSX },
 }).outputText
 
+const FallbackImg = () => null
+const modules = {
+  '../lib/juicewrldApi': { smallCoverUrl: src => `${src}?small=1` },
+  './ProgressiveCover': { FallbackImg },
+}
+
 // Hook and image-event host: exercise cached images without opening a browser.
 function mount(src, cached = new Set()) {
   const slots = []
@@ -29,6 +35,8 @@ function mount(src, cached = new Set()) {
       }]
     },
     useRef(initial) { return slots[cursor++] ??= { current: initial } },
+    // Only holds the old cover back on a timer: nothing here waits for it.
+    useEffect() { cursor++ },
     useLayoutEffect(fn, deps) {
       const i = cursor++
       if (slots[i]?.deps.every((d, j) => Object.is(d, deps[j]))) return
@@ -39,8 +47,9 @@ function mount(src, cached = new Set()) {
   const module = { exports: {} }
   const jsx = (type, props, key) => ({ type, props, key })
   vm.runInNewContext(compiled, {
-    module, exports: module.exports,
-    require: name => name === 'react' ? react : name === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : require(name),
+    module, exports: module.exports, window: { matchMedia: () => ({ matches: false }) },
+    require: name => name === 'react' ? react : name === 'react/jsx-runtime' ? { jsx, jsxs: jsx }
+      : modules[name] ?? require(name),
   })
   const render = (next = src) => {
     src = next
@@ -51,10 +60,10 @@ function mount(src, cached = new Set()) {
       cursor = 0
       tree = module.exports.CoverFade({ src })
       if (dirty) continue
-      tree.props.ref.current = { querySelectorAll: () => tree.props.children.map(img => ({
-        complete: cached.has(img.props.src), naturalWidth: cached.has(img.props.src) ? 100 : 0,
-        getAttribute: () => img.props.src,
-      })) }
+      tree.props.ref.current = { querySelectorAll: () => tree.props.children.map(layer => {
+        const cover = layer.props['data-cover'], has = cached.has(cover)
+        return { dataset: { cover }, querySelector: () => ({ complete: has, naturalWidth: has ? 100 : 0 }) }
+      }) }
       const pending = [...effects.values()]
       effects.clear()
       pending.forEach(fn => fn())
@@ -63,7 +72,15 @@ function mount(src, cached = new Set()) {
   render()
   return {
     render,
-    images: () => tree.props.children,
+    // Each layer is a span (which hears the fade end) around its FallbackImg.
+    images: () => tree.props.children.map(layer => {
+      const img = layer.props.children
+      assert.equal(img.type, FallbackImg)
+      return { props: {
+        src: layer.props['data-cover'], sources: img.props.sources, style: img.props.style,
+        onLoad: img.props.onLoad, onTransitionEnd: layer.props.onTransitionEnd,
+      } }
+    }),
     writes: () => writes,
     event(img, name) { img.props[name](); render() },
   }

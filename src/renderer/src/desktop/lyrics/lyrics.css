@@ -22,7 +22,7 @@
 /* A strip's length of the gold chain hanging from a word, swinging from where it's hung. */
 .lyric-stage .wb-chain { position: absolute; left: 0; width: 100%; background-repeat: no-repeat; transform-origin: 50% 0; }
 /* Drops, pills and chips falling from a word's feet, and embers rising off it. */
-.lyric-stage .wb-drop, .lyric-stage .wb-pill, .lyric-stage .wb-chip, .lyric-stage .wb-bill, .lyric-stage .wb-ember, .lyric-stage .wb-bubble, .lyric-stage .wb-star, .lyric-stage .wb-sprinkle, .lyric-stage .wb-beam, .lyric-stage .wb-puff, .lyric-stage .wb-skid, .lyric-stage .wb-flash, .lyric-stage .wb-shell, .lyric-stage .wb-voice, .lyric-stage .wb-smear, .lyric-stage .wb-wind, .lyric-stage .wb-buzz, .lyric-stage .wb-badge, .lyric-stage .wb-tear, .lyric-stage .wb-wet, .lyric-stage .wb-heart, .lyric-stage .wb-eye, .lyric-stage .wb-clock, .lyric-stage .wb-string, .lyric-stage .wb-halo, .lyric-stage .wb-feather, .lyric-stage .wb-photo, .lyric-stage .wb-slash, .lyric-stage .wb-mote, .lyric-stage .wb-bites, .lyric-stage .wb-coin, .lyric-stage .wb-spot, .lyric-stage .wb-guitar, .lyric-stage .wb-glare { position: absolute; left: 50%; top: 50%; opacity: 0; backface-visibility: hidden; will-change: transform, opacity; }
+.lyric-stage .wb-globe, .lyric-stage .wb-ping, .lyric-stage .wb-sign, .lyric-stage .wb-coalglow, .lyric-stage .wb-wisps, .lyric-stage .wb-ashes, .lyric-stage .wb-arrow, .lyric-stage .wb-drop, .lyric-stage .wb-pill, .lyric-stage .wb-chip, .lyric-stage .wb-bill, .lyric-stage .wb-flare, .lyric-stage .wb-prism, .lyric-stage .wb-ember, .lyric-stage .wb-bubble, .lyric-stage .wb-star, .lyric-stage .wb-sprinkle, .lyric-stage .wb-beam, .lyric-stage .wb-puff, .lyric-stage .wb-skid, .lyric-stage .wb-flash, .lyric-stage .wb-shell, .lyric-stage .wb-voice, .lyric-stage .wb-smear, .lyric-stage .wb-wind, .lyric-stage .wb-buzz, .lyric-stage .wb-badge, .lyric-stage .wb-tear, .lyric-stage .wb-wet, .lyric-stage .wb-heart, .lyric-stage .wb-eye, .lyric-stage .wb-clock, .lyric-stage .wb-string, .lyric-stage .wb-halo, .lyric-stage .wb-feather, .lyric-stage .wb-photo, .lyric-stage .wb-slash, .lyric-stage .wb-mote, .lyric-stage .wb-bites, .lyric-stage .wb-coin, .lyric-stage .wb-grain, .lyric-stage .wb-spot, .lyric-stage .wb-guitar, .lyric-stage .wb-glare { position: absolute; left: 50%; top: 50%; opacity: 0; backface-visibility: hidden; will-change: transform, opacity; }
 .lyric-stage .wb-drop { border-radius: 50% 50% 50% 50% / 60% 60% 42% 42%; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   background-image: radial-gradient(circle at 35% 38%, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 42%); }
 /* A tear, and what it leaves wet on the letter it runs down. */
@@ -35,6 +35,15 @@
 .lyric-stage .wb-bubble { box-sizing: border-box; border: 1px solid; border-radius: 50%; background: rgba(255, 255, 255, 0.18); }
 .lyric-stage .wb-sprinkle { border-radius: 99px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); }
 .lyric-stage .wb-star { background: radial-gradient(circle, #fff 0 30%, rgba(205, 220, 255, 0.85) 45%, rgba(190, 210, 255, 0.3) 70%); clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+/* A diamond's facets while they have the light, over the rest of it. */
+.lyric-stage .wb-gems { position: absolute; top: 0; background-repeat: repeat-x; will-change: opacity; }
+/* A stone flaring as it catches the light: its glare, four long thin rays, and the colors it breaks up into round them; and,
+   behind one at its fullest, the whole room lit up in them. */
+.lyric-stage .wb-flare { opacity: 0; background: radial-gradient(circle closest-side, #fff 0 7%, rgba(214, 238, 255, 0.6) 14%, transparent 34%),
+  radial-gradient(ellipse 50% 2.4% at 50% 50%, #fff, rgba(196, 228, 255, 0.75) 45%, transparent), radial-gradient(ellipse 2.4% 50% at 50% 50%, #fff, rgba(196, 228, 255, 0.75) 45%, transparent),
+  radial-gradient(circle closest-side, transparent 36%, rgba(255, 120, 200, 0.22) 42%, rgba(255, 226, 120, 0.22) 48%, rgba(110, 225, 255, 0.22) 54%, transparent 62%); }
+.lyric-stage .wb-prism { border-radius: 50%; mask-image: radial-gradient(closest-side, transparent 8%, #000 26%, rgba(0, 0, 0, 0.35) 62%, transparent);
+  background: repeating-conic-gradient(rgba(255, 255, 255, 0) 0 5deg, rgba(255, 150, 215, 0.5) 7deg, rgba(255, 236, 160, 0.5) 8.5deg, rgba(150, 240, 255, 0.5) 10deg, rgba(190, 170, 255, 0.45) 11.5deg, rgba(255, 255, 255, 0) 14deg 24deg, rgba(255, 255, 255, 0.55) 25deg, rgba(255, 255, 255, 0) 26.5deg 40deg); }
 /* A clock behind "time", its second hand ticking round. */
 .lyric-stage .wb-clock, .lyric-stage .wb-feather { background-size: 100% 100%; background-repeat: no-repeat; }
 .lyric-stage .wb-hand { position: absolute; left: calc(50% - 0.6%); bottom: 42%; width: 1.2%; height: 48%; border-radius: 99px; background: #ff5c4d; transform-origin: 50% 83.4%; }
@@ -42,6 +51,17 @@
 .lyric-stage .wb-string div { position: absolute; left: 0; right: 0; top: 50%; background: linear-gradient(90deg, transparent, #ffe3a0 8% 92%, transparent); }
 .lyric-stage .wb-string div:last-child { top: 0; bottom: 0; background: center / 100% 100% no-repeat; }
 /* The light along a blade as it goes through its word; sparks round a spell; a vampire's fangs, and where they've been. */
+/* The globe, a glow of air round it, and where on it he's just been. */
+.lyric-stage .wb-globe { border-radius: 50%; box-shadow: 0 0 60px 6px rgba(110, 170, 255, 0.28); }
+.lyric-stage .wb-globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lyric-stage .wb-ping { border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.95); box-shadow: 0 0 18px rgba(160, 205, 255, 0.9), inset 0 0 14px rgba(160, 205, 255, 0.7); }
+.lyric-stage .wb-sign { text-align: center; font-weight: 800; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55); }
+/* A cigarette's end: its glow, its smoke and its ash. */
+.lyric-stage .wb-coalglow { border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 150, 50, 0.6), rgba(255, 90, 20, 0.22) 45%, transparent); }
+.lyric-stage .wb-wisps div { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(closest-side, rgba(226, 230, 238, 0.75), rgba(214, 219, 230, 0.3) 55%, transparent); }
+.lyric-stage .wb-ashes { border-radius: 45% 55% 40% 60%; background: linear-gradient(120deg, #a7a5a4, #55545a); }
+.lyric-stage .wb-arrow { background: center / 100% 100% no-repeat; }
+.lyric-stage .wb-grain { border-radius: 50%; background: #fff; }
 /* A coin of the till's: its rim, the ring struck in it, and gold. */
 .lyric-stage .wb-coin { backface-visibility: visible; border-radius: 50%; background: radial-gradient(closest-side, transparent 66%, rgba(112, 66, 0, 0.75) 69% 75%, transparent 78%), radial-gradient(circle at 36% 28%, #fff8d2, #f8d25c 30%, #d8991d 70%, #8a5708); }
 /* A stage's light, out of its lamp and fading as it falls. */
@@ -50,7 +70,14 @@
 .lyric-stage .wb-slash { background: radial-gradient(closest-side, #fff 30%, rgba(190, 226, 255, 0.85) 55%, rgba(150, 205, 255, 0)); }
 .lyric-stage .wb-mote { background: radial-gradient(circle, #fff 0 24%, #ffe9ae 40%, rgba(190, 124, 255, 0.75) 72%); clip-path: polygon(50% 0, 58% 42%, 100% 50%, 58% 58%, 50% 100%, 42% 58%, 0 50%, 42% 42%); }
 .lyric-stage .wb-fang, .lyric-stage .wb-bites { background-size: 100% 100%; background-repeat: no-repeat; }
-.lyric-stage .wb-fang, .lyric-stage .wb-gore, .lyric-stage .wb-hole { position: absolute; }
+.lyric-stage .wb-fang, .lyric-stage .wb-gore, .lyric-stage .wb-hole, .lyric-stage .wb-nipple { position: absolute; }
+/* The i of "dick", drawn as one: in the word's ink, shaded a little for some roundness. */
+.lyric-stage .wb-member { position: absolute; pointer-events: none; }
+.lyric-stage .wb-member > div { position: absolute; background: var(--ink); box-shadow: inset -2px -1px 0 rgba(0, 0, 0, 0.16); }
+.lyric-stage .wb-member > .wb-ball { border-radius: 50%; }
+.lyric-stage .wb-member > .wb-shaft { border-radius: 999px; }
+.lyric-stage .wb-member > .wb-tip { border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.28), inset -2px 0 0 rgba(0, 0, 0, 0.12); }
+.lyric-stage .wb-nipple { border-radius: 50%; background: radial-gradient(closest-side, #a94a62 0 30%, #d98095 40%, #eaa0ae 72%, rgba(234, 160, 174, 0)); }
 .lyric-stage .wb-fang { transform-origin: 50% 0; }
 .lyric-stage .wb-gore { transform-origin: 50% 0; border-radius: 99px; background: linear-gradient(90deg, #5e0009, #c51a26 40%, #8a0410); }
 .lyric-stage .wb-hole { border-radius: 50%; background: radial-gradient(closest-side, #160002 0 42%, #6d020c 60%, #b0101c 82%, rgba(176, 16, 28, 0)); }

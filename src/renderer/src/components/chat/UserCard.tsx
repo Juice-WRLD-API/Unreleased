@@ -103,7 +103,7 @@ function OtherUserCard({ user: given, x, y, onClose }: { user: ChatUserBrief; x:
     <div className="fixed inset-0 z-[210]">
       <div
         ref={ref}
-        className="chat-pop absolute w-[280px] rounded-2xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden"
+        className="chat-pop absolute w-[280px] menu-glass is-panel overflow-hidden"
         style={{ left: pos.left, top: pos.top }}
       >
         <div className="h-14 bg-gradient-to-br from-accent/40 to-accent/10" />

@@ -7,6 +7,7 @@ import { resolveStatsSongs, statsSongToTrack, type StatsSong, type ResolveProgre
 import { sortListeningPlays, type ListeningPlayEvent } from '../lib/listeningPlays'
 import { parseDuration } from '../lib/juicewrldApi'
 import type { Track } from '../types'
+import { useKept } from './useKept'
 
 // Data for Wrapped (/wrapped, with Your DNA folded in). Sources: the
 // timestamped play log plus songPrefs' running totals (uncapped, for all
@@ -37,7 +38,7 @@ export function useWrapped(): {
   nothingEverPlayed: boolean
 } {
   const { listeningPlays, songPrefs, account } = useStorePick('listeningPlays', 'songPrefs', 'account')
-  const [period, setPeriod] = useState<DnaPeriod>('all')
+  const [period, setPeriod] = useKept<DnaPeriod>('wrapped.period', 'all')
   const [songs, setSongs] = useState<Map<number, StatsSong>>(() => new Map())
   const [loading, setLoading] = useState(true)
   const [progress, setProgress] = useState<ResolveProgress | null>(null)

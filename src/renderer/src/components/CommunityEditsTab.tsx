@@ -16,6 +16,7 @@ import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 import CommunityEditEditDialog from './CommunityEditEditDialog'
+import { askFirst } from '../lib/askFirst'
 
 const PAGE = 50
 const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
@@ -113,7 +114,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   }
 
   const reverse = async (edit: CommunityEdit): Promise<void> => {
-    if (!confirm('Take back this approval? The file is taken out of Files (Community channel).')) return
+    if (!(await askFirst({ title: 'Take back this approval?', text: 'The file is taken out of Files (Community channel).', action: 'Take back', danger: true }))) return
     setActionId(edit.id)
     try {
       applyUpdate(await adminReverseCommunityEdit(edit.id))

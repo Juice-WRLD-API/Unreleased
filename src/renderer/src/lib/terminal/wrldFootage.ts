@@ -128,7 +128,7 @@ export const WRLD_FOOTAGE_COMMANDS: TermCommand[] = [
         const question = sub === 'clear'
           ? `Take ${path} (${count(before.length)}) out of WRLD's footage for every player?`
           : `Replace ${path}'s ${count(before.length)} with these ${cuts.length}?`
-        if ((sub === 'clear' || before.length) && !confirmAction(ctx, question, bool.has('y'))) return
+        if ((sub === 'clear' || before.length) && !(await confirmAction(ctx, question, bool.has('y')))) return
         const label = value.get('label') ?? ''
         const saved = await saveWrldFootageFile(path, cuts.map((c, i) => ({ ...c, label: label && cuts.length > 1 ? `${label} ${i + 1}` : label })))
         if (asJson(ctx, json, saved.clips)) return
@@ -178,7 +178,7 @@ export const WRLD_FOOTAGE_COMMANDS: TermCommand[] = [
         return
       }
 
-      if (!confirmAction(ctx, `Take clip #${id} out of WRLD's footage for every player?`, bool.has('y'))) return
+      if (!(await confirmAction(ctx, `Take clip #${id} out of WRLD's footage for every player?`, bool.has('y')))) return
       await removeWrldFootage(id)
       ctx.print(`removed #${id}`, 'ok')
     },

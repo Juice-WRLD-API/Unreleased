@@ -1,3 +1,4 @@
+import { coverTiles } from './coverTiles'
 import { Track, ViewType, DonorPlaylist } from '../types'
 import { routeUrl, buildStreamUrl, buildImageUrl, buildCoverArtUrl, parseDuration, overrideCoverUrl, resolveSessionEditSource, fileStem } from './juicewrldApi'
 import { isSessionEditPlaceholder } from './sessionEditLinksMirror'
@@ -982,19 +983,16 @@ function seedPlaylistRows(rows: PlaylistRow[]): PlaylistSummary[] {
 
 type PlaylistCoverEntry = { cover_image_url?: string | null; cover_image?: string | null; trackImages: string[] }
 
-// The first four entries with a cover, for the grid's mosaic. Donor and local
-// entries have none the server can point at, so they're skipped.
-function playlistTrackImages(items: PlaylistItemEntry[]): string[] {
-  const out: string[] = []
+// The covers for the grid's mosaic. Donor and local entries have none the
+// server can point at, so they're skipped.
+function* itemCovers(items: PlaylistItemEntry[]): Generator<string | null | undefined> {
   for (const it of items) {
-    if (out.length === 4) break
-    const url = it.song
+    yield it.song
       ? buildImageUrl(it.song.image_url)
       : it.source === 'comp' && it.filepath ? buildCoverArtUrl(it.filepath, true, it.channel ?? undefined) : null
-    if (url) out.push(url)
   }
-  return out
 }
+const playlistTrackImages = (items: PlaylistItemEntry[]): string[] => coverTiles(itemCovers(items))
 
 // omit_cover_image drops cover_image from the response, and the server reports
 // cover_image_url as null whenever a custom cover exists. So an omitted
@@ -1350,6 +1348,15 @@ export async function reorderPlaylistItems(id: number, itemIds: number[]): Promi
     method: 'PATCH',
     body: JSON.stringify({ item_order: itemIds }),
   })
+  // An answer without the entries would leave the cached ones, in the old order.
+  const cached = playlistDetailCache.get(id)
+  if (!Array.isArray(result.items) && cached) {
+    const at = new Map(itemIds.map((itemId, i) => [itemId, i]))
+    const items = [...cached.items]
+      .sort((a, b) => (at.get(a.id) ?? itemIds.length) - (at.get(b.id) ?? itemIds.length))
+      .map((it, position) => ({ ...it, position }))
+    return storePlaylistDetail(id, { ...result, items })
+  }
   return storePlaylistDetail(id, result)
 }
 

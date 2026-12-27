@@ -143,7 +143,7 @@ export const STATUS_COMMANDS: TermCommand[] = [
       }
       if (sub === 'rm') {
         const id = incidentId(rest[0])
-        if (!confirmAction(ctx, `Delete incident #${id}? This can't be undone.`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Delete incident #${id}? This can't be undone.`, bool.has('y')))) return
         await deleteIncident(id)
         ctx.print(`#${id} deleted`, 'ok')
         return

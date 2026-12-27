@@ -31,6 +31,7 @@ import type { SongUnit } from '../lib/compactGroups'
 import { ls } from '../lib/persist'
 import { hasPlayableSessionEdit } from '../lib/sessionEditsApi'
 import { trackIdToSongId } from '../lib/userApi'
+import { queueRanOut, withOwnSongs } from '../lib/autoQueued'
 import { resolveQueueContext } from './queueContext'
 import { clearQueueSession, loadQueueSession, watchQueueSession } from './queuePersistence'
 
@@ -105,6 +106,11 @@ export interface QueueSlice {
    * replay moves it to the front), capped at PLAY_HISTORY_LIMIT.
    */
   playHistory: Track[]
+
+  /** Goes up when the song that is already playing is picked again. The Player
+   *  loads a song when its id changes, so it can't tell otherwise, and starts
+   *  it over. */
+  replays: number
 
   // ── Actions ──────────────────────────────────────────────────────────────
 
@@ -214,6 +220,8 @@ export interface QueueSlice {
   // Queue editing
   addToQueue: (track: Track) => void
   playNext: (track: Track) => void
+  /** Puts songs into what's coming up, before upcoming row `at`; null is the end. Starts them when nothing is on. */
+  insertInQueue: (tracks: Track[], at: number | null) => void
   removeFromQueue: (absoluteIndex: number) => void
   clearQueue: () => void
   reorderQueue: (fromIdx: number, toIdx: number) => void
@@ -483,6 +491,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   _radioWaiting: false,
   radioFilter: null,
   playHistory: [],
+  replays: 0,
   ...restored,
 
   // ── Simple setters ─────────────────────────────────────────────────────────
@@ -522,6 +531,10 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
     }
 
     _queueLoadSession++
+    // Picking the song that is on: playing, it starts over; paused, it goes on
+    // from where it was.
+    const { currentTrack: on, isPlaying, radioFmActive, replays, progress, currentTime } = get()
+    const again = on?.id === track.id && !radioFmActive
     set({
       queue: finalQueue,
       queueLoadingMore: false,
@@ -536,8 +549,9 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       radioNext: null,
       _radioWaiting: false,
       radioFmActive: false,
-      progress: 0,
-      currentTime: 0,
+      progress: again && !isPlaying ? progress : 0,
+      currentTime: again && !isPlaying ? currentTime : 0,
+      replays: again && isPlaying ? replays + 1 : replays,
     })
     if (filter?.hasMore) get()._loadMore()
     if (opts.autoPick) get()._maybeSwapToPreferredVersion(track)
@@ -648,7 +662,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       // consuming the pre-fetched radio track.
       if (queueIndex < queue.length - 1) {
         const track = queue[queueIndex + 1]
-        set({ queueIndex: queueIndex + 1, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
+        set({ _radioWaiting: false, queueIndex: queueIndex + 1, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
         get()._maybeSwapToPreferredVersion(track)
         return track
       }
@@ -695,6 +709,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
           void get()._repickBySong()
           return first
         } else {
+          queueRanOut()
           set({ isPlaying: false }); return null
         }
       }
@@ -702,7 +717,10 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       nextIdx = queueIndex + 1
       if (nextIdx >= queue.length) {
         if (repeat === 'all') nextIdx = 0
-        else { set({ isPlaying: false }); return null }
+        else {
+          queueRanOut()
+          set({ isPlaying: false }); return null
+        }
       }
     }
 
@@ -715,8 +733,17 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
 
   // ── prevTrack ──────────────────────────────────────────────────────────────
   prevTrack: () => {
-    const { queue, queueIndex, repeat, shuffle, radioMode, playHistory } = get()
+    const { queue, queueIndex, repeat, shuffle, radioMode, playHistory, currentTrack } = get()
     if (queue.length === 0) return null
+
+    // The song playing was taken out of the queue (its file was deleted), and
+    // the index was left on the song before it: that one is the previous song.
+    if (queueIndex >= 0 && currentTrack && !queue.some((t: Track) => t.id === currentTrack.id)) {
+      const before = queue[queueIndex]
+      set({ _radioWaiting: false, currentTrack: before, currentTrackFull: fullFor(before), isPlaying: true, progress: 0, currentTime: 0 })
+      get()._maybeSwapToPreferredVersion(before)
+      return before
+    }
 
     if (queueIndex <= 0) {
       // Repeat-all came round to the top (a shuffled wrap even reshuffles to
@@ -740,7 +767,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
 
     const prevIdx = queueIndex - 1
     const track = queue[prevIdx]
-    set({ queueIndex: prevIdx, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
+    set({ _radioWaiting: false, queueIndex: prevIdx, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
     get()._maybeSwapToPreferredVersion(track)
     return track
   },
@@ -753,7 +780,13 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       : queue.findIndex((t: Track) => t.id === track.id)
     if (idx < 0) return
     // A row the user clicked - plays as that exact version, no preferred swap.
-    set({ queueIndex: idx, currentTrack: track, currentTrackFull: fullFor(track), isPlaying: true, progress: 0, currentTime: 0 })
+    // The same song further down the queue: nothing reloads, so it starts over.
+    const { currentTrack: on, isPlaying, radioFmActive, replays } = get()
+    const again = on?.id === track.id && !radioFmActive && isPlaying
+    set({
+      radioFmActive: false, _radioWaiting: false, queueIndex: idx, currentTrack: track, currentTrackFull: fullFor(track),
+      isPlaying: true, progress: 0, currentTime: 0, replays: again ? replays + 1 : replays,
+    })
     get()._loadMore()
   },
 
@@ -933,13 +966,25 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
   },
 
   // ── Queue editing ──────────────────────────────────────────────────────────
-  addToQueue: (track) => set((s: QueueSlice) => ({ queue: [...s.queue, track] })),
+  addToQueue: (track) => set((s: QueueSlice) => withOwnSongs(s, [track])),
 
   playNext: (track) =>
     set((s: QueueSlice) => {
       const after = s.queueIndex + 1
       return { queue: [...s.queue.slice(0, after), track, ...s.queue.slice(after)] }
     }),
+
+  insertInQueue: (tracks, at) => {
+    if (!tracks.length) return
+    const { currentTrack, queue, queueIndex } = get()
+    if (!currentTrack && !queue.length) { get().playCollection(tracks); return }
+    // At the end is after the songs someone asked for, ahead of Autoplay's.
+    if (at == null) { set((s: QueueSlice) => withOwnSongs(s, tracks)); return }
+    set((s: QueueSlice) => {
+      const pos = Math.min(s.queue.length, queueIndex + 1 + Math.max(0, at))
+      return { queue: [...s.queue.slice(0, pos), ...tracks, ...s.queue.slice(pos)] }
+    })
+  },
 
   removeFromQueue: (index) =>
     set((s: QueueSlice) => {
@@ -973,6 +1018,7 @@ export const createQueueSlice: StateCreator<any, [], [], QueueSlice> = (set, get
       const base = s.queueIndex + 1
       const upcoming = [...s.queue.slice(base)]
       const [moved] = upcoming.splice(fromIdx, 1)
+      if (!moved) return {}
       upcoming.splice(toIdx, 0, moved)
       return { queue: [...s.queue.slice(0, base), ...upcoming] }
     }),

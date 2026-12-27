@@ -162,7 +162,8 @@ export function getTopRated(
   if (opts.era) q.set('era', opts.era)
   if (opts.category) q.set('category', opts.category)
   const qs = q.toString()
-  return authedRequest<TopRatedList>(`${LIBRARY_BASE}/ratings/top/${qs ? `?${qs}` : ''}`, { signal: opts.signal }, null)
+  const url = `${LIBRARY_BASE}/ratings/top/${qs ? `?${qs}` : ''}`
+  return authedRequest<TopRatedList>(url, { signal: opts.signal, cacheKey: url }, null)
 }
 
 /** 4.333 -> "4.3". */

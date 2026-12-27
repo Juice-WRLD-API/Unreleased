@@ -84,7 +84,7 @@ export const ADMIN_EXTRA_COMMANDS: TermCommand[] = [
         if (!chosen) fail('a password is required')
         if (chosen !== (await ctx.ask('again: ', { secret: true }))) fail('the passwords don’t match')
       }
-      if (!confirmAction(ctx, `Reset ${user.username}'s password? They'll be signed out on every device.`, bool.has('y'))) return
+      if (!(await confirmAction(ctx, `Reset ${user.username}'s password? They'll be signed out on every device.`, bool.has('y')))) return
       const res = await adminResetUserPassword(user.id, chosen)
       if (asJson(ctx, bool.has('json'), res)) return
       const out = res.signed_out ? ` - signed out of ${res.signed_out} session${res.signed_out === 1 ? '' : 's'}` : ''

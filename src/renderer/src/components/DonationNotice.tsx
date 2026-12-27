@@ -23,7 +23,7 @@ export const ADDRESSES = [
 export function AddressRow({ label, value }: { label: string; value: string }): JSX.Element {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="flex items-center gap-2 min-w-0 bg-surface-overlay rounded-lg px-2.5 py-1.5">
+    <div className="flex items-center gap-2 min-w-0 bg-[var(--fill)] rounded-lg px-2.5 py-1.5">
       <span className="shrink-0 text-[10px] font-semibold text-text-muted w-8">{label}</span>
       <span className="min-w-0 flex-1 truncate text-[11px] font-mono text-text-secondary">{value}</span>
       <button
@@ -80,8 +80,8 @@ export default function DonationNotice(): JSX.Element | null {
   if (dismissed || !cookieNoticeClear) return null
 
   return (
-    <PopLayer className="fixed inset-x-0 bottom-0 z-[9500] flex justify-center px-3 pb-3 pointer-events-none animate-menu-pop">
-      <div className="pointer-events-auto w-full max-w-[420px] rounded-2xl border border-[var(--border)] bg-surface shadow-2xl px-4 py-3.5">
+    <PopLayer className="fixed inset-x-0 above-dock z-[9500] flex justify-center px-3 pointer-events-none animate-menu-pop">
+      <div className="pointer-events-auto relative w-full max-w-[420px] rounded-2xl glass-thick glass-specular shadow-2xl px-4 py-3.5">
         <div className="flex items-start gap-3">
           <div className="shrink-0 mt-0.5 text-accent">
             <Heart size={18} />

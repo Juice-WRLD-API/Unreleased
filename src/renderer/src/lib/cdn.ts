@@ -83,10 +83,10 @@ function readEnabled(): boolean {
 }
 
 class CdnService {
-  enabled = readEnabled()
+  /** Read each time: Settings may have changed it in a window of its own. */
+  get enabled(): boolean { return readEnabled() }
 
   setEnabled(value: boolean): void {
-    this.enabled = value
     try { localStorage.setItem(ENABLED_KEY, String(value)) } catch {}
   }
 

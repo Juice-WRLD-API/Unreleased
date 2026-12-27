@@ -17,6 +17,7 @@ import {
 } from './adminQueue'
 import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
+import { askFirst } from '../lib/askFirst'
 
 /** One preview slot - a live comp/ path (plain <img>/<audio>/<video> against
  *  the public download URL, same as FilePickerModal's thumbnails) or an
@@ -181,10 +182,10 @@ export default function CompProposalsTab({ onChanged }: { embedded?: boolean; on
           // Denial stays available for proposals this reviewer can't approve.
           const pendingFromContributor = open ? proposals.filter(x => x.contributor_id === p.contributor_id && x.status === 'pending') : []
           const approvableFromContributor = pendingFromContributor.filter(x => !compApproveBlockedReason(x, account))
-          const reviewAllForContributor = (action: 'approve' | 'reject'): void => {
+          const reviewAllForContributor = async (action: 'approve' | 'reject'): Promise<void> => {
             const ids = (action === 'approve' ? approvableFromContributor : pendingFromContributor).map(x => x.id)
             if (ids.length === 0) return
-            if (!confirm(`${action === 'approve' ? 'Approve' : 'Deny'} all ${ids.length} pending comp proposal${ids.length !== 1 ? 's' : ''} from ${p.contributor_username}?`)) return
+            if (!(await askFirst({ title: `${action === 'approve' ? 'Approve' : 'Deny'} ${ids.length === 1 ? 'the pending comp proposal' : `all ${ids.length} pending comp proposals`} from ${p.contributor_username}?`, action: action === 'approve' ? 'Approve' : 'Deny' }))) return
             void doReviewAll(ids, action)
           }
           return (

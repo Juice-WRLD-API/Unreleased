@@ -1,3 +1,7 @@
+// Don't run this as it is: it doesn't write ERA_TONES, which the Now Playing
+// theme reads from the same file. The desktop app's bake-era-palettes.cjs writes
+// both; copy its eraPalettes.ts from there.
+//
 // Bakes the fullscreen visualizer's colours for the era images under the API
 // site's /assets/ - the cover of every tracker song that has no art of its own.
 // Those files are served with no CORS header, so the browser can't read their

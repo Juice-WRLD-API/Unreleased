@@ -9,6 +9,8 @@ import { parentFolder, pathToUrl, urlToPath } from '../lib/apiFilesShared'
 import { folderFromIndex, hasQuery, loadFileIndex, parseFileQuery, peekFileIndex, searchFileIndex, type FileSearchResult } from '../lib/fileSearch'
 import type { JWApiChannel } from '../lib/juicewrldApi'
 import { errorMessage } from '../lib/format'
+import type { Place } from '../lib/navHistory'
+import { swapScroll } from '../lib/pageScroll'
 
 export function useApiFilesBrowse(opts: {
   activeChannel: string
@@ -32,7 +34,7 @@ export function useApiFilesBrowse(opts: {
   error: string | null
   history: string[]
   setHistory: React.Dispatch<React.SetStateAction<string[]>>
-  navigate: (path: string, pushHistory?: boolean) => Promise<void>
+  navigate: (path: string, pushHistory?: boolean, back?: boolean) => Promise<void>
   /** Warm a folder's listing ahead of a click (folder hover). */
   prefetchFolder: (path: string) => void
   goBack: () => void
@@ -80,7 +82,10 @@ export function useApiFilesBrowse(opts: {
     return p
   }, [activeChannel])
 
-  const navigate = useCallback(async (path: string, pushHistory = true) => {
+  const opened = useRef(false)
+  const folderPlace = useCallback((path: string): Place => ({ view: embedded ? 'api-tracker' : 'api-files', id: `folder:${activeChannel}:${path}` }), [embedded, activeChannel])
+
+  const navigate = useCallback(async (path: string, pushHistory = true, back = false) => {
     // Navigating to a folder (including clicking/tapping a directory result
     // while searching) always exits search mode and lands in normal browsing.
     setSearch(''); setDebouncedSearch('')
@@ -98,6 +103,9 @@ export function useApiFilesBrowse(opts: {
         setHistory((h) => [...h, currentPath])
         if (!embedded) window.history.pushState({ view: 'api-files', folderPath: path }, '', pathToUrl(path))
       }
+      // The first folder is part of opening the page, which puts its own scroll back.
+      if (!painted && opened.current) swapScroll(folderPlace(currentPath), folderPlace(path), back)
+      opened.current = true
       painted = true
       setEntries(items)
       setCurrentPath(path)
@@ -130,7 +138,7 @@ export function useApiFilesBrowse(opts: {
     } finally {
       if (requestId === navigateRequestId.current) setLoading(false)
     }
-  }, [currentPath, browseParams, activeChannel, onNavigateStart, embedded])
+  }, [currentPath, browseParams, activeChannel, onNavigateStart, embedded, folderPlace])
 
   // Hovering a folder starts fetching its listing, so the click usually lands
   // on a cached one. Not needed once the index is in: that already has it.
@@ -255,7 +263,7 @@ export function useApiFilesBrowse(opts: {
     if (history.length > 0) {
       const prev = history[history.length - 1]
       setHistory((h) => h.slice(0, -1))
-      navigateRef.current(prev, false)
+      navigateRef.current(prev, false, true)
     } else if (currentPath) {
       navigateRef.current(parentFolder(currentPath), false)
     }

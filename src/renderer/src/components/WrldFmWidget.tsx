@@ -105,10 +105,10 @@ export default function WrldFmWidget(): JSX.Element | null {
   // Its size: the one being dragged, else the saved one, else the default; kept inside the tab.
   const fit = (v: number, min: number, room: number): number => Math.round(Math.min(Math.max(v, min), Math.max(room - MARGIN * 2, HEADER)))
   const width = fit(sizing?.w ?? wrldFmSize?.w ?? WIDTH, MIN_WIDTH, area.width)
-  const fullHeight = fit(sizing?.h ?? wrldFmSize?.h ?? HEIGHT, MIN_HEIGHT, area.height)
+  const fullHeight = fit(sizing?.h ?? wrldFmSize?.h ?? Math.min(HEIGHT, area.height * 0.55), MIN_HEIGHT, area.height)
   const height = wrldFmCollapsed ? HEADER : fullHeight
-  // The default spot keeps clear of the player (center) and the playlist (its side).
-  const place = wrldFmPlace ?? { x: playlistRight ? 0.16 : 0.84, y: 0.5 }
+  // The default spot keeps clear of the player (center, with its buttons below it) and the playlist (its side).
+  const place = wrldFmPlace ?? { x: playlistRight ? 0.16 : 0.84, y: 0.47 }
   const center = moving ?? { x: area.width * place.x, y: area.height * place.y }
   const clamp = (v: number, size: number, room: number): number => Math.min(Math.max(v - size / 2, MARGIN), Math.max(room - size - MARGIN, MARGIN))
   // Folded, it keeps its header where the full card's header was.

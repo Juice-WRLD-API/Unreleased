@@ -4,6 +4,7 @@ import { create } from 'zustand'
 import { Lock, Unlock } from 'lucide-react'
 import { ls } from '../lib/persist'
 import { dimThemeColorMeta, syncThemeColorMeta } from '../lib/themeEffects'
+import { useDialogFocus } from '../hooks/useDialogFocus'
 import { useEscapeToClose } from '../hooks/useEscapeToClose'
 import { useOverlayMotion } from '../hooks/useOverlayMotion'
 
@@ -428,6 +429,7 @@ export function ModalOverlay({
   // pop-out: that's a real OS window, which opens and closes on its own.
   const rootRef = useRef<HTMLDivElement>(null)
   useOverlayMotion(rootRef, !floating)
+  useDialogFocus(rootRef, dockingOff && !floating)
   // A drag that starts inside the panel (selecting text, a slider) and ends
   // over the backdrop fires its click on the backdrop - only a press that
   // began there too counts as clicking outside.
@@ -497,7 +499,7 @@ export function ModalOverlay({
     // Locking doesn't apply to a real pop-out window - it's already its own
     // OS window, nothing docked in the sandbox can cover it.
     return createPortal(
-      <div className={`fixed inset-0 ${zIndexClassName} flex`}>
+      <div className={`fixed inset-0 ${zIndexClassName} flex window-glass`}>
         {children({ onHandleMouseDown: () => {}, locked: false, toggleLock: () => {}, canLock: false })}
       </div>,
       document.body,

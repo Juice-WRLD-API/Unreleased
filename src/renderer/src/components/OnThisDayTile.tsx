@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { CalendarDays, ChevronDown, Play } from 'lucide-react'
 import { Tile } from './Tile'
 import ThemedDatePicker from './ThemedDatePicker'
+import { startTrackDrag } from '../lib/trackDrag'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { MotionDisclosure } from './MotionDisclosure'
 import { useContentMotion } from '../hooks/useContentMotion'
@@ -76,6 +77,7 @@ export default function OnThisDayTile({ onContextMenu, span }: {
         key={`${entry.kind}-${song.id}`}
         onClick={() => open(entry)}
         onContextMenu={(e) => { if (!playable) return; e.preventDefault(); onContextMenu(track, e) }}
+        draggable={playable} data-track-drag onDragStart={(e) => startTrackDrag(e, track)}
         title={[...entry.songs.map((s) => s.name), ...entry.labels.filter((l) => l !== DAY_EVENT_LABELS[entry.kind])].join('\n')}
         className="group flex items-center gap-2.5 min-w-0 rounded-lg p-1.5 -m-1.5 text-left hover:bg-[var(--surface-raised)] transition-colors"
       >

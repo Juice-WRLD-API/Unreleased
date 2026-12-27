@@ -1,19 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, Image as ImageIcon, Loader2, Search, X } from 'lucide-react'
+import { SkeletonCards } from './Skeletons'
+import { Loader2, Search, X } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
+import { PageHeader } from './PageHeader'
 import CoverCard, { useCanFixCovers, useCoverMenu } from './CoverCard'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import { FallbackImg } from './ProgressiveCover'
+import ScrollRow from './ScrollRow'
 import { useGridMetrics } from '../hooks/useGridMetrics'
 import { useVirtualWindowEl } from '../hooks/useVirtualWindow'
-import { isAbortError } from '../lib/apiClient'
+import { isAbortError, lastThenFresh } from '../lib/apiClient'
 import { useIsMobile } from '../hooks/useIsMobile'
 import {
   coverArtistLabel, coverThumbSources, getCoverArtists, getCovers,
   type CoverArtists, type CoverQuery, type CoverSort, type GalleryCover,
+  type CoverPage,
 } from '../lib/coverGalleryApi'
 import { onCoverChange, openCover, withCover } from '../lib/coverViewer'
+import { useKept } from '../hooks/useKept'
 
 // Covers (/covers): every image under Cover Arts/ in Files, fan-made and
 // official, indexed and matched to songs by the backend
@@ -39,10 +44,12 @@ function useCoverPages(query: GridQuery): {
   retry: () => void
 } {
   const key = JSON.stringify(query)
-  const [list, setList] = useState<GalleryCover[]>([])
-  const [count, setCount] = useState(0)
-  const [page, setPage] = useState(0)
-  const [hasMore, setHasMore] = useState(true)
+  const [list, setList] = useKept<GalleryCover[]>('covers.list', [])
+  const [count, setCount] = useKept('covers.count', 0)
+  const [page, setPage] = useKept('covers.page', 0)
+  const [hasMore, setHasMore] = useKept('covers.hasMore', true)
+  // What the list on hand is for, so coming back to it doesn't load it again.
+  const [loaded, setLoaded] = useKept('covers.loaded', '')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const ctrl = useRef<AbortController | null>(null)
@@ -53,29 +60,33 @@ function useCoverPages(query: GridQuery): {
     ctrl.current = c
     setLoading(true)
     setError('')
-    getCovers({ ...JSON.parse(key), page: nextPage, pageSize: PAGE_SIZE, signal: c.signal })
-      .then((res) => {
-        if (c.signal.aborted) return
-        setList((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results.filter((x) => !prev.some((p) => p.id === x.id))]))
-        setCount(res.count)
-        setPage(nextPage)
-        setHasMore(!!res.next)
-      })
+    const fetchPage = (signal?: AbortSignal): Promise<CoverPage> => getCovers({ ...JSON.parse(key), page: nextPage, pageSize: PAGE_SIZE, signal })
+    const show = (res: CoverPage): void => {
+      if (c.signal.aborted) return
+      setList((prev) => (nextPage === 1 ? res.results : [...prev, ...res.results.filter((x) => !prev.some((p) => p.id === x.id))]))
+      setCount(res.count)
+      setPage(nextPage)
+      setHasMore(!!res.next)
+      setLoaded(key)
+    }
+    ;(nextPage === 1 ? lastThenFresh(fetchPage, c.signal, show, !!JSON.parse(key).q) : fetchPage(c.signal).then(show))
       .catch((err) => {
         if (isAbortError(err) || c.signal.aborted) return
         setError(err instanceof Error ? err.message : String(err))
       })
       .finally(() => { if (!c.signal.aborted) setLoading(false) })
-  }, [key])
+  }, [key, setCount, setHasMore, setList, setLoaded, setPage])
 
   useEffect(() => {
+    if (loaded === key) return
     setList([])
     setCount(0)
     setPage(0)
     setHasMore(true)
     load(1)
-    return () => ctrl.current?.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
+  useEffect(() => () => ctrl.current?.abort(), [])
 
   useEffect(() => onCoverChange((c) => setList((prev) => withCover(prev, c))), [])
 
@@ -89,6 +100,10 @@ function useCoverPages(query: GridQuery): {
 function CoverGrid({ scrollEl, query, empty }: { scrollEl: HTMLElement | null; query: GridQuery; empty: string }): JSX.Element {
   const { list, count, loading, error, loadMore, retry } = useCoverPages(query)
   const menu = useCoverMenu()
+  // The cards skip rendering while the grid scrolls, so what they get must stay the same.
+  const listRef = useRef(list)
+  listRef.current = list
+  const view = useCallback((it: GalleryCover): void => openCover(listRef.current, listRef.current.indexOf(it)), [])
   const [wrapEl, setWrapEl] = useState<HTMLDivElement | null>(null)
   const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null)
   const { cols, stride } = useGridMetrics(gridEl, 200)
@@ -109,7 +124,7 @@ function CoverGrid({ scrollEl, query, empty }: { scrollEl: HTMLElement | null; q
     )
   }
   if (loading && list.length === 0) {
-    return <div className="flex items-center gap-2 text-text-muted h-40 justify-center"><Loader2 size={18} className="animate-spin" /><span className="text-sm">Loading…</span></div>
+    return <SkeletonCards min="200px" />
   }
   if (list.length === 0) return <p className="text-text-muted text-sm py-10 text-center">{empty}</p>
 
@@ -122,10 +137,7 @@ function CoverGrid({ scrollEl, query, empty }: { scrollEl: HTMLElement | null; q
           className="grid gap-x-3 gap-y-4 absolute left-0 right-0"
           style={{ gridTemplateColumns: columns, top: start * stride }}
         >
-          {list.slice(start * cols, end * cols).map((c, i) => {
-            const idx = start * cols + i
-            return <CoverCard key={c.id} cover={c} onView={() => openCover(list, idx)} onMenu={menu.open} />
-          })}
+          {list.slice(start * cols, end * cols).map((c) => <CoverCard key={c.id} cover={c} onView={view} onMenu={menu.open} />)}
         </div>
       </div>
       {loading && <div className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-text-muted" /></div>}
@@ -140,10 +152,10 @@ function CoverGrid({ scrollEl, query, empty }: { scrollEl: HTMLElement | null; q
 function ArtistChips({ artists, value, onChange }: { artists: CoverArtists | null; value: string; onChange: (artist: string) => void }): JSX.Element {
   const chip = (on: boolean): string =>
     `shrink-0 inline-flex items-center gap-1.5 h-8 pl-1 pr-3 rounded-full text-xs transition-colors ${
-      on ? 'bg-[var(--accent)] text-white' : 'bg-[var(--fill)] text-text-secondary hover:text-text-primary hover:bg-[var(--fill-strong)]'
+      on ? 'bg-[var(--fill-strong)] text-text-primary font-semibold ring-1 ring-inset ring-[var(--border)]' : 'bg-[var(--fill)] text-text-secondary hover:text-text-primary hover:bg-[var(--fill-strong)]'
     }`
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-1 mb-4 -mx-1 px-1" data-native-wheel>
+    <ScrollRow className="flex gap-1.5 mb-4 py-0.5 -mx-1 px-1">
       <button onClick={() => onChange('')} className={`${chip(!value)} pl-3`}>
         All{artists ? <span className="opacity-70 tabular-nums">{artists.total.toLocaleString()}</span> : null}
       </button>
@@ -157,21 +169,20 @@ function ArtistChips({ artists, value, onChange }: { artists: CoverArtists | nul
         </button>
       ))}
       {!artists && <span className="h-8 flex items-center text-text-muted"><Loader2 size={14} className="animate-spin" /></span>}
-    </div>
+    </ScrollRow>
   )
 }
 
 export default function CoversView(): JSX.Element {
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
+  const { goBack } = useStorePick('goBack')
   const canFix = useCanFixCovers()
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null)
   const [artists, setArtists] = useState<CoverArtists | null>(null)
-  const [query, setQuery] = useState('')
-  const [q, setQ] = useState('')
-  const [artist, setArtist] = useState('')
-  const [sort, setSort] = useState<CoverSort>('az')
-  const [unmatched, setUnmatched] = useState(false)
-  const backView = previousView && previousView !== 'covers' ? previousView : 'home'
+  const [query, setQuery] = useKept('covers.query', '')
+  const [q, setQ] = useKept('covers.q', '')
+  const [artist, setArtist] = useKept('covers.artist', '')
+  const [sort, setSort] = useKept<CoverSort>('covers.sort', 'az')
+  const [unmatched, setUnmatched] = useKept('covers.unmatched', false)
 
   useEffect(() => {
     const c = new AbortController()
@@ -188,22 +199,13 @@ export default function CoversView(): JSX.Element {
 
   return (
     <div ref={setScrollEl} className="flex-1 min-h-0 overflow-y-auto pb-player">
-      <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 pb-12">
-        <div className="flex items-center gap-3 mb-1">
-          <button
-            onClick={() => setActiveView(backView)}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <ImageIcon size={20} className="text-text-secondary shrink-0" />
-          <h1 className="text-text-primary text-xl font-bold">Covers</h1>
-        </div>
-        <p className="text-text-muted text-sm mb-4">
-          Cover art from the archive, fan-made and official. Open one to download it or use it as the song's cover.
-        </p>
+      <div className="w-full max-w-[1560px] mx-auto px-4 md:px-6 pt-6 pb-12">
+        <PageHeader
+          view="covers"
+          title="Covers"
+          subtitle="Cover art from the archive, fan-made and official. Open one to download it or use it as the song's cover."
+          onBack={() => goBack()}
+        />
 
         <ArtistChips artists={artists} value={artist} onChange={setArtist} />
 

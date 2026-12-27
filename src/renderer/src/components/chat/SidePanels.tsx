@@ -363,9 +363,9 @@ export function DmInfoPanel({ conversationId, onClose, onAddPeople }: { conversa
               <p className="text-sm text-text-primary truncate hover:underline">{displayName(p.user)}{p.user.id === meId && <span className="text-text-muted"> (you)</span>}</p>
               <p className="text-[11px] text-text-muted truncate">
                 {members?.state === 'ok' && members.unconfirmed.includes(p.user.id)
-                  ? <span className="text-amber-500">Not confirmed yet</span>
+                  ? <span className="text-amber-400">Not confirmed yet</span>
                   : trust.get(p.user.id)?.state === 'none'
-                    ? <span className="text-amber-500">No security key yet</span>
+                    ? <span className="text-amber-400">No security key yet</span>
                     : <>Joined {relativeTime(p.joined_at)}</>}
               </p>
             </div>

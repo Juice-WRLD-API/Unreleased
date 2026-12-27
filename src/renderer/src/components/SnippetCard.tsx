@@ -1,14 +1,14 @@
-import { useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { memo, useCallback, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Clapperboard, Eye, Info, Link2, ListEnd, ListPlus, MonitorPlay, MoreHorizontal, Play, Tag, Volume2 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { canPropose, isChannelManager } from '../lib/userApi'
 import ContextMenu, { type ContextMenuEntry } from './ContextMenu'
 import SnippetSongPicker from './SnippetSongPicker'
-import { FallbackImg } from './ProgressiveCover'
+import VideoPoster from './VideoPoster'
 import { showAppToast } from '../lib/appToast'
-import { getSongById, songToTrack, type JWApiSong } from '../lib/juicewrldApi'
+import { buildImageUrl, getSongById, smallCoverUrl, songToTrack, type JWApiSong } from '../lib/juicewrldApi'
 import {
-  formatSnippetDate, formatSnippetDuration, SNIPPET_KIND_LABELS, SNIPPET_KINDS, snippetLabel, snippetPosterUrl,
+  clipName, formatSnippetDate, formatSnippetDuration, SNIPPET_KIND_LABELS, SNIPPET_KINDS, snippetLabel, snippetPosterUrl,
   snippetToTrack, suggestSnippetFix, updateSnippet, type Snippet, type SnippetFix, type SnippetKind, type SnippetSong,
 } from '../lib/snippetsApi'
 import { publishSnippetChange } from '../lib/snippetViewer'
@@ -127,11 +127,11 @@ export function useSnippetMenu(zIndex?: number): {
   const direct = useFixesSnippetsDirectly()
   const [menu, setMenu] = useState<{ x: number; y: number; s: Snippet; onWatch?: () => void; inSong?: boolean } | null>(null)
   const [picking, setPicking] = useState<Snippet | null>(null)
-  const open = (e: ReactMouseEvent, s: Snippet, onWatch?: () => void, inSong?: boolean): void => {
+  const open = useCallback((e: ReactMouseEvent, s: Snippet, onWatch?: () => void, inSong?: boolean): void => {
     e.preventDefault()
     e.stopPropagation()
     setMenu({ x: e.clientX, y: e.clientY, s, onWatch, inSong })
-  }
+  }, [])
   const element = (
     <>
       {menu && (
@@ -162,9 +162,9 @@ export function useSnippetMenu(zIndex?: number): {
   return { open, element: menu || picking ? element : null }
 }
 
-export default function SnippetCard({ snippet: s, onWatch, onMenu, inSong = false }: {
+export default memo(function SnippetCard({ snippet: s, onWatch, onMenu, inSong = false }: {
   snippet: Snippet
-  onWatch: () => void
+  onWatch: (s: Snippet) => void
   onMenu: (e: ReactMouseEvent, s: Snippet, onWatch?: () => void, inSong?: boolean) => void
   /** On a song's own page: the song is known, so the card names the clip. */
   inSong?: boolean
@@ -174,21 +174,22 @@ export default function SnippetCard({ snippet: s, onWatch, onMenu, inSong = fals
   const date = formatSnippetDate(s.created_at)
   const title = !inSong && s.song ? s.song.name : snippetLabel(s)
   const sub = [
-    inSong || !s.song ? SNIPPET_KIND_LABELS[s.kind] : snippetLabel(s),
+    inSong || !s.song ? SNIPPET_KIND_LABELS[s.kind] : '',
     date,
+    inSong || !s.song ? '' : clipName(s),
   ].filter(Boolean).join(' · ')
   return (
-    <div className="group relative min-w-0" onContextMenu={(e) => onMenu(e, s, onWatch, inSong)}>
+    <div className="group relative min-w-0" onContextMenu={(e) => onMenu(e, s, () => onWatch(s), inSong)}>
       <button
-        onClick={onWatch}
+        onClick={() => onWatch(s)}
         title={`Watch ${snippetLabel(s)}`}
         className="relative block w-full aspect-video rounded-xl overflow-hidden bg-[var(--fill)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
         <Clapperboard size={22} className="absolute inset-0 m-auto text-text-muted opacity-40" />
-        <FallbackImg
-          sources={[snippetPosterUrl(s)]}
-          lazy
-          className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
+        <VideoPoster
+          src={snippetPosterUrl(s)}
+          cover={smallCoverUrl(buildImageUrl(s.song?.image_url))}
+          className="absolute inset-0 w-full h-full transition-[transform,opacity] duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
         />
         <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity duration-300 motion-reduce:transition-none">
           <span className="w-10 h-10 rounded-full bg-black/55 flex items-center justify-center text-white">
@@ -226,7 +227,7 @@ export default function SnippetCard({ snippet: s, onWatch, onMenu, inSong = fals
           </p>
         </div>
         <button
-          onClick={(e) => onMenu(e, s, onWatch, inSong)}
+          onClick={(e) => onMenu(e, s, () => onWatch(s), inSong)}
           title="More"
           aria-label="More"
           className="shrink-0 p-1 -mr-1 rounded-full text-text-muted hover:text-text-primary hover:bg-[var(--fill)] opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
@@ -236,4 +237,4 @@ export default function SnippetCard({ snippet: s, onWatch, onMenu, inSong = fals
       </div>
     </div>
   )
-}
+})

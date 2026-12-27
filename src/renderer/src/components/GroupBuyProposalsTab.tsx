@@ -133,7 +133,7 @@ export default function GroupBuyProposalsTab(): JSX.Element {
     >
       {error && <QueueError message={error} />}
       {items.length === 0 ? (
-        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'New group buy proposals show up here.' : undefined} />
+        <QueueEmpty loading={loading} failed={!!error} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'New group buy proposals show up here.' : undefined} />
       ) : (
         <QueueList loading={loading}>
           {items.map((p) => (

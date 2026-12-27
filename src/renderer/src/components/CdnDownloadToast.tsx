@@ -18,7 +18,7 @@ export function CdnDownloadToast({ raised = false }: { raised?: boolean }): JSX.
   const downloads = useCdnFileDownloads()
   if (downloads.length === 0) return null
   return (
-    <PopLayer className={`fixed right-5 bottom-5 z-50 w-72 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary animate-menu-pop control-motion ${raised ? '-translate-y-[3.25rem]' : 'translate-y-0'}`}>
+    <PopLayer className={`fixed right-5 above-player z-50 w-72 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop control-motion ${raised ? '-translate-y-[3.25rem]' : 'translate-y-0'}`}>
       <div className="flex items-center gap-2 min-w-0">
         <Loader2 size={13} className="animate-spin text-accent shrink-0" />
         <span className="truncate">{fileDownloadLabel(downloads)}</span>

@@ -26,11 +26,13 @@ export function Row({ length, letters, states, active }: {
   states?: LetterState[]
   active?: boolean
 }): JSX.Element {
-  const size = length <= 8 ? 'text-base' : length <= 12 ? 'text-sm' : 'text-[11px]'
+  const size = length <= 8 ? 'text-lg' : length <= 12 ? 'text-sm' : 'text-[11px]'
   return (
+    // Capped by the window's height: with a four-letter title, boxes as wide as
+    // the board pushed the keyboard off the screen.
     <div
-      className="grid gap-1"
-      style={{ gridTemplateColumns: `repeat(${length}, minmax(0, 1fr))` }}
+      className="grid gap-1 justify-center"
+      style={{ gridTemplateColumns: `repeat(${length}, minmax(0, clamp(38px, 5.4vh, 60px)))` }}
     >
       {Array.from({ length }, (_, i) => {
         // One tone class per tile - an `active` border stacked on top of the

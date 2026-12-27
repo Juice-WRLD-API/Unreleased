@@ -16,6 +16,7 @@ import {
 import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { askFirst } from '../lib/askFirst'
 
 const PAGE = 50
 const FILTERS: { id: FootageStatus | ''; label: string }[] = [
@@ -120,7 +121,7 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
   }
 
   const reverse = async (s: FootageSubmission): Promise<void> => {
-    if (!confirm(`Take back this approval? The video is taken out of Files${s.comp_path ? ` (${s.comp_path})` : ''}.`)) return
+    if (!(await askFirst({ title: 'Take back this approval?', text: `The video is taken out of Files${s.comp_path ? ` (${s.comp_path})` : ''}.`, action: 'Take back', danger: true }))) return
     setActionId(s.id)
     try {
       applyUpdate(await adminReverseFootage(s.id))

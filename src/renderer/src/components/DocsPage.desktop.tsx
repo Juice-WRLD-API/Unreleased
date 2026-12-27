@@ -10,10 +10,9 @@ import { GlassSegmented } from './GlassSegmented'
 
 export default function DocsPage(): JSX.Element {
   const { activeTab, setActiveTab, rawQuery, setRawQuery, query, register, hitsByTab, totalHits } = useDocsSearch()
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
+  const { goBack } = useStorePick('goBack')
 
   // Return to wherever Docs was opened from (e.g. Settings), not a fixed page.
-  const backView = previousView && previousView !== 'docs' ? previousView : 'wrld'
 
   const primitives = useMemo(() => ({ Code, Section, Endpoint, MethodPath }), [])
 
@@ -23,7 +22,7 @@ export default function DocsPage(): JSX.Element {
       <div className="flex-shrink-0 px-6 pt-6 pb-3">
         <div className="flex items-center gap-3 mb-4">
           <button
-            onClick={() => setActiveView(backView)}
+            onClick={() => goBack()}
             title="Back"
             aria-label="Back"
             className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors shrink-0"

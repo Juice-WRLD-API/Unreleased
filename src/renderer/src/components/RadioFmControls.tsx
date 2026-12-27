@@ -42,7 +42,7 @@ export default function RadioFmControls(): JSX.Element {
   }, [setMyVote])
 
   return (
-  <div className="flex-1 overflow-y-auto pb-8 px-4 md:px-6 flex flex-col gap-4 md:gap-5" style={{ scrollbarWidth: 'none' }}>
+  <div className="on-dark flex-1 overflow-y-auto pb-8 px-4 md:px-6 flex flex-col gap-4 md:gap-5" style={{ scrollbarWidth: 'none' }}>
     {/* Vote */}
     {radioFmVote?.active && !radioFmVoteDismissed ? (
       <div className="bg-white/5 border border-white/10 rounded-2xl p-4 flex flex-col gap-3">
@@ -56,7 +56,7 @@ export default function RadioFmControls(): JSX.Element {
                 {localSecondsLeft}s
               </span>
             )}
-            <button onClick={() => setRadioFmVoteDismissed(true)} className="text-white/20 hover:text-white/60 transition-colors">
+            <button aria-label="Dismiss" onClick={() => setRadioFmVoteDismissed(true)} className="text-white/20 hover:text-white/60 transition-colors">
               <X size={13} />
             </button>
           </div>

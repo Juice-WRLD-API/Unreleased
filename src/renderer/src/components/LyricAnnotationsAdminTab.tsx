@@ -84,7 +84,7 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
       >
         {error && <QueueError message={error} />}
         {items.length === 0 ? (
-          <QueueEmpty loading={loading} title="Nothing waiting" hint="New annotations from people who aren't trusted show up here." />
+          <QueueEmpty loading={loading} failed={!!error} title="Nothing waiting" hint="New annotations from people who aren't trusted show up here." />
         ) : (
           <>
             <QueueList loading={loading && items.length === 0}>

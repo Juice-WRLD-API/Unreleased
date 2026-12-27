@@ -1,6 +1,6 @@
 import { copyText } from '../lib/clipboard'
 import { useEffect, useState } from 'react'
-import { Play, Loader2, Music2, ChevronLeft, Share2, Download, Check, Clock, Pencil, MoreHorizontal, ListEnd, Info } from 'lucide-react'
+import { Check, ChevronLeft, Clock, Download, Info, ListEnd, Loader2, MoreHorizontal, Music2, Pause, Pencil, Play, Share2 } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { getSongById, songToTrack, buildStreamUrl, buildImageUrl, resolvePrefCoverUrl, parseDuration, CATEGORY_LABELS, JWApiSong } from '../lib/juicewrldApi'
 import { isSessionEditPlaceholder } from '../lib/sessionEditLinksMirror'
@@ -10,6 +10,7 @@ import { formatDuration } from '../lib/format'
 import { openSongPage } from '../lib/songPage'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { ProgressiveCover } from './ProgressiveCover'
+import { SwapIcon } from './PlayerMotion'
 import SongComments from './SongComments'
 import { SongGroupBuys } from './groupBuysShared'
 import SongRatings from './SongRatings'
@@ -36,7 +37,8 @@ function trackIdFromPath(pathname: string): number | null {
 const CARD = 'glass-card relative rounded-2xl p-4'
 
 export default function TrackView(): JSX.Element {
-  const { playTrack, playNext, addToQueue, setActiveView, previousView } = useStorePick('playTrack', 'playNext', 'addToQueue', 'setActiveView', 'previousView')
+  const { playTrack, playNext, addToQueue, goBack, isPlaying, setIsPlaying } = useStorePick('playTrack', 'playNext', 'addToQueue', 'goBack', 'isPlaying', 'setIsPlaying')
+  const playingId = useStore((s) => s.currentTrack?.id)
   const signedIn = useStore((s) => !!s.account)
   const canEdit = useCanEdit()
   // The store carries the id (file:// has no path, and the path moves to
@@ -67,13 +69,13 @@ export default function TrackView(): JSX.Element {
     return () => { cancelled = true }
   }, [songId])
 
-  const back = (): void => setActiveView(previousView && previousView !== 'track' ? previousView : 'api-tracker')
+  const back = (): void => goBack('api-tracker')
   const backButton = (
     <button
       onClick={back}
-      className="relative z-10 flex items-center gap-0.5 -ml-1.5 mb-3 px-1 py-1 rounded-lg text-accent text-[15px] hover:opacity-80 transition-opacity"
+      className="relative z-10 flex items-center gap-1.5 min-h-9 -ml-1 mb-3 pl-1 pr-2 rounded-lg text-text-muted text-sm hover:text-text-primary hover:bg-[var(--fill)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
     >
-      <ChevronLeft size={20} /> Back
+      <ChevronLeft size={18} /> Back
     </button>
   )
 
@@ -110,6 +112,7 @@ export default function TrackView(): JSX.Element {
   // pathless sessions have no audio to play or download.
   const isUnplayable = song.category === 'unsurfaced' || (song.category === 'recording_session' && !track.path)
   const canPlay = !!track.path && !isUnplayable
+  const isCurrent = playingId === track.id
   const eyebrow = [categoryLabel, song.era?.name].filter(Boolean).join(' · ')
 
   const handleShare = async (): Promise<void> => {
@@ -164,8 +167,11 @@ export default function TrackView(): JSX.Element {
               </div>
               <div className="flex items-center gap-2 mt-5 flex-wrap justify-center md:justify-start">
                 {canPlay && (
-                  <button onClick={() => playTrack(track, [track])} className={primary}>
-                    <Play size={14} fill="currentColor" /> Play
+                  <button onClick={() => (isCurrent ? setIsPlaying(!isPlaying) : playTrack(track, [track]))} className={`${primary} min-w-[104px]`}>
+                    <SwapIcon swapKey={isCurrent && isPlaying}>
+                      {isCurrent && isPlaying ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" />}
+                    </SwapIcon>
+                    {isCurrent && isPlaying ? 'Pause' : 'Play'}
                   </button>
                 )}
                 {canPlay && (

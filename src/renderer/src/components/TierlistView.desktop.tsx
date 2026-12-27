@@ -3,46 +3,58 @@
 // Unlike Heardle/Wordle there's no daily puzzle or score: it's a personal
 // ranking, persisted locally (see lib/tierlist) with no server round-trip.
 import { MotionOverlay } from './MotionOverlay'
-import { useId, useState } from 'react'
+import { memo, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import {
-  ChevronLeft, ChevronUp, ChevronDown, Settings2, Music2, Plus, RotateCcw, Search, X, Disc3, Library,
-} from 'lucide-react'
-import { useStorePick } from '../store/useStore'
+import { ChevronUp, ChevronDown, Settings2, Music2, Pause, Play, Plus, RotateCcw, Search, X, Disc3, Library } from 'lucide-react'
 import type { HeardleSong } from '../lib/heardle'
-import { smallCoverUrl } from '../lib/juicewrldApi'
+import { getSongById, smallCoverUrl, songToTrack } from '../lib/juicewrldApi'
+import { useStore } from '../store/useStore'
 import { TIER_COLOR_PRESETS } from '../lib/tierlist'
 import type { Tier, DropPosition } from '../lib/tierlist'
-import { GameSwitcher, GameBackdrop } from './gameShell'
+import { GameSwitcher, GameBackdrop, GameCorners } from './gameShell'
 import { useTierlistData, MAX_TIERS } from '../hooks/useTierlistData'
 import { ListsPanelBody, FiltersPanelBody, TierlistViewer } from './TierlistPanels'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { GLASS_SEARCH_WRAP, glassToolButton } from './glassControls'
+import { clickable } from '../lib/a11y'
+import { showAppToast } from '../lib/appToast'
 
 // ─── Pieces ───────────────────────────────────────────────────────────────────
 
-function SongChip({ song, selected, dropSide, onClick, onDragStart, onDragEnd, onChipDragOver, onChipDrop }: {
+interface ChipHandlers {
+  click: (id: number, tierId: string | null) => void
+  dragStart: (id: number, e: React.DragEvent) => void
+  dragEnd: () => void
+  /** For chips inside a tier: dropping on one inserts next to it. */
+  dragOver: (id: number, e: React.DragEvent) => void
+  drop: (id: number, tierId: string, e: React.DragEvent) => void
+}
+
+// Memoized, with handlers that never change: the pool can be the whole
+// catalogue, and a pick would otherwise redraw every cover in it.
+const SongChip = memo(function SongChip({ song, tierId, selected, dropSide, on }: {
   song: HeardleSong
+  /** null among the unranked songs. */
+  tierId: string | null
   selected: boolean
   /** Where a drop on this chip would land, for the insertion marker. */
   dropSide?: DropPosition['side'] | null
-  onClick: () => void
-  onDragStart: (e: React.DragEvent) => void
-  onDragEnd?: () => void
-  /** Only set on chips inside a tier - dropping on one inserts next to it. */
-  onChipDragOver?: (e: React.DragEvent) => void
-  onChipDrop?: (e: React.DragEvent) => void
+  on: ChipHandlers
 }) {
   return (
     <div
       draggable
-      onDragStart={onDragStart}
-      onDragEnd={onDragEnd}
-      onDragOver={onChipDragOver}
-      onDrop={onChipDrop}
-      onClick={(e) => { e.stopPropagation(); onClick() }}
+      onDragStart={(e) => on.dragStart(song.id, e)}
+      onDragEnd={on.dragEnd}
+      onDragOver={tierId === null ? undefined : (e) => on.dragOver(song.id, e)}
+      onDrop={tierId === null ? undefined : (e) => on.drop(song.id, tierId, e)}
+      {...clickable(() => on.click(song.id, tierId))}
+      // The arrow keys walk the covers (lib/rowKeys).
+      data-track-drag
+      onClick={(e) => { e.stopPropagation(); on.click(song.id, tierId) }}
       title={song.name}
-      className="relative shrink-0 w-14 sm:w-16 cursor-pointer"
+      aria-pressed={selected}
+      className="relative shrink-0 w-14 sm:w-16 cursor-pointer rounded-lg scroll-mb-60"
     >
       {dropSide && (
         <span
@@ -69,10 +81,12 @@ function SongChip({ song, selected, dropSide, onClick, onDragStart, onDragEnd, o
       </div>
     </div>
   )
-}
+})
 
-function TierRow({ tier, isFirst, isLast, selectedSongId, onDragOverRow, onDrop, onClickRow, onMoveUp, onMoveDown, onEdit, children }: {
+function TierRow({ tier, digit, isFirst, isLast, selectedSongId, onDragOverRow, onDrop, onClickRow, onMoveUp, onMoveDown, onEdit, children }: {
   tier: Tier
+  /** The key that puts the picked song here, while one is picked. */
+  digit?: number
   isFirst: boolean
   isLast: boolean
   selectedSongId: number | null
@@ -89,10 +103,13 @@ function TierRow({ tier, isFirst, isLast, selectedSongId, onDragOverRow, onDrop,
       <button
         onClick={onEdit}
         title="Edit tier"
-        className="w-16 sm:w-20 shrink-0 flex items-center justify-center text-center px-1.5 py-3 font-black text-sm leading-tight"
+        className="relative w-16 sm:w-20 shrink-0 flex items-center justify-center text-center px-1.5 py-3 font-black text-sm leading-tight"
         style={{ background: tier.color, color: 'rgba(0,0,0,0.75)' }}
       >
         {tier.label}
+        {digit !== undefined && (
+          <kbd className="absolute top-1 left-1 min-w-[1.1rem] h-[1.1rem] rounded-[5px] bg-black/75 text-white text-[10px] font-semibold flex items-center justify-center">{digit}</kbd>
+        )}
       </button>
       <div
         onDragOver={onDragOverRow}
@@ -120,6 +137,54 @@ function TierRow({ tier, isFirst, isLast, selectedSongId, onDragOverRow, onDrop,
           className="flex-1 flex items-center justify-center text-text-muted hover:text-text-primary disabled:opacity-20 disabled:hover:text-text-muted transition-colors border-t border-[var(--border)]"
         >
           <ChevronDown size={14} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** The tiers at hand while a song is picked or dragged: with a long pool their rows are off the screen. */
+function TierDock({ tiers, song, ranked, onPlace, onDropOn, onCancel }: {
+  tiers: Tier[]
+  song: HeardleSong | undefined
+  /** It already has a tier, so it can also go back. */
+  ranked: boolean
+  onPlace: (tierId: string | null) => void
+  onDropOn: (tierId: string | null) => (e: React.DragEvent) => void
+  onCancel: () => void
+}) {
+  const playing = useStore((s) => s.isPlaying && s.currentTrack?.id === `jw-${song?.id}`)
+  // Hear it before deciding.
+  const hear = async (): Promise<void> => {
+    if (!song) return
+    const s = useStore.getState()
+    if (s.currentTrack?.id === `jw-${song.id}`) { s.setIsPlaying(!s.isPlaying); return }
+    try { useStore.getState().playTrack(songToTrack(await getSongById(song.id))) } catch { showAppToast("Couldn't load that song.") }
+  }
+  const spot = 'relative min-w-[2.25rem] max-w-[7rem] h-9 px-2.5 rounded-xl text-xs font-bold truncate transition-[filter] hover:brightness-110'
+  const drop = (tierId: string | null) => ({ onDragOver: (e: React.DragEvent) => e.preventDefault(), onDrop: onDropOn(tierId) })
+  return (
+    <div className="absolute inset-x-0 above-dock z-30 px-4 flex justify-center pointer-events-none">
+      <div role="toolbar" aria-label="Put the song in a tier" className="tier-dock pointer-events-auto glass-thick glass-specular relative rounded-[22px] pl-2 pr-1.5 py-1.5 flex items-center gap-2 max-w-full">
+        {song && (
+          <button onClick={() => void hear()} title={playing ? 'Pause' : 'Hear it'} aria-label={playing ? 'Pause' : 'Hear it'} className="on-dark group relative w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-[var(--fill)]">
+            {song.imageUrl && <img src={smallCoverUrl(song.imageUrl)} alt="" className="w-full h-full object-cover" />}
+            <span className="absolute inset-0 flex items-center justify-center bg-black/45 group-hover:bg-black/60 text-white transition-colors">
+              {playing ? <Pause size={14} fill="currentColor" /> : <Play size={14} fill="currentColor" className="ml-0.5" />}
+            </span>
+          </button>
+        )}
+        {song && <span className="text-sm text-text-primary font-medium truncate max-w-[12rem]">{song.name}</span>}
+        <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+          {tiers.map((t, i) => (
+            <button key={t.id} onClick={() => onPlace(t.id)} {...drop(t.id)} title={i < 9 ? `${t.label} (${i + 1})` : t.label} className={spot} style={{ background: t.color, color: 'rgba(0,0,0,0.75)' }}>
+              {t.label}{i < 9 && <span className="ml-1.5 text-[10px] font-medium opacity-60">{i + 1}</span>}
+            </button>
+          ))}
+          {ranked && <button onClick={() => onPlace(null)} {...drop(null)} className={`${spot} bg-[var(--fill-strong)] text-text-primary font-medium`}>Unranked</button>}
+        </div>
+        <button onClick={onCancel} title="Put the song back (Esc)" aria-label="Put the song back" className="w-8 h-8 shrink-0 flex items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors">
+          <X size={15} />
         </button>
       </div>
     </div>
@@ -206,8 +271,6 @@ function Modal({ title, onClose, children, wide }: {
 }
 
 export default function TierlistView(): JSX.Element {
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
-
   const data = useTierlistData()
   const {
     list, tiers, album, filters, poolLoading, poolError, search, setSearch,
@@ -218,6 +281,7 @@ export default function TierlistView(): JSX.Element {
 
   // Insertion marker while dragging over a ranked chip.
   const [dropHint, setDropHint] = useState<DropPosition | null>(null)
+  const [dragging, setDragging] = useState<number | null>(null)
 
   const draggedId = (e: React.DragEvent): number | null => {
     const id = Number(e.dataTransfer.getData('text/plain'))
@@ -241,14 +305,14 @@ export default function TierlistView(): JSX.Element {
     return e.clientX < rect.left + rect.width / 2 ? 'before' : 'after'
   }
 
-  const chipDragOver = (targetId: number) => (e: React.DragEvent): void => {
+  const chipDragOver = (targetId: number, e: React.DragEvent): void => {
     e.preventDefault()
     e.stopPropagation()
     const side = sideOf(e)
     if (dropHint?.targetId !== targetId || dropHint.side !== side) setDropHint({ targetId, side })
   }
 
-  const chipDrop = (tierId: string, targetId: number) => (e: React.DragEvent): void => {
+  const chipDrop = (targetId: number, tierId: string, e: React.DragEvent): void => {
     e.preventDefault()
     e.stopPropagation()
     setDropHint(null)
@@ -256,12 +320,59 @@ export default function TierlistView(): JSX.Element {
     if (id !== null) placeSong(id, tierId, { targetId, side: sideOf(e) })
   }
 
-  const dragStart = (id: number) => (e: React.DragEvent): void => {
+  const dragStart = (id: number, e: React.DragEvent): void => {
     e.dataTransfer.setData('text/plain', String(id))
     e.dataTransfer.effectAllowed = 'move'
+    // Changing the page inside dragstart itself can end the drag at once.
+    setTimeout(() => setDragging(id), 0)
   }
 
-  const toggleSelect = (id: number): void => setSelectedSongId((cur) => (cur === id ? null : id))
+  const clickChip = (id: number, tierId: string | null): void => {
+    // With another song picked up, clicking a ranked song drops the picked
+    // one in right before it.
+    if (tierId !== null && selectedSongId !== null && selectedSongId !== id) placeSong(selectedSongId, tierId, { targetId: id, side: 'before' })
+    else setSelectedSongId((cur) => (cur === id ? null : id))
+  }
+
+  const chipNow = useRef<ChipHandlers>()
+  chipNow.current = { click: clickChip, dragStart, dragEnd: () => { setDropHint(null); setDragging(null) }, dragOver: chipDragOver, drop: chipDrop }
+  const chip = useMemo<ChipHandlers>(() => ({
+    click: (...a) => chipNow.current?.click(...a),
+    dragStart: (...a) => chipNow.current?.dragStart(...a),
+    dragEnd: () => chipNow.current?.dragEnd(),
+    dragOver: (...a) => chipNow.current?.dragOver(...a),
+    drop: (...a) => chipNow.current?.drop(...a),
+  }), [])
+
+  // One from the unranked songs picks the next up after it, so a whole pool
+  // goes one by one.
+  const placePicked = (tierId: string | null): void => {
+    if (selectedSongId === null) return
+    const at = visiblePool.findIndex((s) => s.id === selectedSongId)
+    placeSong(selectedSongId, tierId)
+    if (at < 0) return
+    setSelectedSongId((visiblePool[at + 1] ?? visiblePool[at - 1])?.id ?? null)
+    // Clear of the bar with the tiers (scroll-mb on the covers).
+    requestAnimationFrame(() => document.querySelector('[data-track-drag][aria-pressed=true]')?.scrollIntoView({ block: 'nearest' }))
+  }
+
+  // With a song picked, 1 to 9 put it in that tier.
+  const onKey = useRef<(e: KeyboardEvent) => void>(() => undefined)
+  onKey.current = (e) => {
+    if (selectedSongId === null || e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+    if (document.querySelector('[role=dialog]')) return
+    const tier = /^[1-9]$/.test(e.key) ? tiers[Number(e.key) - 1] : undefined
+    if (!tier && e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!tier) { setSelectedSongId(null); return }
+    placePicked(tier.id)
+  }
+  useEffect(() => {
+    const listen = (e: KeyboardEvent): void => onKey.current(e)
+    window.addEventListener('keydown', listen, true)
+    return () => window.removeEventListener('keydown', listen, true)
+  }, [])
 
   const poolLabel = album
     ? album.title
@@ -271,16 +382,7 @@ export default function TierlistView(): JSX.Element {
     <div className="relative flex-1 flex flex-col h-full overflow-hidden">
       <GameBackdrop />
 
-      <div className="absolute top-4 left-4 z-20">
-        <button
-          onClick={() => setActiveView(previousView && previousView !== 'tierlist' ? previousView : 'wrld')}
-          title="Back"
-          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors"
-        >
-          <ChevronLeft size={22} />
-        </button>
-      </div>
-      <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5">
+      <GameCorners current="tierlist">
         <button
           onClick={() => setShowLists(true)}
           title="Your tier lists"
@@ -302,12 +404,11 @@ export default function TierlistView(): JSX.Element {
         >
           <RotateCcw size={20} />
         </button>
-      </div>
+      </GameCorners>
 
-      <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-10">
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 pt-6 pb-player">
+        <GameSwitcher current="tierlist" />
         <div className="mx-auto w-full max-w-3xl">
-          <GameSwitcher current="tierlist" />
-
           {data.viewing ? (
             <TierlistViewer data={data} touch={false} />
           ) : (
@@ -327,8 +428,8 @@ export default function TierlistView(): JSX.Element {
             </button>
             <p className="text-text-muted text-sm mt-2">
               {selectedSongId !== null
-                ? 'Click a row to place it - click the song again to cancel.'
-                : 'Drag a song into a row, or onto another song to put it next to it.'}
+                ? 'Click a row or press its number to place it. Esc puts the song back.'
+                : 'Drag a song into a row, or pick one and press a number.'}
             </p>
           </div>
 
@@ -343,6 +444,7 @@ export default function TierlistView(): JSX.Element {
               <TierRow
                 key={tier.id}
                 tier={tier}
+                digit={selectedSongId !== null && i < 9 ? i + 1 : undefined}
                 isFirst={i === 0}
                 isLast={i === tiers.length - 1}
                 selectedSongId={selectedSongId}
@@ -357,19 +459,10 @@ export default function TierlistView(): JSX.Element {
                   <SongChip
                     key={s.id}
                     song={s}
+                    tierId={tier.id}
                     selected={selectedSongId === s.id}
                     dropSide={dropHint?.targetId === s.id ? dropHint.side : null}
-                    onClick={() => {
-                      // With another song picked up, clicking a ranked song
-                      // drops the picked one in right before it.
-                      if (selectedSongId !== null && selectedSongId !== s.id) {
-                        placeSong(selectedSongId, tier.id, { targetId: s.id, side: 'before' })
-                      } else toggleSelect(s.id)
-                    }}
-                    onDragStart={dragStart(s.id)}
-                    onDragEnd={() => setDropHint(null)}
-                    onChipDragOver={chipDragOver(s.id)}
-                    onChipDrop={chipDrop(tier.id, s.id)}
+                    on={chip}
                   />
                 ))}
               </TierRow>
@@ -385,7 +478,7 @@ export default function TierlistView(): JSX.Element {
             <Plus size={14} /> Add tier
           </button>
 
-          <div className="glass-pane rounded-2xl p-3">
+          <div className={`glass-pane rounded-2xl p-3 ${selectedSongId !== null ? 'mb-16' : ''}`}>
             <div className="flex items-center gap-2 mb-3">
               <Music2 size={14} className="text-text-muted shrink-0" />
               <span className="text-xs font-bold uppercase tracking-widest text-text-muted">Unranked</span>
@@ -446,10 +539,9 @@ export default function TierlistView(): JSX.Element {
                   <SongChip
                     key={s.id}
                     song={s}
+                    tierId={null}
                     selected={selectedSongId === s.id}
-                    onClick={() => toggleSelect(s.id)}
-                    onDragStart={dragStart(s.id)}
-                    onDragEnd={() => setDropHint(null)}
+                    on={chip}
                   />
                 ))
               )}
@@ -459,6 +551,21 @@ export default function TierlistView(): JSX.Element {
           )}
         </div>
       </div>
+
+      {!data.viewing && (dragging ?? selectedSongId) !== null && (() => {
+        const held = (dragging ?? selectedSongId) as number
+        const tierOf = tiers.find((t) => songsInTier(t.id).some((s) => s.id === held))
+        return (
+          <TierDock
+            tiers={tiers}
+            song={visiblePool.find((s) => s.id === held) ?? (tierOf && songsInTier(tierOf.id).find((s) => s.id === held))}
+            ranked={!!tierOf}
+            onPlace={placePicked}
+            onDropOn={(tierId) => (e) => { handleDrop(tierId)(e); setDragging(null) }}
+            onCancel={() => setSelectedSongId(null)}
+          />
+        )
+      })()}
 
       {showLists && (
         <Modal title="Your tier lists" onClose={() => setShowLists(false)} wide>

@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Cloud, ExternalLink, Facebook, Globe, HeartHandshake, Instagram, Music2, RefreshCw, Twitter, Youtube, Disc3, AtSign } from 'lucide-react'
+import { SkeletonCards } from './Skeletons'
+import { lastThenFresh } from '../lib/apiClient'
+import { Cloud, ExternalLink, Facebook, Globe, HeartHandshake, Instagram, Music2, RefreshCw, Youtube, Disc3 } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
 import {
-  followersSentence, formatFollowerCount, getSocials, PLATFORM_LABELS, refreshSocials, socialAgoText, updateSocialAccount,
+  followersNote, formatFollowerCount, getSocials, PLATFORM_LABELS, refreshSocials, socialAgoText, updateSocialAccount,
   type SocialAccount, type SocialPlatform, type SocialPost, type SocialsPage,
 } from '../lib/socialsApi'
 import { GlassSegmented } from './GlassSegmented'
@@ -12,16 +14,26 @@ import { Segmented } from './mobile/Segmented'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { glassPillButton } from './glassControls'
 import { LoreShell } from './LoreShell'
+import { useKept } from '../hooks/useKept'
 
 // Official socials (backend docs/37-lore-and-socials.md): Juice WRLD's
 // accounts, run by his estate, and the Live Free 999 foundation's, with the
 // follower count each platform shows publicly and the newest posts from the
 // feeds that need no login (YouTube, SoundCloud). Everything opens outside.
 
+/** X's mark; lucide still draws the old bird. */
+function XLogo({ size }: { size: number }): JSX.Element {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  )
+}
+
 const ICONS: Record<SocialPlatform, (size: number) => ReactNode> = {
   youtube: (s) => <Youtube size={s} />,
   instagram: (s) => <Instagram size={s} />,
-  x: (s) => <Twitter size={s} />,
+  x: (s) => <XLogo size={s} />,
   tiktok: (s) => <Music2 size={s} />,
   soundcloud: (s) => <Cloud size={s} />,
   spotify: (s) => <Disc3 size={s} />,
@@ -75,7 +87,7 @@ function CountEditor({ account, onSaved }: { account: SocialAccount; onSaved: (a
 }
 
 function AccountCard({ a, admin, now, onSaved }: { a: SocialAccount; admin: boolean; now: number; onSaved: (a: SocialAccount) => void }): JSX.Element {
-  const sentence = followersSentence(a, now)
+  const note = followersNote(a, now)
   return (
     <a
       href={a.url}
@@ -97,10 +109,10 @@ function AccountCard({ a, admin, now, onSaved }: { a: SocialAccount; admin: bool
             {a.followers_approx && <span className="text-base font-semibold text-text-muted mr-1">about</span>}
             {formatFollowerCount(a.followers, a.followers_approx)}
           </span>
-          <span className="block text-[11px] text-text-muted leading-snug mt-0.5">{sentence}</span>
+          <span className="block text-[11px] text-text-muted leading-snug mt-0.5">{note}</span>
         </span>
       ) : (
-        <span className="block text-xs text-text-muted">{PLATFORM_LABELS[a.platform]} doesn&apos;t show a public count we can read.</span>
+        <span className="block text-xs text-text-muted">{a.platform === 'website' ? 'Help, events and ways to give.' : 'No public count to show here.'}</span>
       )}
       {admin && (
         <span className="flex flex-col gap-1 border-t border-[var(--border)] pt-2" onClick={(e) => e.preventDefault()}>
@@ -151,14 +163,13 @@ export default function SocialsView(): JSX.Element {
   const [loading, setLoading] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [turn, setTurn] = useState(0)
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useKept<Filter>('socials.filter', 'all')
   const [now, setNow] = useState(() => Date.now())
 
   useEffect(() => {
     const ctrl = new AbortController()
     setLoading(true)
-    getSocials(undefined, ctrl.signal)
-      .then((d) => { setData(d); setError(''); setNow(Date.now()) })
+    lastThenFresh((signal) => getSocials(undefined, signal), ctrl.signal, (d) => { setData(d); setError(''); setNow(Date.now()) })
       .catch((e) => { if (!ctrl.signal.aborted) setError(errorMessage(e, "Couldn't load the socials")) })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
@@ -200,8 +211,7 @@ export default function SocialsView(): JSX.Element {
   return (
     <LoreShell
       view="socials"
-      plainTitle="Official socials"
-      title={<span className="flex items-center gap-2"><AtSign size={20} className="text-accent shrink-0" /> Official socials</span>}
+      title="Official socials"
       subtitle="Juice WRLD's accounts, run by his estate, and the Live Free 999 foundation's. Counts are what each platform shows publicly."
       actions={(
         <>
@@ -216,14 +226,14 @@ export default function SocialsView(): JSX.Element {
         </>
       )}
     >
-      <div className="md:ml-8">
+      <div>
         {error && !data ? (
           <div className="text-center py-16">
             <p className="text-text-muted text-sm mb-3">{error}</p>
             <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)}>Try again</button>
           </div>
         ) : !data ? (
-          <p className="text-text-muted text-sm text-center py-16">Loading…</p>
+          <SkeletonCards min="15rem" height={148} />
         ) : (
           <>
             <section className="mb-8">

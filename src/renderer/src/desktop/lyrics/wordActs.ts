@@ -5,6 +5,8 @@
 // What's gone crumbles to dust, what's broken cracks and slips, and "alone" is left so: the other words back away.
 // A chain hangs gold from its word and swings, a brand's name is cut from its cloth (brands.ts), a drink is poured in
 // its color, bubbling if it's fizzy, and money is banknote green, bills fluttering off it.
+// Diamonds and what's set with them are cut in facets that take turns to catch the light, flaring as they do (jewels.ts), and a
+// watch is gold, bust down.
 // Cake is frosted, with sprinkles, and cookies are full of chocolate chips.
 // A car is painted like one and drives in behind its headlights, a light flickers on like neon ("lights out": and off
 // again), "skrrt" skids in and leaves its tires' marks and smoke, the dark takes the whole scene down with it, and a night
@@ -20,17 +22,20 @@
 // 999 comes in as 666 and is turned over, digit by digit.
 import { colorNamedBy, LYRIC_COLORS } from '../../lib/lyricColors'
 import type { Backdrop } from './scene'
-import { brandBeside, brandNamed, clothOf, type Brand } from './brands'
+import { brandBeside, brandNamed, clothOf, isElsewhere, type Brand } from './brands'
 
-export type Act = 'liquid' | 'flame' | 'frost' | 'drip' | 'float' | 'fall' | 'spin' | 'shiver' | 'ghost' | 'pulse' | 'smoke' | 'nines' | 'pill' | 'dust' | 'crack' | 'alone' | 'chain' | 'brand' | 'cash' | 'car' | 'treat' | 'light' | 'out' | 'dark' | 'night' | 'skid' | 'shot' | 'voices' | 'scream' | 'hush' | 'dream' | 'wake' | 'fast' | 'slow' | 'phone' | 'pain' | 'tears' | 'love' | 'eyes' | 'halt' | 'bass' | 'pluck' | 'sing' | 'tick' | 'holy' | 'photo' | 'mirror' | 'blade' | 'magic' | 'fangs' | 'bite' | 'purr' | 'till' | 'rock' | 'phony'
+export type Act = 'liquid' | 'flame' | 'frost' | 'drip' | 'float' | 'fall' | 'spin' | 'shiver' | 'ghost' | 'pulse' | 'smoke' | 'nines' | 'pill' | 'dust' | 'crack' | 'alone' | 'chain' | 'brand' | 'cash' | 'car' | 'treat' | 'light' | 'out' | 'dark' | 'night' | 'skid' | 'shot' | 'voices' | 'scream' | 'hush' | 'dream' | 'wake' | 'fast' | 'slow' | 'phone' | 'pain' | 'tears' | 'love' | 'eyes' | 'halt' | 'bass' | 'pluck' | 'sing' | 'tick' | 'holy' | 'photo' | 'mirror' | 'blade' | 'magic' | 'fangs' | 'bite' | 'purr' | 'till' | 'rock' | 'phony' | 'snort' | 'nation' | 'cig' | 'cupid' | 'stiff' | 'jiggle' | 'jewel'
 
-const WORDS: Record<Exclude<Act, 'liquid' | 'nines' | 'pill' | 'brand' | 'car' | 'treat' | 'out' | 'skid' | 'shot' | 'wake' | 'blade' | 'fangs' | 'bite' | 'till' | 'phony'>, string> = {
+const WORDS: Record<Exclude<Act, 'liquid' | 'nines' | 'pill' | 'brand' | 'car' | 'treat' | 'out' | 'skid' | 'shot' | 'wake' | 'blade' | 'fangs' | 'bite' | 'till' | 'phony' | 'nation' | 'cig' | 'cupid' | 'stiff' | 'jiggle'>, string> = {
   flame: 'fire fires flame flames flaming flamin burn burns burning burnin burnt burned blaze blazing blazin '
     + 'ablaze inferno lit hot hotter hottest heat heated torch torches lighter lighters ignite ignited hellfire '
     + 'explode explosion volcano lava devil devils devilish demon demons demonic satan satanic lucifer hell',
   frost: 'ice icy iced cold colder coldest freeze freezing freezin froze frozen frost frosty snow snowing winter '
-    + 'chill chilly numb numbs sub-zero subzero iceberg icebox icee freezer freezes snowin arctic diamond '
-    + 'diamonds vvs vvss crystal crystals gem gems jewel jewels jewelry carat carats karat karats bling baguette baguettes',
+    + 'chill chilly numb numbs sub-zero subzero iceberg icebox icee freezer freezes snowin arctic crystal crystals',
+  // Which ice, rings, stones and shine are jewelry too hangs on the words beside them (isJewelry).
+  jewel: 'diamond diamonds vvs vvss gem gems jewel jewels jewelry jewellery jeweler jewelers jeweller carat carats karat karats bling blinged baguette baguettes '
+    + 'pendant pendants earring earrings bracelet bracelets bezel bezels bustdown bust-down bussdown pointers rhinestone rhinestones emeralds rubies sapphires '
+    + 'glisten glistens glistening glistenin glistin sparkle sparkles sparkling sparklin gleam gleams gleaming gleamin',
   tears: 'tears teardrop teardrops cry cries crying cryin cried crybaby crybabies weep weeps weeping weepin wept sob sobs sobbing sobbin',
   drip: 'rain rains raining rainin rainy drip drips '
     + 'dripping drippin pour pouring pourin raindrop raindrops rainstorm storm stormy drippy dripped '
@@ -49,6 +54,7 @@ const WORDS: Record<Exclude<Act, 'liquid' | 'nines' | 'pill' | 'brand' | 'car' |
     + 'flipping flipped circle circles spiral spiralin spiraling dizziness trippy carousel rollercoaster twirl '
     + 'twirlin twirling',
   // The sultry way he uses it, not a cat or an engine.
+  snort: 'snort snorts snorted snortin snorting sniff sniffs sniffed sniffin sniffing',
   rock: 'rockstar rockstars rock-star rock-stars',
   purr: 'purr purrs purring purrin purred',
   shiver: 'shake shakes shaking shakin shook tremble trembling shiver shivering scared nervous paranoid panic '
@@ -86,7 +92,7 @@ const WORDS: Record<Exclude<Act, 'liquid' | 'nines' | 'pill' | 'brand' | 'car' |
   pain: 'pain pains painful hurt hurts hurtin hurting ache aches aching achin achy heartache heartaches bruise bruises bruised sore ouch agony misery '
     + 'suffer suffers suffered suffering sufferin torture tortured wound wounds wounded scar scars scarred',
   love: 'love loves loved loving lovin lover lovers lovebird lovebirds love-birds love-lookin in-love',
-  eyes: 'eye eyes eyed eyeball eyeballs',
+  eyes: 'eye eyes eyed eyeball eyeballs stare stares stared starin staring',
   // Which of these say it, and "wait" and "hold up", hangs on the words beside them (actBeside).
   halt: 'stop stops stopped pause paused',
   // And 808, and a beat that's music (actsTogether).
@@ -203,12 +209,17 @@ export function brandsIn(words: readonly string[]): Map<number, Brand> {
     const brand = brandOf(word) ?? brandBeside(core(word), words[i - 1] && bare(words[i - 1]), words[i + 1] && bare(words[i + 1]))
     // Lil Uzi is a man, and Google Chrome no metal.
     if (brand && !(i && { steel: 'lil', chrome: 'google' }[brand as string] === bare(words[i - 1]))) found.set(i, brand)
+    // As much a name as a country, but for "Puerto Rico".
+    if (bare(word) === 'rico' && i && bare(words[i - 1]) === 'puerto') found.set(i, 'puertorico')
+    if (isWatch(words, i)) found.set(i, 'watch')
     // "Double R", as Rolls-Royce signs its cars.
     if (bare(word) === 'double' && core(words[i + 1] ?? '') === 'r') found.set(i, 'royce').set(i + 1, 'royce')
   })
+  const plain = [...found.values()].some((brand) => clothOf(brand)?.nation) ? words.map(bare) : []
+  for (const [i, brand] of [...found]) if (clothOf(brand)?.nation && isElsewhere(plain, i)) found.delete(i)
   return found
 }
-const actOfBrand = (brand: Brand): Act => (clothOf(brand)?.car ? 'car' : clothOf(brand)?.treat ? 'treat' : clothOf(brand)?.gun ? 'shot' : clothOf(brand)?.blade ? 'blade' : clothOf(brand)?.fangs ? 'fangs' : clothOf(brand)?.till ? 'till' : clothOf(brand)?.phony ? 'phony' : 'brand')
+const actOfBrand = (brand: Brand): Act => (clothOf(brand)?.car ? 'car' : clothOf(brand)?.jewel ? 'jewel' : clothOf(brand)?.treat ? 'treat' : clothOf(brand)?.gun ? 'shot' : clothOf(brand)?.blade ? 'blade' : clothOf(brand)?.fangs ? 'fangs' : clothOf(brand)?.till ? 'till' : clothOf(brand)?.phony ? 'phony' : clothOf(brand)?.nation ? 'nation' : clothOf(brand)?.cig ? 'cig' : 'brand')
 
 /** A gun's sound, however he spells it. "Brr" is one far more often than it's cold. */
 const NOISE = /^(?:gr+a+h*|gr+t+|brr+a*h*|br+t+|pew+|baow+|blaow+|blam|pow|bang|boom|fah|bah)$/
@@ -235,9 +246,10 @@ export const isRapid = (word: string): boolean => /^(?:b?gr|br|spray|draco|uzi|a
 
 /** What's said of a thing that isn't so: "can't sleep", "never slow down", "won't wake up". */
 const NOT = /^(?:no|not|never|barely|hardly|without|nobody|(?:can|don|ain|won|couldn|wouldn|didn|doesn|isn|wasn|aren)['’]?t|cannot|ion)$/
-/** Whether the word at `i` is said not to be, at most `reach` words before it and with no comma between. */
+/** Whether the word at `i` is said not to be, at most `reach` words before it and with no comma between. What he "can't help but"
+ *  do, he does. */
 function isNot(words: readonly string[], i: number, reach = 3): boolean {
-  for (let n = i - 1; n >= i - reach && n >= 0 && !/[,;.!?]$/.test(words[n]); n--) if (NOT.test(bare(words[n]))) return true
+  for (let n = i - 1; n >= i - reach && n >= 0 && !/[,;.!?]$/.test(words[n]); n--) if (NOT.test(bare(words[n])) && !/^help but$/.test(words.slice(n + 1, n + 3).map(bare).join(' '))) return true
   return false
 }
 /** Sleep that isn't: death, and "they slept on me". */
@@ -245,14 +257,18 @@ const FOR_GOOD = /\b(?:forever|eternal\w*|dead|die[ds]?|dying|death|graves?|cask
 const SLEEP = /^(?:sleep(?:s|in|ing|y)?|asleep|slept|nap(?:s|pin|ping)?|snooz(?:e|in|ing))$/
 const PHONE = /^(?:phones?|cellphones?|iphones?|motorolas?|telephones?|call(?:s|in|ing|ed)?|ringtones?|voicemails?)$/
 
+const OVERDOSE = /\b(?:over ?dos\w*|o\.?d\.?(?:['’]?(?:s|d|ed|in|ing))?)\b/i
 /** Lines about hurting oneself: no bruise is drawn over those. */
 const HARM = /\b(?:(?:hurt|cut)(?:s|ting|tin['’]?|ing|in['’]?)? (?:my|your|him|her)self|wrists?|suicid\w*|kill(?:ed|ing|in['’]?)? myself)\b/i
 
 const HARD = /^(?:cocaine|coke|heroin|fentanyl|crack)$/
 
-/** How the eyes in a line are: wide open, half shut or closed; bloodshot; and what color, if it says. */
-export interface Eyes { lids: 'open' | 'low' | 'closed'; red: boolean; color?: string }
+/** Whether a word is a stare, which has eyes of its own. */
+const isStare = (word: string): boolean => /^star(?:e[ds]?|ing?)$/.test(bare(word))
+/** How the eyes in a line are: open, half shut or closed, or staring; bloodshot; and what color, if it says. */
+export interface Eyes { lids: 'open' | 'low' | 'closed' | 'stare'; red: boolean; color?: string }
 export function eyesOf(words: readonly string[], i: number): Eyes {
+  if (isStare(words[i])) return { lids: 'stare', red: false }
   const near = (reach: number, what: RegExp): boolean => words.some((word, n) => n !== i && Math.abs(n - i) <= reach && !words.slice(Math.min(n, i), Math.max(n, i)).some((between) => /[,;.!?]$/.test(between)) && what.test(bare(word)) && !isNot(words, n))
   const color = i ? colorNamedBy(words[i - 1]) : undefined, red = near(2, /^(?:red|bloodshot)$/)
   return { lids: near(3, /^(?:clos(?:e|es|ed|in|ing)|shut|shuts|shuttin|shutting)$/) ? 'closed' : near(2, /^(?:low|heavy|sleepy|droopy|chinky)$/) ? 'low' : 'open', red, ...(color && !red ? { color } : {}) }
@@ -303,6 +319,32 @@ function isBite(words: readonly string[], i: number): boolean {
 /** Time as it passes, not one of many: not "every time" or "the last time". */
 const ONCE = /^(?:every|each|this|that|last|first|next|one|two|three|another|any|same|third|final|only|whole|good|better|best|great|nice|fun|hard|bad|rough|night|day|some|what|show|game|big|part|full|dead|prime|more)$/
 
+/** What's worn, or where: a line with one of these is about jewelry. */
+const WORN = /^(?:diamonds?|vvs+|baguettes?|jewel\w*|carats?|karats?|bling|chains?|necklaces?|chokers?|cubans?|rollies?|rolex(?:es)?|pateks?|cartiers?|aps?|wrists?|necks?|pinky|pinkies|fingers?|ears?|earrings?|bracelets?|bezels?|pendants?|bust-?down|pointers?|grillz|glist\w*)$/
+/** Of those, what shines itself, and isn't only where it's worn. */
+const SHINES = /^(?:diamonds?|vvs+|baguettes?|jewel\w*|chains?|rollies?|rolex(?:es)?|pateks?|aps?|glist\w*|chandeliers?)$/
+/** Whether the word at `i` of a line, which may be something else, is jewelry: "my ice", not "over ice"; "wedding ring", not a
+ *  phone's; "these stones", not sticks and stones. Nothing sparkles beside a cut wrist. */
+function isJewelry(words: readonly string[], i: number): boolean {
+  const word = bare(words[i]), at = (n: number): string => (words[n] == null ? '' : bare(words[n])), before = at(i - 1), after = at(i + 1)
+  const beside = (kind: RegExp): boolean => words.some((other, n) => n !== i && kind.test(bare(other)))
+  if (!/^(?:ice|iced|icy|froze|frozen|flood|floods|flooded|rings?|stones|rocks|grills?|grillz|shin(?:e|es|ing|in)|shiny)$/.test(word) || /\b(?:slit|cut|slic)\w*\b/i.test(words.join(' '))) return false
+  if (/^ic|^froz/.test(word)) {
+    if (/^(?:over|cold|as|like|tray)$/.test(before) || after === 'tray' || beside(/^(?:hearts?|love|coke|cup|cream|champagne|mind)$/)) return false
+    return /^iced-out/.test(trimmed(words[i])) || word === 'iced' && after === 'out' || beside(WORN) || word === 'ice' && /^(?:my|this|these|your|got|wear|wearin|rockin)$/.test(before)
+  }
+  if (word.startsWith('flood')) return beside(WORN) || at(i + 2) === 'richard'
+  if (word.startsWith('ring')) return /^(?:wedding|engagement|promise|championship|diamond|pinky|finger|nose|gold|these|them)$/.test(before) || before === 'my' && !/^(?:tone|around|bells?)$/.test(after) || beside(/^(?:diamonds?|vvs+|carats?|chains?|gold|fingers?)$/)
+  if (word === 'stones') return /^(?:these|solid|certified|rihanna)$/.test(before) || beside(WORN)
+  if (word === 'rocks') return /^(?:baguettes?|diamonds?)$/.test(before)
+  if (word === 'grillz') return true
+  if (word.startsWith('grill')) return /^(?:gold|diamond)$/.test(before) || beside(SHINES)
+  return beside(SHINES)
+}
+/** Whether the word at `i` is a watch, not watching: "my watch", "a gold watch". */
+const isWatch = (words: readonly string[], i: number): boolean => /^watch$/.test(bare(words[i])) && /^(?:my|his|her|your|a|new|gold|diamond|rolex|cartier|ap|patek|wrist)$/.test(i ? bare(words[i - 1]) : '')
+  && !/^(?:me|him|them|you|it|how|what|that|this|out|yo|your|the|my|a)$/.test(words[i + 1] == null ? '' : bare(words[i + 1])) && !words.slice(Math.max(i - 3, 0), i).some((other) => /^(?:not|die|died)$/.test(bare(other)))
+
 /** What the word at `i` of a line acts out of these, which hang on the words round them; null, they say nothing of it. */
 function actBeside(words: readonly string[], i: number): Act | undefined | null {
   const word = bare(words[i]), at = (n: number): string => (words[n] == null ? '' : bare(words[n])), before = at(i - 1), after = at(i + 1), own = ACTS.get(word)
@@ -317,7 +359,7 @@ function actBeside(words: readonly string[], i: number): Act | undefined | null 
   if (word === 'motion' && /^slow$/.test(before) && !isNot(words, i - 1)) return 'slow'
   // "Tears me apart".
   if (word === 'tears' && /^(?:me|us|it|him|her|you|them|my|this)$/.test(after)) return words.slice(i + 2, i + 5).some((other) => bare(other) === 'apart') ? 'crack' : undefined
-  if (/^watchin(?:g)?$/.test(word) && before === 'diamond') return 'frost'
+  if (/^watchin(?:g)?$/.test(word) && before === 'diamond' || isJewelry(words, i)) return 'jewel'
   if (word === 'cell') return after === 'phone' || /^(?:my|your|her|his)$/.test(before) && at(i - 2) !== 'in' ? 'phone' : null
   if (/^ring(?:-ring)+$/.test(word)) return 'phone'
   if (/^(?:ring|rings|ringin|ringing|rang)$/.test(word)) return word === 'ring' && [before, after].some((other) => /^ring(?:-ring)*$/.test(other)) || words.some((other) => PHONE.test(bare(other))) ? 'phone' : null
@@ -327,6 +369,8 @@ function actBeside(words: readonly string[], i: number): Act | undefined | null 
   if (own === 'holy') return isHoly(words, i) ? 'holy' : undefined
   if (own === 'magic') return isMagic(words, i) ? 'magic' : undefined
   if (/^bit/.test(word) && isBite(words, i)) return 'bite'
+  // Not what he doesn't, nor beside an overdose: that's no toy.
+  if (own === 'snort') return isNot(words, i) || OVERDOSE.test(words.join(' ')) ? undefined : 'snort'
   // Not the jeans.
   if (own === 'rock' || word === 'rock' && /^stars?$/.test(after) || /^stars?$/.test(word) && before === 'rock') return /^(?:denim|jeans?|games)$/.test(word === 'rock' ? at(i + 2) : after) ? undefined : 'rock'
   if (/^prr+$/.test(word)) return words.some((other) => /^purr/.test(bare(other))) ? 'purr' : null
@@ -338,6 +382,33 @@ function actBeside(words: readonly string[], i: number): Act | undefined | null 
       || before === 'a' && /^(?:being|bein|such|you|u|he|she|they|ya|lil|little|some|no|big|stop|quit|actin|acting)$/.test(at(i - 2))) return undefined
     return 'purr'
   }
+  // The rest he uses plainly, each acting out its own way, guarded so the ordinary sense stays put. "Wet" already pours
+  // as water, so it's left alone. Sultry-soft ones glow rose (purr), a release drips, heat burns, a moan waves with the
+  // voice, and the throbbing ones beat.
+  if (/^(?:thot|thots|slut|sluts|slutty|sexy|sex|sexual)$/.test(word)) return /^(?:tape|offender|offenders|crime|crimes|ed|education)$/.test(after) ? null : 'purr'
+  if (/^(?:cum|cums|cumming|cummin)$/.test(word)) return 'drip'
+  if (/^(?:nut|nutted|nuttin|nutting)$/.test(word)) {
+    const sexual = word !== 'nut' || /^(?:bust|busted|bustin|busting|bussin|make|makes|made|makin|making|gon|gonna|finna|bout|wanna|hard)$/.test(before)
+      || before === 'a' && /^bust/.test(at(i - 2)) || /^(?:on|in|inside)$/.test(after)
+    return sexual ? 'drip' : null
+  }
+  if (word === 'horny') return 'flame'
+  if (/^(?:moan|moans|moaning|moanin)$/.test(word)) return 'sing'
+  if (/^freaks?$/.test(word)) return after === 'out' || /^(?:control|accident|nature|show|circus|flag|occurrence)$/.test(after) ? null
+    : /^(?:a|lil|little|my|you|u|she|he|they|real|nasty|such|that|freaky)$/.test(before) ? 'pulse' : null
+  if (word === 'freaky') return 'pulse'
+  if (word === 'head') return (/^(?:give|gave|givin|giving|get|got|gettin|getting|some|sloppy|top|that)$/.test(before)
+    && !/^(?:up|ache|aches|band|bands|phone|phones|first|start|coach|master|line|lock|honcho|strong|out|on|off|to|for)$/.test(after)) || after === 'game' ? 'pulse' : null
+  if (word === 'throat') return !words.some((w) => /^(?:cut|cuts|slit|slits|slice|slash|chok|grab|grabbed|grabbin|rip)/.test(bare(w))) && (after === 'game' || /^(?:deep|down)$/.test(before)) ? 'pulse' : null
+  if (/^suck(?:s|ed|in|ing)?$/.test(word)) return /^(?:me|it|this|that|my|his|her|him|dick|cock|balls|toes|on)$/.test(after) ? 'pulse' : null
+  // It stands up and throbs - but not the gun he cocks, the rooster, Moby Dick, or the jerk ("don't be a dick").
+  if (word === 'cock') return /^(?:back|it|the|that|gun|guns|glock|hammer|a|strap|pistol|fist|fists|eyebrow|eyebrows|ear|ears|head)$/.test(after)
+    || /^(?:half|re|cocka)$/.test(before) || after === 'a' && /^(?:gun|pistol)$/.test(at(i + 2)) ? null : 'stiff'
+  if (/^dicks?$/.test(word)) return before === 'moby' || /^(?:around|move|moves|head|tracy|cheney|clark|van|wolf)$/.test(after) ? null : 'stiff'
+  if (word === 'penis') return 'stiff'
+  // Soft and heavy, they bounce - but not a booby trap, nor tit for tat.
+  if (/^boob(?:s|ies|ie|y)?$/.test(word)) return word === 'booby' && /^traps?$/.test(after) ? null : 'jiggle'
+  if (/^(?:tits?|titt(?:y|ys|ie|ies))$/.test(word)) return word === 'tit' && (after === 'for' || before === 'for') ? null : 'jiggle'
   // Purple he drinks, but where he smokes it; and Purps makes beats.
   if (/^purps?$/.test(word)) return words.some((other) => /^(?:smok|blunt|roll|weed|puff)/.test(bare(other))) ? 'smoke' : after === 'on' && at(i + 3) === 'beat' || /^what/.test(after) ? undefined : 'liquid'
   // Said of a phone.
@@ -376,7 +447,7 @@ export function actsTogether(words: readonly string[]): Map<number, Act | undefi
   const found = new Map<number, Act | undefined>()
   cores.forEach((core, i) => {
     if (core === 'sub' && cores[i + 1] === 'zero') found.set(i, 'frost').set(i + 1, 'frost')
-    if (/^(?:double|triple)$/.test(core) && cores[i + 1] === 'v') found.set(i, 'frost').set(i + 1, 'frost')
+    if (/^(?:double|triple)$/.test(core) && cores[i + 1] === 'v') found.set(i, 'jewel').set(i + 1, 'jewel')
     if (core === '808') found.set(i, 'bass')
     if (core === 'light' && /^(?:out|off)$/.test(cores[i + 1] ?? '')) found.set(i, 'out').set(i + 1, 'dark')
   })
@@ -388,6 +459,11 @@ export function actsTogether(words: readonly string[]): Map<number, Act | undefi
     // "Voices" are in his head; a voice is only one there.
     if (bare(word) === 'voice' && !words.some((other) => bare(other) === 'head')) found.set(i, undefined)
     if (/^shout$/.test(bare(word)) && !/^(?:out|to|the)$/.test(bare(words[i + 1] ?? ''))) found.set(i, 'scream')
+  })
+  // Cupid's is an arrow, whatever he's said to shoot with; a gun named beside it still goes off.
+  const cupid = cores.indexOf('cupid')
+  if (cupid >= 0) cores.forEach((core, i) => {
+    if (core === 'cupid' || core === 'arrow' || (i > cupid && i <= cupid + 3 && /^shoo?t(?:in|ing)?$/.test(core))) found.set(i, 'cupid')
   })
   words.forEach((_, i) => {
     const act = actBeside(words, i)
@@ -444,6 +520,12 @@ export function backdropsIn(words: readonly string[]): Map<number, { kind: Backd
     if (kind) found.set(i, { kind, ...(color ? { color } : {}) })
   })
   return found
+}
+
+/** Which two letters of a word for breasts bounce: its double o or t ("boobs", "titty"), else its two t's ("tits"). */
+export function bouncersOf(text: string): number[] {
+  const lower = text.toLowerCase(), pair = /oo|tt/.exec(lower)
+  return pair ? [pair.index, pair.index + 1] : [...lower].flatMap((letter, i) => (letter === 't' ? [i] : [])).slice(0, 2)
 }
 
 /** What a word acts out, if anything. */

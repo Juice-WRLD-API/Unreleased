@@ -1200,7 +1200,6 @@ export default function TerminalPanel({ room, onClose }: { room: RoomRef; onClos
         </div>
       </div>
       )}
-      <style>{'@keyframes term-blink{0%,49%{opacity:1}50%,100%{opacity:0}} .term-cursor{animation:term-blink 1.1s steps(1) infinite}'}</style>
     </section>
   )
 }

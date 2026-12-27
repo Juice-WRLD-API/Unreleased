@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ElementType, type ReactNode } from 'react'
+import { useId, useEffect, useRef, useState, type ElementType, type ReactNode } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { ChevronDown, Sun, Palette, MicVocal, Disc3, ListMusic, Clock, Monitor, Sparkles, Check, RotateCcw, LayoutGrid } from 'lucide-react'
 import { useStore } from '../store/useStore'
@@ -12,7 +12,9 @@ import { listenToMeter } from '../desktop/meter'
 import { desktopApi, desktopWindowsSupported, type DesktopDisplay } from '../desktop/api'
 import { lazyOverlay } from '../lib/lazyView'
 import ThemedSelect from './ThemedSelect'
-import { Row, Toggle, SettingsTitle } from './SettingsRow'
+import { Row, RowSwitchId, Toggle, SettingsTitle } from './SettingsRow'
+import Slider from './Slider'
+import { GlassSegmented } from './GlassSegmented'
 
 // Settings > Desktop: what came over from iJWA. The groups open one at a time, so the tab never grows past the
 // window, and the one left open is open next time. Everything that draws outside the app window (the light round the
@@ -61,19 +63,20 @@ function Group({ id, open, onToggle, icon: Icon, color, title, sub, children }: 
 /** A plain row inside a group: the label on the left, its control on the right - or under it, right-aligned, where
  *  the two don't fit side by side (WRLD's settings popup). */
 function Line({ label, sub, dim, children }: { label: string; sub?: string; dim?: boolean; children: ReactNode }): JSX.Element {
+  const id = useId()
   return (
     <div className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2 transition-opacity ${dim ? 'opacity-40 pointer-events-none' : ''}`}>
-      <div className="min-w-0">
-        <p className="text-text-primary text-[13px] truncate">{label}</p>
-        {sub && <p className="text-text-muted text-[11px]">{sub}</p>}
-      </div>
-      <div className="ml-auto">{children}</div>
+      <label htmlFor={id} className="min-w-0">
+        <span className="block text-text-primary text-[13px] truncate">{label}</span>
+        {sub && <span className="block text-text-muted text-[11px]">{sub}</span>}
+      </label>
+      <RowSwitchId.Provider value={id}><div className="ml-auto">{children}</div></RowSwitchId.Provider>
     </div>
   )
 }
 
 /** A double-click puts it back to `reset`, its default. */
-function Slider({ label, value, reset, onChange, dim, min = 0, max = 1 }: {
+function SliderLine({ label, value, reset, onChange, dim, min = 0, max = 1 }: {
   label: string
   value: number
   reset: number
@@ -85,12 +88,12 @@ function Slider({ label, value, reset, onChange, dim, min = 0, max = 1 }: {
   return (
     <Line label={label} dim={dim}>
       <div className="flex items-center gap-2">
-        <input
-          type="range" min={min} max={max} step={0.01}
+        <Slider
+          min={min} max={max} step={0.01}
           value={value}
           onChange={(e) => onChange(Number(e.target.value))}
           onDoubleClick={() => onChange(reset)}
-          className="w-32 accent-[var(--accent)]"
+          className="w-32"
           aria-label={label}
           title="Double-click to reset"
         />
@@ -108,19 +111,12 @@ function Segments<T extends string | number | boolean>({ label, value, choices, 
 }): JSX.Element {
   return (
     <Line label={label}>
-      <div className="flex rounded-lg border border-[var(--border)] overflow-hidden shrink-0">
-        {choices.map(([v, name]) => (
-          <button
-            key={String(v)}
-            onClick={() => onChange(v)}
-            className={`px-2.5 py-1 text-[11px] font-medium transition-colors ${
-              v === value ? 'bg-accent text-white' : 'text-text-muted hover:text-text-primary hover:bg-[var(--surface-overlay)]'
-            }`}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      <GlassSegmented
+        ariaLabel={label} className="shrink-0"
+        options={choices.map(([v, name]) => ({ value: String(v), label: name }))}
+        value={String(value)}
+        onChange={(s) => { const pick = choices.find(([v]) => String(v) === s); if (pick) onChange(pick[0]) }}
+      />
     </Line>
   )
 }
@@ -202,11 +198,11 @@ function HueWheel({ title, color, dimmed, onChange }: { title: string; color: HS
       </div>
       <div className="flex items-center gap-1.5 text-text-muted">
         <Sun size={10} />
-        <input
-          type="range" min={0.1} max={1} step={0.01}
+        <Slider
+          min={0.1} max={1} step={0.01}
           value={color.brightness}
           onChange={(e) => onChange({ ...color, brightness: Number(e.target.value) })}
-          className="w-20 accent-[var(--accent)]"
+          className="w-20"
           aria-label={`${title} brightness`}
         />
         <Sun size={13} />
@@ -244,7 +240,7 @@ function MusicMeter({ settings }: { settings: Settings['light'] }): JSX.Element 
   return (
     <Line label="Music" sub="Lights up with every beat Unreleased plays">
       <div ref={barsRef} className="flex gap-[3px]">
-        {Array.from({ length: 14 }, (_, i) => <i key={i} className="block w-[5px] h-3.5 rounded-sm bg-[var(--surface-overlay)]" />)}
+        {Array.from({ length: 14 }, (_, i) => <i key={i} className="block w-[5px] h-3.5 rounded-sm bg-[var(--fill-strong)]" />)}
       </div>
     </Line>
   )
@@ -343,15 +339,15 @@ export default function DesktopSettings({ heading = true }: { heading?: boolean 
         {light.motion === 'music' && (
           <>
             <MusicMeter settings={light} />
-            <Slider label="Sensitivity" value={light.sensitivity} reset={DESKTOP_DEFAULTS.light.sensitivity} onChange={(sensitivity) => set({ light: { sensitivity } })} />
-            <Slider label="Reaction" value={light.reaction} reset={DESKTOP_DEFAULTS.light.reaction} onChange={(reaction) => set({ light: { reaction } })} />
-            <Slider label="Smoothness" value={light.smoothness} reset={DESKTOP_DEFAULTS.light.smoothness} onChange={(smoothness) => set({ light: { smoothness } })} />
+            <SliderLine label="Sensitivity" value={light.sensitivity} reset={DESKTOP_DEFAULTS.light.sensitivity} onChange={(sensitivity) => set({ light: { sensitivity } })} />
+            <SliderLine label="Reaction" value={light.reaction} reset={DESKTOP_DEFAULTS.light.reaction} onChange={(reaction) => set({ light: { reaction } })} />
+            <SliderLine label="Smoothness" value={light.smoothness} reset={DESKTOP_DEFAULTS.light.smoothness} onChange={(smoothness) => set({ light: { smoothness } })} />
           </>
         )}
-        <Slider label="Tail length" value={light.tailLength} reset={DESKTOP_DEFAULTS.light.tailLength} dim={still} onChange={(tailLength) => set({ light: { tailLength } })} />
-        <Slider label="Thickness" value={light.thickness} reset={DESKTOP_DEFAULTS.light.thickness} onChange={(thickness) => set({ light: { thickness } })} />
-        <Slider label="Glow" value={light.glow} reset={DESKTOP_DEFAULTS.light.glow} onChange={(glow) => set({ light: { glow } })} />
-        <Slider label="Particles" value={light.particles} reset={DESKTOP_DEFAULTS.light.particles} dim={still} onChange={(particles) => set({ light: { particles } })} />
+        <SliderLine label="Tail length" value={light.tailLength} reset={DESKTOP_DEFAULTS.light.tailLength} dim={still} onChange={(tailLength) => set({ light: { tailLength } })} />
+        <SliderLine label="Thickness" value={light.thickness} reset={DESKTOP_DEFAULTS.light.thickness} onChange={(thickness) => set({ light: { thickness } })} />
+        <SliderLine label="Glow" value={light.glow} reset={DESKTOP_DEFAULTS.light.glow} onChange={(glow) => set({ light: { glow } })} />
+        <SliderLine label="Particles" value={light.particles} reset={DESKTOP_DEFAULTS.light.particles} dim={still} onChange={(particles) => set({ light: { particles } })} />
       </Group>
 
       <Group id="colors" open={open === 'colors'} onToggle={toggle} icon={Palette} color="#db2777" title="Colors" sub="The light's colors, or the playing cover's">
@@ -398,10 +394,10 @@ export default function DesktopSettings({ heading = true }: { heading?: boolean 
         sub={windows ? 'Your queue as glass cards on the desktop or in WRLD, with a control bar' : "Your queue as glass cards in WRLD's Widgets layout, with a control bar"}>
         {windows && <Switch label="On the desktop" on={player.isOn} onChange={(isOn) => set({ player: { isOn } })} />}
         <Switch label="In WRLD" sub="In the tab's Widgets layout" on={player.inWrld} onChange={(inWrld) => set({ player: { inWrld } })} />
-        <Slider label="Size" value={player.size} reset={DESKTOP_DEFAULTS.player.size} onChange={(size) => set({ player: { size } })} />
-        <Slider label="Tilt" value={player.tilt} reset={DESKTOP_DEFAULTS.player.tilt} onChange={(tilt) => set({ player: { tilt } })} />
-        <Slider label="Glass brightness" value={player.glassBrightness} reset={DESKTOP_DEFAULTS.player.glassBrightness} onChange={(glassBrightness) => set({ player: { glassBrightness } })} />
-        <Slider label="Frost" value={player.frost} reset={DESKTOP_DEFAULTS.player.frost} onChange={(frost) => set({ player: { frost } })} />
+        <SliderLine label="Size" value={player.size} reset={DESKTOP_DEFAULTS.player.size} onChange={(size) => set({ player: { size } })} />
+        <SliderLine label="Tilt" value={player.tilt} reset={DESKTOP_DEFAULTS.player.tilt} onChange={(tilt) => set({ player: { tilt } })} />
+        <SliderLine label="Glass brightness" value={player.glassBrightness} reset={DESKTOP_DEFAULTS.player.glassBrightness} onChange={(glassBrightness) => set({ player: { glassBrightness } })} />
+        <SliderLine label="Frost" value={player.frost} reset={DESKTOP_DEFAULTS.player.frost} onChange={(frost) => set({ player: { frost } })} />
         <Segments label="Cards each side" value={player.sideCards} choices={[[1, '1'], [2, '2'], [3, '3']] as const} onChange={(sideCards) => set({ player: { sideCards } })} />
         <Switch label="Mini player" sub="Only a capsule with the song and back, play, next" on={player.mini} onChange={(mini) => set({ player: { mini } })} />
         <Switch label="Fold the card away with lyrics" on={player.hidesLyricsCard} onChange={(hidesLyricsCard) => set({ player: { hidesLyricsCard } })} />
@@ -413,8 +409,8 @@ export default function DesktopSettings({ heading = true }: { heading?: boolean 
         {windows && <Switch label="On the desktop" on={playlist.isOn} onChange={(isOn) => set({ playlist: { isOn } })} />}
         <Switch label="In WRLD" sub="In the tab's Widgets layout" on={playlist.inWrld} onChange={(inWrld) => set({ playlist: { inWrld } })} />
         <Segments label="Side" value={playlist.side} choices={[['left', 'Left'], ['right', 'Right']] as const} onChange={(side) => set({ playlist: { side } })} />
-        <Slider label="Tilt" value={playlist.tilt} reset={DESKTOP_DEFAULTS.playlist.tilt} onChange={(tilt) => set({ playlist: { tilt } })} />
-        <Slider label="Size" value={playlist.size} reset={DESKTOP_DEFAULTS.playlist.size} onChange={(size) => set({ playlist: { size } })} />
+        <SliderLine label="Tilt" value={playlist.tilt} reset={DESKTOP_DEFAULTS.playlist.tilt} onChange={(tilt) => set({ playlist: { tilt } })} />
+        <SliderLine label="Size" value={playlist.size} reset={DESKTOP_DEFAULTS.playlist.size} onChange={(size) => set({ playlist: { size } })} />
         <Segments label="Songs shown" value={playlist.rows} choices={[[4, '4'], [6, '6'], [8, '8'], [10, '10'], [12, '12']] as const} onChange={(rows) => set({ playlist: { rows } })} />
         <PlaceRow locked={playlist.locked} onLock={(locked) => set({ playlist: { locked } })} onReset={() => resetDesktopPlace('playlist')} />
       </Group>
@@ -423,10 +419,10 @@ export default function DesktopSettings({ heading = true }: { heading?: boolean 
         sub="Tall glass digits, tinted by the cover">
         {windows && <Switch label="On the desktop" on={clock.isOn} onChange={(isOn) => set({ clock: { isOn } })} />}
         <Switch label="In WRLD" sub="In the tab's Widgets layout" on={clock.inWrld} onChange={(inWrld) => set({ clock: { inWrld } })} />
-        <Slider label="Size" value={clock.size} reset={DESKTOP_DEFAULTS.clock.size} onChange={(size) => set({ clock: { size } })} />
-        <Slider label="Height" value={clock.stretch} reset={DESKTOP_DEFAULTS.clock.stretch} onChange={(stretch) => set({ clock: { stretch } })} />
-        <Slider label="Weight" value={clock.weight} reset={DESKTOP_DEFAULTS.clock.weight} onChange={(weight) => set({ clock: { weight } })} />
-        <Slider label="Glass color" value={clock.tint} reset={DESKTOP_DEFAULTS.clock.tint} onChange={(tint) => set({ clock: { tint } })} />
+        <SliderLine label="Size" value={clock.size} reset={DESKTOP_DEFAULTS.clock.size} onChange={(size) => set({ clock: { size } })} />
+        <SliderLine label="Height" value={clock.stretch} reset={DESKTOP_DEFAULTS.clock.stretch} onChange={(stretch) => set({ clock: { stretch } })} />
+        <SliderLine label="Weight" value={clock.weight} reset={DESKTOP_DEFAULTS.clock.weight} onChange={(weight) => set({ clock: { weight } })} />
+        <SliderLine label="Glass color" value={clock.tint} reset={DESKTOP_DEFAULTS.clock.tint} onChange={(tint) => set({ clock: { tint } })} />
         <Switch label="Artwork color" sub="The glass takes the cover's color while a song plays" on={clock.useArtworkColor} onChange={(useArtworkColor) => set({ clock: { useArtworkColor } })} />
         <Switch label="Show date" on={clock.showDate} onChange={(showDate) => set({ clock: { showDate } })} />
         <PlaceRow locked={clock.locked} onLock={(locked) => set({ clock: { locked } })} onReset={() => resetDesktopPlace('clock')} />

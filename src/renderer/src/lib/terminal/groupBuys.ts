@@ -220,7 +220,7 @@ export const GROUP_BUY_COMMANDS: TermCommand[] = [
 
       if (sub === 'rm') {
         const id = idArg(rest[0]?.replace('#', ''), 'groupbuy rm <id> [-y]')
-        if (!confirmAction(ctx, `Remove group buy #${id}?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Remove group buy #${id}?`, bool.has('y')))) return
         reportProposal(ctx, await proposeGroupBuy('delete', {}, id))
         return
       }

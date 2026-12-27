@@ -38,6 +38,9 @@ export interface SyncClock {
 const MODE_KEY = 'syncedLyrics:mode'
 const STEP_KEY = 'lyricsTimingStep'
 const FILL_KEY = 'lyricsFillRepeats'
+const EARLY_KEY = 'lyricsTapEarly'
+/** The most a tap can be set back, in ms. */
+const EARLY_MAX = 1000
 /** Nudge sizes; Shift makes a nudge five times bigger. */
 const STEPS = [0.01, 0.05, 0.25]
 const RATES = [0.5, 0.75, 1]
@@ -249,6 +252,11 @@ export default function SyncedLyricsTool({
     const saved = ls.get<number>(STEP_KEY)
     return saved && saved >= 0.001 && saved <= 10 ? saved : STEPS[1]
   })
+  // How long before a tap its stamp goes, in ms: a tap follows the word it's for.
+  const [early, setEarly] = useState(() => {
+    const saved = ls.get<number>(EARLY_KEY)
+    return saved && saved > 0 && saved <= EARLY_MAX ? saved : 0
+  })
   const [editing, setEditing] = useState<{ line: number; kind: 'time' | 'text' } | null>(null)
   const [showKeys, setShowKeys] = useState(false)
   const [flash, setFlash] = useState<string | null>(null)
@@ -435,10 +443,13 @@ export default function SyncedLyricsTool({
     }
     return placed
   }
+  // Where a tap made now stamps. Slowed down, less of the song goes by before
+  // the tap; paused, the playhead was put there on purpose and is used as it is.
+  const tapTime = (): number => (clock.playing ? Math.max(0, clock.now() - (early / 1000) * clock.rate) : clock.now())
   const stamp = (advance: boolean): void => {
     const t = advance ? cursor : sel
     if (!clock.ready || !t) return
-    const placed = stampAt(t, clock.now())
+    const placed = stampAt(t, tapTime())
     change(placed.lines)
     const here = { ...t, line: placed.move(t.line) }
     flashOn(here)
@@ -489,7 +500,7 @@ export default function SyncedLyricsTool({
     const t = sel ?? cursor
     if (!clip || !t || !editText || mode !== 'words') return
     const fresh = !hasSpacing(lines[t.line])
-    const r = pasteTiming(lines, t.line, clip, clock.ready ? clock.now() : null)
+    const r = pasteTiming(lines, t.line, clip, clock.ready ? tapTime() : null)
     if (r.error) {
       showAppToast(r.error === 'words'
         ? 'That line has a different number of words than the copied one.'
@@ -518,6 +529,7 @@ export default function SyncedLyricsTool({
     change(r.lines, 'shift')
     setShifted((s) => Math.round((s + r.by) * 100) / 100)
   }
+  const chooseEarly = (ms: number): void => { setEarly(ms); ls.set(EARLY_KEY, ms) }
   const chooseStep = (s: number): void => { setStep(s); ls.set(STEP_KEY, s) }
 
   /** Where the arrow keys start when nothing is picked: what's being sung. */
@@ -759,6 +771,29 @@ export default function SyncedLyricsTool({
         >
           <Repeat2 size={12} /> Fill repeats
         </button>
+        <label
+          className="shrink-0 inline-flex items-center gap-1 h-7 px-2 rounded-md bg-surface-overlay text-[11px] font-semibold text-text-muted"
+          title="Stamps land this long before you tap, to make up for reaction time or headphone delay. 100 ms turns a tap at 1:00.00 into 0:59.90. Used while the song plays."
+        >
+          Tap early
+          <input
+            type="number"
+            min={0}
+            max={EARLY_MAX}
+            step={10}
+            aria-label="Set stamps this many milliseconds before the tap"
+            placeholder="0"
+            value={early || ''}
+            onChange={(e) => {
+              const ms = Math.round(Number(e.target.value))
+              if (ms >= 0 && ms <= EARLY_MAX) chooseEarly(ms)
+            }}
+            // Out of the field, so Space stamps again.
+            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+            className={`w-10 bg-transparent text-right tabular-nums outline-none ${early ? 'text-accent' : 'text-text-primary'}`}
+          />
+          ms
+        </label>
         <div className="flex items-center gap-1" title="Move every time at once, when the whole sync is early or late">
           <button onClick={() => shiftEverything(-0.1)} disabled={!progress.done} className={MINI_BTN}>−0.1s</button>
           <span className={`w-11 text-center font-mono text-[11px] tabular-nums ${shifted ? 'text-accent' : 'text-text-muted/60'}`}>

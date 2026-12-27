@@ -1,5 +1,6 @@
 import type { ChatUserBrief } from '../chatApi'
 import type { RoomRef } from '../../store/chatStore'
+import { askFirst } from '../askFirst'
 
 // Terminal commands beyond the chat slash commands: the terminal's way of
 // doing what the UI does (playback, settings, library, navigation, review
@@ -145,13 +146,28 @@ export function idArg(word: string | undefined, usage: string): number {
   return Number.isInteger(n) && n > 0 ? n : fail(`usage: ${usage}`)
 }
 
-/** Confirms a destructive action. `-y` skips the question; a script has to pass
- *  it, since nobody is there to answer. Resolves false when declined. */
-export function confirmAction(ctx: TermCtx, message: string, yes: boolean): boolean {
+/** What a question's own first word makes a good button of. */
+const VERBS = new Set(['Approve', 'Block', 'Cancel', 'Confirm', 'Create', 'Deactivate', 'Delete', 'Deny', 'Empty', 'Export', 'Forget', 'Leave', 'Remove', 'Replace', 'Reset', 'Reverse', 'Revoke', 'Unblock', 'Withdraw'])
+
+/** Asks before a destructive action: `message` is the question, then what
+ *  happens (`Delete role #4? This can't be undone.`). `-y` skips it; a script
+ *  has to pass it, since nobody is there to answer. Resolves false when
+ *  declined. Always await it: a bare call is a promise, which reads as a yes. */
+export async function confirmAction(ctx: TermCtx, message: string, yes: boolean): Promise<boolean> {
   if (yes) return true
   if (ctx.scripted) fail('this needs confirmation - add -y to run it from a script')
-  if (!window.confirm(message)) { ctx.print('cancelled', 'dim'); return false }
-  return true
+  // The question ends at the first ? that isn't inside a quoted name.
+  let end = message.indexOf('? ')
+  while (end > 0 && (message.slice(0, end).split('"').length - 1) % 2) end = message.indexOf('? ', end + 1)
+  const verb = message.split(' ', 1)[0]
+  const go = await askFirst({
+    title: end > 0 ? message.slice(0, end + 1) : message,
+    text: end > 0 ? message.slice(end + 2) : undefined,
+    action: VERBS.has(verb) ? verb : 'Go ahead',
+    danger: true,
+  })
+  if (!go) ctx.print('cancelled', 'dim')
+  return go
 }
 
 /** Pulls a `-y` out of free-text arguments (a name with spaces or quotes that

@@ -84,7 +84,8 @@ for (const kind of ['song', 'comp']) {
       adminReviewProposalsBatch: async (...args) => { calls.push(['song', ...args]); return { summary: { rejected: 1, failed: 1 }, results: [{ id: 8, result: 'failed', detail: 'conflict' }] } },
       adminReviewCompProposalsBatch: async (...args) => { calls.push(['comp', ...args]); return { summary: { rejected: 1, failed: 1 }, results: [{ id: 8, result: 'failed', detail: 'conflict' }] } },
     }
-    const types = load('lib/terminal/types.ts')
+    const askFirst = load('lib/askFirst.ts')
+    const types = load('lib/terminal/types.ts', { require: () => askFirst })
     const commands = load('lib/terminal/admin.ts', { require: name => {
       if (name === '../userApi') return api
       if (name === './types') return types

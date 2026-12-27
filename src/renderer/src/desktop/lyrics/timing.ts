@@ -117,6 +117,18 @@ export function adlibPieces(adlib: TimedWord): TimedWord[] {
  *  times of its own (enhanced LRC) keeps them; the rest are spread. A background line (sung over the line before it,
  *  see lib/lyricBackground.ts) is no line of its own here: its words join that line's adlibs, which the styles leave
  *  out, so it never takes the line's place. */
+/** Letters that only look like ours. Lyrics copied off some sites have them put in here and there ("P\u0435rcs"), and marks
+ *  that don't show at all, so that a word is none he ever said. */
+const ALIKE: Record<string, string> = Object.fromEntries([...'\u0430\u0435\u043e\u0440\u0441\u0443\u0445\u0456\u0455\u0458\u0410\u0412\u0415\u041a\u041c\u041d\u041e\u0420\u0421\u0422\u0425\u0406'].map((letter, i) => [letter, 'aeopcyxisjABEKMHOPCTXI'[i]]))
+const ODD = /[\u0400-\u04ff\u200b-\u200f\u2060\ufeff\u00ad]/
+/** A word with every letter what it looks like; one that's all in other letters stays as it is. */
+export function mended(text: string): string {
+  if (!ODD.test(text)) return text
+  const clean = text.replace(/[\u200b-\u200f\u2060\ufeff\u00ad]/g, '')
+  return /[a-z]/i.test(clean) || clean.replace(/[^\p{L}]/gu, '').length === 1 ? clean.replace(/[\u0400-\u04ff]/g, (letter) => ALIKE[letter] ?? letter) : clean
+}
+const mend = (words: readonly TimedWord[]): TimedWord[] => words.map((w) => (ODD.test(w.text) ? { ...w, text: mended(w.text) } : w)).filter((w) => w.text)
+
 export function timedFromLines(
   lines: readonly { time: number; text: string; words?: readonly TimedWord[]; background?: boolean; colors?: readonly ColorSpan[] }[],
   offset = 0,
@@ -133,7 +145,7 @@ export function timedFromLines(
   const leads = sorted.filter((l) => !l.background)
   const out: TimedLine[] = leads.map((line, i) => {
     const next = leads[i + 1] ? leads[i + 1].time : null
-    const all = line.words ?? spread(line.text, line.time, next, line.colors)
+    const all = mend(line.words ?? spread(line.text, line.time, next, line.colors))
     return { time: line.time, text: line.text, all, ...separate(all, !!line.words), ...(line.words ? { wordTimed: true } : {}) }
   })
   let lead = -1
@@ -141,7 +153,7 @@ export function timedFromLines(
     if (!line.background) { lead++; continue }
     const owner = out[lead]
     if (!owner) continue
-    const { words, adlibs } = separate(line.words ?? spread(line.text, line.time, null, line.colors), !!line.words)
+    const { words, adlibs } = separate(mend(line.words ?? spread(line.text, line.time, null, line.colors)), !!line.words)
     owner.adlibs = [...owner.adlibs, ...adlibs, ...words].sort((a, b) => a.start - b.start)
   }
   return { isSynced: true, lines: out }
@@ -157,7 +169,7 @@ export function pacedFromText(text: string, duration: number, byLine?: ReadonlyM
     isSynced: true,
     lines: sung.map(({ line, spans }, index) => {
       const start = index * step
-      const all = spread(line, start, start + step, spans)
+      const all = mend(spread(line, start, start + step, spans))
       const { words, adlibs } = separate(all)
       return { time: start, text: words.map((w) => w.text).join(' '), words, adlibs, all }
     }),

@@ -106,7 +106,7 @@ export const IP_BLOCKLIST_COMMANDS: TermCommand[] = [
       if (sub === 'rm') {
         const target = rest[0] || fail('usage: ipblock rm <id|ip> [-y]')
         const entry = await entryFor(target)
-        if (!confirmAction(ctx, `Unblock ${entry.network}?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Unblock ${entry.network}?`, bool.has('y')))) return
         await removeIpBlock(entry.id)
         ctx.print(`unblocked ${entry.network}`, 'ok')
         return
@@ -225,7 +225,7 @@ export const IP_BLOCKLIST_COMMANDS: TermCommand[] = [
         if (action === 'signout') {
           const f = await getSecurityFlag(id)
           if (f.subject_type !== 'account') fail(`#${id} is not about an account`)
-          if (!confirmAction(ctx, `Sign ${f.subject} out everywhere? The owner has to sign in again too.`, bool.has('y'))) return
+          if (!(await confirmAction(ctx, `Sign ${f.subject} out everywhere? The owner has to sign in again too.`, bool.has('y')))) return
           const r = await reviewSecurityFlag(id, { action: 'end_sessions' })
           if (!asJson(ctx, json, r)) ctx.print(`signed ${f.subject} out of ${num(r.sessions ?? 0)} session${r.sessions === 1 ? '' : 's'}`, 'ok')
           return
@@ -235,7 +235,7 @@ export const IP_BLOCKLIST_COMMANDS: TermCommand[] = [
         if (!addresses.length) {
           const f = await getSecurityFlag(id)
           if (!f.blockable) fail('ordinary listeners can be in this flag too, so name the addresses to block: ipblock flag ' + id + ' block <ip>…')
-          if (!confirmAction(ctx, `Block ${num(f.places_total)} address${f.places_total === 1 ? '' : 'es'} from #${id} (${f.label})?`, bool.has('y'))) return
+          if (!(await confirmAction(ctx, `Block ${num(f.places_total)} address${f.places_total === 1 ? '' : 'es'} from #${id} (${f.label})?`, bool.has('y')))) return
         }
         const r = await reviewSecurityFlag(id, {
           action: 'block',

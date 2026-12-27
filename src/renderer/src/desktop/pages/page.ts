@@ -3,6 +3,7 @@
 // clicks through its clear parts, and moving when its empty glass is dragged.
 import { frameBridge } from './frameBridge'
 import { onHoverEdge, onHoverMove } from '../hoverMove'
+import { installTouchMenu } from '../../lib/touchMenu'
 import type { DesktopSettings } from '../../store/desktopSlice'
 import type { AlbumColors, Meter } from '../light/engine'
 import type { LyricTune, StageClock } from '../lyrics/scene'
@@ -78,6 +79,10 @@ export interface Bridge {
   on(channel: 'desktop:primary', cb: (bounds: Bounds) => void): () => void
   /** In the WRLD tab: put away (true) while the tab's closed or its old style is showing, the page kept for coming back. */
   on(channel: 'desktop:shelved', cb: (on: boolean) => void): () => void
+  /** The app's search hotkey, for the player to open its search. */
+  on(channel: 'desktop:open-search', cb: () => void): () => void
+  /** Pressed outside the page, or on its clear parts (`at`, in the page). */
+  on(channel: 'desktop:press-outside', cb: (at: { x: number; y: number } | null) => void): () => void
   command(cmd: string, arg?: unknown): void
   request<T = unknown>(kind: string, arg?: unknown): Promise<T | null>
   solid(on: boolean): void
@@ -165,6 +170,7 @@ export function seeThrough(isSolid: (x: number, y: number) => boolean): void {
  *  the WRLD tab, the system's on the desktop. Not one the page answers itself (a song's menu), nor in a field.
  *  `partAt` names a part with a menu of its own at a point (the player's lyrics), and `timeAt` the line there. */
 export function menuOnRightClick(partAt?: (x: number, y: number) => WidgetPart | null, timeAt?: (x: number, y: number) => number | undefined): void {
+  installTouchMenu()
   document.addEventListener('contextmenu', (event) => {
     if (event.defaultPrevented || (event.target as Element | null)?.closest?.('input, textarea, [contenteditable="true"]')) return
     event.preventDefault()

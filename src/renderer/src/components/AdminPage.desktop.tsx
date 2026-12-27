@@ -50,7 +50,7 @@ import CoverSuggestionsTab from './CoverSuggestionsTab'
 import AdminSidebar from './AdminSidebar'
 import {
   BulkButton, CardChip, CardLabel, CardThumb, LoadMore, NoteQuote, QueueCard, QueueEmpty, QueueFilter, QueueGroupHeader, QueueList, QueuePage,
-  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, StatusDot, useQueueKeys, useQueueOpen, PageSection, Pane,
+  QueueSearchField, RefreshButton, ReverseButton, ReviewBar, ReviewedLine, StatusDot, useQueueKeys, useQueueOpen, PageSection, Pane, QueueFailed,
 } from './adminQueue'
 import { FilePen } from 'lucide-react'
 import { useStaffRoles } from '../hooks/useStaffRoles'
@@ -72,6 +72,7 @@ import { showAppToast } from '../lib/appToast'
 import ThemedSelect from './ThemedSelect'
 import ThemedCheckbox from './ThemedCheckbox'
 import { useContentMotion } from '../hooks/useContentMotion'
+import { askFirst } from '../lib/askFirst'
 
 type Tab = AdminTab
 
@@ -229,6 +230,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           filter, hitting refresh, etc.) instead of being replaced by a
           spinner - that was unmounting each tab's local state (selection,
           draft notes, cached song lookups) on every refetch. */}
+      <QueueFailed.Provider value={!!error}>
       <div ref={contentRef} className="flex-1 overflow-hidden relative">
         {visited.has('proposals') && (
           <div className={tab === 'proposals' ? 'h-full' : 'hidden'}>
@@ -403,6 +405,7 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
           </div>
         )}
       </div>
+      </QueueFailed.Provider>
       </main>
     </div>
   )
@@ -683,7 +686,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
   }
 
   const doReverse = async (id: number) => {
-    if (!confirm('Reverse this approval?')) return
+    if (!(await askFirst({ title: 'Reverse this approval?', text: 'The song goes back to how it was before the edit.', action: 'Reverse', danger: true }))) return
     setActionId(id)
     try {
       const updated = await userApi.adminReverseProposal(id, channel)
@@ -709,7 +712,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
   const doReviewAllForUser = async (editorId: number, action: 'approve' | 'reject') => {
     const pending = proposals.filter(x => x.editor_id === editorId && x.status === 'pending')
     if (pending.length === 0) return
-    if (!confirm(`${action === 'approve' ? 'Approve' : 'Deny'} all ${pending.length} pending proposal${pending.length !== 1 ? 's' : ''} from ${pending[0].editor_username} (#${editorId})?`)) return
+    if (!(await askFirst({ title: `${action === 'approve' ? 'Approve' : 'Deny'} ${pending.length === 1 ? 'the pending proposal' : `all ${pending.length} pending proposals`} from ${pending[0].editor_username} (#${editorId})?`, action: action === 'approve' ? 'Approve' : 'Deny' }))) return
     setAcceptingAllUser(editorId)
     try {
       const result = await userApi.adminReviewProposalsBatch(pending.map(p => p.id), action, channel)

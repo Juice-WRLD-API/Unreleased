@@ -1,13 +1,14 @@
 import { useState, useEffect, useRef, ReactNode, ElementType, CSSProperties } from 'react'
 import {
   X, Brush, Palette, Volume2, Zap, Clock, Info, Github, MessageCircle, PenLine, BookOpen, Eye, EyeOff, ChevronDown, Globe, RefreshCw, DownloadCloud, FolderOpen, FolderPlus, Monitor, BellOff, Minus, Loader2, Plus, AlignLeft, FileText, Trash2, Wrench, FlaskConical, PanelLeft, PanelRight, PanelTop, PanelBottom, Waves, Keyboard, RotateCcw, AppWindow, PictureInPicture2, Minimize2, ListOrdered, GripVertical, CloudUpload, Type, AlignCenter, Menu, Pencil, Upload, ScrollText, ShieldCheck, Disc, Images, Search, Cloud, Server, Home, AudioLines, SlidersHorizontal, Bell, Bug, House, Heart, User, Check,
-  Activity, Lightbulb, MonitorSpeaker, AudioWaveform, MessageSquareQuote, Star, Users,
+  Activity, Lightbulb, MonitorSpeaker, AudioWaveform, MessageSquareQuote, Star, Users, Blend,
 } from 'lucide-react'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
 import VizControls from './VizControls'
 import { useVizStore } from '../store/vizStore'
 import AccountSettings, { type AccountPage } from './AccountSettings'
+import { SETTINGS_SEARCH_INDEX } from '../lib/settingsIndex'
 import { useStore, useStorePick, type SidebarPosition } from '../store/useStore'
 import { HOTKEY_ACTIONS, HOTKEY_CATEGORIES, effectiveBinding, comboTokens, eventToCombo } from '../lib/hotkeys'
 import { SKINS, getSkin, createCustomSkin, parseSkinFile } from '../lib/skins'
@@ -46,6 +47,8 @@ import DesktopSettings from './DesktopSettings'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { MotionDisclosure } from './MotionDisclosure'
 import { useSlidingIndicator } from '../hooks/useSlidingIndicator'
+import Slider from './Slider'
+import { outputChoices, outputInUse } from '../lib/audioOutputs'
 
 const ACCENT_PRESETS = [
   '#1db954', '#7c3aed', '#2563eb', '#dc2626',
@@ -89,125 +92,6 @@ function tabFromLink(t: string): Tab {
   if (t === 'preferences') return 'general'
   return t as Tab
 }
-
-// A hand-maintained index of every setting row, used by the search bar to
-// jump straight to the tab a match lives on. `electronOnly`/`devOnly` mirror
-// the same gates the rows themselves are rendered behind, so a search never
-// offers to jump somewhere the tab doesn't actually exist.
-// `page` is the Account sub-page a match lives on.
-const SETTINGS_SEARCH_INDEX: { tab: Tab; label: string; sub?: string; electronOnly?: boolean; devOnly?: boolean; page?: AccountPage }[] = [
-  // Account
-  { tab: 'account', label: 'Display name' },
-  { tab: 'account', label: 'Profile photo' },
-  { tab: 'account', label: 'Bio', page: 'profile' },
-  { tab: 'account', label: 'Show listening history', sub: 'Visible to anyone with your profile link', page: 'profile' },
-  { tab: 'account', label: 'Show public playlists', sub: 'Lists playlists already marked public', page: 'profile' },
-  { tab: 'account', label: "Share what you're listening to", sub: "Shows the track you're currently playing on your profile", page: 'profile' },
-  { tab: 'account', label: 'Hide me from Contribute', sub: 'Trusted accounts: stay off the contributors board', page: 'profile' },
-  { tab: 'account', label: 'Username', sub: 'Choose or change the name you sign in with', page: 'security' },
-  { tab: 'account', label: 'Password', sub: 'Add or change a password, Discord accounts too', page: 'security' },
-  { tab: 'account', label: 'Two-factor authentication', sub: 'Whether sign-ins ask for an authenticator code', page: 'security' },
-  { tab: 'account', label: 'Passkeys', sub: 'Sign in with your face, fingerprint, PIN, a security key or your phone', page: 'security' },
-  { tab: 'account', label: 'Delete account', sub: 'Delete your account and everything on it for good', page: 'security' },
-  { tab: 'account', label: 'Chat online status and read receipts', page: 'chat' },
-  { tab: 'account', label: 'My cover art', sub: 'Cover art you submitted', page: 'uploads' },
-  { tab: 'account', label: 'Artist folder', sub: 'Upload covers to your own folder, or apply to be an artist', page: 'uploads' },
-  { tab: 'account', label: 'My remixes & edits', sub: 'Remixes and edits you submitted', page: 'uploads' },
-  { tab: 'account', label: 'My CDN nodes', sub: 'Nodes linked to your account', page: 'uploads' },
-  { tab: 'account', label: 'API keys', sub: 'Keys for scripts and integrations', page: 'developer' },
-  { tab: 'account', label: 'Auth Token', sub: 'View and copy your account token', page: 'developer' },
-  { tab: 'account', label: 'Log out' },
-  // Appearance
-  { tab: 'appearance', label: 'Skin', sub: 'Custom skin colors and presets' },
-  { tab: 'appearance', label: 'Accent color' },
-  { tab: 'appearance', label: 'App gradients', sub: 'Accent and cover colors washed behind the app and sidebar' },
-  { tab: 'appearance', label: 'Control gradients', sub: 'Accent-tinted gradients on the player bar, toggle groups, search bars, badges, and menus' },
-  { tab: 'appearance', label: 'Reduce effects', sub: 'Fewer blurs and animated backgrounds, for slow or laggy computers. Better performance on low-end machines' },
-  { tab: 'appearance', label: 'Glass refraction', sub: 'The player bar and pill nav bend what passes under their edges, like real glass' },
-  { tab: 'lyrics', label: 'Theme background in WRLD', sub: "Use the app's theme behind the WRLD tab instead of the playing song's cover" },
-  { tab: 'lyrics', label: 'Old WRLD style', sub: "WRLD's own player and lyrics instead of the widgets" },
-  { tab: 'lyrics', label: '999 FM in WRLD', sub: "A 999 FM card in WRLD's widgets while it's on, or opened from WRLD's toolbar without tuning in: votes, suggestions and chat" },
-  { tab: 'lyrics', label: 'Listening party in WRLD', sub: "A party card in WRLD: what's playing, who's in and the chat" },
-  { tab: 'lyrics', label: 'Comments in WRLD', sub: "A card in WRLD with the playing song's comments, opened from WRLD's toolbar" },
-  { tab: 'lyrics', label: 'Sound for 999 FM chat and votes', sub: 'Play the notification sound for new chat lines and when a vote starts' },
-  { tab: 'appearance', label: 'Playlist header art', sub: "Blurred cover art behind a playlist's header" },
-  { tab: 'appearance', label: 'App font' },
-  { tab: 'lyrics', label: 'Lyrics font' },
-  { tab: 'appearance', label: 'Custom fonts' },
-  { tab: 'appearance', label: 'App text size' },
-  { tab: 'lyrics', label: 'Lyrics text size' },
-  { tab: 'lyrics', label: 'Lyrics alignment' },
-  { tab: 'lyrics', label: 'Blur inactive lyrics', sub: 'Soften every synced line except the one playing' },
-  { tab: 'lyrics', label: 'Lyric colors', sub: 'Current line and other lines' },
-  { tab: 'lyrics', label: 'WRLD visualizer', sub: 'Visualizer, Edge light, quality, input boost, auto-switch, music videos, artwork colors' },
-  // General and Navigation
-  { tab: 'general', label: 'Full era names', sub: 'Show eras spelled out instead of abbreviated' },
-  { tab: 'general', label: 'Ratings on song rows', sub: 'Show the star average on Discography rows and song cards' },
-  { tab: 'general', label: 'Add song info to downloads', sub: "Write the song's name, artist, cover and lyrics into downloaded MP3s" },
-  { tab: 'navigation', label: 'Auto-hide navigation', sub: 'Hide the nav menu until the pointer reaches its edge' },
-  { tab: 'navigation', label: 'Flat menu', sub: 'The old solid nav bar, docked to the window edge instead of glass' },
-  { tab: 'navigation', label: 'Navigation position', sub: 'Where the nav menu sits — left, right, top, bottom' },
-  { tab: 'navigation', label: 'Navigation style', sub: 'Classic or a floating pill' },
-  { tab: 'navigation', label: 'Home screen', sub: 'Choose which sections show on the Home tab' },
-  { tab: 'navigation', label: 'Menu items', sub: 'Hide pages from the side menu, or reorder the bar' },
-  { tab: 'navigation', label: 'Menu controls', sub: 'Reorder or hide the buttons at the foot of the menu' },
-  // Playback
-  { tab: 'playback', label: 'Audio output' },
-  { tab: 'playback', label: 'Remember queue and now playing', sub: 'Restore your queue, current track and position on this device when you reopen. Playback stays paused.' },
-  { tab: 'lyrics', label: 'Lyrics sync', sub: 'Offset lyrics timing' },
-  { tab: 'playback', label: 'Crossfade' },
-  // iOS-excluded like the row below (Safari ignores <audio>.volume).
-  ...(IS_IOS ? [] : [{ tab: 'playback' as const, label: 'Smooth fade when pausing' }]),
-  { tab: 'playback', label: 'Connect your devices', sub: 'See and control what your other devices play' },
-  { tab: 'playback', label: 'Waveform seek bar', sub: 'Show the song as a waveform in the player bar' },
-  { tab: 'playback', label: 'Comments on the seek bar', sub: 'Timed comments as avatars above the waveform' },
-  { tab: 'playback', label: 'Comment pop-ups', sub: 'Show a timed comment as the song reaches it' },
-  { tab: 'playback', label: 'Prefer OG version' },
-  { tab: 'playback', label: 'Ask me to rate songs', sub: 'After most of a song you haven’t rated, a small card asks for stars' },
-  { tab: 'playback', label: 'Rotate suggested covers' },
-  { tab: 'playback', label: 'Covers from every comp', sub: 'Suggest and pick covers from every comp in Files, not just the main one' },
-  { tab: 'playback', label: 'Era covers', sub: 'Custom cover art per era, used when a song has no cover of its own' },
-  { tab: 'playback', label: 'Sleep timer' },
-  { tab: 'general', label: 'Notification sound' },
-  { tab: 'connections', label: 'Last.fm scrobbling' },
-  { tab: 'connections', label: 'Distributed CDN downloads', sub: 'Use the peer-to-peer CDN network for faster downloads' },
-  // Shortcuts
-  // Desktop: the lyric styles, WRLD's Edge light and the widgets' looks for WRLD's Widgets layout
-  { tab: 'desktop', label: 'Light', sub: 'Snake, Lava, Fireflies, Lyrics Ticker, Fire, Snow… and how WRLD’s Edge light looks' },
-  { tab: 'desktop', label: 'Light place', sub: 'Everywhere, bottom, top or corners' },
-  { tab: 'desktop', label: 'Light animation', sub: 'Flow, still or music sync' },
-  { tab: 'desktop', label: 'Sensitivity', sub: 'How the light follows the music' },
-  { tab: 'desktop', label: 'Light thickness, glow and particles' },
-  { tab: 'desktop', label: 'Light colors', sub: 'One or two colors, or the cover’s' },
-  { tab: 'desktop', label: 'Lyric style', sub: 'Fisheye, Spread, Karaoke, Typewriter, Neon, Echo, Glitch, Cinema' },
-  { tab: 'desktop', label: 'Lyric font', sub: 'A font for each lyric style' },
-  { tab: 'desktop', label: 'Player widget', sub: 'Your queue as glass cards, on the desktop or in WRLD’s Widgets layout' },
-  { tab: 'desktop', label: 'Mini player widget' },
-  { tab: 'desktop', label: 'Playlist widget', sub: 'Queue, playlists or liked songs, on the desktop or in WRLD' },
-  { tab: 'desktop', label: 'Clock widget', sub: 'Tall glass digits, on the desktop or in WRLD' },
-  // App
-  { tab: 'general', label: 'Sandbox', sub: 'Dock modals into a collapsible pill instead of a centered popup' },
-  { tab: 'general', label: 'Developer options', sub: 'Shows a Developer tab with API server settings' },
-  // Developer
-  { tab: 'developer', label: 'API servers', sub: 'Main API and route rules', devOnly: true },
-
-  // Feedback / About
-  { tab: 'about', label: 'Feedback', sub: 'Report a bug or share an idea' },
-  { tab: 'general', label: 'Auto-report app errors', sub: 'Automatically send a crash report when the app hits an unexpected error' },
-  { tab: 'about', label: 'Record debug log', sub: 'Record console messages and network requests to a file you can send us' },
-  { tab: 'about', label: 'Open debug log', sub: 'View a saved debug log file - requests, errors and console messages' },
-  { tab: 'about', label: 'About', sub: 'Version, GitHub, Discord, API links' },
-  { tab: 'about', label: 'API Docs' },
-  { tab: 'about', label: 'Thank You', sub: 'Donors and contributors' },
-  { tab: 'about', label: 'Service status', sub: 'Is juicewrldapi.com up? Uptime and incidents' },
-  { tab: 'about', label: 'GitHub' },
-  { tab: 'about', label: 'Discord' },
-  { tab: 'about', label: 'Terms of Service' },
-  { tab: 'about', label: 'Privacy Policy' },
-  { tab: 'about', label: 'Suggest an edit', sub: 'Anyone signed in can propose changes' },
-  { tab: 'about', label: 'Want to approve edits?', sub: 'Become trusted through the Discord server' },
-  { tab: 'about', label: 'FAQ', sub: 'What is this? Who are you? Why did you build this? Technical stuff?' },
-]
 
 // One line of the "Lyric colors" setting: presets + a custom picker, with
 // "Auto" (value === null) meaning "leave it to the surface's own colors" —
@@ -352,7 +236,7 @@ function RouteRulesEditor(): JSX.Element {
             <button
               onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}
               title="Remove rule"
-              className="p-1.5 rounded-lg text-text-muted hover:text-red-500 hover:bg-[var(--surface-overlay)] transition-colors shrink-0"
+              className="p-1.5 rounded-lg text-text-muted hover:text-red-400 hover:bg-[var(--surface-overlay)] transition-colors shrink-0"
             >
               <X size={14} />
             </button>
@@ -499,7 +383,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     coversFromAllComps, setCoversFromAllComps,
     mediaOverlayEnabled, setMediaOverlayEnabled,
     lyricsOffset, setLyricsOffset,
-    sleepTimerEnd, setSleepTimer,
+    sleepTimerEnd, setSleepTimer, sleepAfterSong, setSleepAfterSong,
     hotkeyBindings, setHotkeyBinding, resetHotkeyBindings, hotkeySeekSeconds, setHotkeySeekSeconds,
     developerMode, setDeveloperMode,
     lastfmUser, setLastfmUser, lastfmEnabled, setLastfmEnabled,
@@ -518,11 +402,11 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
     reduceEffects, setReduceEffects,
     wrldThemeBackground, setWrldThemeBackground,
     playlistHeroEnabledDark, playlistHeroEnabledLight, setPlaylistHeroEnabled,
-    refreshPlaylists, fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings, ratePrompts, setRatePrompts,
+    refreshPlaylists, fullEraNames, setFullEraNames, showRowRatings, setShowRowRatings, ratePrompts, setRatePrompts, autoplaySimilar, setAutoplaySimilar,
     autoReportErrors, setAutoReportErrors,
     embedSongInfoOnDownload, setEmbedSongInfoOnDownload,
     uploads,
-  } = useStorePick('navStyle', 'setNavStyle', 'setShowSettings', 'setActiveView', 'account', 'logoutAccount', 'setShowUserAuth', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'flatNav', 'setFlatNav', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'resetSideNav', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'reduceEffects', 'setReduceEffects', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload', 'uploads')
+  } = useStorePick('autoplaySimilar', 'setAutoplaySimilar', 'setSleepAfterSong', 'sleepAfterSong', 'navStyle', 'setNavStyle', 'setShowSettings', 'setActiveView', 'account', 'logoutAccount', 'setShowUserAuth', 'theme', 'setTheme', 'customSkins', 'saveCustomSkin', 'deleteCustomSkin', 'accentColor', 'setAccentColor', 'settingsTab', 'setSettingsTab', 'sidebarPosition', 'setSidebarPosition', 'autoHideNav', 'setAutoHideNav', 'autoHideNavZone', 'setAutoHideNavZone', 'flatNav', 'setFlatNav', 'navOrder', 'setNavOrder', 'navVisibility', 'setNavItemVisible', 'sideNavHidden', 'setSideNavHidden', 'resetSideNav', 'navControlOrder', 'setNavControlOrder', 'navControlVisibility', 'setNavControlVisible', 'homeSectionVisibility', 'setHomeSectionVisible', 'audioOutput', 'setAudioOutput', 'crossfadeEnabled', 'crossfadeDuration', 'setCrossfade', 'pauseFadeEnabled', 'setPauseFade', 'connectDevices', 'setConnectDevices', 'waveformSeek', 'setWaveformSeek', 'seekBarComments', 'setSeekBarComments', 'commentPopups', 'setCommentPopups', 'rememberQueue', 'setRememberQueue', 'preferOgVersion', 'setPreferOgVersion', 'rotateSuggestedCovers', 'setRotateSuggestedCovers', 'coversFromAllComps', 'setCoversFromAllComps', 'mediaOverlayEnabled', 'setMediaOverlayEnabled', 'lyricsOffset', 'setLyricsOffset', 'sleepTimerEnd', 'setSleepTimer', 'hotkeyBindings', 'setHotkeyBinding', 'resetHotkeyBindings', 'hotkeySeekSeconds', 'setHotkeySeekSeconds', 'developerMode', 'setDeveloperMode', 'lastfmUser', 'setLastfmUser', 'lastfmEnabled', 'setLastfmEnabled', 'appTextScale', 'setAppTextScale', 'lyricsScale', 'setLyricsScale', 'lyricsAlign', 'setLyricsAlign', 'lyricsBlur', 'setLyricsBlur', 'lyricsBlurAmount', 'setLyricsBlurAmount', 'lyricsColorActive', 'setLyricsColorActive', 'lyricsColorInactive', 'setLyricsColorInactive', 'appFont', 'setAppFont', 'lyricsFont', 'setLyricsFont', 'gradientsEnabled', 'setGradientsEnabled', 'surfaceGradientsEnabled', 'setSurfaceGradientsEnabled', 'glassRefraction', 'setGlassRefraction', 'reduceEffects', 'setReduceEffects', 'wrldThemeBackground', 'setWrldThemeBackground', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight', 'setPlaylistHeroEnabled', 'refreshPlaylists', 'fullEraNames', 'setFullEraNames', 'showRowRatings', 'setShowRowRatings', 'ratePrompts', 'setRatePrompts', 'autoReportErrors', 'setAutoReportErrors', 'embedSongInfoOnDownload', 'setEmbedSongInfoOnDownload', 'uploads')
   const wrldWidgets = useVizStore(s => s.wrldWidgets)
   const setWrldWidgets = useVizStore(s => s.setWrldWidgets)
   const wrldFm = useVizStore(s => s.wrldFm)
@@ -534,7 +418,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   const wrldComments = useVizStore(s => s.wrldComments)
   const setWrldComments = useVizStore(s => s.setWrldComments)
 
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  const audioOutputs = useStore((s) => s.audioOutputs)
   const [customAccent, setCustomAccent] = useState(accentColor)
   const [sleepMinutes, setSleepMinutes] = useState(30)
   const [updateState, setUpdateState] = useState<UpdateState>('idle')
@@ -793,7 +677,8 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   }, [settingsTab, setSettingsTab])
 
   const toggleSleepTimer = (): void => {
-    if (sleepTimerEnd) setSleepTimer(null)
+    if (sleepTimerEnd || sleepAfterSong) setSleepTimer(null)
+    else if (sleepMinutes === 0) setSleepAfterSong(true)
     else setSleepTimer(Date.now() + sleepMinutes * 60 * 1000)
   }
 
@@ -875,7 +760,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
         {/* Body - sidebar category list + flat content pane, mirroring
             macOS System Settings / Apple Music's own preferences window. */}
         <div className="flex flex-1 min-h-0">
-          <div ref={categoryRef} className="relative isolate w-[230px] shrink-0 border-r border-[var(--border)] py-4 px-3 overflow-y-auto hidden sm:block">
+          <div ref={categoryRef} className="relative isolate w-[230px] shrink-0 border-r border-[var(--border)] py-4 px-3 overflow-y-auto no-scrollbar edge-fade-y hidden sm:block">
             {tabs.map((t, i) => (
               <button
                 key={t.id}
@@ -911,7 +796,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                   {searchResults.map((r, i) => (
                     <button
                       key={`${r.tab}-${r.label}-${i}`}
-                      onClick={() => jumpToResult(r.tab, r.page)}
+                      onClick={() => jumpToResult(tabFromLink(r.tab), r.page)}
                       className="flex items-center justify-between gap-3 py-3 border-b border-[var(--border)] last:border-b-0 text-left hover:bg-[var(--surface-overlay)] -mx-2 px-2 rounded-lg transition-colors"
                     >
                       <div className="min-w-0">
@@ -942,7 +827,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     iconColor="#0891b2"
                     label="Full era names"
                     sub='Show eras spelled out ("WRLD On Drugs") instead of abbreviated ("WOD")'
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={fullEraNames} onClick={() => setFullEraNames(!fullEraNames)} /></div>}
+                    labelExtra={<Toggle on={fullEraNames} onClick={() => setFullEraNames(!fullEraNames)} />}
                   />
                   <Row
                     icon={Star}
@@ -1031,7 +916,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0 flex-1">
                         <span className="text-text-primary text-sm">Skin</span>
-                        <p className="text-text-muted text-[11px]">Skins with a signature color also set the accent — or build your own below</p>
+                        <p className="text-text-muted text-[11px]">Skins with a signature color also set the accent. Or build your own below</p>
                       </div>
                       <button
                         onClick={() => skinImportRef.current?.click()}
@@ -1250,7 +1135,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0">
                         <span className="text-text-primary text-sm">App font</span>
-                        <p className="text-text-muted text-[11px]">Typeface for the whole app — each option previews in its own font</p>
+                        <p className="text-text-muted text-[11px]">Typeface for the whole app. Each option previews in its own font</p>
                       </div>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pl-[34px]">
@@ -1319,7 +1204,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0 flex-1">
                         <span className="text-text-primary text-sm">Custom fonts</span>
-                        <p className="text-text-muted text-[11px]">Import a font file, or use one already installed on this computer — they show up in the app and lyrics font lists</p>
+                        <p className="text-text-muted text-[11px]">Import a font file, or use one already installed on this computer. They show up in the app and lyrics font lists</p>
                       </div>
                       <button
                         onClick={() => fontImportRef.current?.click()}
@@ -1401,7 +1286,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0">
                         <span className="text-text-primary text-sm">Navigation position</span>
-                        <p className="text-text-muted text-[11px]">Where the nav menu sits on desktop — phones keep the bottom tabs</p>
+                        <p className="text-text-muted text-[11px]">Where the nav menu sits on desktop. Phones keep the bottom tabs</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap pl-[34px]">
@@ -1474,11 +1359,12 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       sub="How close to the edge the pointer needs to get to bring the menu back"
                     >
                       <div className="flex items-center gap-2">
-                        <input
-                          type="range" min={4} max={120} step={4}
+                        <Slider
+                          min={4} max={120} step={4}
+                          aria-label="Reveal area" aria-valuetext={`${autoHideNavZone} pixels`}
                           value={autoHideNavZone}
                           onChange={(e) => setAutoHideNavZone(parseInt(e.target.value))}
-                          className="w-28 accent-[var(--accent)]"
+                          className="w-28"
                         />
                         <span className="text-text-muted text-xs tabular-nums w-10 text-right">{autoHideNavZone}px</span>
                       </div>
@@ -1595,7 +1481,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                         </div>
                         <div className="min-w-0 flex-1">
                           <span className="text-text-primary text-sm">Menu controls</span>
-                          <p className="text-text-muted text-[11px]">The buttons at the foot of the menu — reorder or hide them</p>
+                          <p className="text-text-muted text-[11px]">The buttons at the foot of the menu: reorder or hide them</p>
                         </div>
                         {!ctrlIsDefault && (
                           <button
@@ -1742,15 +1628,12 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                   >
                     <Toggle on={rememberQueue} onClick={() => setRememberQueue(!rememberQueue)} />
                   </Row>
-                  {devices.length > 0 && (
+                  {audioOutputs.length > 0 && (
                     <Row icon={Volume2} iconColor="#2563eb" label="Audio output">
                       <ThemedSelect
-                        value={audioOutput}
+                        value={outputInUse(audioOutput)}
                         onChange={setAudioOutput}
-                        options={[
-                          { value: '', label: 'Default' },
-                          ...devices.map((d) => ({ value: d.deviceId, label: d.label || `Device ${d.deviceId.slice(0, 6)}` })),
-                        ]}
+                        options={outputChoices(audioOutputs, audioOutput)}
                         className="bg-[var(--fill)] text-text-primary text-xs rounded-full px-3 py-1.5 border border-transparent min-w-0 max-w-[180px]"
                       />
                     </Row>
@@ -1759,15 +1642,16 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     icon={Zap}
                     iconColor="#7c3aed"
                     label="Crossfade"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={crossfadeEnabled} onClick={() => setCrossfade(!crossfadeEnabled, crossfadeDuration)} /></div>}
+                    labelExtra={<Toggle on={crossfadeEnabled} onClick={() => setCrossfade(!crossfadeEnabled, crossfadeDuration)} />}
                   >
                     {crossfadeEnabled && (
                       <div className="flex items-center gap-2">
-                        <input
-                          type="range" min={1} max={12} step={1}
+                        <Slider
+                          min={1} max={12} step={1}
+                          aria-label="Crossfade length" aria-valuetext={`${crossfadeDuration} seconds`}
                           value={crossfadeDuration}
                           onChange={(e) => setCrossfade(true, parseInt(e.target.value))}
-                          className="w-20 accent-[var(--accent)]"
+                          className="w-20"
                         />
                         <span className="text-text-muted text-xs tabular-nums w-10 text-right">{crossfadeDuration}s</span>
                       </div>
@@ -1779,7 +1663,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       icon={Waves}
                       iconColor="#0ea5e9"
                       label="Smooth fade when pausing"
-                      labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={pauseFadeEnabled} onClick={() => setPauseFade(!pauseFadeEnabled)} /></div>}
+                      labelExtra={<Toggle on={pauseFadeEnabled} onClick={() => setPauseFade(!pauseFadeEnabled)} />}
                     />
                   )}
                 </SettingsGroup>
@@ -1789,7 +1673,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     iconColor="#16a34a"
                     label="Connect your devices"
                     sub="See and control what your other devices play, and let them control this one"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={connectDevices} onClick={() => setConnectDevices(!connectDevices)} /></div>}
+                    labelExtra={<Toggle on={connectDevices} onClick={() => setConnectDevices(!connectDevices)} />}
                   />
                 </SettingsGroup>
                 <SettingsGroup title="Seek bar">
@@ -1798,7 +1682,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     iconColor="#8b5cf6"
                     label="Waveform seek bar"
                     sub="Show the song as a waveform in the player bar"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={waveformSeek} onClick={() => setWaveformSeek(!waveformSeek)} /></div>}
+                    labelExtra={<Toggle on={waveformSeek} onClick={() => setWaveformSeek(!waveformSeek)} />}
                   />
                   {waveformSeek && (
                     <>
@@ -1807,24 +1691,31 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                         iconColor="#f59e0b"
                         label="Comments on the seek bar"
                         sub="Timed comments as avatars above the waveform"
-                        labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={seekBarComments} onClick={() => setSeekBarComments(!seekBarComments)} /></div>}
+                        labelExtra={<Toggle on={seekBarComments} onClick={() => setSeekBarComments(!seekBarComments)} />}
                       />
                       <Row
                         icon={MessageSquareQuote}
                         iconColor="#ec4899"
                         label="Comment pop-ups"
                         sub="Show a timed comment as the song reaches it"
-                        labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={commentPopups} onClick={() => setCommentPopups(!commentPopups)} /></div>}
+                        labelExtra={<Toggle on={commentPopups} onClick={() => setCommentPopups(!commentPopups)} />}
                       />
                     </>
                   )}
                 </SettingsGroup>
                 <SettingsGroup title="Songs">
                   <Row
+                    icon={Blend}
+                    iconColor="#14b8a6"
+                    label="Autoplay similar songs"
+                    sub="Once the queue runs out, songs like the last ones keep it going"
+                    labelExtra={<Toggle on={autoplaySimilar} onClick={() => setAutoplaySimilar(!autoplaySimilar)} />}
+                  />
+                  <Row
                     icon={FileText}
                     iconColor="#059669"
                     label="Prefer OG version"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={preferOgVersion} onClick={() => setPreferOgVersion(!preferOgVersion)} /></div>}
+                    labelExtra={<Toggle on={preferOgVersion} onClick={() => setPreferOgVersion(!preferOgVersion)} />}
                   />
                   <Row
                     icon={Star}
@@ -1839,14 +1730,14 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     iconColor="#d946ef"
                     label="Rotate suggested covers"
                     sub="Songs without a custom cover show a different cover from the API files each play"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={rotateSuggestedCovers} onClick={() => setRotateSuggestedCovers(!rotateSuggestedCovers)} /></div>}
+                    labelExtra={<Toggle on={rotateSuggestedCovers} onClick={() => setRotateSuggestedCovers(!rotateSuggestedCovers)} />}
                   />
                   <Row
                     icon={Images}
                     iconColor="#0ea5e9"
                     label="Covers from every comp"
                     sub="Suggest and pick covers from every comp in Files, not just the main one"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={coversFromAllComps} onClick={() => setCoversFromAllComps(!coversFromAllComps)} /></div>}
+                    labelExtra={<Toggle on={coversFromAllComps} onClick={() => setCoversFromAllComps(!coversFromAllComps)} />}
                   />
                   <div className="py-2">
                     <EraCoversSection />
@@ -1855,25 +1746,25 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                 <SettingsGroup title="Sleep timer">
                   <Row icon={Clock} iconColor="#4f46e5" label="Sleep timer">
                     <div className="flex items-center gap-2">
-                      {sleepTimerEnd ? (
+                      {sleepTimerEnd || sleepAfterSong ? (
                         <span className="text-accent text-xs font-medium">
-                          {Math.max(0, Math.ceil((sleepTimerEnd - Date.now()) / 60000))} min left
+                          {sleepTimerEnd ? `${Math.max(0, Math.ceil((sleepTimerEnd - Date.now()) / 60000))} min left` : 'Stops after this song'}
                         </span>
                       ) : (
                         <ThemedSelect
                           value={String(sleepMinutes)}
                           onChange={(v) => setSleepMinutes(parseInt(v))}
-                          options={[15, 30, 45, 60, 90].map((m) => ({ value: String(m), label: `${m} min` }))}
+                          options={[0, 15, 30, 45, 60, 90].map((m) => ({ value: String(m), label: m ? `${m} min` : 'After this song' }))}
                           className="bg-[var(--fill)] text-text-primary text-xs rounded-full px-3 py-1.5 border border-transparent"
                         />
                       )}
                       <button
                         onClick={toggleSleepTimer}
                         className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                          sleepTimerEnd ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'bg-accent/15 text-accent hover:bg-accent/25'
+                          sleepTimerEnd || sleepAfterSong ? 'bg-red-500/15 text-red-400 hover:bg-red-500/25' : 'bg-accent/15 text-accent hover:bg-accent/25'
                         }`}
                       >
-                        {sleepTimerEnd ? 'Cancel' : 'Start'}
+                        {sleepTimerEnd || sleepAfterSong ? 'Cancel' : 'Start'}
                       </button>
                     </div>
                   </Row>
@@ -1961,7 +1852,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0">
                         <span className="text-text-primary text-sm">Lyrics text size</span>
-                        <p className="text-text-muted text-[11px]">Synced and plain lyrics everywhere — WRLD tab, now playing, mini player</p>
+                        <p className="text-text-muted text-[11px]">Synced and plain lyrics everywhere: WRLD tab, now playing, mini player</p>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap pl-[34px]">
@@ -2021,15 +1912,16 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     iconColor="#64748b"
                     label="Blur inactive lyrics"
                     sub="Soften every synced line except the one playing"
-                    labelExtra={<div className="ml-2 translate-y-[3px]"><Toggle on={lyricsBlur} onClick={() => setLyricsBlur(!lyricsBlur)} /></div>}
+                    labelExtra={<Toggle on={lyricsBlur} onClick={() => setLyricsBlur(!lyricsBlur)} />}
                   >
                     {lyricsBlur && (
                       <div className="flex items-center gap-2">
-                        <input
-                          type="range" min={0.25} max={4} step={0.25}
+                        <Slider
+                          min={0.25} max={4} step={0.25}
+                          aria-label="How much to blur"
                           value={lyricsBlurAmount}
                           onChange={(e) => setLyricsBlurAmount(parseFloat(e.target.value))}
-                          className="w-20 accent-[var(--accent)]"
+                          className="w-20"
                         />
                         <span className="text-text-muted text-xs tabular-nums w-10 text-right">{lyricsBlurAmount}×</span>
                       </div>
@@ -2042,7 +1934,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                       </div>
                       <div className="min-w-0">
                         <span className="text-text-primary text-sm">Lyric colors</span>
-                        <p className="text-text-muted text-[11px]">Color the line being sung and the ones that aren't — WRLD tab, now playing, mini player</p>
+                        <p className="text-text-muted text-[11px]">Color the line being sung and the ones that aren't, in the WRLD tab, now playing and the mini player</p>
                       </div>
                     </div>
                     <div className="flex flex-col gap-2.5 pl-[34px]">
@@ -2131,14 +2023,14 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     iconColor="#d51007"
                     label="Last.fm scrobbling"
                     sub={
-                      !lastfmConfigured() ? 'Unavailable — this build has no Last.fm API key'
+                      !lastfmConfigured() ? 'Unavailable: this build has no Last.fm API key'
                       : lastfmError ? lastfmError
                       : lastfmUser ? `Connected as ${lastfmUser}`
                       : lastfmWaiting ? 'Approve access on last.fm, then come back here'
                       : 'Send what you listen to, to your Last.fm profile'
                     }
                     labelExtra={lastfmUser
-                      ? <div className="ml-2 translate-y-[3px]"><Toggle on={lastfmEnabled} onClick={() => setLastfmEnabled(!lastfmEnabled)} /></div>
+                      ? <Toggle on={lastfmEnabled} onClick={() => setLastfmEnabled(!lastfmEnabled)} />
                       : undefined}
                   >
                     {lastfmConfigured() && (

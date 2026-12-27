@@ -198,7 +198,7 @@ export default function ContributorProfileView(): JSX.Element {
           </Tile>
 
           {/* Comp Files - large */}
-          <Tile title="Comp Files" icon={<FolderOpen size={13} />} span="col-span-2 sm:col-span-4">
+          <Tile title="Comp files" icon={<FolderOpen size={13} />} span="col-span-2 sm:col-span-4">
             <div className="flex items-center gap-2 mb-2 shrink-0">
               <CompFilterBar filter={filter} setFilter={setFilter} />
             </div>

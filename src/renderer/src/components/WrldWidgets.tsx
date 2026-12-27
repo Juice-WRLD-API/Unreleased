@@ -274,6 +274,24 @@ export default function WrldWidgets(): JSX.Element {
     }
     const stopPointer = onHoverMove(window, onPointer, { passive: true })
 
+    // ---- the player's search ----
+    // The search hotkey (Ctrl+F) opens it, and a press anywhere outside it closes it: here, or in another widget's
+    // frame ('press' below). The player's page looks after presses of its own.
+    const onSearchKey = (event: Event): void => {
+      const frame = kept.player
+      if (!frame || useStore.getState().activeView !== 'wrld') return
+      event.preventDefault()
+      // The keys go to the frame, or its field couldn't be typed in.
+      frame.focus()
+      tell('desktop:open-search', null, 'player')
+    }
+    const onPress = (event: PointerEvent): void => {
+      const r = kept.player?.getBoundingClientRect()
+      if (r) tell('desktop:press-outside', { x: event.clientX - r.left, y: event.clientY - r.top }, 'player')
+    }
+    window.addEventListener('app:focus-search', onSearchKey)
+    window.addEventListener('pointerdown', onPress, true)
+
     // ---- dragged ----
     let drag: { which: Which; base: { x: number; y: number }; from: { x: number; y: number } | null; at: { x: number; y: number } } | null = null
     const dropped = (): void => {
@@ -364,6 +382,9 @@ export default function WrldWidgets(): JSX.Element {
           setSongMenu(song)
           break
         }
+        case 'press':
+          if (which !== 'player') tell('desktop:press-outside', null, 'player')
+          break
         case 'key': {
           // As if pressed in the app: its hotkeys (and WRLD's own keys) hear it.
           const { key, code, ctrlKey, shiftKey, altKey, metaKey } = message
@@ -379,6 +400,8 @@ export default function WrldWidgets(): JSX.Element {
       stopGlow()
       stopMeter()
       stopPointer()
+      window.removeEventListener('app:focus-search', onSearchKey)
+      window.removeEventListener('pointerdown', onPress, true)
       window.removeEventListener('message', onMessage)
     }
   }, [])

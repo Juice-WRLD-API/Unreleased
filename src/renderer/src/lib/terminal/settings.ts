@@ -26,6 +26,7 @@ import type { AudioFx } from '../audioEffects'
 import { IS_IOS } from '../platform'
 import { debugRecordingCount, debugRecordingStartedAt, discardDebugRecording, getDebugAnonymousPref, isDebugRecording, isDebugRecordingAnonymous, setDebugAnonymousPref, startDebugRecording, stopAndDownloadDebugRecording } from '../debugRecorder'
 import { describeEntry, describeLog, formatOffset, isProblem, openDebugLogBlob, openDebugLogFile, type DebugLog } from '../debugLog'
+import { outputChoices } from '../audioOutputs'
 import { asJson, fail, oneLine, parseArgs, parseBool, pickByName, type TermCommand, type TermCtx } from './types'
 
 const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
@@ -62,11 +63,6 @@ const vz = (): ReturnType<typeof useVizStore.getState> => useVizStore.getState()
 const fx = (): AudioFx => st().audioFx
 const setFx = (patch: Partial<AudioFx>): void => st().setAudioFx(patch)
 const pills = (...values: string[]): Setting['options'] => () => values.map((v) => ({ value: v, label: v }))
-
-// The Settings screen lists output devices from enumerateDevices(), which is
-// async; keep the last answer here so the (sync) option list has something.
-let audioDevices: MediaDeviceInfo[] = []
-navigator.mediaDevices?.enumerateDevices().then((d) => { audioDevices = d.filter((x) => x.kind === 'audiooutput') }).catch(() => {})
 
 type PrivacyField = 'public_play_history' | 'public_playlists' | 'public_now_playing' | 'hidden_from_community'
 // Optimistic like the Settings toggles; a failed save puts the old value back.
@@ -110,6 +106,7 @@ const SETTINGS: Setting[] = [
   bool('full-era-names', 'Show full era names', () => st().fullEraNames, (v) => st().setFullEraNames(v)),
   bool('row-ratings', 'Show star ratings on Discography rows and song cards', () => st().showRowRatings, (v) => st().setShowRowRatings(v)),
   bool('rate-prompts', 'Ask to rate a song after hearing most of it', () => st().ratePrompts, (v) => st().setRatePrompts(v)),
+  bool('autoplay', 'Go on with similar songs once the queue runs out', () => st().autoplaySimilar, (v) => st().setAutoplaySimilar(v)),
   bool('prefer-og', 'Play the OG version when one is linked', () => st().preferOgVersion, (v) => st().setPreferOgVersion(v)),
   bool('rotate-covers', 'Rotate suggested covers on each play', () => st().rotateSuggestedCovers, (v) => st().setRotateSuggestedCovers(v)),
   bool('all-comp-covers', 'Suggest and pick covers from every comp, not just the main one', () => st().coversFromAllComps, (v) => st().setCoversFromAllComps(v)),
@@ -175,7 +172,7 @@ const SETTINGS: Setting[] = [
   bool('wrld-comments', 'The comments card in WRLD (the playing song’s comments), opened from WRLD’s toolbar', () => vz().wrldComments, (v) => vz().setWrldComments(v)),
   bool('wrld-comments-open', 'Show the comments card in WRLD', () => vz().wrldCommentsOpen, (v) => vz().setWrldCommentsOpen(v)),
   bool('viz-artwork', 'WRLD background and visualizer use colours from the artwork', () => vz().vizUseArtwork, (v) => vz().setVizUseArtwork(v)),
-  choice('audio-output', 'Audio output device (default = system)', () => [{ value: 'default', label: 'system default' }, ...audioDevices.map((d) => ({ value: d.deviceId, label: d.label || `Device ${d.deviceId.slice(0, 6)}` }))], () => st().audioOutput || 'default', (v) => st().setAudioOutput(v === 'default' ? '' : v)),
+  choice('audio-output', 'Audio output device (default = system)', () => outputChoices(st().audioOutputs, st().audioOutput).map((o) => ({ ...o, value: o.value || 'default' })), () => st().audioOutput || 'default', (v) => st().setAudioOutput(v === 'default' ? '' : v)),
   choice('notification-sound', 'Sound for chat and news notifications', () => NOTIFICATION_SOUNDS.map((x) => ({ value: x.id, label: x.label })), () => getNotificationSoundId(), (v) => { setNotificationSoundId(v); playNotificationSound(v) }),
   bool('lastfm', 'Last.fm scrobbling (connect it in Settings first)', () => st().lastfmEnabled, (v) => { if (!st().lastfmUser) fail('connect Last.fm in Settings > Playback first'); st().setLastfmEnabled(v) }),
   privacy('public-history', 'Show your listening history on your profile', 'public_play_history'),

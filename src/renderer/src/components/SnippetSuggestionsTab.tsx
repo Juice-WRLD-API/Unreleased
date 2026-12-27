@@ -11,7 +11,7 @@ import { relativeTime } from './adminShared'
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
-import { FallbackImg } from './ProgressiveCover'
+import VideoPoster from './VideoPoster'
 import {
   CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage, RefreshButton,
   ReviewBar, ReviewedLine, useQueueOpen,
@@ -114,7 +114,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
     >
       {error && <QueueError message={error} />}
       {items.length === 0 ? (
-        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested snippet fixes show up here.' : undefined} />
+        <QueueEmpty loading={loading} failed={!!error} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested snippet fixes show up here.' : undefined} />
       ) : (
         <QueueList loading={loading}>
           {items.map((p) => (
@@ -131,7 +131,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
                 <CardThumb>
                   <span className="relative w-full h-full flex items-center justify-center">
                     <Clapperboard size={18} />
-                    <FallbackImg sources={[snippetPosterUrl(p.snippet)]} lazy className="absolute inset-0 w-full h-full object-cover" />
+                    <VideoPoster src={snippetPosterUrl(p.snippet)} className="absolute inset-0 w-full h-full" />
                   </span>
                 </CardThumb>
               )}

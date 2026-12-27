@@ -89,7 +89,7 @@ test('a refused handoff loads the song into the slot that just finished', () => 
 
 test('native loop detection advances once per wrap, ignores source changes and explicit seeks', () => {
   const env = { loopPositions: new WeakMap() }
-  const code = block('  const observeNativeLoop =', '  const [prevMute,')
+  const code = block('  const observeNativeLoop =', '  // Seek drag buffering')
   const { observe, seek } = run(code, '({ observe: observeNativeLoop, seek: seekSlot })', env)
   const audio = { src: 'a', currentTime: 179, loop: true }
   assert.equal(observe(audio), false)

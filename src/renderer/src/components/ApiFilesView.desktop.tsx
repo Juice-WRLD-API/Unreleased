@@ -29,6 +29,8 @@ import {
 import { startCdnFileDownload } from '../hooks/useCdnFileDownload'
 import { CdnDownloadToast } from './CdnDownloadToast'
 import { useApiFilesBrowse } from '../hooks/useApiFilesBrowse'
+import { usePageBack } from '../hooks/usePageBack'
+import SelectionBar, { SELECT_BTN, SELECT_BTN_MAIN, SELECT_LINK, SelectionBarRoom } from './SelectionBar'
 import { FolderJumpBox } from './FolderJumpBox'
 import { useApiFilesZip } from '../hooks/useApiFilesZip'
 import { useTrackerMatches } from '../hooks/useTrackerMatches'
@@ -218,6 +220,13 @@ export default function ApiFilesView({ embedded = false, onMine }: {
   }, [setSearch, setDebouncedSearch])
   useEffect(() => { if (isSearching) setJumpOpen(false) }, [isSearching])
 
+  // The page's own address keeps the folders for the browser's Back; inside
+  // the Tracker, and for a search, there is nothing in the history to go back to.
+  usePageBack(embedded ? 'api-tracker' : 'api-files', () => {
+    if (isSearching) { setSearch(''); setDebouncedSearch('') }
+    else goBack()
+  }, isSearching || (embedded && history.length > 0))
+
   // Whether a right-clicked audio file actually has a matching song in the
   // Tracker - resolved lazily per path on menu-open (not for every row up
   // front) so "Find in Tracker" can be hidden for files with no match instead
@@ -236,7 +245,6 @@ export default function ApiFilesView({ embedded = false, onMine }: {
   // Multi-select state - see the useMultiSelect() call further down (needs
   // filteredEntries, which isn't defined yet here) for
   // selectMode/selectedPaths/enterSelectMode/toggleSelect/exitSelectMode.
-  const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   // Persisted view settings
   const [viewMode, setViewModeState] = useState<ViewMode>(
@@ -323,20 +331,6 @@ export default function ApiFilesView({ embedded = false, onMine }: {
         return { text: file.text, truncated: file.truncated }
       },
     })
-  }
-
-  // ── Selection helpers ──────────────────────────────────────────────────────
-  // enterSelectMode/toggleSelect/exitSelectMode are defined further down,
-  // right after the useMultiSelect() call (needs filteredEntries) - this
-  // closure only runs later, on an actual long-press, so referencing them
-  // here before that point is fine.
-
-  const handleLongPressStart = (entry: JWApiFileEntry): void => {
-    longPressTimer.current = setTimeout(() => enterSelectMode(entry), 500)
-  }
-
-  const handleLongPressEnd = (): void => {
-    if (longPressTimer.current) { clearTimeout(longPressTimer.current); longPressTimer.current = null }
   }
 
   // ── Sorted entries ─────────────────────────────────────────────────────────
@@ -620,14 +614,14 @@ export default function ApiFilesView({ embedded = false, onMine }: {
 
   return (
     <>
-      <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+      <div className="relative flex-1 flex flex-col min-h-0 overflow-hidden">
         {/* Header */}
         <div className={`px-5 pb-3 shrink-0 ${embedded ? 'pt-0' : 'pt-5'}`}>
           <div className="flex items-center flex-wrap gap-x-4 gap-y-2 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">
               {!embedded && <>
                 <HardDrive size={18} className="text-text-muted shrink-0" />
-                <h1 className="text-text-primary text-xl font-bold shrink-0">API Files</h1>
+                <h1 className="text-text-primary text-xl font-bold shrink-0">Files</h1>
               </>}
               {channelDescription && (
                 <p className="text-text-muted text-sm truncate max-w-xl">{channelDescription}</p>
@@ -653,49 +647,14 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                   options={channels.map(ch => ({ value: ch.slug, label: ch.name, title: ch.description || ch.name }))}
                 />
               )}
-              {/* Sort controls */}
-              <div className="flex items-center gap-1 text-text-muted">
-                {(['name', 'type', 'size'] as SortBy[]).map((by) => (
-                  <button
-                    key={by}
-                    onClick={() => toggleSort(by)}
-                    className={`flex items-center gap-0.5 text-xs px-2 py-1 rounded-md transition-colors capitalize ${
-                      sortBy === by
-                        ? 'bg-surface-raised text-text-primary'
-                        : 'hover:text-text-secondary hover:bg-surface-overlay'
-                    }`}
-                    title={`Sort by ${by}`}
-                  >
-                    {by}
-                    <SortIcon by={by} />
-                  </button>
-                ))}
-              </div>
-              <GlassSegmented
-                ariaLabel="File type"
-                value={typeFilter}
-                onChange={setTypeFilter}
-                options={MEDIA_FILTERS.map(({ key, label, icon: Icon }) => ({
-                  value: key, icon: <Icon size={14} />, title: 'Show ' + label.toLowerCase(),
-                }))}
-              />
-              <GlassSegmented
-                ariaLabel="File layout"
-                value={viewMode}
-                onChange={setViewMode}
-                options={[
-                  { value: 'list', icon: <LayoutList size={15} />, title: 'List view' },
-                  { value: 'grid', icon: <LayoutGrid size={15} />, title: 'Grid view' },
-                ]}
-              />
             </div>
           </div>
 
           {/* Search - recursive across the whole file tree (same /files/browse/
               `search` param the session-ZIP lookup uses), or with the folder
               toggle on, just the current folder and its subfolders. */}
-          {(
-            <div className="relative mb-2">
+          <div className="flex flex-wrap items-center gap-2 mb-2">
+            <div className="relative flex-1 min-w-[12rem]">
               <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" />
               <input
                 type="text"
@@ -731,7 +690,37 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                 />
               </div>
             </div>
-          )}
+            {/* Sort - clicking the chosen field again flips the direction. */}
+            <GlassSegmented
+              ariaLabel="Sort by"
+              value={sortBy}
+              onChange={toggleSort}
+              options={(['name', 'type', 'size'] as SortBy[]).map((by) => ({
+                value: by,
+                title: `Sort by ${by}`,
+                label: <><span className="capitalize">{by}</span><SortIcon by={by} /></>,
+              }))}
+            />
+            {/* Type filter */}
+            <GlassSegmented
+              ariaLabel="File type"
+              value={typeFilter}
+              onChange={setTypeFilter}
+              options={MEDIA_FILTERS.map(({ key, label, icon: Icon }) => ({
+                value: key, icon: <Icon size={14} />, title: 'Show ' + label.toLowerCase(),
+              }))}
+            />
+            {/* View toggle */}
+            <GlassSegmented
+              ariaLabel="File layout"
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { value: 'list', icon: <LayoutList size={15} />, title: 'List view' },
+                { value: 'grid', icon: <LayoutGrid size={15} />, title: 'Grid view' },
+              ]}
+            />
+          </div>
 
           {/* Nav bar */}
           {(
@@ -895,8 +884,6 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                     onDoubleClick={() => { if (!selectMode && mt === 'audio') handlePlay(entry) }}
                     onContextMenu={e => { e.preventDefault(); e.stopPropagation(); openContextMenu(entry, e.clientX, e.clientY) }}
                     {...mouseLongPress.bind(() => enterSelectMode(entry))}
-                    onTouchStart={() => handleLongPressStart(entry)}
-                    onTouchEnd={handleLongPressEnd}
                   >
                     {/* Checkbox (select mode) */}
                     {selectMode && (
@@ -1032,8 +1019,6 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                     }}
                     onContextMenu={e => { e.preventDefault(); e.stopPropagation(); openContextMenu(entry, e.clientX, e.clientY) }}
                     {...mouseLongPress.bind(() => enterSelectMode(entry))}
-                    onTouchStart={() => handleLongPressStart(entry)}
-                    onTouchEnd={handleLongPressEnd}
                   >
                     {/* Thumb */}
                     <div className="relative w-full aspect-square bg-surface-raised flex items-center justify-center overflow-hidden">
@@ -1134,23 +1119,21 @@ export default function ApiFilesView({ embedded = false, onMine }: {
               {visibleGhosts.map((g) => <PendingGhostItem key={`ghost:${g.path}`} ghost={g} variant="tile" />)}
             </div>
           )}
+          {selectMode && <SelectionBarRoom />}
         </div>
 
         {/* Selection action bar */}
         {selectMode && (
-          <div className="shrink-0 files-selection-bar glass-thick glass-specular relative rounded-full mx-4 mb-2 px-4 py-2.5 flex items-center gap-2">
-            <span className="text-sm text-text-primary font-medium flex-1">
-              {selectedPaths.size} {selectedPaths.size === 1 ? 'item' : 'items'} selected
-            </span>
+          <SelectionBar onExit={exitSelectMode} label={<>{selectedPaths.size} {selectedPaths.size === 1 ? 'item' : 'items'} selected</>}>
             <button
               onClick={selectAllEntries}
-              className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors"
+              className={SELECT_LINK}
             >
               Select all
             </button>
             <button
               onClick={clearSelection}
-              className="text-xs text-text-muted hover:text-text-primary px-2 py-1 rounded transition-colors"
+              className={SELECT_LINK}
             >
               Clear
             </button>
@@ -1160,7 +1143,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
               <button
                 onClick={() => openBulkFileEditor(selectedAudioFiles(), activeChannel)}
                 disabled={selectedAudioFiles().length === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-text-secondary hover:text-text-primary hover:border-accent/40 disabled:opacity-50 transition-colors"
+                className={SELECT_BTN}
               >
                 <Tags size={13} /> Edit tags
               </button>
@@ -1180,7 +1163,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                   setActiveView('contributor')
                 }}
                 disabled={selectedPaths.size === 0}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--border)] text-text-secondary hover:text-text-primary hover:border-accent/40 disabled:opacity-50 transition-colors"
+                className={SELECT_BTN}
               >
                 <Trash2 size={13} /> Propose deletion
               </button>
@@ -1188,7 +1171,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
             <button
               onClick={downloadZip}
               disabled={selectedPaths.size === 0 || zipStatus === 'starting' || zipStatus === 'zipping'}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-accent text-white rounded-lg text-xs font-medium disabled:opacity-50 transition-opacity hover:opacity-90"
+              className={SELECT_BTN_MAIN}
             >
               {zipStatus === 'starting' || zipStatus === 'zipping' ? (
                 <><Loader2 size={13} className="animate-spin" /> {zipStatus === 'starting' ? 'Starting…' : zipProgress ? `Zipping ${zipProgress.done}/${zipProgress.total}…` : 'Downloading…'}</>
@@ -1200,25 +1183,18 @@ export default function ApiFilesView({ embedded = false, onMine }: {
                 <><PackageOpen size={13} /> Download</>
               )}
             </button>
-            <button
-              onClick={exitSelectMode}
-              className="p-1.5 rounded-lg hover:bg-surface-overlay transition-colors"
-              title="Exit selection"
-            >
-              <X size={15} className="text-text-muted" />
-            </button>
-          </div>
+          </SelectionBar>
         )}
       </div>
 
       {copiedPath && (
-        <div className="fixed above-player left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary">
+        <div className="fixed above-dock left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop">
           <Check size={13} className="text-accent" /> {copiedKind === 'path' ? 'Path copied' : 'Link copied'}
         </div>
       )}
 
       {boostToast && (
-        <div className="fixed above-player left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary">
+        <div className="fixed above-dock left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop">
           <Heart size={13} className="text-pink-400" fill="currentColor" /> Priority routing active
         </div>
       )}
@@ -1227,7 +1203,7 @@ export default function ApiFilesView({ embedded = false, onMine }: {
           shows download status while selectMode is active, so this only
           covers the single-folder "Download folder" context-menu action. */}
       {!selectMode && zipStatus !== 'idle' && (
-        <div className="fixed above-player right-5 z-50 flex items-center gap-2 bg-surface border border-[var(--border)] rounded-lg shadow-2xl px-3.5 py-2.5 text-xs text-text-primary">
+        <div className="fixed above-player right-5 z-50 flex items-center gap-2 menu-glass !px-3.5 !py-2.5 text-xs text-text-primary animate-menu-pop">
           {zipStatus === 'starting' || zipStatus === 'zipping' ? (
             <><Loader2 size={13} className="animate-spin text-accent" /> {zipStatus === 'starting' ? 'Starting…' : zipProgress ? `Zipping folder ${zipProgress.done}/${zipProgress.total}…` : 'Downloading folder…'}</>
           ) : zipStatus === 'done' ? (

@@ -29,12 +29,15 @@ import { cssColor, matchedSize, measure, metricsOf, rgbOf, type RGB } from './ty
 import { InterludeMark } from './interlude'
 import { listsIn, oversIn, patternsIn } from './lists'
 import { pictureOf } from './noise'
+import { Globe, heightOn, readyEarth } from './globe'
+import { calledThere } from './nations'
 import { Backdrops, DOWN, UP } from './backdrops'
 import { EVEN, VoiceFollower } from './voice'
 import { AHEAD, clockTime, type Backdrop, type LyricRenderer, type StageClock, type StageCue, type StageLook, type StageSong } from './scene'
 import { adlibPieces, type TimedLyrics, type TimedWord } from './timing'
 import { clothOf, SPRINKLES, type Brand } from './brands'
-import { actOf, actsTogether, backdropsIn, brandOf, brandsIn, crackOf, eyesOf, isFizzy, isHisName, isNightmare, isRapid, isRunny, isSleep, liquidColorOf, pillColorOf, quietLines, type Act, type Eyes } from './wordActs'
+import { jeweled, roundOf, SHEETS, stone } from './jewels'
+import { actOf, actsTogether, backdropsIn, bouncersOf, brandOf, brandsIn, crackOf, eyesOf, isFizzy, isHisName, isNightmare, isRapid, isRunny, isSleep, liquidColorOf, pillColorOf, quietLines, type Act, type Eyes } from './wordActs'
 
 const MOST = 4          // rows in one block at most; a longer phrase runs on into another
 const SLACK = 1.5       // a step back this small is the clock being corrected, not a jump
@@ -120,8 +123,13 @@ const BLUSH = 0.35     // how flushed a love that isn't at its fullest is left
 const VOICES = 6       // how many of them whisper round a word
 const AGAIN = 20       // how long, in s, before fire, rain or the sea comes back: a hook that says it ten times would wear it out
 /** How long, in s, before each of these is at its fullest again (Cue.full), if it's only so now and then. */
-const FULL: Partial<Record<Act, number>> = { rock: AGAIN, love: AGAIN, purr: AGAIN, tick: AGAIN, halt: 6, photo: 4 }
+const FULL: Partial<Record<Act, number>> = { nation: AGAIN, rock: AGAIN, love: AGAIN, purr: AGAIN, tick: AGAIN, halt: 6, photo: 4, jewel: 12 }
 const BETWEEN = 3      // and before another of them takes its place
+/** The globe behind the lyrics: how wide it is, in heights of the block, and how far behind them it stands at least, in sizes of the type. */
+const GLOBE = { wide: 1.5, deep: 2.4 }
+const PAID = /^\W*(?:cash|money|count\w*|bread|racks?|bands?|dollars?|euros?)\W*$/i
+const BURNS = 2600     // how long, in ms, a cigarette's word takes to burn as far as it does
+const ARROW = { wide: 1000, tall: 150 }
 const AWAY = 0.26       // how much the words that back away from one alone still show
 const SLANT = 0.55      // how far a crack leans from a word's top to its foot, in ems
 const LEANS = 3500      // how long, in ms, the lens leans toward the pointer once that's still
@@ -183,7 +191,7 @@ function pickStyle(word: string, index: number, count: number, place: number | s
 
 /** How a word acting something out comes in, when it isn't the one slammed: liquid and what falls from above, what
  *  floats from below, what spins on its edge, and a car from the side. */
-const ENTERS: Partial<Record<Act, Entrance>> = { liquid: 'pour', fall: 'pour', float: 'rise', spin: 'flip', car: 'drive', skid: 'skid', scream: 'slam', halt: 'slam', eyes: 'rise', hush: 'rise', dream: 'rise', wake: 'rise', fast: 'streak', slow: 'rise' }
+const ENTERS: Partial<Record<Act, Entrance>> = { liquid: 'pour', fall: 'pour', float: 'rise', spin: 'flip', car: 'drive', skid: 'skid', scream: 'slam', halt: 'slam', eyes: 'rise', hush: 'rise', dream: 'rise', wake: 'rise', fast: 'streak', slow: 'rise', stiff: 'rise', jiggle: 'pour' }
 /** Those that come in so even where the word would have slammed. */
 const ALWAYS = new Set<Act>(['car', 'skid', 'halt', 'hush', 'dream', 'wake', 'fast', 'slow'])
 
@@ -209,7 +217,7 @@ const quietIn = (lyrics: TimedLyrics): boolean[] => quietLines(lyrics.lines.map(
 /** What each word of a line acts out; in a `quiet` one no gun goes off. */
 function actsIn(texts: string[], quiet = false): (Act | undefined)[] {
   const together = actsTogether(texts)
-  return texts.map((text, i) => (together.has(i) ? together.get(i) : actOf(text))).map((act) => (quiet && (act === 'shot' || act === 'blade') ? undefined : act))
+  return texts.map((text, i) => (together.has(i) ? together.get(i) : actOf(text))).map((act) => (quiet && (act === 'shot' || act === 'blade' || act === 'cupid') ? undefined : act))
 }
 
 /** How loud the song is beside its usual self, and what a block that comes in then is like: the size of its type, and
@@ -259,8 +267,8 @@ function paletteOf(colors: AlbumColors | null): Palette {
 type Look = 'plain' | 'liquid' | 'fizz' | 'flame' | 'frost' | 'pill' | 'cash' | 'neon' | 'screen' | 'warm' | 'magic' | 'bruise' | Brand
 /** What moves inside such letters: the liquid's surface sloshing across, the fire's tongues running up, or a glint
  *  sweeping over ice, a capsule or gold; or a bruise spreading. `period`: how far one round of it goes; `tile`, the picture repeated; `under`, a CSS
- *  background that stays put behind it. */
-interface Flow { kind: 'wave' | 'mirror' | 'rise' | 'glint' | 'stain'; period: number; tile?: string; under?: string; from?: Point }
+ *  background that stays put behind it; `gems`, a jewel's facets that have the light, in sheets as wide as `round` before they repeat. */
+interface Flow { kind: 'wave' | 'mirror' | 'rise' | 'glint' | 'stain'; period: number; tile?: string; under?: string; from?: Point; gems?: string[]; round?: number }
 
 interface Art {
   picture: string; size: { width: number; height: number }; baseline: { x: number; y: number }
@@ -421,7 +429,7 @@ function paintWord(text: string, key: string, size: number, inkColor: RGB, outli
     g.shadowColor = 'transparent'
     g.drawImage(cut.canvas, 0, 0, box.width, box.height)
     g.lineJoin = 'round'
-    for (const [color, wide] of [[cloth.edge[0], 0.062], [cloth.edge[1], 0.034]] as const) {
+    for (const [color, wide] of [[cloth.edge[0], cloth.jewel ? 0.045 : 0.062], [cloth.edge[1], cloth.jewel ? 0.018 : 0.034]] as const) {
       g.strokeStyle = color
       g.lineWidth = wide * size
       g.strokeText(text, margin, line)
@@ -580,12 +588,12 @@ function heavier(g: CanvasRenderingContext2D, text: string, margin: number, line
   g.lineJoin = 'round'
   g.strokeStyle = g.fillStyle = plain || look === 'bruise' ? cssColor(ink) : clothOf(look)?.edge[0] ?? (look === 'cash' ? '#14522f' : look === 'flame' ? '#ff9a3c' : look === 'frost' ? '#d6f4ff' : cssColor(mix(ink, WHITE, 0.3)))
   // Plain letters start from what was shaved off them: the first step is as good as their own weight.
-  g.lineWidth = (outline ? 0.034 + HEAVY * share : clothOf(look) ? 0.062 + HEAVY * share : plain ? HEAVY * (share - 1 / WEIGHTS) * 1.3 + 0.004 : HEAVY * share) * size
+  g.lineWidth = (outline ? 0.034 + HEAVY * share : clothOf(look) ? (clothOf(look)!.jewel ? 0.045 : 0.062) + HEAVY * share : plain ? HEAVY * (share - 1 / WEIGHTS) * 1.3 + 0.004 : HEAVY * share) * size
   g.strokeText(text, margin, line)
   if (plain && !outline) g.fillText(text, margin, line)
   else if (!plain) {
     g.globalCompositeOperation = 'destination-out'
-    g.lineWidth = (clothOf(look) ? 0.055 : 0.01) * size
+    g.lineWidth = (clothOf(look)?.jewel ? 0.038 : clothOf(look) ? 0.055 : 0.01) * size
     g.strokeText(text, margin, line)
     g.fillText(text, margin, line)
   }
@@ -765,8 +773,10 @@ function tile(id: unknown[], width: number, height: number, draw: (g: CanvasRend
   return picture
 }
 
+/** Where a chain (goldChain) has its pendant's middle, and how wide that is from there, in ems. */
+const PENDANT = { down: 0.16, wide: 0.115 }
 /** A gold chain hung between `from` and `to` across a picture `width` wide, `deep` at its lowest, its links lying along
- *  it, with a medallion in the middle; `twice`, a shorter one inside it. In ems of `size`. */
+ *  it, a diamond set in each, with one far larger in a pendant in the middle; `twice`, a shorter one inside it. In ems of `size`. */
 function goldChain(g: CanvasRenderingContext2D, from: number, to: number, deep: number, size: number, twice: boolean): void {
   const hang = (a: number, b: number, low: number, medallion: boolean): void => {
     const at = (t: number): Point => ({ x: a + (b - a) * t, y: 0.05 * size + low * 4 * t * (1 - t) })
@@ -789,8 +799,9 @@ function goldChain(g: CanvasRenderingContext2D, from: number, to: number, deep: 
         g.stroke()
       }
     })
+    links.forEach(({ x, y }, i) => stone(g, x, y, 0.4 * link, (i * 0.618) % 1))
     if (!medallion) return
-    const { x } = at(0.5), y = 0.05 * size + low + 0.11 * size, r = 0.095 * size
+    const { x } = at(0.5), y = low + PENDANT.down * size, r = PENDANT.wide * size
     const face = g.createRadialGradient(x - 0.35 * r, y - 0.4 * r, 0.1 * r, x, y, r)
     face.addColorStop(0, '#fff6c4')
     face.addColorStop(0.45, '#f0bd3a')
@@ -802,6 +813,8 @@ function goldChain(g: CanvasRenderingContext2D, from: number, to: number, deep: 
     g.lineWidth = 0.02 * size
     g.strokeStyle = '#5c3d05'
     g.stroke()
+    g.shadowColor = 'transparent'
+    stone(g, x, y, 0.78 * r, 0.4)
   }
   g.shadowColor = 'rgba(0, 0, 0, 0.45)'
   g.shadowBlur = 0.06 * size
@@ -831,8 +844,10 @@ function mirror(g: CanvasRenderingContext2D, size: number, wide: number, height:
 }
 
 function flowOf(look: Look, ink: RGB, size: number, height: number, line: number): Flow | undefined {
-  if (clothOf(look)?.treat || clothOf(look)?.blade || clothOf(look)?.phony) return undefined
+  if (clothOf(look)?.treat || clothOf(look)?.blade || clothOf(look)?.phony || clothOf(look)?.cig) return undefined
   if (look === 'chrome') { const wide = Math.round(3 * size); return { kind: 'mirror', period: wide, tile: tile(['mirror', wide, height, line], wide, height, (g) => mirror(g, size, wide, height, line)) } }
+  const jewel = clothOf(look)?.jewel, round = jewel && roundOf(jewel, size)
+  if (jewel && round) return { kind: 'glint', period: 0.9 * size, round, gems: Array.from({ length: SHEETS }, (_, n) => tile(['gems', jewel, n, size, height, line], round, height, (g) => jeweled(g, jewel, size, line, round, height, n))) }
   if (look === 'frost' || look === 'pill' || look === 'cash' || clothOf(look)) return { kind: 'glint', period: 0.9 * size }
   if (look === 'flame') {
     const side = Math.round(0.9 * size), top = line - 0.75 * size
@@ -941,6 +956,8 @@ interface Cue {
   full?: boolean
   /** How the eyes in it are. */
   eyes?: Eyes
+  /** A country in a line about money: its own comes off the word. */
+  cash?: true
 }
 /** Words sung in one breath, or a list: then where each of its items begins. `over`: where in it a word begins that's said
  *  over and over to its end. `alike`: it's one of several built the same way, which share a block, a row each. */
@@ -952,7 +969,7 @@ interface Point { x: number; y: number }
 /** A strip of a word, with where it stands kept beside it. */
 type Strip = HTMLDivElement & { _spot: Point; _word: Point; _seed: number; _final: string; _flow?: HTMLDivElement; _nine?: HTMLDivElement; _shade?: HTMLDivElement
   /** For a word that comes apart: where the word begins in the strip, the strip's part of it whole, and in bits. */
-  _left: number; _heavy?: HTMLDivElement[]; _lit?: HTMLDivElement; _chain?: HTMLDivElement; _solid?: HTMLDivElement; _bits?: Bit[]
+  _left: number; _heavy?: HTMLDivElement[]; _lit?: HTMLDivElement; _chain?: HTMLDivElement; _gems?: HTMLDivElement[]; _flares?: HTMLDivElement[]; _powder?: HTMLDivElement; _solid?: HTMLDivElement; _bits?: Bit[]
   /** For an eye: what looks about in it. */
   _iris?: HTMLDivElement }
 /** A bit of a word, with where it's to go (px and degrees) if it's a broken piece. */
@@ -960,19 +977,21 @@ type Bit = HTMLDivElement & { _to?: { x: number; y: number; turn: number } }
 type Move = (el: HTMLElement, frames: Keyframe[], options: KeyframeAnimationOptions) => void
 
 /** The colors fire, ice and gold have in an adlib, whose letters aren't filled or hung with them. */
-const ADLIB_INK: Partial<Record<Act, string>> = { flame: '#ff9a3c', frost: '#bfeaff', cash: '#8fdc9c', chain: '#f0c04a', shot: '#ffd98a', light: '#fff2a8', out: '#fff2a8', dark: '#8f97b8', night: '#b9c4f2', dream: '#d9c8ff', phone: '#9ecbff', tears: '#a9dcff', pain: '#c79ae0', love: '#ff9db4', purr: '#ff8fb0', holy: '#ffe9a8', mirror: '#dfe9f2', rock: '#ff9a7a', magic: '#cfa8ff', bite: '#ff7373' }
+const ADLIB_INK: Partial<Record<Act, string>> = { flame: '#ff9a3c', frost: '#bfeaff', jewel: '#dff3ff', cash: '#8fdc9c', chain: '#f0c04a', shot: '#ffd98a', light: '#fff2a8', out: '#fff2a8', dark: '#8f97b8', night: '#b9c4f2', dream: '#d9c8ff', phone: '#9ecbff', tears: '#a9dcff', pain: '#c79ae0', love: '#ff9db4', cupid: '#ff9db4', purr: '#ff8fb0', holy: '#ffe9a8', mirror: '#dfe9f2', rock: '#ff9a7a', magic: '#cfa8ff', bite: '#ff7373' }
 /** What an adlib's word does for each act, small beside the block's: it's left at the last frame. */
 const ADLIB_MOVES: Partial<Record<Act, { frames: Keyframe[]; duration: number; times?: number }>> = {
   liquid: { duration: 1600, frames: [{ translate: '0 0' }, { translate: '0 -0.08em' }, { translate: '0 0.08em' }, { translate: '0 0' }] },
   pill: { duration: 1900, frames: [{ rotate: '0deg' }, { rotate: '-7deg' }, { rotate: '7deg' }, { rotate: '0deg' }] },
   flame: { duration: 260, times: 5, frames: [{ scale: '1 1' }, { scale: '1 1.14' }, { scale: '1 1' }] },
   frost: { duration: 90, times: 4, frames: [{ translate: '0 0' }, { translate: '0.04em 0' }, { translate: '-0.04em 0' }, { translate: '0 0' }] },
+  jewel: { duration: 800, times: 2, frames: [{ textShadow: '0 0 0 rgba(255, 255, 255, 0)', scale: '1' }, { textShadow: '0 0 0.45em rgba(235, 247, 255, 0.95)', scale: '1.08', offset: 0.35 }, { textShadow: '0 0 0 rgba(255, 255, 255, 0)', scale: '1' }] },
   tears: { duration: 1100, frames: [{ translate: '0 0' }, { translate: '0 0.3em' }] },
   drip: { duration: 1100, frames: [{ translate: '0 0' }, { translate: '0 0.3em' }] },
   float: { duration: 1100, frames: [{ translate: '0 0' }, { translate: '0 -0.45em' }] },
   fall: { duration: 600, frames: [{ translate: '0 0' }, { translate: '0 0.5em', offset: 0.55 }, { translate: '0 0.3em', offset: 0.78 }, { translate: '0 0.4em' }] },
   spin: { duration: 760, frames: [{ rotate: 'y 0deg' }, { rotate: 'y 360deg' }] },
   purr: { duration: 2200, frames: [{ translate: '0 0' }, { translate: '0.06em 0', offset: 0.25 }, { translate: '0 0', offset: 0.5 }, { translate: '-0.06em 0', offset: 0.75 }, { translate: '0 0' }] },
+  snort: { duration: 700, frames: [{ translate: '0 0' }, { translate: '0 -0.12em', offset: 0.35 }, { translate: '0.05em 0', offset: 0.5 }, { translate: '-0.05em 0', offset: 0.62 }, { translate: '0.03em 0', offset: 0.76 }, { translate: '0 0' }] },
   phony: { duration: 900, frames: [{ color: '#ffd65c' }, { color: '#ffe9a0', offset: 0.35 }, { color: '#d9cfa8' }] },
   rock: { duration: 620, frames: [0, 1, -0.9, 0.8, -0.8, 0.6, -0.5, 0.35, -0.2, 0].map((by) => ({ translate: `${0.05 * by}em ${0.12 * by}em`, easing: 'step-end' })) },
   shiver: { duration: 160, times: 5, frames: [{ translate: '0 0' }, { translate: '0.06em -0.04em' }, { translate: '-0.05em 0.05em' }, { translate: '0 0' }] },
@@ -1012,7 +1031,7 @@ const ADLIB_MOVES: Partial<Record<Act, { frames: Keyframe[]; duration: number; t
   smoke: { duration: 1500, frames: [{ translate: '0 0', filter: 'blur(0px)', opacity: 1 }, { translate: '0.15em -0.5em', filter: 'blur(1.5px)', opacity: 0.5 }] },
 }
 /** The acts whose words don't stand heavier the louder they're sung (WordBlock.weighs). */
-const UNWEIGHED = new Set<Act>(['phony', 'nines', 'dust', 'crack', 'light', 'out', 'hush', 'phone', 'love', 'purr', 'eyes', 'blade', 'magic'])
+const UNWEIGHED = new Set<Act>(['cig', 'cupid', 'phony', 'snort', 'nines', 'dust', 'crack', 'light', 'out', 'hush', 'phone', 'love', 'purr', 'eyes', 'blade', 'magic', 'stiff'])
 /** A digit of a 999 turning over. */
 const NINE = { frames: [{ rotate: '180deg' }, { rotate: '360deg' }], duration: 520, delay: 140, apart: 110, easing: 'cubic-bezier(0.5, 0, 0.3, 1.25)' }
 
@@ -1068,6 +1087,53 @@ const featherDrawn = (): string => tile(['feather'], 60, 26, (g) => {
 /** A string bent as far as it goes, the way it's drawn over and over from side to side. */
 /** An electric guitar lying on its side, its neck to the right, lit from over it. */
 const GUITAR = { wide: 1040, tall: 376 }
+function arrowDrawn(): HTMLCanvasElement {
+  const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, { wide, tall } = ARROW, middle = tall / 2
+  canvas.width = wide
+  canvas.height = tall
+  const ramp = (from: number, to: number, stops: [number, string][]): CanvasGradient => { const all = g.createLinearGradient(0, from, 0, to); for (const [at, color] of stops) all.addColorStop(at, color); return all }
+  g.shadowColor = 'rgba(0, 0, 0, 0.5)'
+  g.shadowBlur = 8
+  g.shadowOffsetY = 4
+  g.fillStyle = ramp(middle - 8, middle + 8, [[0, '#fff1c9'], [0.35, '#e2b35c'], [1, '#7c4d14']])
+  g.fillRect(40, middle - 7, wide - 170, 14)
+  // Its feathers, one over the shaft and one under it, their barbs slanting back.
+  for (const side of [-1, 1]) {
+    g.fillStyle = ramp(middle, middle + side * 56, [[0, '#ff5d88'], [0.55, '#ffa9c0'], [1, '#fff0f4']])
+    g.beginPath()
+    g.moveTo(186, middle + side * 6)
+    g.quadraticCurveTo(150, middle + side * 50, 96, middle + side * 58)
+    g.lineTo(18, middle + side * 58)
+    g.lineTo(56, middle + side * 6)
+    g.fill()
+    g.save()
+    g.shadowColor = 'transparent'
+    g.strokeStyle = 'rgba(170, 26, 72, 0.4)'
+    g.lineWidth = 2
+    for (let x = 62; x < 182; x += 9) { g.beginPath(); g.moveTo(x, middle + side * 8); g.lineTo(x - 36, middle + side * 56); g.stroke() }
+    g.restore()
+  }
+  // Its head's a heart, point first.
+  const tip = wide - 14, back = wide - 140
+  g.fillStyle = ramp(middle - 58, middle + 58, [[0, '#ffc2d0'], [0.32, '#ff4b78'], [0.7, '#d01246'], [1, '#7d0324']])
+  g.beginPath()
+  g.moveTo(tip, middle)
+  g.bezierCurveTo(tip - 54, middle - 34, back + 48, middle - 74, back + 8, middle - 52)
+  g.bezierCurveTo(back - 26, middle - 34, back + 2, middle - 6, back + 26, middle)
+  g.bezierCurveTo(back + 2, middle + 6, back - 26, middle + 34, back + 8, middle + 52)
+  g.bezierCurveTo(back + 48, middle + 74, tip - 54, middle + 34, tip, middle)
+  g.fill()
+  g.shadowColor = 'transparent'
+  g.strokeStyle = 'rgba(255, 255, 255, 0.75)'
+  g.lineWidth = 6
+  g.lineCap = 'round'
+  g.beginPath()
+  g.moveTo(back + 12, middle - 36)
+  g.quadraticCurveTo(back + 46, middle - 42, back + 78, middle - 24)
+  g.stroke()
+  return canvas
+}
+
 function guitarDrawn(): HTMLCanvasElement {
   const canvas = document.createElement('canvas'), g = canvas.getContext('2d')!, fill = (style: string | CanvasGradient): void => { g.fillStyle = style; g.fill() }
   canvas.width = GUITAR.wide
@@ -1214,6 +1280,9 @@ export class WordBlock implements LyricRenderer {
   glass: Animation | null = null
   /** When a muzzle, or a camera, last flashed, or is about to. */
   flashed = 0
+  /** The globe behind the block, if there's one, how wide it is, and where the last one was turned to. */
+  globe: { ball: Globe; wide: number; deep: number } | null = null
+  facing: number | null = null
   /** When it starts to go again. */
   darkUntil = 0
   /** The lines knocked back by the one shown, hanging one behind another: the last first. */
@@ -1326,6 +1395,7 @@ export class WordBlock implements LyricRenderer {
       this.shapeBlock()
       this.cues = this.typeset(song.lyrics)
       this.sleeps = sleepsIn(this.cues)
+      if (!this.calm && this.cues.some((cue) => cue.act === 'nation')) void readyEarth()
       // A list of short adlibs comes apart, each piece drifting up in its own place at its own time.
       const quiet = quietIn(song.lyrics)
       this.adlibs = song.lyrics.lines.flatMap((l, i) => (l.adlibs || []).flatMap(adlibPieces).map((a) => (quiet[i] ? { ...a, quiet: true } : a))).sort((a, b) => a.start - b.start)
@@ -1502,6 +1572,8 @@ export class WordBlock implements LyricRenderer {
       if (cue.act === 'crack') this.crack(cue, strips, art)
       if (cue.act === 'blade') this.slice(cue, strips, art)
       if (cue.act === 'phony') this.gild(cue, index, strips)
+      if (cue.act === 'cig') this.roll(cue, strips)
+      if (cue.act === 'snort') this.pour(cue, strips, art)
     })
     this.film(from)
     this.drawAhead(next)
@@ -2208,6 +2280,23 @@ export class WordBlock implements LyricRenderer {
       strip.appendChild(chain)
       strip._chain = chain
     }
+    // Where its stones flare: the pendant's, and one off to either side.
+    for (const [t, wide] of [[0.5, 0.85], [0.2, 0.45], [0.8, 0.45]] as const) {
+      const x = from + (to - from) * t, y = t === 0.5 ? deep + PENDANT.down * k : 0.05 * k + deep * 4 * t * (1 - t)
+      const strip = strips.find((strip) => x + strip._left >= 0 && x + strip._left < parseFloat(strip.style.width))
+      if (!strip?._chain) continue
+      const flare = within(strip._chain)
+      flare.className = 'wb-flare'
+      Object.assign(flare.style, { left: `${x + strip._left - wide * k / 2}px`, top: `${y - wide * k / 2}px`, width: `${wide * k}px`, height: `${wide * k}px` })
+      ;(strip._flares ??= []).push(flare)
+    }
+  }
+
+  /** A stone flares as it turns through the light, for a moment, now and then: `f` is where it stands. */
+  flare(el: HTMLElement, f: string, start: number, random: () => number, loop: Move): void {
+    const share = 0.55 + 0.45 * random(), dark = { transform: `${f} scale(0.1) rotate(20deg)`, opacity: 0 }
+    loop(el, [{ transform: `${f} scale(0.1) rotate(0deg)`, opacity: 0, easing: 'cubic-bezier(0.3, 0, 0.3, 1)' }, { transform: `${f} scale(${share.toFixed(2)}) rotate(8deg)`, opacity: 1, offset: 0.14, easing: 'cubic-bezier(0.4, 0, 0.6, 1)' }, { ...dark, offset: 0.36 }, dark],
+      { duration: 1700 + 1400 * random(), delay: start + 900 * random() })
   }
 
   /** A word made ready to break: under the whole of it, unseen until then, its pieces, cut along jagged lines from top
@@ -2246,6 +2335,192 @@ export class WordBlock implements LyricRenderer {
       })
       strip._solid = solid
       strip._bits = bits
+    }
+  }
+
+  /** A line of white powder under a word, from its first letter to its last, cut into its strips as the word is. */
+  pour(cue: Cue, strips: Strip[], art: Art): void {
+    const k = this.size * cue.shrink, { width, height } = art.size, from = art.baseline.x, to = width - art.baseline.x, tall = Math.ceil(0.2 * k)
+    const picture = tile(['powder', width, from, to, k], width, tall, (g) => {
+      const random = seeded(Math.round(width) + 7)
+      for (let i = 0; i < 26 * (to - from) / k + 60; i++) {
+        // Heaped along its middle, a few grains astray.
+        const x = from + (to - from) * random(), off = (random() + random() + random() - 1.5) / 1.5, end = Math.min((x - from) / (0.12 * k), (to - x) / (0.12 * k), 1), y = tall / 2 + off * 0.075 * k * end
+        const r = (0.012 + 0.022 * (1 - Math.abs(off)) * random()) * k, lit = Math.round(212 + 43 * (0.5 - 0.5 * off))
+        g.fillStyle = `rgb(${lit}, ${lit}, ${Math.min(lit + 6, 255)})`
+        g.beginPath()
+        g.arc(x, y, r, 0, 2 * Math.PI)
+        g.fill()
+      }
+    })
+    for (const strip of strips) {
+      const powder = document.createElement('div')
+      powder.className = 'wb-chain'
+      Object.assign(powder.style, { top: `${height - art.baseline.y + 0.05 * k}px`, height: `${tall}px`, backgroundImage: `url("${picture}")`, backgroundSize: `${width}px ${tall}px`, backgroundPosition: `${strip._left}px 0px` })
+      strip.appendChild(powder)
+      strip._powder = powder
+    }
+  }
+
+  /** It goes up in one breath, from the first letter to the last, its grains drawn into the word; which has it, and starts. */
+  snort(cue: Cue, index: number, strips: Strip[], at: number | null, sung: number, once: Move): void {
+    if (at == null) { for (const strip of strips) if (strip._powder) strip._powder.style.opacity = '0'; return }
+    const k = this.size * cue.shrink, random = seeded(Math.round(cue.start * 1000) + 91), long = Math.min(Math.max(0.8 * sung, 480), 1100), count = Math.max(strips.length, 1), word = strips[0]._word
+    strips.forEach((strip, n) => {
+      const when = 160 + long * n / count
+      if (strip._powder) once(strip._powder, [{ opacity: 1 }, { opacity: 0 }], { duration: long / count + 60, delay: when })
+      for (let i = 0; i < 3; i++) {
+        const size = (0.03 + 0.03 * random()) * k, foot = { x: strip._spot.x + (random() - 0.5) * 0.2 * k, y: word.y - this.cap * cue.shrink / 2 - 0.12 * k }, [spot, deep] = this.onLens(foot, 0.06 * k)
+        const grain = this.lay('wb-grain', index, word, size, size, spot, deep), f = grain._final, on = (0.35 + 0.5 * random()) * k, up = (0.35 + 0.35 * random()) * k
+        once(grain, [{ transform: f, opacity: 0 }, { transform: `translate3d(${(0.25 * on).toFixed(1)}px, ${(-0.12 * up).toFixed(1)}px, 0px) ${f}`, opacity: 1, offset: 0.2, easing: 'cubic-bezier(0.5, 0, 0.9, 0.5)' }, { transform: `translate3d(${on.toFixed(1)}px, ${(-up).toFixed(1)}px, 0px) ${f} scale(0.3)`, opacity: 0.9, offset: 0.92 }, { transform: `translate3d(${on.toFixed(1)}px, ${(-up).toFixed(1)}px, 0px) ${f} scale(0.1)`, opacity: 0 }],
+          { duration: 300 + 160 * random(), delay: when + 90 * i * random(), fill: 'none' })
+      }
+      // Lifted as the breath passes, then the jolt of it.
+      once(strip, [{ translate: '0px 0px', easing: 'ease-out' }, { translate: `0px ${(-0.07 * k).toFixed(1)}px`, offset: 0.4, easing: 'ease-in-out' }, { translate: '0px 0px' }], { duration: 340, delay: when })
+      once(strip, Array.from({ length: 11 }, (_, i) => ({ translate: `${((i % 2 ? 1 : -1) * 0.028 * k * (1 - i / 10)).toFixed(2)}px 0px`, filter: `brightness(${(1 + 0.7 * (1 - i / 10)).toFixed(2)})` })), { duration: 520, delay: 160 + long + 160, fill: 'none' })
+    })
+  }
+
+  /** A country or its language, in the letters of its flag: the globe behind the block turns to it, and it's put up as it's called there,
+   *  then turned over, strip by strip, into the word he says, as on a station's board. In a line about money some of theirs comes off it. */
+  visit(cue: Cue, index: number, strips: Strip[], at: number | null, sung: number, once: Move): void {
+    const nation = clothOf(cue.look)?.nation, k = this.size * cue.shrink
+    if (!nation) return
+    const [lat, lon] = nation.at, centre = { x: 0, y: 0 }
+    if (!this.globe && cue.full) {
+      // Behind the corners of the block, which bend back the furthest, and as large to the eye as if it weren't.
+      const deep = Math.max(GLOBE.deep * this.size, 0.4 * this.size - this.onLens({ x: this.width / 2, y: this.blockHeight / 2 }, 0)[1]), wide = GLOBE.wide * this.blockHeight * (this.eye + deep) / (this.eye + GLOBE.deep * this.size)
+      const el = this.lay('wb-globe', index, centre, wide, wide, centre, -deep), canvas = document.createElement('canvas')
+      el.appendChild(canvas)
+      el.style.opacity = '1'
+      this.globe = { ball: new Globe(canvas, this.facing ?? lon - 80), wide, deep }
+      once(el, [{ opacity: 0, transform: `${el._final} scale(0.72)` }, { opacity: 1, transform: el._final }], { duration: 620, delay: -260, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)', fill: 'both' })
+    }
+    if (this.globe) {
+      const takes = Math.min(Math.max(1.1 * sung, 420), 1000), { ball, wide, deep } = this.globe
+      ball.turn(lon, at == null ? 0 : takes, Math.max((at ?? 0) - 200, 0))
+      this.facing = lon
+      if (at != null) {
+        const ping = this.lay('wb-ping', index, centre, 0.36 * wide, 0.36 * wide, { x: 0, y: 0.49 * wide * heightOn(lat) }, 0.1 * this.size - deep), f = ping._final
+        once(ping, [{ transform: `${f} scale(0.05)`, opacity: 1 }, { transform: `${f} scale(1)`, opacity: 0 }], { duration: 1100, delay: takes - 260, easing: 'cubic-bezier(0.1, 0.6, 0.4, 1)', fill: 'none' })
+      }
+    }
+    if (at == null) return
+    const there = calledThere(cue.text)
+    if (there) {
+      const own = measure(cue.text, this.face, this.fontSize) * cue.shrink, theirs = measure(there, this.face, this.fontSize) * cue.shrink, fits = Math.min(1.12 * own / Math.max(theirs, 1), 1)
+      const art = drawWord(there, this.face, this.fontSize * cue.shrink * fits, this.tintOf(cue), false, this.piece, cue.look)
+      const boards = this.strips(art, cue.x + (own - theirs * fits) / 2, this.baseline(cue.row, cue.rows), index), stays = Math.min(Math.max(0.35 * sung, 150), 420)
+      const over = (strip: Strip, n: number, of: number, comes: boolean, delay: number): void => {
+        const f = strip._final, edge = { transform: `${f} rotateX(${comes ? 88 : -88}deg)` }, face = { transform: f, opacity: 1 }
+        once(strip, comes ? [{ ...edge, opacity: 0 }, { ...edge, opacity: 1, offset: 0.01, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1.3)' }, face] : [{ ...face, easing: 'ease-in' }, { ...edge, opacity: 1, offset: 0.99 }, { ...edge, opacity: 0 }],
+          { duration: comes ? 170 : 110, delay: delay + 130 * n / of, fill: comes ? 'backwards' : 'forwards' })
+      }
+      boards.forEach((board, n) => {
+        // Not one of the word's own strips, which a list shows again.
+        board.className += ' wb-there'
+        board.style.opacity = '0'
+        once(board, [{ opacity: 1 }, { opacity: 1 }], { duration: 260 + stays, delay: -110, fill: 'none' })
+        over(board, n, boards.length, true, -110)
+        over(board, n, boards.length, false, stays)
+      })
+      strips.forEach((strip, n) => over(strip, n, strips.length, true, stays + 110))
+    }
+    if (!cue.cash) return
+    const random = seeded(Math.round(cue.start * 1000) + 57), word = strips[0]._word, long = measure(cue.text, this.face, this.fontSize) * cue.shrink
+    for (let i = 0; i < 6; i++) {
+      const [spot, deep] = this.onLens({ x: word.x + ((i + 0.5) / 6 - 0.5) * 0.95 * long, y: word.y }, -0.12 * k), sign = this.lay('wb-sign', index, word, k, 0.8 * k, spot, deep), f = sign._final
+      sign.textContent = nation.sign
+      Object.assign(sign.style, { fontSize: `${((0.36 + 0.24 * random()) * k).toFixed(1)}px`, lineHeight: `${(0.8 * k).toFixed(1)}px`, color: clothOf(cue.look)!.ink })
+      const side = (random() - 0.5) * 1.3 * k, up = (0.75 + 0.65 * random()) * k, turn = (random() - 0.5) * 50
+      once(sign, [{ transform: `${f} scale(0.3)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { opacity: 1, offset: 0.6 }, { transform: `translate3d(${side.toFixed(1)}px, ${(-up).toFixed(1)}px, 0px) ${f} rotate(${turn.toFixed(0)}deg)`, opacity: 0 }],
+        { duration: 900 + 400 * random(), delay: 60 + 40 * i, easing: 'cubic-bezier(0.1, 0.6, 0.4, 1)', fill: 'none' })
+    }
+  }
+
+  /** A cigarette's word made ready to burn: in each strip its paper, the ash it goes to, and what's glowing between them. */
+  roll(cue: Cue, strips: Strip[]): void {
+    const [ash, coal] = (['ash', 'coal'] as const).map((look) => drawWord(cue.text, this.face, this.fontSize * cue.shrink, this.tintOf(cue), false, this.piece, look))
+    for (const strip of strips) {
+      const [paper] = this.parts(strip, 1), rest = [ash, coal].map((art) => {
+        const part = within(strip)
+        part.className = 'wb-part'
+        Object.assign(part.style, { backgroundImage: `url("${art.picture}")`, backgroundSize: `${art.size.width}px ${art.size.height}px`, backgroundPosition: `${strip._left}px 0px`, clipPath: 'inset(0 0 0 100%)' })
+        return part
+      })
+      strip._bits = [paper, ...rest]
+    }
+  }
+
+  /** It burns down from its far end, a glow with a ragged edge creeping along its letters; what it leaves is ash, some of which drops, and
+   *  smoke curls up from where it's burning. Set afresh, it has burnt as far as it does. */
+  burn(cue: Cue, index: number, strips: Strip[], art: Art, at: number | null, start: number, loop: Move, once: Move): void {
+    const k = this.size * cue.shrink, random = seeded(Math.round(cue.start * 1000) + 47), word = strips[0]._word, long = art.size.width - 2 * art.baseline.x, STEPS = 24
+    const from = art.baseline.x + long + 0.1 * k, to = art.baseline.x + 0.42 * long, line = (t: number): number => from + (to - from) * t
+    const ragged = [0, 0.05, -0.02, 0.04, -0.04, 0.03, 0].map((by) => by * k)
+    for (const strip of strips) {
+      const left = -strip._left, wide = parseFloat(strip.style.width), [paper, ash, coal] = strip._bits ?? []
+      if (!coal) continue
+      const edge = (x: number): string[] => ragged.map((by, i) => `${Math.min(Math.max(x + by - left, 0), wide).toFixed(1)}px ${(i / (ragged.length - 1) * 100).toFixed(1)}%`)
+      const shapes: [Bit, (x: number) => string][] = [
+        [paper, (x) => `polygon(0px 0%, ${edge(x).join(', ')}, 0px 100%)`],
+        [ash, (x) => `polygon(${wide.toFixed(1)}px 0%, ${edge(x).join(', ')}, ${wide.toFixed(1)}px 100%)`],
+        [coal, (x) => `polygon(${[...edge(x - 0.03 * k), ...edge(x + 0.1 * k).reverse()].join(', ')})`],
+      ]
+      for (const [part, shape] of shapes) {
+        part.style.clipPath = shape(line(at == null ? 1 : 0))
+        once(part, Array.from({ length: STEPS + 1 }, (_, i) => ({ clipPath: shape(line(i / STEPS)) })), { duration: BURNS, delay: 80, easing: 'linear' })
+      }
+      loop(coal, [{ filter: 'brightness(0.85)' }, { filter: 'brightness(1.25)' }], { duration: 640, direction: 'alternate', easing: 'ease-in-out' })
+    }
+    const spotAt = (t: number, up = 0): [Point, number] => this.onLens({ x: word.x - art.size.width / 2 + line(t), y: word.y + up }, 0.08 * k)
+    const place = ([spot, deep]: [Point, number]): string => `translate3d(${spot.x.toFixed(1)}px, ${(-spot.y).toFixed(1)}px, ${deep.toFixed(1)}px)`
+    const creep = Array.from({ length: 7 }, (_, i) => ({ transform: place(spotAt(i / 6)) }))
+    const [spot, deep] = spotAt(1), glow = this.lay('wb-coalglow', index, word, 1.1 * k, 1.1 * k, spot, deep), smoke = this.lay('wb-wisps', index, word, 0.5 * k, 0.5 * k, spot, deep)
+    for (const el of [glow, smoke]) { el.style.opacity = '1'; once(el, creep, { duration: BURNS, delay: 80, easing: 'linear', fill: 'both' }) }
+    once(glow, [{ opacity: 0 }, { opacity: 1 }], { duration: 240, easing: 'ease-out', fill: 'both' })
+    // So many, each so faint, that they run together into one thread that curls and thins out.
+    for (let i = 0; i < 26; i++) {
+      const puff = within(smoke), sway = 0.17 * k * Math.sin(i / 26 * 4 * Math.PI) + 0.03 * (random() - 0.5) * k, up = (2 + 0.12 * random()) * k
+      loop(puff, [{ transform: 'translate(0px, 0px) scale(0.16, 0.42)', opacity: 0 }, { opacity: 0.5, offset: 0.06 }, { transform: `translate(${(0.7 * sway).toFixed(1)}px, ${(-0.3 * up).toFixed(1)}px) scale(0.26, 0.6)`, opacity: 0.42, offset: 0.3 },
+        { transform: `translate(${(-1.1 * sway).toFixed(1)}px, ${(-0.65 * up).toFixed(1)}px) scale(0.55, 0.85)`, opacity: 0.22, offset: 0.65 }, { transform: `translate(${(2 * sway).toFixed(1)}px, ${(-up).toFixed(1)}px) scale(1.3, 1.2)`, opacity: 0 }],
+        { duration: 2600, delay: start + 60 + 100 * i, fill: 'backwards' })
+    }
+    if (at == null) return
+    for (let i = 0; i < 9; i++) {
+      const t = (i + 0.6) / 9, size = (0.05 + 0.06 * random()) * k, [spot, deep] = spotAt(t, (0.1 - 0.4 * random()) * this.cap), flake = this.lay('wb-ashes', index, word, 1.7 * size, size, { x: spot.x + 0.14 * k, y: spot.y }, deep), f = flake._final
+      const side = (random() - 0.3) * 0.5 * k, down = (1 + 0.7 * random()) * k, turn = 200 * (random() - 0.5)
+      once(flake, [{ transform: f, opacity: 0 }, { opacity: 0.95, offset: 0.08 }, { transform: `translate3d(${side.toFixed(1)}px, ${(0.5 * down).toFixed(1)}px, 0px) ${f} rotate(${turn.toFixed(0)}deg)`, opacity: 0.9, offset: 0.6 }, { transform: `translate3d(${(0.4 * side).toFixed(1)}px, ${down.toFixed(1)}px, 0px) ${f} rotate(${(2 * turn).toFixed(0)}deg)`, opacity: 0 }],
+        { duration: 1100 + 400 * random(), delay: 80 + BURNS * t + 120 * random(), easing: 'cubic-bezier(0.4, 0, 0.8, 0.8)', fill: 'none' })
+    }
+  }
+
+  /** Cupid's arrow: in from off the block and through the word, its tail this side of the letters and its point beyond them. They jolt,
+   *  it quivers, and they flush. Where he's said to shoot, it's that word it hits, and his name only flushes. */
+  strike(cue: Cue, index: number, strips: Strip[], at: number | null, once: Move): void {
+    const k = this.size * cue.shrink, word = strips[0]._word, long = Math.max(measure(cue.text, this.face, this.fontSize) * cue.shrink + 2.5 * k, 4.2 * k), random = seeded(Math.round(cue.start * 1000) + 39)
+    const flies = 190, [middle, deep] = this.onLens({ x: word.x, y: word.y + 0.02 * k }, 0), after = this.cues.slice(index + 1, index + 4).filter((next) => next.page === cue.page)
+    const aims = after.some((next) => next.act === 'cupid'), lean = after[0]?.row === cue.row ? 17 : 9
+    for (const before of aims ? [] : [false, true]) {
+      const arrow = this.lay('wb-arrow', index, word, long, long * ARROW.tall / ARROW.wide, middle, deep + (before ? 0.1 : -0.22) * k, ` rotateZ(${lean}deg)`), f = arrow._final
+      void pictureOf('arrow', arrowDrawn).then((picture) => { arrow.style.backgroundImage = picture })
+      if (before) arrow.style.clipPath = 'inset(-20% 57% -20% -5%)'
+      arrow.style.opacity = '1'
+      once(arrow, [{ transform: `${f} translateX(${(-8 * this.size).toFixed(1)}px)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: f, opacity: 1 }], { duration: flies, delay: -flies, easing: 'linear', fill: 'both' })
+      once(arrow, Array.from({ length: 13 }, (_, i) => ({ transform: `${f} rotateZ(${((i % 2 ? -1 : 1) * (i ? 3.2 : 0) * (1 - i / 12) ** 1.4).toFixed(2)}deg)` })), { duration: 780, easing: 'linear', fill: 'none' })
+    }
+    for (const strip of strips) {
+      const { _lit: lit } = strip
+      if (lit && at == null) lit.style.opacity = '0.75'
+      if (lit) once(lit, [{ opacity: 0, easing: 'ease-out' }, { opacity: 1, offset: 0.2, easing: 'ease-in-out' }, { opacity: 0.75 }], { duration: 1100, delay: -20, fill: 'both' })
+      if (!aims) once(strip, [{ translate: '0px 0px', easing: 'cubic-bezier(0.1, 0.8, 0.3, 1)' }, { translate: `${(0.2 * k).toFixed(1)}px ${(0.03 * k).toFixed(1)}px`, offset: 0.14, easing: 'ease-in-out' }, { translate: `${(-0.05 * k).toFixed(1)}px 0px`, offset: 0.48, easing: 'ease-in-out' }, { translate: '0px 0px' }], { duration: 520, fill: 'none' })
+    }
+    if (at == null || aims) return
+    this.shake(at / 1000, 0.6)
+    for (let i = 0; i < 6; i++) {
+      const wide = (0.2 + 0.16 * random()) * k, side = (random() - 0.4) * 1.9 * k, up = (0.7 + 0.8 * random()) * k, heart = this.lay('wb-heart', index, word, wide, wide / 1.1, middle, deep - 0.1 * k), f = heart._final
+      heart.style.backgroundImage = `url("${heartDrawn()}")`
+      once(heart, [{ transform: `${f} scale(0.3)`, opacity: 0 }, { opacity: 1, offset: 0.2 }, { transform: `translate3d(${side.toFixed(1)}px, ${(-up).toFixed(1)}px, 0px) ${f} rotate(${(0.02 * side).toFixed(0)}deg)`, opacity: 0 }], { duration: 900 + 400 * random(), delay: 25 * i, easing: 'cubic-bezier(0.1, 0.6, 0.4, 1)', fill: 'none' })
     }
   }
 
@@ -2309,6 +2584,12 @@ export class WordBlock implements LyricRenderer {
     else if (flow.kind === 'rise') Object.assign(inner.style, { left: `${offset}px`, width: `${width}px`, height: `${height + p}px`, backgroundImage: picture, backgroundSize: `${p}px ${p}px` })
     // The glint waits just before the word.
     else Object.assign(inner.style, { left: `${offset - p}px`, width: `${p}px`, height: `${height}px` })
+    strip._gems = flow.gems?.map((sheet) => {
+      const gems = within(box)
+      gems.className = 'wb-gems'
+      Object.assign(gems.style, { left: `${offset}px`, width: `${width}px`, height: `${height}px`, backgroundImage: `url("${sheet}")`, backgroundSize: `${flow.round}px ${height}px`, opacity: '0' })
+      return gems
+    })
     box.appendChild(inner)
     strip.appendChild(box)
     return inner
@@ -2362,6 +2643,21 @@ export class WordBlock implements LyricRenderer {
         // Setting with a shiver.
         const d = 0.02 * k
         for (const strip of strips) once(strip, [{ translate: '0px 0px' }, { translate: `${d}px 0px` }, { translate: `${-d}px 0px` }, { translate: `${d / 2}px 0px` }, { translate: '0px 0px' }], { duration: 260, fill: 'none' })
+        break
+      }
+      case 'jewel': {
+        // Every facet blazes as it lands; then they take turns, and here and there one flares.
+        for (const strip of strips) strip._gems?.forEach((gems, n) => {
+          loop(gems, [{ opacity: 0 }, { opacity: 0.15, offset: 0.3 }, { opacity: 1, offset: 0.5 }, { opacity: 0.15, offset: 0.7 }, { opacity: 0 }], { duration: 1300 + 550 * n, delay: start + 350 * n, easing: 'ease-in-out' })
+          once(gems, [{ opacity: 1 }, { opacity: 0 }], { duration: 650, easing: 'cubic-bezier(0.4, 0, 0.6, 1)', fill: 'none' })
+        })
+        this.beads(cue, index, art, 'flare', ink, start, cue.full ? 5 : 3, loop)
+        if (!cue.full) break
+        // The room it throws its colors round.
+        const word = strips[0]._word, wide = Math.min(art.size.width + 2.4 * k, 8 * k), prism = this.lay('wb-prism', index, word, wide, wide, word, -0.9 * k), f = prism._final
+        if (at == null) prism.style.opacity = '0.4'
+        else once(prism, [{ opacity: 0 }, { opacity: 0.75, offset: 0.3 }, { opacity: 0.4 }], { duration: 1300, easing: 'ease-in-out', fill: 'both' })
+        loop(prism, [{ transform: `${f} rotate(0deg)` }, { transform: `${f} rotate(360deg)` }], { duration: 48000 })
         break
       }
       case 'halt': {
@@ -2575,7 +2871,7 @@ export class WordBlock implements LyricRenderer {
           loop(heart, [1, 1.09, 1.01, 1.05, 1, 1].map((by, i) => ({ transform: `${f} scale(${by})`, offset: [0, 0.12, 0.26, 0.36, 0.56, 1][i], easing: 'ease-in-out' })), { duration: 1450, delay: start })
         }
         break
-      case 'eyes': this.watch(cue, index, strips, art, at, start, loop, once); break
+      case 'eyes': this.watch(cue, index, strips, art, at, start, sung, loop, once); break
       case 'hush':
         // Said close by and small, and the others go dim to let it be heard.
         for (const strip of strips) {
@@ -2640,6 +2936,7 @@ export class WordBlock implements LyricRenderer {
         }
         break
       }
+      case 'snort': this.snort(cue, index, strips, at, sung, once); break
       case 'phony':
         // It lands as solid gold and catches the light; then the gold lifts and comes off in flakes, from its far end on.
         if (at != null) this.beads(cue, index, art, 'star', '#fff6d0', start, 3, (el, frames, options) => { el.animate(frames, { ...options, iterations: 1 }) })
@@ -2655,6 +2952,9 @@ export class WordBlock implements LyricRenderer {
         })
         break
       case 'till': this.ring(cue, index, strips, art, at, start, loop, once); break
+      case 'nation': this.visit(cue, index, strips, at, sung, once); break
+      case 'cig': this.burn(cue, index, strips, art, at, start, loop, once); break
+      case 'cupid': this.strike(cue, index, strips, at, once); break
       case 'rock': this.rock(cue, index, strips, art, at, start, loop, once); break
       case 'blade': {
         // A blade goes through it, light along its edge; a moment later the halves slide apart along the cut, and stay so.
@@ -2689,6 +2989,7 @@ export class WordBlock implements LyricRenderer {
           once(chain, [{ transform: 'skewX(0deg)' }, { transform: 'skewX(20deg)', offset: 0.12 }, { transform: 'skewX(-14deg)', offset: 0.36 }, { transform: 'skewX(8deg)', offset: 0.6 }, { transform: 'skewX(-4deg)', offset: 0.82 }, { transform: 'skewX(0deg)' }],
             { duration: 2300, easing: 'ease-in-out', composite: 'add', fill: 'none' })
         }
+        for (const { _flares: flares } of strips) flares?.forEach((el) => this.flare(el, '', start + 300, random, loop))
         break
       case 'alone':
         // A step nearer, as the others back away (isolate).
@@ -2707,6 +3008,62 @@ export class WordBlock implements LyricRenderer {
             { duration: 900, delay: 100, iterations: sung > 1200 ? 3 : 2, fill: 'none' })
         }
         break
+      case 'stiff': {
+        // The funny one: it stands up (it rises in), then throbs on like a cartoon boing - swells toward you and juts up
+        // stiff with a springy overshoot, jiggles back down, and does it again, over and over.
+        const spring = 'cubic-bezier(0.2, 1.9, 0.35, 1)'
+        for (const strip of strips) {
+          const { _spot: spot, _word: word } = strip
+          const jut = (grow: number, up: number): string =>
+            `${this.bulge({ x: word.x + (spot.x - word.x) * grow, y: word.y + (spot.y - word.y) * grow }, 0, grow)} translateY(${(-up * k).toFixed(1)}px)`
+          if (at == null) { strip.style.transform = jut(1.1, 0.05); continue }
+          loop(strip, [
+            { transform: jut(1, 0), easing: spring },
+            { transform: jut(1.22, 0.17), offset: 0.22 },
+            { transform: jut(1.02, 0.02), offset: 0.44, easing: 'ease-in-out' },
+            { transform: jut(1.14, 0.09), offset: 0.62, easing: spring },
+            { transform: jut(1.0, 0.01), offset: 0.82, easing: 'ease-in-out' },
+            { transform: jut(1, 0) },
+          ], { duration: 1000, delay: start + 200 })
+        }
+        // Its i ("dick", "penis") is drawn as what the word's about; with no i ("cock"), the upright of its k is.
+        this.member(cue, strips, art, ink)
+        break
+      }
+      case 'jiggle': {
+        // Its two o's (or t's) bounce, soft and heavy: each lands, springs back up and wobbles to rest, the second a beat behind the
+        // first, and the rest of the word gives a little with them. One curve runs through the whole word (bent), so the
+        // strips stay joined and the letters aren't cut.
+        const word = strips[0]._word, wide = measure('o', this.face, this.fontSize) * cue.shrink, spots = bouncersOf(cue.text)
+        const left = word.x - art.size.width / 2 + art.baseline.x
+        const middleOf = (i: number): number => (measure(cue.text.slice(0, i), this.face, this.fontSize) + measure(cue.text[i], this.face, this.fontSize) / 2) * cue.shrink
+        const middles = spots.map((i) => left + middleOf(i))
+        const reach = 0.9 * wide, far = 0.15 * k * cue.shrink, all = 1500, steps = 30
+        // How far one o is down `ms` into its bounce, as a share of `far`: a spring that dies away, and is still well before the end.
+        const spring = (ms: number): number => (ms <= 0 || ms >= 1150 ? 0 : Math.sin(2 * Math.PI * ms / 340) * Math.exp(-ms / 280) * (ms > 850 ? Math.cos(Math.PI / 2 * (ms - 850) / 300) ** 2 : 1))
+        // How much of an o's bounce reaches `x`, and how steeply that changes there.
+        const bump = (x: number, middle: number): [number, number] => {
+          const off = x - middle, u = Math.PI / 2 * Math.min(Math.abs(off) / reach, 1)
+          return [Math.cos(u) ** 2, -Math.sign(off) * Math.sin(2 * u) * Math.PI / (2 * reach)]
+        }
+        for (const strip of strips) {
+          if (at == null) continue
+          const x = strip._spot.x, bumps = middles.map((middle) => bump(x, middle))
+          loop(strip, Array.from({ length: steps + 1 }, (_, n) => {
+            const ms = n / steps * all, lead = spring(ms)
+            let down = 0.2 * lead, slope = 0
+            bumps.forEach(([share, steep], o) => { const by = o ? spring(ms - 90) : lead; down += share * by; slope += steep * by })
+            return { ...this.bent(strip, far * down, far * slope), offset: n / steps }
+          }), { duration: all, delay: start + 140 })
+        }
+        // A nipple in the middle of each, as high as an o's middle, on the strip there so it bounces with it.
+        const tall = tallOf('o', this.face, this.fontSize * cue.shrink), dot = 0.24 * tall
+        for (const i of spots) {
+          const x = art.baseline.x + middleOf(i)
+          this.pin('wb-nipple', strips, x, art.size.height - art.baseline.y - (tall + dot) / 2, dot, dot)
+        }
+        break
+      }
       case 'smoke':
         // Its strips drifting up apart, hazy.
         for (const strip of strips) {
@@ -2923,37 +3280,43 @@ export class WordBlock implements LyricRenderer {
   }
 
   /** The two e's of "eyes" are eyes: they open as it lands, blink together, glance about and look at the pointer - or fall
-   *  shut, where they're said to be. */
-  watch(cue: Cue, index: number, strips: Strip[], art: Art, at: number | null, start: number, loop: Move, once: Move): void {
+   *  shut, where they're said to be. A "stare" has them for its a and its e: far too wide, never blinking, and coming closer. */
+  watch(cue: Cue, index: number, strips: Strip[], art: Art, at: number | null, start: number, sung: number, loop: Move, once: Move): void {
     const k = this.fontSize * cue.shrink, word = strips[0]._word, { lids, red, color } = cue.eyes!, random = seeded(Math.round(cue.start * 1000) + 41)
     const palette = this.palette!, ink = cssColor(this.tintOf(cue)), iris = color ?? cssColor(cue.style.accent ? palette.main : palette.second)
     const corner = { x: word.x - art.size.width / 2 + art.baseline.x, y: word.y - art.size.height / 2 + art.baseline.y }
     const tall = tallOf('e', this.face, k), wide = measure('e', this.face, this.fontSize) * cue.shrink, across = 1.16 * Math.max(tall, wide)
     // How far down the upper lid comes, and up the lower.
-    const pose = { open: [0.16, 0.05], low: [0.5, 0.1], shut: [0.6, 0.42] } as const, open = pose[lids === 'low' ? 'low' : 'open'], left = lids === 'closed' ? pose.shut : open
+    const pose = { open: [0.16, 0.05], low: [0.5, 0.1], shut: [0.6, 0.42], stare: [0, 0] } as const, stares = lids === 'stare', open = pose[lids === 'low' ? 'low' : stares ? 'stare' : 'open'], left = lids === 'closed' ? pose.shut : open
     const blink = 3300 + 1700 * random(), wander = 5200 + 1500 * random(), glance = (random() < 0.5 ? -1 : 1) * 0.09 * across
-    const spots = [...cue.text].flatMap((letter, i) => (letter === 'e' ? [i] : [])).slice(0, 2)
+    // "Staring" has no e: its n is as large.
+    const spots = stares ? [cue.text.indexOf('a'), Math.max(cue.text.lastIndexOf('e'), cue.text.lastIndexOf('n'))] : [...cue.text].flatMap((letter, i) => (letter === 'e' ? [i] : [])).slice(0, 2)
     for (const i of spots) {
-      const spot = { x: corner.x + measure(cue.text.slice(0, i), this.face, this.fontSize) * cue.shrink + wide / 2, y: corner.y + tall / 2 }
+      const spot = { x: corner.x + measure(cue.text.slice(0, i), this.face, this.fontSize) * cue.shrink + (stares ? measure(cue.text[i], this.face, this.fontSize) * cue.shrink : wide) / 2, y: corner.y + tall / 2 }
       const eye = this.lay(red ? 'wb-eye wb-red' : 'wb-eye', index, word, across, across, spot, 0)
       eye._final = eye.style.transform = `${this.bulge(spot)} translateZ(${(0.05 * k).toFixed(1)}px)`
       const [ball, upper, lower] = ['wb-iris', 'wb-lid', 'wb-lid wb-under'].map((kind) => { const el = document.createElement('div'); el.className = kind; eye.appendChild(el); return el })
       ball.style.setProperty('--iris', iris)
       eye._iris = ball
+      if (stares) ball.style.scale = '0.74'
       const lid = (el: HTMLElement, n: 0 | 1): void => {
         const by = (share: number): string => `translateY(${(n ? 100 - 100 * share : 100 * share - 100).toFixed(1)}%)`
         el.style.backgroundColor = ink
         el.style.transform = by(left[n])
-        once(el, [{ transform: by(pose.shut[n]), easing: 'cubic-bezier(0.3, 0, 0.2, 1)' }, { transform: by(open[n]) }], { duration: 300, delay: 190, fill: 'both' })
+        once(el, [{ transform: by(pose.shut[n]), easing: 'cubic-bezier(0.3, 0, 0.2, 1)' }, { transform: by(open[n]) }], { duration: stares ? 900 : 300, delay: stares ? 260 : 190, fill: 'both' })
+        if (stares) return
         if (lids === 'closed') once(el, [{ transform: by(open[n]), easing: 'cubic-bezier(0.4, 0, 0.3, 1)' }, { transform: by(pose.shut[n]) }], { duration: 480, delay: 780 })
         else loop(el, [{ transform: by(open[n]) }, { transform: by(open[n]), offset: 0.95, easing: 'ease-in' }, { transform: by(pose.shut[n]), offset: 0.97 }, { transform: by(pose.shut[n]), offset: 0.978, easing: 'ease-out' }, { transform: by(open[n]) }], { duration: blink, delay: start + 520 })
       }
       lid(upper, 0)
       lid(lower, 1)
-      loop(ball, [[0, 0], [0, 0.42], [1, 0.45], [1, 0.62], [-0.8, 0.66], [-0.8, 0.84], [0, 0.88], [0, 1]].map(([way, offset]) => ({ transform: `translate(${(way * glance).toFixed(2)}px, ${(0.3 * Math.abs(way * glance)).toFixed(2)}px)`, offset })), { duration: wander, delay: start + 900 })
+      if (!stares) loop(ball, [[0, 0], [0, 0.42], [1, 0.45], [1, 0.62], [-0.8, 0.66], [-0.8, 0.84], [0, 0.88], [0, 1]].map(([way, offset]) => ({ transform: `translate(${(way * glance).toFixed(2)}px, ${(0.3 * Math.abs(way * glance)).toFixed(2)}px)`, offset })), { duration: wander, delay: start + 900 })
       // First the word itself, to be read.
       if (at == null) eye.style.opacity = '1'
-      else once(eye, [{ opacity: 0 }, { opacity: 1 }], { duration: 110, delay: 70, fill: 'both' })
+      else once(eye, [{ opacity: 0 }, { opacity: 1 }], { duration: 110, delay: stares ? 180 : 70, fill: 'both' })
+    }
+    if (stares && at != null) for (const layer of this.pageLayers) {
+      if (layer._seed === index) push(layer, [{ translate: '0px 0px 0px' }, { translate: `0px 0px ${(0.55 * k).toFixed(1)}px` }], { duration: Math.max(sung, 1300) + 900, delay: at + 420, easing: 'cubic-bezier(0.4, 0, 0.3, 1)', fill: 'forwards' })
     }
     if (this.blockEl.style.rotate) this.gaze(this.host.getBoundingClientRect())
   }
@@ -3026,6 +3389,30 @@ export class WordBlock implements LyricRenderer {
     el.className = kind
     Object.assign(el.style, { left: `${(x + on._left - wide / 2).toFixed(1)}px`, top: `${y.toFixed(1)}px`, width: `${wide.toFixed(1)}px`, height: `${tall.toFixed(1)}px` })
     return el
+  }
+
+  /** The i of a word about one, drawn as a cartoon one: a shaft with its head where the dot was and two balls at its foot,
+   *  in the word's ink and wider than the letter, so the i is hidden under it. A word with no i has its k's upright drawn
+   *  so, its arms left on. Pinned, so it throbs with the word. */
+  member(cue: Cue, strips: Strip[], art: Art, ink: string): void {
+    const lower = cue.text.toLowerCase(), dotted = lower.indexOf('i'), i = dotted >= 0 ? dotted : lower.lastIndexOf('k')
+    if (i < 0) return
+    const k = this.fontSize * cue.shrink, letter = cue.text[i], high = tallOf(letter, this.face, k) + 0.02 * k
+    // An i's stem is its middle; a k's stands at its left.
+    const x = art.baseline.x + (measure(cue.text.slice(0, i), this.face, this.fontSize) + measure(letter, this.face, this.fontSize) * (dotted >= 0 ? 0.5 : 0.24)) * cue.shrink
+    const shaft = 0.2 * k, ball = 0.22 * k, wide = 2 * ball, foot = art.size.height - art.baseline.y + 0.02 * k
+    const body = this.pin('wb-member', strips, x, foot - high, wide, high)
+    body.style.setProperty('--ink', ink)
+    const part = (kind: string, left: number, top: number, w: number, h: number): void => {
+      const el = within(body)
+      el.className = kind
+      Object.assign(el.style, { left: `${left.toFixed(1)}px`, top: `${top.toFixed(1)}px`, width: `${w.toFixed(1)}px`, height: `${h.toFixed(1)}px` })
+    }
+    // Balls first, so the shaft stands in front of them.
+    part('wb-ball', wide / 2 - 0.97 * ball, high - ball, ball, ball)
+    part('wb-ball', wide / 2 - 0.03 * ball, high - ball, ball, ball)
+    part('wb-shaft', (wide - shaft) / 2, 0.12 * high, shaft, 0.88 * high - 0.35 * ball)
+    part('wb-tip', (wide - 1.25 * shaft) / 2, 0, 1.25 * shaft, 0.27 * high)
   }
 
   /** Two places on a word's letters about `gap` apart, the nearest its middle: where they stand in its picture. */
@@ -3209,14 +3596,14 @@ export class WordBlock implements LyricRenderer {
   /** The side a word comes in from: 1 the right, -1 the left; the same word always the same. */
   sideOf(art: Art): number { return art.size.width % 2 < 1 ? -1 : 1 }
 
-  /** Drops, pills or banknotes falling from a word's feet, embers or bubbles rising off its top or stars twinkling over it, on and on while it's up, or chips
+  /** Drops, pills or banknotes falling from a word's feet, embers or bubbles rising off its top or stars twinkling over it, stones flaring on it, on and on while it's up, or chips
    *  falling just once: `most` of them, the first after `start` ms. Each stands on the sphere as a strip does, so it goes with the word. */
-  beads(cue: Cue, index: number, art: Art, kind: 'drop' | 'pill' | 'chip' | 'bill' | 'ember' | 'bubble' | 'star' | 'sprinkle' | 'feather', ink: string, start: number, most: number, loop: Move): void {
+  beads(cue: Cue, index: number, art: Art, kind: 'drop' | 'pill' | 'chip' | 'bill' | 'ember' | 'bubble' | 'star' | 'flare' | 'sprinkle' | 'feather', ink: string, start: number, most: number, loop: Move): void {
     const k = this.size, random = seeded(Math.round(cue.start * 1000) + 99)
     const corner = { x: cue.x - this.width / 2 - art.baseline.x, y: this.baseline(cue.row, cue.rows) - this.blockHeight / 2 - art.baseline.y }
     const middle = { x: corner.x + art.size.width / 2, y: corner.y + art.size.height / 2 }
     let across: number[]
-    const rises = kind === 'ember' || kind === 'bubble' || kind === 'star'
+    const rises = kind === 'ember' || kind === 'bubble' || kind === 'star' || kind === 'flare'
     if (!rises) {
       across = [...(art.feet ?? [])]
       for (let i = across.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [across[i], across[j]] = [across[j], across[i]] }
@@ -3225,13 +3612,14 @@ export class WordBlock implements LyricRenderer {
     for (const x of across) {
       const el = document.createElement('div') as Strip
       el.className = `wb-${kind}`
-      const [wide, tall] = { drop: [0.085, 0.115], pill: [0.24, 0.105], chip: [0.11, 0.09], bill: [0.34, 0.16], ember: [0.05, 0.05], bubble: [0.07, 0.07], star: [0.36, 0.36], sprinkle: [0.1, 0.034], feather: [0.56, 0.24] }[kind].map((share) => share * k * cue.shrink)
+      const [wide, tall] = { drop: [0.085, 0.115], pill: [0.24, 0.105], chip: [0.11, 0.09], bill: [0.34, 0.16], ember: [0.05, 0.05], bubble: [0.07, 0.07], star: [0.36, 0.36], flare: [0.95, 0.95], sprinkle: [0.1, 0.034], feather: [0.56, 0.24] }[kind].map((share) => share * k * cue.shrink)
       const spot = { x: corner.x + x, y: !rises ? corner.y + art.baseline.y : corner.y + art.size.height - (art.top ?? art.size.height / 2) }
       if (kind === 'star') spot.y += (0.75 * random() - 0.15) * k
+      if (kind === 'flare') spot.y -= 0.85 * random() * this.cap * cue.shrink
       el._spot = spot
       el._word = middle
       el._seed = index
-      el._final = this.bulge(spot)
+      el._final = kind === 'flare' ? `${this.bulge(spot)} translateZ(${0.05 * k}px)` : this.bulge(spot)
       Object.assign(el.style, { width: `${wide}px`, height: `${tall}px`, marginLeft: `${-wide / 2}px`, marginTop: `${kind === 'drop' ? -0.2 * tall : -tall / 2}px`, transform: el._final })
       if (kind === 'bubble') el.style.borderColor = cssColor(mix(rgbOf(ink), WHITE, 0.55))
       if (kind === 'sprinkle') el.style.backgroundColor = SPRINKLES[Math.floor(random() * SPRINKLES.length)]
@@ -3241,6 +3629,7 @@ export class WordBlock implements LyricRenderer {
       this.blockEl.appendChild(el)
       this.pageLayers.push(el)
       const f = el._final
+      if (kind === 'flare') { this.flare(el, f, start, random, loop); continue }
       if (kind === 'star') {
         const share = 0.4 + 0.6 * random()
         loop(el, [{ transform: `${f} scale(0.2) rotate(0deg)`, opacity: 0 }, { transform: `${f} scale(${share}) rotate(20deg)`, opacity: 1, offset: 0.4 }, { transform: `${f} scale(0.2) rotate(40deg)`, opacity: 0 }],
@@ -3396,6 +3785,7 @@ export class WordBlock implements LyricRenderer {
     this.pageLayers = []
     this.words = new Map()
     this.swells = []
+    this.globe = null
     this.page = -1
     this.unmirror(way != null)
     if (!way) { old.forEach((l) => l.remove()); this.forget(false); return }
@@ -3824,7 +4214,7 @@ export class WordBlock implements LyricRenderer {
     let page = 0, before = { key: '', until: -Infinity, broken: false }
     for (const [number, line] of lyrics.lines.entries()) {
       if (!line.words?.length) continue
-      const texts = line.words.map((w) => w.text), quiet = quietly[number], acts = actsIn(texts, quiet), brands = brandsIn(texts), behind = backdropsIn(texts)
+      const texts = line.words.map((w) => w.text), paid = texts.some((text) => PAID.test(text)), quiet = quietly[number], acts = actsIn(texts, quiet), brands = brandsIn(texts), behind = backdropsIn(texts)
       const acted = new Map(line.words.map((word, i) => [word, { act: acts[i], brand: quiet && /^(?:steel|chrome|blade)$/.test(brands.get(i) ?? '') ? undefined : brands.get(i), backdrop: behind.get(i), eyes: acts[i] === 'eyes' ? eyesOf(texts, i) : undefined }]))
       for (const phrase of phrased[number]) {
         // Eyes are two of the letter e, so there's no capital in them.
@@ -3863,7 +4253,7 @@ export class WordBlock implements LyricRenderer {
               style = same ? { accent: false, outline: !act && !brand && !word.color, entrance: above ? 'carry' : 'rise' } : { accent: true, outline: false, entrance: act && ENTERS[act] ? ENTERS[act]! : index === last ? 'slam' : 'rise' }
             }
             // Turning, outlines would be a scribble.
-            if (eyes || act === 'tick') style = { ...style, outline: false }
+            if (eyes || act === 'tick' || act === 'stiff') style = { ...style, outline: false }
             cues.push({ text, start: word.start, end: word.end, page, row: number % MOST + (piled && way < 0 ? 1 : 0), rows: inBlock, x, shrink, style, color: word.color ?? pours ?? pill ?? colorNamedBy(text),
               ...(hook ? { hook: { seed: Number(hashOf(`${hook}:${index}`) & 0xFFFFFFFFn) } } : {}),
               ...(items ? { item: { number, count: items.length, ends } } : {}),
@@ -3871,9 +4261,10 @@ export class WordBlock implements LyricRenderer {
               ...(piled ? { over: { number: index - over, count: row.length, way } as const } : {}),
               ...(knocks && !block ? { knocks } : {}),
               ...(eyes ? { eyes } : {}),
+              ...(act === 'nation' && paid ? { cash: true } as const : {}),
               ...(backdrop ? { backdrop } : {}),
               act, look: word.color ? 'plain' : liquid ? (isFizzy(text) ? 'fizz' : 'liquid') : pill ? 'pill' : brand ?? (act === 'light' || act === 'out' ? 'neon'
-                : act === 'love' || act === 'purr' ? 'warm' : act === 'magic' ? 'magic' : act === 'phone' ? 'screen' : act === 'pain' ? 'bruise' : act === 'mirror' ? 'chrome' : act === 'flame' || act === 'frost' || act === 'cash' ? act : 'plain'),
+                : act === 'love' || act === 'purr' || act === 'cupid' ? 'warm' : act === 'magic' ? 'magic' : act === 'phone' ? 'screen' : act === 'pain' ? 'bruise' : act === 'mirror' ? 'chrome' : act === 'jewel' ? 'diamond' : act === 'flame' || act === 'frost' || act === 'cash' ? act : 'plain'),
               // Only the lyrics' own word times tell a held note; a spread line's are a guess.
               held: line.wordTimed && word.end - word.start >= HELD ? word.end - word.start : 0 })
             index++
@@ -3894,6 +4285,13 @@ export class WordBlock implements LyricRenderer {
       if (!cue.act || !(cue.start - (filled.get(cue.act) ?? -Infinity) >= (FULL[cue.act] ?? Infinity))) continue
       cue.full = true
       filled.set(cue.act, cue.start)
+    }
+    // The globe stays for a list of them, over as many blocks as it takes.
+    let abroad: Cue | undefined
+    for (const cue of cues) {
+      if (cue.act !== 'nation') continue
+      if (abroad?.full && cue.start - abroad.end < 1) cue.full = true
+      abroad = cue
     }
     // Not every time it's said.
     const last = new Map<Backdrop, number>()

@@ -10,6 +10,44 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 
 ## [Unreleased]
 
+- **New** **Quick open** (Ctrl+K, the search button on Home): find any song, album, person, playlist, page or setting, or run an action, by typing a few letters of it
+- **New** **Start a mix** in a song's menu builds a queue of songs that go with it, by era, producers, tempo and key. Home has a Mixes row, and the terminal has `mix` and `mixes`
+- **New** **Autoplay**, a switch at the end of the queue: similar songs follow when yours run out. Off until you turn it on
+- **New** **Back and Forward** go through everything you opened, songs, albums and people included, not only the pages: the mouse's side buttons and every page's own arrow. Pages come back scrolled to where you left them, with their search, filters and order
+- **New** **Saved searches** in Discography keep a search with its filters and order, and what's listed can be played, shuffled or queued at once
+- **New** Songs can be dragged from any list onto a playlist or the queue, or up next. Arrow keys walk the lists, and a bar with what you can do shows while songs are selected
+- **New** **Stop after this song**, and clearing the queue can be undone
+- **New** A sheet with every shortcut (press ?)
+- **New** The tier list works from the keyboard: 1 to 9 put the picked song in a tier and pick the next one. A bar lets you hear a song before you rank it
+- **New** **Studio** opens the engineer's own Pro Tools arrangement, every clip where they left it. Sessions also open from a zip or folder on your computer
+- **New** Studio has a full mixer: buses, sends, 25 effects, automation on every control and loudness meters. **Auto mix** sets one up for you, in five sounds or like the original
+- **New** Studio exports the mix, the vocals and beat, folders or every track as WAV, AIFF or MP3, at the loudness you pick
+- **New** Studio has Cut, Slip, Mute, Erase and Draw tools, sections, crossfades, swells and echoes, versions and templates, and a list of every step you can undo. It finds the tempo and key, and says which takes are empty, copies or false starts
+- **New** On an iPad, press and hold opens the same menus as a right-click
+- **Improve** Pages show their last answer at once and the fresh one when it comes. When the site is slow or down, Discography, Home and the other pages keep working from what this device has, and the player waits and carries on by itself once the site is back
+- **Improve** Dialogs work from the keyboard: they take the focus, Tab stays inside, and closing goes back to where you were. Moving with Tab outlines the button you're on
+- **Improve** The player fits small windows: the player bar no longer runs off the edge beside a docked menu, and Files, Group buys, Statistics and the games' tabs lay themselves out for it
+- **Improve** First visits show placeholders where the songs will be instead of a spinner
+- **Improve** Questions such as "Delete this playlist?" are asked in the player's own dialog instead of the browser's
+- **Improve** Sliders, date fields, checkboxes and lists of choices have the app's look, and volume sliders show how far they're up
+- **Improve** Your profile, Statistics, games and the Files toolbar are tidier
+- **Improve** Light skins: colored text is darker and readable, and text on the accent color picks black or white by itself
+- **Improve** Studio stays smooth with sessions that are hours long, and has a new first page, a guide and a searchable list of its keys
+- **Improve** Songs taken out of a playlist, deleted folders and deleted skins can be brought back with Undo. Clearing the 999 FM chat asks first
+- **Improve** Menus: clicking a row no longer closes the submenu that hovering opened, and Enter goes into it
+- **Improve** Playlists without a cover show four different covers, or one, never the same one four times
+- **Improve** The song web, Juice Lore and Contribute come back the way you left them.
+- **Fix** Deleting or leaving a playlist asks first
+- **Fix** The song web's names no longer lie on top of each other
+- **Fix** Studio: a take from a recording that was cut short no longer shows as hours long, an imported file that went missing can be imported again, and shortcuts no longer type into a track's name
+- **Fix** Long lists of choices stay inside the window
+- **Fix** Liked Songs opened from Playlists has one back arrow instead of two
+- **Fix** Reviewing edits: only the words that changed are marked, an empty field no longer looks crossed out, and a queue that didn't load no longer says there is nothing to review
+- **Fix** Discography's song counts no longer stay a gray bar when the site can't be reached
+- **Fix** A news article or a folder opened from far down a list no longer opens far down too
+- **Fix** Resetting a song's personal cover or name is no longer undone by the next sync
+- **Fix** Now Playing takes its colors from the cover for songs with an era's cover, which is most of them
+- **Improve** Long grids of covers, snippets and people scroll more smoothly
 - **New** **Vocals** in the equalizer: play just the beat (vocals taken out) or just the vocals (beat taken out), with a strength slider. It works on what is mixed to the centre of a stereo song, so mono files can't be split. The terminal has `eq vocals [off|remove|only] [strength]`, `set vocals` and `set vocals-strength`
 - **New** **999 FM chat**: a live chat beside the radio. In WRLD, a 999 FM card joins the widgets while the radio is on, showing how many people are listening, with a Radio side (vote to skip or queue, suggest the next song, up next) and a Chat side; drag it anywhere, fold it to its header, or turn it off in Settings → Lyrics & WRLD. The old WRLD style's 999 FM panel gets a Chat tab. No account needed: pick a name and talk. Signed in, your lines carry your username and a verified mark. Admins can turn the whole chat off in one click, or just guests (people without an account) so signed-in listeners keep talking, and can clear it, delete lines and ban people. The terminal has `fmchat` and, for admins, `fmmod`
 - **Improve** 999 FM votes: when a vote ends, listeners get a short note saying whether it passed, with the tally. On WRLD the vote card now pops up whenever the 999 FM card isn't showing the vote (folded, on Chat, or turned off); before, WRLD's default layout showed no vote at all

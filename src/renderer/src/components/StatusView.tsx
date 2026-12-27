@@ -1,17 +1,19 @@
 import { API_HOST } from '../lib/apiServers'
 import { useCallback, useEffect, useState } from 'react'
-import { AlertTriangle, Check, ChevronLeft, Gamepad2, Minus, Plus, RefreshCw, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
+import { Activity, AlertTriangle, Check, Gamepad2, Minus, Plus, RefreshCw, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { formatDuration, recheck, useServiceStatus } from '../lib/serviceStatus'
 import {
-  createIncident, deleteIncident, fetchIncidents, fetchStatusPage, INCIDENT_IMPACTS, INCIDENT_STATUSES, postIncidentUpdate,
+  createIncident, deleteIncident, fetchIncidents, fetchStatusPage, savedStatusPage, INCIDENT_IMPACTS, INCIDENT_STATUSES, postIncidentUpdate,
   SERVICE_IDS, type Incident, type IncidentImpact, type IncidentStatus, type ServiceId, type StatusDay, type StatusPage,
   type StatusServiceInfo,
 } from '../lib/statusApi'
 import { showAppToast } from '../lib/appToast'
 import { openRunnerGame } from '../lib/runnerGame'
+import { PageHeader } from './PageHeader'
 import ThemedSelect from './ThemedSelect'
 import { glassPillButton } from './glassControls'
+import { askFirst } from '../lib/askFirst'
 
 // The status page: is juicewrldapi.com up, 90 days of history per service and
 // the incidents, all recorded on the server (lib/statusApi). While the server
@@ -100,7 +102,17 @@ function StateIcon({ state }: { state: StatusServiceInfo['state'] }): JSX.Elemen
   return <span className={`${cls} bg-[var(--fill-strong)]`} aria-label="Unknown"><Minus size={12} strokeWidth={3} /></span>
 }
 
-function ServiceCell({ s, days, endDate }: { s: StatusServiceInfo; days: number; endDate: Date }): JSX.Element {
+function ServiceCell({ s, days, endDate, copyFrom = null, unreachable = false }: {
+  s: StatusServiceInfo
+  days: number
+  endDate: Date
+  /** From a saved copy of this time: how it is now, nobody knows. */
+  copyFrom?: string | null
+  /** This device can't get an answer from it. */
+  unreachable?: boolean
+}): JSX.Element {
+  const state = unreachable ? 'down' : copyFrom ? 'unknown' : s.state
+  const line = unreachable ? 'No answer' : copyFrom ? `${stateLine(s)} at the last check, ${when(copyFrom)}` : stateLine(s)
   const [hover, setHover] = useState<number | null>(null)
   const byDate = new Map(s.history.map((d) => [d.date, d]))
   const dates = lastDays(days, endDate)
@@ -109,7 +121,7 @@ function ServiceCell({ s, days, endDate }: { s: StatusServiceInfo; days: number;
       <div className="flex items-center gap-2 mb-2.5">
         <p className="text-sm font-semibold text-text-primary">{s.label}</p>
         <span className="text-xs text-text-muted truncate">{s.description}</span>
-        <span className="ml-auto"><StateIcon state={s.state} /></span>
+        <span className="ml-auto"><StateIcon state={state} /></span>
       </div>
       <div className="relative" onMouseLeave={() => setHover(null)}>
         <div className="flex gap-[2px] h-8">
@@ -141,7 +153,7 @@ function ServiceCell({ s, days, endDate }: { s: StatusServiceInfo; days: number;
         <span className="flex-1 h-px bg-[var(--border)]" />
         <span>Today</span>
       </div>
-      <p className={`text-xs mt-2 ${s.state === 'down' ? 'text-red-400' : s.state === 'degraded' ? 'text-amber-400' : 'text-text-secondary'}`}>{stateLine(s)}</p>
+      <p className={`text-xs mt-2 ${state === 'down' ? 'text-red-400' : state === 'degraded' ? 'text-amber-400' : 'text-text-secondary'}`}>{line}</p>
     </div>
   )
 }
@@ -178,7 +190,7 @@ function IncidentCard({ incident, page, admin, onChanged }: {
   }
 
   const remove = async (): Promise<void> => {
-    if (!window.confirm(`Delete "${incident.title}"? This can't be undone.`)) return
+    if (!(await askFirst({ title: `Delete “${incident.title}”?`, text: 'This can’t be undone.', action: 'Delete', danger: true }))) return
     try {
       await deleteIncident(incident.id)
       onChanged()
@@ -312,14 +324,15 @@ function NewIncidentForm({ onDone }: { onDone: (created: boolean) => void }): JS
 }
 
 export default function StatusView(): JSX.Element {
-  const { setActiveView, previousView, account } = useStorePick('setActiveView', 'previousView', 'account')
-  const backView = previousView && previousView !== 'status' ? previousView : 'home'
+  const { goBack, account } = useStorePick('goBack', 'account')
   const admin = !!account?.is_administrator
   const live = useServiceStatus()
-  const [page, setPage] = useState<StatusPage | null>(null)
-  const [cached, setCached] = useState(false)
+  const [page, setPage] = useState(savedStatusPage)
+  const [cached, setCached] = useState(page !== null)
+  /** Until the first answer there's only the saved copy to go by. */
+  const [asked, setAsked] = useState(false)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [older, setOlder] = useState<Incident[]>([])
   const [olderTotal, setOlderTotal] = useState<number | null>(null)
   const [creating, setCreating] = useState(false)
@@ -339,7 +352,7 @@ export default function StatusView(): JSX.Element {
       setError((e as Error).message)
       void recheck()
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) { setLoading(false); setAsked(true) }
     }
   }, [])
 
@@ -351,7 +364,7 @@ export default function StatusView(): JSX.Element {
   }, [load])
 
   // Back up: fetch the fresh copy straight away.
-  useEffect(() => { if (live.state === 'up' && cached) void load() }, [live.state, cached, load])
+  useEffect(() => { if (live.state === 'up' && asked && cached) void load() }, [live.state, asked, cached, load])
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000)
@@ -361,7 +374,7 @@ export default function StatusView(): JSX.Element {
   const liveDown = live.state === 'down'
   const liveBlocked = live.state === 'blocked'
   const maintenance = page?.active_incidents.some((i) => i.impact === 'maintenance')
-  const bannerKey = liveDown ? 'down' : liveBlocked ? 'blocked' : !page ? 'unknown' : page.overall === 'up' && maintenance ? 'maintenance' : page.overall
+  const bannerKey = liveDown ? 'down' : liveBlocked ? 'blocked' : !page || !asked ? 'unknown' : page.overall === 'up' && maintenance ? 'maintenance' : page.overall
   const banner = BANNERS[bannerKey] ?? BANNERS.unknown
   const BannerIcon = banner.icon
 
@@ -395,28 +408,25 @@ export default function StatusView(): JSX.Element {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div className="w-full max-w-5xl mx-auto px-4 md:px-6 pt-6 pb-12">
-        <div className="flex items-center gap-3 mb-5">
-          <button
-            onClick={() => setActiveView(backView)}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <h1 className="text-text-primary text-xl font-bold">Status</h1>
-          <div className="ml-auto flex items-center gap-2">
-            {admin && !creating && (
-              <button onClick={() => setCreating(true)} className={glassPillButton(false)}>
-                <Plus size={14} /> New incident
+        <PageHeader
+          view="status"
+          title="Status"
+          icon={<Activity size={20} />}
+          onBack={() => goBack()}
+          actions={(
+            <>
+              {admin && !creating && (
+                <button onClick={() => setCreating(true)} className={glassPillButton(false)}>
+                  <Plus size={14} /> New incident
+                </button>
+              )}
+              <button onClick={() => { void recheck(); refresh() }} disabled={loading || live.checking} className={glassPillButton(false)}>
+                <RefreshCw size={14} className={loading || live.checking ? 'animate-spin motion-reduce:animate-none' : ''} />
+                Check now
               </button>
-            )}
-            <button onClick={() => { void recheck(); refresh() }} disabled={loading || live.checking} className={glassPillButton(false)}>
-              <RefreshCw size={14} className={loading || live.checking ? 'animate-spin motion-reduce:animate-none' : ''} />
-              Check now
-            </button>
-          </div>
-        </div>
+            </>
+          )}
+        />
 
         <section aria-live="polite" className={`rounded-xl ${banner.tone} text-white px-5 py-3.5 shadow-sm`}>
           <p className="flex items-center gap-2.5 text-lg font-semibold">
@@ -459,7 +469,7 @@ export default function StatusView(): JSX.Element {
             {page.services.map((s, i) => (
               // Rules between cells: one column on phones, two from md.
               <div key={s.id} className={`border-[var(--border)] ${i > 0 ? 'border-t' : ''} ${i === 1 ? 'md:border-t-0' : ''} ${i % 2 === 1 ? 'md:border-l' : ''}`}>
-                <ServiceCell s={s} days={days} endDate={endDate} />
+                <ServiceCell s={s} days={days} endDate={endDate} copyFrom={cached ? page.generated_at : null} unreachable={liveDown && s.id === 'api'} />
               </div>
             ))}
           </div>
@@ -479,7 +489,9 @@ export default function StatusView(): JSX.Element {
             {past.map((i) => <IncidentCard key={i.id} incident={i} page={page} admin={admin} onChanged={refresh} />)}
           </div>
         ) : (
-          <p className="relative glass-pane rounded-2xl px-5 py-4 text-sm text-text-secondary">No incidents in the last 14 days.</p>
+          <p className="relative glass-pane rounded-2xl px-5 py-4 text-sm text-text-secondary">
+            {page ? 'No incidents in the last 14 days.' : loading ? 'Loading the incidents…' : 'The incidents aren’t available right now.'}
+          </p>
         )}
         {page && (olderTotal === null || shownIds.size + older.length < olderTotal) && (
           <button onClick={loadOlder} className={`mt-3 ${glassPillButton(false)}`}>Older incidents</button>

@@ -233,6 +233,10 @@ export default function Sidebar(): JSX.Element {
   // one indicator behind the items, in whichever layout below is rendered.
   const navLayout = navStyle === 'pill' ? 'pill' : sidebarPosition === 'top' || sidebarPosition === 'bottom' ? 'bar' : 'side'
   const { containerRef: navRef, indicatorRef: navIndicatorRef } = useSlidingIndicator<HTMLElement>(activeTab, navLayout)
+  // A page opened from elsewhere can sit past the end of a short menu's list.
+  useEffect(() => {
+    navRef.current?.querySelector(`[data-indicator-key="${activeTab}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeTab, navRef])
   // Only the floating pill frosts a page under it; the docked layouts don't.
   useLiquidLens(navRef, 'lens-nav', NAV_LENS, navLayout === 'pill')
 
@@ -301,12 +305,12 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} aria-haspopup="menu" aria-expanded={!!accountMenu} className={rowCls}>
+          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} data-own-hold onContextMenu={copyAuthToken} title={collapsed ? accountDisplayName(account) : undefined} aria-haspopup="menu" aria-expanded={!!accountMenu} className={rowCls}>
             <span className={`${iconWrap} relative`}>
               {account.avatar
                 ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
                 : <div className="w-6 h-6 rounded-full bg-accent/20 text-accent flex items-center justify-center text-[10px] font-semibold">{initial(accountDisplayName(account))}</div>}
-              {tokenCopied && <span className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center"><Check size={12} className="text-emerald-400" /></span>}
+              {tokenCopied && <span className="on-dark absolute inset-0 rounded-full bg-black/60 flex items-center justify-center"><Check size={12} className="text-emerald-400" /></span>}
             </span>
             <span aria-hidden={collapsed} className={labelCls}>{tokenCopied ? 'Token copied!' : accountDisplayName(account)}</span>
           </button>
@@ -377,11 +381,11 @@ export default function Sidebar(): JSX.Element {
       case 'profile':
         if (!account || !showStaffProfile(account)) return null
         return (
-          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} aria-haspopup="menu" aria-expanded={!!accountMenu} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
+          <button key="profile" ref={accountBtnRef} onClick={toggleAccountMenu} data-own-hold onContextMenu={copyAuthToken} title={tokenCopied ? 'Token copied!' : accountDisplayName(account)} aria-haspopup="menu" aria-expanded={!!accountMenu} className={`${barIconBtn} hover:bg-transparent hover:opacity-80 relative`}>
             {account.avatar
               ? <img src={account.avatar} alt="" className="w-6 h-6 rounded-full object-cover" />
               : <div className="w-6 h-6 rounded-full bg-accent/20 text-accent flex items-center justify-center text-[10px] font-semibold">{initial(accountDisplayName(account))}</div>}
-            {tokenCopied && <span className="absolute inset-0 rounded-full bg-black/60 flex items-center justify-center"><Check size={12} className="text-emerald-400" /></span>}
+            {tokenCopied && <span className="on-dark absolute inset-0 rounded-full bg-black/60 flex items-center justify-center"><Check size={12} className="text-emerald-400" /></span>}
           </button>
         )
       case 'uploads':
@@ -423,7 +427,7 @@ export default function Sidebar(): JSX.Element {
 
   // ── Side menu rows (the docked layout's sections).
   const sideRowCls = (lit: boolean): string =>
-    `flex items-center w-full rounded text-sm font-medium transition-colors ${lit ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]'}`
+    `flex items-center w-full scroll-my-9 rounded-lg text-sm font-medium transition-colors ${lit ? 'text-text-primary [&_svg]:text-accent' : 'text-text-secondary hover:text-text-primary hover:bg-[var(--fill)]'}`
   const sideLabelCls = `text-left truncate transition-opacity duration-200 ${collapsed ? 'w-0 flex-none opacity-0 pointer-events-none' : 'flex-1 opacity-100'}`
 
   // `nested`: a page inside an open group, under the group's rule.
@@ -656,7 +660,7 @@ export default function Sidebar(): JSX.Element {
                 <span>Explore</span>
               </button>
             )}
-            <div ref={navIndicatorRef} className="nav-indicator rounded bg-surface-raised" aria-hidden />
+            <div ref={navIndicatorRef} className="nav-indicator rounded-lg bg-[var(--fill-strong)]" aria-hidden />
           </nav>
           <div className="flex items-center gap-1 shrink-0">
             {/* Log in stays pinned (never hideable) so signing in is always
@@ -693,8 +697,9 @@ export default function Sidebar(): JSX.Element {
         className="flex flex-col items-center gap-1 shrink-0 px-5 overflow-hidden"
         style={{ maxHeight: collapsed ? '0px' : '13rem' }}
       >
-        <div className="pt-5 pb-4 flex flex-col items-center gap-1">
-          <img src={logo} alt="unreleased" className="object-contain h-32 w-auto" />
+        <div className="pt-[clamp(0rem,1.5vh,1.25rem)] pb-[clamp(0.625rem,1.6vh,1rem)] flex flex-col items-center gap-1">
+          {/* Shrinks with the window, so a short one keeps its room for the pages. */}
+          <img src={logo} alt="unreleased" className="object-contain h-[clamp(3.5rem,11vh,8rem)] w-auto" />
           <span
             className="text-text-primary text-sm uppercase select-none whitespace-nowrap"
             style={{ fontFamily: "'Josefin Sans', sans-serif", fontWeight: 300, letterSpacing: '0.35em' }}
@@ -708,7 +713,7 @@ export default function Sidebar(): JSX.Element {
           Right-click hides a row; Settings → Menu items brings it back. A
           collapsed menu drops the headings for hairlines and lists a group's
           pages as plain icons. */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-3">
+      <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar edge-fade-y px-3">
         {/* Natural height lets the highlight's ResizeObserver follow a
             disclosure finishing its close, even without a sidebar render. */}
         <nav ref={navRef} className="relative isolate pb-2">
@@ -723,7 +728,7 @@ export default function Sidebar(): JSX.Element {
               </div>
             </div>
           ))}
-          <div ref={navIndicatorRef} className="nav-indicator rounded bg-surface-raised" aria-hidden />
+          <div ref={navIndicatorRef} className="nav-indicator rounded-lg bg-[var(--fill-strong)]" aria-hidden />
         </nav>
       </div>
 

@@ -88,7 +88,7 @@ export function GlassSegmented<T extends string>({ options, value, onChange, cla
 export function SegCount({ label, count }: { label: ReactNode; count?: number }): JSX.Element {
   return (
     <>
-      <span className="capitalize">{label}</span>
+      <span className="first-letter:uppercase inline-block">{label}</span>
       {!!count && <span className="text-[10px] tabular-nums opacity-60">{count}</span>}
     </>
   )

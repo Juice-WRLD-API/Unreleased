@@ -3,8 +3,13 @@
 // cookies are made the same way, of themselves. Suggestions of them, not their marks.
 
 /** `edge`: the letters' outer rim and the one inside it. `ink`: the color its name has in an adlib. `weave` covers the
- *  sheet `w` by `h`; sizes are in `s`, one em, and `line` is where the letters stand. `car`: it's a car's paint; `treat`: it's to eat; `gun`: it goes off. */
-interface Cloth { car?: boolean; treat?: boolean; gun?: boolean; blade?: boolean; fangs?: boolean; till?: boolean; phony?: boolean; edge: readonly [string, string]; ink: string; weave: (g: CanvasRenderingContext2D, s: number, line: number, w: number, h: number) => void }
+ *  sheet `w` by `h`; sizes are in `s`, one em, and `line` is where the letters stand. `car`: it's a car's paint; `treat`: it's to eat; `gun`: it goes off; `jewel`: it's set with
+ *  diamonds, or cut from one (jewels.ts). */
+export interface Cloth { jewel?: Setting; nation?: Nation; cig?: boolean; car?: boolean; treat?: boolean; gun?: boolean; blade?: boolean; fangs?: boolean; till?: boolean; phony?: boolean; edge: readonly [string, string]; ink: string; weave: (g: CanvasRenderingContext2D, s: number, line: number, w: number, h: number) => void }
+
+import { jeweled, type Setting } from './jewels'
+import { FLAGS, isElsewhere, NATIONS, type Nation } from './nations'
+export { isElsewhere }
 
 type Pen = CanvasRenderingContext2D
 
@@ -197,11 +202,13 @@ const CLOTHS = {
   hermes: { edge: ['#5a2405', '#ffd9b0'], ink: '#ff8a3c', weave(g, s, line, w, h) { fill(g, sheen(g, s, line, [[0, '#ff8f3f'], [1, '#d95a0c']]), w, h) } },
   /** Orange, hard-edged in white. */
   vlone: { edge: ['#000000', '#ffffff'], ink: '#ff7a1f', weave(g, _s, _line, w, h) { fill(g, '#ff6a13', w, h) } },
-  /** A gold watch, brushed. */
-  watch: { edge: ['#4d3304', '#fff1bd'], ink: '#f0c04a', weave(g, s, line, w, h) {
+  /** A gold watch, bust down: set all over with diamonds. */
+  watch: { jewel: 'pave', edge: ['#4d3304', '#fff1bd'], ink: '#f0c04a', weave(g, s, line, w, h) {
     fill(g, sheen(g, s, line, GOLD), w, h)
-    slant(g, 'rgba(255, 255, 255, 0.16)', 0.012 * s, 0.05 * s, 1, w, h)
+    jeweled(g, 'pave', s, line, w, h)
   } },
+  /** One diamond, cut in the word's shape. */
+  diamond: { jewel: 'cut', edge: ['#12202f', '#f4fbff'], ink: '#dff3ff', weave(g, s, line, w, h) { jeweled(g, 'cut', s, line, w, h) } },
   /** Sponge with a layer of cream, pink frosting running down it, and sprinkles. */
   cake: { treat: true, edge: ['#5a2a1c', '#fff1dc'], ink: '#ffa3d0', weave(g, s, line, w, h) {
     fill(g, sheen(g, s, line, [[0, '#f0c98a'], [1, '#d99b50']]), w, h)
@@ -264,6 +271,25 @@ const CLOTHS = {
     fill(g, sheen(g, s, line, [[0, '#aebdca'], [0.2, '#f6fbff'], [0.42, '#8fa1b1'], [0.56, '#5f7080'], [0.565, '#f2f8fc'], [0.75, '#ffffff'], [1, '#b9c8d4']]), w, h)
     slant(g, 'rgba(255, 255, 255, 0.55)', 0.09 * s, 1.1 * s, 1, w, h)
   } },
+  /** A cigarette: white paper, and at the end it's held by, cork with a gold ring. */
+  cig: { cig: true, edge: ['#4a4238', '#fffdf6'], ink: '#f1ead8', weave(g, s, line, w, h) {
+    fill(g, sheen(g, s, line, [[0, '#ffffff'], [0.4, '#f6f2e8'], [1, '#cdc6b6']]), w, h)
+    g.fillStyle = 'rgba(120, 110, 92, 0.16)'
+    for (let x = 0; x < w; x += 0.05 * s) g.fillRect(x, 0, 0.012 * s, h)
+    const cork = 0.25 * s + 0.24 * (w - 0.5 * s)
+    g.fillStyle = sheen(g, s, line, [[0, '#eab272'], [0.4, '#d0893f'], [1, '#8f531c']])
+    g.fillRect(0, 0, cork, h)
+    g.fillStyle = 'rgba(96, 48, 10, 0.45)'
+    for (let i = 0; i < 90 * cork / s; i++) g.fillRect((i * 0.618 % 1) * cork, line - (i * 0.377 % 1) * 0.8 * s, 0.035 * s, 0.014 * s)
+    g.fillStyle = '#e9c25a'
+    g.fillRect(cork - 0.03 * s, 0, 0.035 * s, h)
+  } },
+  /** What's left of one, and what's burning. */
+  ash: { cig: true, edge: ['#1b1b1e', '#8b8b90'], ink: '#8a8a90', weave(g, s, line, w, h) {
+    fill(g, '#5d5c60', w, h)
+    for (let i = 0; i < 150 * w / s; i++) { g.fillStyle = i % 3 ? 'rgba(30, 30, 33, 0.5)' : 'rgba(202, 200, 198, 0.55)'; g.fillRect((i * 0.6180339 % 1) * w, line - (i * 0.3771 % 1) * 0.85 * s + 0.1 * s, 0.05 * s, 0.025 * s) }
+  } },
+  coal: { cig: true, edge: ['#c02a04', '#ffd98a'], ink: '#ff8a3c', weave(g, s, line, w, h) { fill(g, sheen(g, s, line, [[0, '#ff7a1c'], [0.4, '#fff0a6'], [0.7, '#ff8f24'], [1, '#d93408']]), w, h) } },
   /** What's under the gold of something phony: cheap plastic, yellowed, with the seam of its mold and too much shine. */
   plastic: { phony: true, edge: ['#5d5438', '#f7f1da'], ink: '#d9cfa8', weave(g, s, line, w, h) {
     fill(g, sheen(g, s, line, [[0, '#f3ecd0'], [0.45, '#dbd0a6'], [1, '#b3a675']]), w, h)
@@ -291,10 +317,12 @@ const CLOTHS = {
   /** Polished until it shows what's round it, which goes by in it (wordblock.ts, mirror). */
   chrome: { edge: ['#0b0f14', '#eef5fb'], ink: '#dfe9f2', weave(g, s, line, w, h) { fill(g, sheen(g, s, line, [[0, '#7f9ab5'], [0.3, '#ffffff'], [0.5, '#4a657f'], [0.52, '#0a0d11'], [0.72, '#8d8f94'], [0.82, '#fffaf0'], [1, '#6d7681']]), w, h) } },
   coupe: paint('#ff93a5', '#cc1236', '#520013'),
+  mazda: paint('#ff9a8c', '#c01226', '#4a0410'),
   jaguar: paint('#cfe0ee', '#6d8aa5', '#233647'),
   mustang: paint('#a6cfa8', '#2f6340', '#0d2416'),
   gtr: paint('#eef2f6', '#b4bcc6', '#4f5966'),
   jeep: paint('#dcd6a4', '#77784c', '#2f301a'),
+  ...FLAGS,
 } satisfies Record<string, Cloth>
 
 export type Brand = keyof typeof CLOTHS
@@ -307,6 +335,7 @@ const NAMES: Record<Brand, string> = {
   steel: 'gun guns glock glocks draco dracos choppa choppas chopper choppers pistol pistols rifle rifles shotgun shotguns shotty uzi uzis ak aks ak-47 ar-15 beretta berettas tec tecs kel-tec kel-tecs semi semis semi-auto carbine',
   blade: 'blade blades switchblade switchblades razorblade razorblades razor razors knife knives jackknife jackknives sword swords machete machetes katana katanas saber sabers dagger daggers scissors sharp sharper sharpest sharpen sharpened',
   vampire: 'vampire vampires vamp vamps dracula draculas fang fangs',
+  cig: 'cig cigs cigarette cigarettes ciggie ciggies loosie loosies loosie-loosie', ash: '', coal: '', ...NATIONS,
   plastic: 'phony phonies phoney',
   till: 'cha-ching cha-chings chaching ka-ching kaching ca-ching ker-ching kerching',
   offwhite: 'off-white', hermes: 'hermes hermès birkin birkins',
@@ -315,14 +344,16 @@ const NAMES: Record<Brand, string> = {
   // He drops an accent, or the end of it.
   lambo: 'lambo lambos lamborghini lamborghinis lamborghin urus murciélago murciélagos murcielago murcielagos murciela aventador aventadors gallardo gallardos diablo huracan huracán', ferrari: 'ferrari ferraris rari raris laferrari', porsche: 'porsche porsches panamera carrera', bmw: 'bmw bmws beamer beamers bimmer bimmers',
   audi: 'audi audis', tesla: 'tesla teslas', hellcat: 'hellcat hellcats trackhawk trackhawks challenger challengers srt', corvette: 'corvette corvettes vette vettes camaro camaros', bugatti: 'bugatti bugattis',
-  mclaren: 'mclaren mclarens', aston: 'aston', maserati: 'maserati maseratis', rover: 'rover rovers', coupe: 'coupe coupes',
+  mclaren: 'mclaren mclarens', aston: 'aston', maserati: 'maserati maseratis masi masis mazi mazis', mazda: 'mazda mazdas', rover: 'rover rovers', coupe: 'coupe coupes',
   jaguar: 'jaguar jaguars jag jags', mustang: 'mustang mustangs', gtr: 'gtr gt-r', jeep: 'jeep jeeps',
-  chrome: 'chrome chromes chromed', vlone: 'vlone', watch: 'rollie rollies rolly rolex rolexes patek pateks cartier cartiers ap aps',
+  chrome: 'chrome chromes chromed', vlone: 'vlone', watch: 'rollie rollies rolly rolex rolexes patek pateks cartier cartiers ap aps audemars mille',
+  // Which words are diamonds is in wordActs.ts (jewel).
+  diamond: '',
 }
-const BY_NAME = new Map((Object.keys(NAMES) as Brand[]).flatMap((brand) => NAMES[brand].split(' ').map((name) => [name, brand] as const)))
+const BY_NAME = new Map((Object.keys(NAMES) as Brand[]).flatMap((brand) => NAMES[brand].split(' ').filter(Boolean).map((name) => [name, brand] as const)))
 
 /** Words that belong to a brand's name only beside its other one: by that one, and whether they come before it. */
-const BESIDE: Partial<Record<string, readonly [Brand, 'before' | 'after']>> = { v: ['louis', 'after'], rick: ['rick', 'before'], roll: ['royce', 'before'], range: ['rover', 'before'], martin: ['aston', 'after'], heart: ['chrome', 'after'] }
+const BESIDE: Partial<Record<string, readonly [Brand, 'before' | 'after']>> = { v: ['louis', 'after'], rick: ['rick', 'before'], roll: ['royce', 'before'], range: ['rover', 'before'], martin: ['aston', 'after'], richard: ['watch', 'before'], heart: ['chrome', 'after'] }
 
 /** The brand a word (bare, in small letters, without an ending s) names with the ones `before` and `after` it. */
 export function brandBeside(word: string, before: string | undefined, after: string | undefined): Brand | undefined {

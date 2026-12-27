@@ -15,6 +15,7 @@ import {
 } from '../lib/radioChatApi'
 import type { RadioChatBan, RadioChatLinks, RadioChatMessage } from '../lib/radioChatApi'
 import { showAppToast } from '../lib/appToast'
+import { askFirst } from '../lib/askFirst'
 import { loadAllSongs } from '../lib/juicewrldApi'
 import { trackShareUrl } from '../lib/platform'
 import { matchRadioChatSongs } from '../lib/radioChatSongs'
@@ -222,7 +223,12 @@ export default function RadioChatPanel(): JSX.Element {
       })
   }
 
-  const clearAll = (): void => {
+  // Everyone listening loses the lines, so it's asked about first.
+  const sure = (title: string, action: string): Promise<boolean> =>
+    askFirst({ title, text: 'Every line goes for everyone listening, and can’t be brought back.', action, danger: true })
+
+  const clearAll = async (): Promise<void> => {
+    if (!(await sure('Clear the 999 FM chat?', 'Clear'))) return
     const before = useRadioChatStore.getState().messages
     useRadioChatStore.setState({ messages: [] })
     setRadioChatState({ clear: true }).catch((e) => {
@@ -255,9 +261,9 @@ export default function RadioChatPanel(): JSX.Element {
 
   const adminItems: ContextMenuEntry[] = [
     enabled
-      ? { label: 'Turn off and clear', icon: Power, danger: true, onSelect: () => toggleChat(false, true) }
+      ? { label: 'Turn off and clear', icon: Power, danger: true, onSelect: () => { void sure('Turn off the 999 FM chat and clear it?', 'Turn off and clear').then((yes) => { if (yes) toggleChat(false, true) }) } }
       : { label: 'Turn on', icon: Power, onSelect: () => toggleChat(true) },
-    { label: 'Clear all lines', icon: Eraser, danger: true, onSelect: clearAll },
+    { label: 'Clear all lines', icon: Eraser, danger: true, onSelect: () => void clearAll() },
     {
       label: 'Who can post links', icon: Link2, separatorBefore: true,
       hint: RADIO_CHAT_LINK_MODES.find((m) => m.mode === links)?.label,
@@ -286,7 +292,7 @@ export default function RadioChatPanel(): JSX.Element {
   const ready = status === 'open' && !authPending
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col px-4 md:px-0 pb-4 md:pb-0">
+    <div className="on-dark flex-1 min-h-0 flex flex-col px-4 md:px-0 pb-4 md:pb-0">
       {isAdmin && (
         <div className="flex items-center gap-2 pb-3 shrink-0">
           <span className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-widest ${off ? 'text-white/35' : 'text-green-400/80'}`}>

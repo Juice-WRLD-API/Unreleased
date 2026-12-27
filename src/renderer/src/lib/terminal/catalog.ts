@@ -27,7 +27,7 @@ const groupSaved = async (start: (failed: (prev: unknown, e: unknown) => void) =
 export const CATALOG_COMMANDS: TermCommand[] = [
   {
     name: 'era', group: 'Admin', usage: 'era [ls] · new <name> [--desc d] [--time t] [--plays n] · edit <id> [--name n] [--desc d] [--time t] [--plays n] · rm <id>',
-    description: 'The eras the catalog is sorted into',
+    description: 'The eras the catalogue is sorted into',
     covers: ['erasApi.fetchEraList', 'erasApi.adminCreateEra', 'erasApi.adminUpdateEra', 'erasApi.adminDeleteEra'],
     complete: (before, partial) => (before.length === 0 ? ['ls', 'new', 'edit', 'rm'].filter((v) => v.startsWith(partial.toLowerCase())) : []),
     run: async (args, ctx) => {
@@ -51,7 +51,7 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         ctx.print(`updated era #${e.id} ${e.name}`, 'ok')
       } else if (sub === 'rm') {
         const id = idArg(rest[0], 'era rm <id>')
-        if (!confirmAction(ctx, `Delete era #${id}? Songs in it lose their era.`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Delete era #${id}? Songs in it lose their era.`, bool.has('y')))) return
         await adminDeleteEra(id)
         ctx.print(`deleted era #${id}`, 'ok')
       } else fail('usage: era [ls | new | edit | rm]')
@@ -130,7 +130,7 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         ctx.print(`#${id} ${album.title} is now the default of its group`, 'ok')
       } else if (sub === 'rm') {
         const id = idArg(rest[0], 'album rm <id>')
-        if (!confirmAction(ctx, `Delete album #${id}?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Delete album #${id}?`, bool.has('y')))) return
         await adminDeleteAlbum(id)
         ctx.print(`deleted album #${id}`, 'ok')
       } else fail('usage: album [ls | show | artists | new | edit | dup | default | rm]')
@@ -162,7 +162,7 @@ export const CATALOG_COMMANDS: TermCommand[] = [
         ctx.print(`updated channel #${c.id} (${c.slug})`, 'ok')
       } else if (sub === 'rm') {
         const id = idArg(rest[0], 'channels rm <id>')
-        if (!confirmAction(ctx, `Deactivate channel #${id}?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Deactivate channel #${id}?`, bool.has('y')))) return
         await adminDeactivateChannel(id)
         ctx.print(`channel #${id} deactivated`, 'ok')
       } else if (sub === 'members') {

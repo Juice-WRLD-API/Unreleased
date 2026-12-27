@@ -89,6 +89,9 @@ export async function fetchStatusPage(signal?: AbortSignal): Promise<StatusPageR
   }
 }
 
+/** The copy this device saved last, to look at while the server is asked. */
+export const savedStatusPage = (): StatusPage | null => cacheGet<StatusPage>(STATUS_URL) ?? null
+
 export async function fetchIncidents(limit = 20, offset = 0, signal?: AbortSignal): Promise<{ count: number; results: Incident[] }> {
   return apiRequest(`${INCIDENTS_URL}?limit=${limit}&offset=${offset}`, { signal })
 }

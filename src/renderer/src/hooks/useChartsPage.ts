@@ -6,8 +6,9 @@ import {
 } from '../lib/songChartsApi'
 import { getTopRated, formatStars, type TopRatedList } from '../lib/ratingsApi'
 import { resolveStatsSongs, statsSongToTrack, type StatsSong } from '../lib/statsCatalog'
-import { isAbortError } from '../lib/apiClient'
+import { isAbortError, lastThenFresh } from '../lib/apiClient'
 import type { Track } from '../types'
+import { useKept } from './useKept'
 
 // Data for the Charts page (/charts, ChartsView): one list at a time, plus the
 // albums and producers charts under the most-played list. Backend
@@ -71,10 +72,10 @@ function outsideStats(sources: ExternalChart['songs'][number]['sources'], kind: 
 }
 
 export function useChartsPage() {
-  const [list, setList] = useState<ChartList>('plays')
-  const [range, setRange] = useState<ChartRange>('7d')
-  const [era, setEra] = useState('')
-  const [category, setCategory] = useState<ChartCategory | ''>('')
+  const [list, setList] = useKept<ChartList>('charts.list', 'plays')
+  const [range, setRange] = useKept<ChartRange>('charts.range', '7d')
+  const [era, setEra] = useKept('charts.era', '')
+  const [category, setCategory] = useKept<ChartCategory | ''>('charts.category', '')
 
   const [songChart, setSongChart] = useState<SongChart | null>(null)
   const [rated, setRated] = useState<TopRatedList | null>(null)
@@ -92,19 +93,22 @@ export function useChartsPage() {
     setError(null)
     const q = { range, era: era || null, category: category || null, limit: 100 }
     const done = (): void => { if (!ac.signal.aborted) setLoading(false) }
+    let shown = false
     const fail = (e: unknown): void => {
-      if (isAbortError(e) || ac.signal.aborted) return
+      if (isAbortError(e) || ac.signal.aborted || shown) return
       setError(e instanceof Error ? e.message : String(e))
       setLoading(false)
     }
+    // Last time's chart counts as loaded: the new one takes its place when it's in.
+    const chart = <T,>(load: (signal?: AbortSignal) => Promise<T>, set: (chart: T) => void): Promise<void> =>
+      lastThenFresh(load, ac.signal, (c) => { set(c); shown = true; setLoading(false) })
     let run: Promise<unknown>
     if (list === 'plays' || list === 'likes') {
-      run = fetchSongChart({ ...q, range: list === 'likes' ? 'all' : range, sort: list }, ac.signal).then((c) => { if (!ac.signal.aborted) setSongChart(c) })
+      run = chart((signal) => fetchSongChart({ ...q, range: list === 'likes' ? 'all' : range, sort: list }, signal), setSongChart)
     } else if (list === 'rated') {
-      run = getTopRated({ minCount: RATED_MIN_COUNT, limit: 100, era: era || undefined, category: category || undefined, signal: ac.signal })
-        .then((r) => { if (!ac.signal.aborted) setRated(r) })
+      run = chart((signal) => getTopRated({ minCount: RATED_MIN_COUNT, limit: 100, era: era || undefined, category: category || undefined, signal }), setRated)
     } else {
-      run = fetchExternalChart(list, q, ac.signal).then((c) => { if (!ac.signal.aborted) setExternal(c) })
+      run = chart((signal) => fetchExternalChart(list, q, signal), setExternal)
     }
     run.then(done, fail)
     return () => ac.abort()
@@ -115,8 +119,8 @@ export function useChartsPage() {
     if (list !== 'plays') return
     const ac = new AbortController()
     const q = { range, era: era || null, category: category || null, limit: 20 }
-    fetchAlbumChart(q, ac.signal).then((c) => { if (!ac.signal.aborted) setAlbums(c) }, () => { if (!ac.signal.aborted) setAlbums(null) })
-    fetchProducerChart(q, ac.signal).then((c) => { if (!ac.signal.aborted) setProducers(c) }, () => { if (!ac.signal.aborted) setProducers(null) })
+    lastThenFresh((signal) => fetchAlbumChart(q, signal), ac.signal, setAlbums).catch(() => { if (!ac.signal.aborted) setAlbums(null) })
+    lastThenFresh((signal) => fetchProducerChart(q, signal), ac.signal, setProducers).catch(() => { if (!ac.signal.aborted) setProducers(null) })
     return () => ac.abort()
   }, [list, range, era, category])
 

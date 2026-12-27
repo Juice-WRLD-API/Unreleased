@@ -119,7 +119,7 @@ export default function PersonSuggestionsTab(): JSX.Element {
     >
       {error && <QueueError message={error} />}
       {items.length === 0 ? (
-        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested fixes to people show up here.' : undefined} />
+        <QueueEmpty loading={loading} failed={!!error} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested fixes to people show up here.' : undefined} />
       ) : (
         <QueueList loading={loading}>
           {items.map((p) => {

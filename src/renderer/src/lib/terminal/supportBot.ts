@@ -146,7 +146,7 @@ async function promptsCmd(ctx: TermCtx, sub: string, rest: string[], args: strin
   }
   if (action === 'set' || action === 'clear') {
     const text = action === 'clear' ? '' : need(textAfter(args, 3), `prompt ${p.key} set <text>`)
-    if (!text && !confirmAction(ctx, `Empty the ${p.label} prompt? There is no default to go back to.`, yes)) return
+    if (!text && !(await confirmAction(ctx, `Empty the ${p.label} prompt? There is no default to go back to.`, yes))) return
     const saved = await updateSupportPrompt(p.key, text)
     if (asJson(ctx, json, saved)) return
     ctx.print(`${p.key} ${text ? `saved (${saved.text.length} chars)` : 'emptied'}`, 'ok')
@@ -190,7 +190,7 @@ async function articlesCmd(ctx: TermCtx, sub: string, rest: string[], args: stri
     return
   }
   if (action === 'delete') {
-    if (!confirmAction(ctx, `Delete article #${id}? This can't be undone (off keeps it).`, yes)) return
+    if (!(await confirmAction(ctx, `Delete article #${id}? This can't be undone (off keeps it).`, yes))) return
     await deleteSupportArticle(id)
     ctx.print(`deleted #${id}`, 'ok')
     return
@@ -265,7 +265,7 @@ async function convosCmd(ctx: TermCtx, sub: string, rest: string[], args: string
       if (asJson(ctx, json, m)) return
       ctx.print(`message ${id} saved`, 'ok')
     } else if (action === 'delete') {
-      if (!confirmAction(ctx, `Delete message ${id}? The bot will no longer remember it being said.`, yes)) return
+      if (!(await confirmAction(ctx, `Delete message ${id}? The bot will no longer remember it being said.`, yes))) return
       await deleteSupportMessage(id)
       ctx.print(`message ${id} deleted`, 'ok')
     } else fail('usage: supportbot message <id> edit <text>|delete')
@@ -284,7 +284,7 @@ async function convosCmd(ctx: TermCtx, sub: string, rest: string[], args: string
     return
   }
   if (action === 'delete') {
-    if (!confirmAction(ctx, `Delete conversation ${id} and its messages? This can't be undone.`, yes)) return
+    if (!(await confirmAction(ctx, `Delete conversation ${id} and its messages? This can't be undone.`, yes))) return
     await deleteSupportConversation(id)
     ctx.print(`conversation ${id} deleted`, 'ok')
     return
@@ -313,7 +313,7 @@ async function peopleCmd(ctx: TermCtx, sub: string, rest: string[], args: string
   else if (action === 'note') d = await addSupportNote(id, need(textAfter(args, 3), `person ${id} note <text>`))
   else if (action === 'edit') d = await updateSupportNote(id, idArg(rest[2], `supportbot person ${id} edit <n> <text>`), need(textAfter(args, 4), `person ${id} edit <n> <text>`))
   else if (action === 'forget' && (rest[2] ?? '').toLowerCase() === 'all') {
-    if (!confirmAction(ctx, `Forget every note about ${id}?`, yes)) return
+    if (!(await confirmAction(ctx, `Forget every note about ${id}?`, yes))) return
     d = await forgetSupportPerson(id)
   } else if (action === 'forget') d = await deleteSupportNote(id, idArg(rest[2], `supportbot person ${id} forget <n>|all`))
   else return fail('usage: supportbot person <discord id> [note <text>|edit <n> <text>|forget <n>|forget all]')
@@ -331,7 +331,7 @@ async function gapsCmd(ctx: TermCtx, sub: string, rest: string[], json: boolean,
     return
   }
   if ((rest[0] ?? '').toLowerCase() === 'clear') {
-    if (!confirmAction(ctx, 'Mark every unanswered question so far as dealt with?', yes)) return
+    if (!(await confirmAction(ctx, 'Mark every unanswered question so far as dealt with?', yes))) return
     const { cleared } = await clearSupportGaps()
     ctx.print(`marked ${cleared} as dealt with`, 'ok')
     return
@@ -356,7 +356,7 @@ async function filesCmd(ctx: TermCtx, sub: string, rest: string[], json: boolean
   if ((rest[0] ?? '').toLowerCase() !== 'remove') fail('usage: supportbot file remove <path>')
   const path = rest.slice(1).join(' ')
   const f = files.find((x) => x.path === path || x.source === path) ?? fail(`no indexed file ${path || '(none given)'}`)
-  if (!confirmAction(ctx, `Take ${f.path} out of help search?`, yes)) return
+  if (!(await confirmAction(ctx, `Take ${f.path} out of help search?`, yes))) return
   await removeSupportFile(f.source)
   ctx.print(`${f.path} is out of help search until support_index runs over it again`, 'ok')
 }

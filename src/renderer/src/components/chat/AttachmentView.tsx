@@ -278,7 +278,7 @@ function Attachment({ att, conversationId, encrypted, onOpenMedia }: {
 
   if (data.kind === 'image') {
     return (
-      <button onClick={() => onOpenMedia({ url: data.url, type: 'image', name: data.name })} className="block rounded-xl overflow-hidden border border-[var(--border)] bg-surface-raised max-w-[min(420px,100%)] hover:brightness-110 transition">
+      <button aria-label={`Open ${data.name}`} onClick={() => onOpenMedia({ url: data.url, type: 'image', name: data.name })} className="block rounded-xl overflow-hidden border border-[var(--border)] bg-surface-raised max-w-[min(420px,100%)] hover:brightness-110 transition">
         <LazyImg src={data.url} alt={data.name} className="block max-h-80 w-auto object-contain" />
       </button>
     )

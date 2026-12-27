@@ -7,7 +7,7 @@ import type { LayoutMessage, LayoutRequest } from './songWebLayout.worker'
 const DB = 'song-web'
 const STORE = 'layouts'
 // Bump when the layout itself changes, so old cached positions are dropped.
-const LAYOUT_VERSION = 1
+const LAYOUT_VERSION = 3
 
 function openLayoutDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {

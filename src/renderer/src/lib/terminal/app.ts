@@ -1,6 +1,8 @@
 import { useChatStore, conversationTitle } from '../../store/chatStore'
 import { useStore, type SettingsTab } from '../../store/useStore'
 import { openPartyDialog } from '../../store/partyStore'
+import { useQuickOpen } from '../../store/quickOpenStore'
+import { useShortcutsSheet } from '../../store/shortcutsStore'
 import type { AdminTab } from '../../hooks/useAdminQueue'
 import type { ViewType } from '../../types'
 import { APP_VERSION, COMMIT_HASH, fetchRunningCommit } from '../appVersion'
@@ -29,7 +31,7 @@ const VIEWS: Record<string, ViewType> = {
 }
 const SETTINGS_TABS: SettingsTab[] = ['account', 'general', 'appearance', 'navigation', 'playback', 'lyrics', 'connections', 'desktop', 'shortcuts', 'app', 'developer', 'about']
 const ADMIN_TABS: AdminTab[] = ['proposals', 'comp-proposals', 'comp-replace', 'cover-art', 'community-edits', 'lore-suggestions', 'applications', 'reports', 'feedback', 'users', 'stats', 'channels', 'news-channels', 'eras', 'cdn-nodes', 'beta', 'lyrics', 'thanks', 'wrld-footage', 'footage-proposals', 'group-buys', 'person-fixes', 'annotations', 'song-links', 'ip-blocklist', 'api-keys', 'snippet-fixes', 'cover-fixes', 'footage-submissions', 'support-bot', 'logs']
-const OPEN_TARGETS = [...Object.keys(VIEWS), 'party', 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'identify', 'submit', 'notifications', 'fm-chat', 'user', 'song', 'track']
+const OPEN_TARGETS = [...Object.keys(VIEWS), 'party', 'settings', 'profile', 'admin', 'queue', 'eq', 'diagnostics', 'identify', 'submit', 'notifications', 'fm-chat', 'quick', 'shortcuts', 'user', 'song', 'track']
 // `notifications` filters, by the names the notification area shows.
 const NOTIFY_KINDS: Record<string, NotificationKind> = { chat: 'chat', news: 'news', announcements: 'broadcast', app: 'app' }
 const NOTIFY_SUBS = ['ls', 'show', 'open', 'rm', 'read', 'clear']
@@ -44,7 +46,7 @@ const offered = (target: string): boolean => {
 export const APP_COMMANDS: TermCommand[] = [
   {
     name: 'open', aliases: ['go', 'goto'], group: 'Navigation',
-    get usage() { return `open <page> · open settings [tab] · ${offered('admin') ? 'open admin [tab] · ' : ''}open user <id> · open song <title> · open track <title|id> · open party|queue|eq|diagnostics|identify|submit|notifications|fm-chat` },
+    get usage() { return `open <page> · open settings [tab] · ${offered('admin') ? 'open admin [tab] · ' : ''}open user <id> · open song <title> · open track <title|id> · open party|queue|eq|diagnostics|identify|submit|notifications|fm-chat|quick [words]|shortcuts` },
     description: 'Go to any page, as if you had clicked it. The terminal keeps its place for when you return (Ctrl+` or the Terminal button)',
     complete: (before, partial) => {
       const p = partial.toLowerCase()
@@ -88,6 +90,8 @@ export const APP_COMMANDS: TermCommand[] = [
       }
       if (key === 'submit') { s.openSubmitChooser(); ctx.print('submit opened', 'ok'); return }
       if (key === 'notifications') { s.setShowNotifications(true); ctx.print('notification area opened', 'ok'); return }
+      if (key === 'shortcuts') { useShortcutsSheet.getState().show(); ctx.print('shortcuts are up', 'ok'); return }
+      if (key === 'quick') { useQuickOpen.getState().show(rest); ctx.print('quick open is up', 'ok'); return }
       if (key === 'user') {
         if (!/^\d+$/.test(rest)) fail('usage: open user <numeric id>')
         s.openPublicProfile(Number(rest))
@@ -254,7 +258,7 @@ token show prints it in full · token copy puts it on the clipboard`)
   {
     name: 'logout', aliases: ['kms'], group: 'App', usage: 'logout [-y]', description: 'Sign out of your account',
     run: async (args, ctx) => {
-      if (!confirmAction(ctx, 'Sign out of your account?', parseArgs(args).bool.has('y'))) return
+      if (!(await confirmAction(ctx, 'Sign out of your account?', parseArgs(args).bool.has('y')))) return
       await st().logoutAccount()
       ctx.print('signed out', 'ok')
     },

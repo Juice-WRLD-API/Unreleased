@@ -35,10 +35,14 @@ const NOT_APPLICABLE = {
   'remoteZip.*': 'byte-range reads of a session zip behind Studio; `get` downloads a whole zip',
   'vstPlugins.*': "the desktop app's installed VST3 plug-ins: IPC to the local plug-in host in main, never an API request (none on the web)",
   'nativeSession.*': "the desktop app's native mixer; the website never has it",
-  'vstPlugins.*': "VST3 plug-ins run in the desktop app's native host only",
   'presenceApi.startPresence': "the tab's 30 s heartbeat loop; one heartbeat is `listening ping`",
   'presenceApi.useListeningCount': 'React hook over the same counts read as `listening <song>`',
   'wrldExpand.expandToWrld': 'animates navigation to WRLD from the player bar and makes no API request (open wrld)',
+  'queueTools.clearQueueWithUndo': 'no request: the Clear button with its Undo note; queue clear empties the queue',
+  'autoplay.startAutoplay': 'keeps the queue going with similar songs while the player runs; set autoplay switches it, and mix makes the same picks',
+  'openMix.openMix': 'no request of its own: hands Start a mix to the main window or to startMix, which is the mix command',
+  'deletePlaylists.*': 'the page side of deleting: asks first or offers an Undo around calls the terminal has as playlist rm, remove, add and move',
+  'quickOpen.openQuickRef': 'no request: opens what was picked in quick open; pages, songs, albums and settings each have their own command',
   // Live sockets: the terminal can't hold a streaming screen open as a command.
   'heardleMatchApi.connectMatchSocket': 'live websocket; the REST queue calls are covered',
   // Same request as another function that is covered.
@@ -110,6 +114,9 @@ const NOT_APPLICABLE = {
   'heardle.*': 'pool loaders behind the practice game (heardle)',
   'tierlistSync.fullSync': 'syncs the tier list page’s local copy through a React hook; the same endpoints are reached by the tierlist command',
   'tierlistSync.pushChanges': 'as fullSync',
+  'keptLists.orKept': 'keeps the song list in IndexedDB for outages, no request of its own',
+  'keptLists.readKept': 'reads that copy',
+  'keptLists.clearKeptLists': 'empties it (Settings, Clear cache)',
 }
 
 // Bare fetch() calls outside lib/ that are not calls to the app's API.

@@ -925,7 +925,7 @@ export default function PlaylistsView(): JSX.Element {
   }, [])
 
   const { busy: bulkDeletingPlaylists, run: runBulkDeletePlaylists } = usePlaylistBulkDeletePlaylists(
-    refreshPlaylists, deleteLocalPlaylist, selectedId, setSelectedId, localSelectedId, setLocalSelectedId, exitPlaylistSelectMode,
+    refreshPlaylists, selectedId, setSelectedId, localSelectedId, setLocalSelectedId, exitPlaylistSelectMode,
   )
   const bulkDeletePlaylists = useCallback(() => runBulkDeletePlaylists([...selectedPlaylistKeys]), [runBulkDeletePlaylists, selectedPlaylistKeys])
 

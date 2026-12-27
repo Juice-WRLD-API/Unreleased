@@ -5,7 +5,7 @@ function load(path, mocks = {}) {
   vm.runInNewContext(compile(path), { module, exports: module.exports, require: name => { if (!(name in mocks)) throw Error(name); return mocks[name] } })
   return module.exports
 }
-const types = load('src/renderer/src/lib/terminal/types.ts')
+const types = load('src/renderer/src/lib/terminal/types.ts', { '../askFirst': load('src/renderer/src/lib/askFirst.ts') })
 function setup() {
   const calls = [], printed = []
   const api = { fetchCdnNodes: async () => [{ node_id: 'abcdef', name: 'My Node' }],

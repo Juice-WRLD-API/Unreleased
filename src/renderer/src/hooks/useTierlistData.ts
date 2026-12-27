@@ -27,6 +27,8 @@ import { overrideCoverUrl } from '../lib/juicewrldApi'
 import { useStorePick } from '../store/useStore'
 import { errorMessage } from '../lib/format'
 import { useSongFieldSearch } from './useSongFieldSearch'
+import { showAppToast } from '../lib/appToast'
+import { askFirst } from '../lib/askFirst'
 
 // Both catalogues are always loaded, whatever the list's filter says: a
 // ranked song has to keep rendering in its tier after the filter that let it
@@ -227,7 +229,7 @@ export function useTierlistData() {
   // The account holds at most MAX_LISTS; past that every upload would 400.
   const roomForList = (): boolean => {
     if (libRef.current.lists.length < MAX_LISTS) return true
-    window.alert(`You can have at most ${MAX_LISTS} tier lists. Delete one to make room.`)
+    showAppToast(`You can have at most ${MAX_LISTS} tier lists. Delete one to make room.`)
     return false
   }
 
@@ -274,10 +276,10 @@ export function useTierlistData() {
   const shareUrl = (l: Tierlist): string | null =>
     l.serverId !== undefined ? `${shareOrigin()}/tierlist?id=${l.serverId}` : null
 
-  const deleteList = (id: string): void => {
+  const deleteList = async (id: string): Promise<void> => {
     const target = library.lists.find((l) => l.id === id)
     if (!target) return
-    if (!window.confirm(`Delete "${target.name}"? Its rankings can't be recovered.`)) return
+    if (!(await askFirst({ title: `Delete “${target.name}”?`, text: 'Its rankings can’t be recovered.', action: 'Delete', danger: true }))) return
     setLibrary((prev) => {
       const remaining = prev.lists.filter((l) => l.id !== id)
       const pendingDeletes = target.serverId !== undefined ? [...prev.pendingDeletes, target.serverId] : prev.pendingDeletes
@@ -453,8 +455,8 @@ export function useTierlistData() {
     setEditingTier(null)
   }
 
-  const handleReset = (): void => {
-    if (!window.confirm(`Clear every ranking in "${list.name}"? Your tiers and filters stay.`)) return
+  const handleReset = async (): Promise<void> => {
+    if (!(await askFirst({ title: `Clear every ranking in “${list.name}”?`, text: 'Your tiers and filters stay.', action: 'Clear', danger: true }))) return
     updateList((l) => ({ ...l, rows: Object.fromEntries(l.tiers.map((t) => [t.id, []])) }))
     setSelectedSongId(null)
   }

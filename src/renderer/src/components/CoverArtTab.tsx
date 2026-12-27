@@ -15,6 +15,7 @@ import {
 } from './adminQueue'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { askFirst } from '../lib/askFirst'
 
 const PAGE = 50
 const FILTERS: { id: CoverArtStatus | ''; label: string }[] = [
@@ -111,7 +112,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
   }
 
   const reverse = async (sub: CoverArtSubmission): Promise<void> => {
-    if (!confirm('Take back this approval? The cover is taken out of Files (Cover Arts/Community-Made).')) return
+    if (!(await askFirst({ title: 'Take back this approval?', text: 'The cover is taken out of Files (Cover Arts/Community-Made).', action: 'Take back', danger: true }))) return
     setActionId(sub.id)
     try {
       applyUpdate(await adminReverseCoverArt(sub.id))

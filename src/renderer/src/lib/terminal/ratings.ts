@@ -204,13 +204,13 @@ export const RATING_COMMANDS: TermCommand[] = [
         return
       }
       if (sub === 'delete' || sub === 'rm') {
-        if (!confirmAction(ctx, `Delete review #${id} and its stars?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Delete review #${id} and its stars?`, bool.has('y')))) return
         await deleteSongReview(id)
         ctx.print(`deleted review #${id}`, 'ok')
         return
       }
       if (sub === 'delete-reply') {
-        if (!confirmAction(ctx, `Delete reply #${id}?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Delete reply #${id}?`, bool.has('y')))) return
         await deleteReviewReply(id)
         ctx.print(`deleted reply #${id}`, 'ok')
       }

@@ -1,12 +1,13 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { SkeletonText } from './Skeletons'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { BookOpenText, FolderSync, LifeBuoy, ListOrdered, MessageSquarePlus, Pencil, RefreshCw, ScrollText } from 'lucide-react'
+import { FolderSync, LifeBuoy, ListOrdered, MessageSquarePlus, Pencil, RefreshCw, ScrollText } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { errorMessage } from '../lib/format'
 import {
-  getLore, getLoreEvents, getLoreReseedStatus, loreDateLabel, reseedLore,
+  getLore, getLoreEvents, keptLore, getLoreReseedStatus, loreDateLabel, reseedLore,
   type LoreEvent, type LorePage, type LoreSource,
 } from '../lib/loreApi'
 import { GlassSegmented } from './GlassSegmented'
@@ -16,6 +17,8 @@ import { LoreShell } from './LoreShell'
 import { ArticleEditor, EventsEditor } from './LoreEditors'
 import { LoreMySuggestions } from './LoreMySuggestions'
 import { showAppToast } from '../lib/appToast'
+import { askFirst } from '../lib/askFirst'
+import { useKept, useOnChange } from '../hooks/useKept'
 
 // Juice Lore (backend docs/37-lore-and-socials.md): the sourced article with
 // a contents list and numbered references, and the dated chronology. Every
@@ -232,7 +235,7 @@ function Story({ page, scroller, mobile }: { page: LorePage; scroller: React.Ref
           <div className="mt-2">{toc}</div>
         </details>
       ) : (
-        <aside className="sticky top-4 max-h-[calc(100vh-var(--player-dock,0px)-80px)] overflow-y-auto space-y-4 pb-2">
+        <aside className="sticky top-4 max-h-[calc(100vh-var(--player-dock,0px)-80px)] overflow-y-auto no-scrollbar edge-fade-y space-y-4 pb-2">
           {toc}
           <HelpCard />
         </aside>
@@ -294,9 +297,10 @@ export default function LoreView(): JSX.Element {
   const isAdmin = !!account?.is_administrator
   const mobile = useIsMobile()
   const scroller = useRef<HTMLDivElement>(null)
-  const [tab, setTab] = useState<Tab>('story')
+  const [tab, setTab] = useKept<Tab>('lore.tab', 'story')
   const [page, setPage] = useState<LorePage | null>(null)
   const [events, setEvents] = useState<LoreEvent[] | null>(null)
+  const [fresh, setFresh] = useState(false)
   const [error, setError] = useState('')
   const [turn, setTurn] = useState(0)
   const [editing, setEditing] = useState(false)
@@ -323,13 +327,13 @@ export default function LoreView(): JSX.Element {
       if (status.same) { showAppToast('Lore already matches the repo files.'); return }
       const f = status.files
       const s = status.stored
-      const edited = s.updated_by ? `
-
-${s.updated_by} edited the page here since the last reload. Those edits will be replaced.` : ''
-      if (!confirm(`Replace the live Lore with the repo files?
-
-Repo files: ${f.word_count.toLocaleString()} words, ${f.sources} sources, ${f.events} events
-Live page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.events} events${edited}`)) return
+      const edited = s.updated_by ? `\n\n${s.updated_by} edited the page here since the last reload. Those edits will be replaced.` : ''
+      if (!(await askFirst({
+        title: 'Replace the live Lore with the repo files?',
+        text: `Repo files: ${f.word_count.toLocaleString()} words, ${f.sources} sources, ${f.events} events\nLive page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.events} events${edited}`,
+        action: 'Replace',
+        danger: true,
+      }))) return
       await reseedLore()
       const [p, e] = await Promise.all([getLore(true), getLoreEvents(true)])
       setPage(p)
@@ -346,12 +350,16 @@ Live page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.eve
   useEffect(() => {
     let live = true
     const force = turn > 0
-    getLore(force).then((p) => { if (live) { setPage(p); setError('') } }).catch((e) => { if (live) setError(errorMessage(e, "Couldn't load the story")) })
+    // Last time's copy to read meanwhile. Not to edit: a suggestion is sent
+    // with the copy it was made on.
+    const kept = keptLore()
+    if (kept.page) { setPage((p) => p ?? kept.page); setEvents((e) => e ?? kept.events) }
+    getLore(force).then((p) => { if (live) { setPage(p); setFresh(true); setError('') } }).catch((e) => { if (live) setError(errorMessage(e, "Couldn't load the story")) })
     getLoreEvents(force).then((e) => { if (live) setEvents(e) }).catch(() => {})
     return () => { live = false }
   }, [turn])
 
-  useEffect(() => { setEditing(false); scroller.current?.scrollTo({ top: 0 }) }, [tab])
+  useOnChange(() => { setEditing(false); scroller.current?.scrollTo({ top: 0 }) }, [tab])
 
   const updated = page?.updated_at ? new Date(page.updated_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : ''
   const subtitle = page
@@ -361,13 +369,12 @@ Live page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.eve
   return (
     <LoreShell
       view="lore"
-      plainTitle="Juice Lore"
-      title={<span className="flex items-center gap-2"><BookOpenText size={20} className="text-accent shrink-0" /> Juice Lore</span>}
+      title="Juice Lore"
       subtitle={subtitle}
       scrollRef={scroller}
       actions={(
         <>
-          {page && !editing && (tab === 'story' || events) && (isAdmin ? (
+          {page && fresh && !editing && (tab === 'story' || events) && (isAdmin ? (
             <button onClick={startEditing} className={glassPillButton(false)} title={tab === 'story' ? 'Edit the article' : 'Edit the chronology'}>
               <Pencil size={14} /> {!mobile && 'Edit'}
             </button>
@@ -389,12 +396,12 @@ Live page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.eve
         </>
       )}
     >
-      <div className="mb-5 md:ml-8">
+      <div className="mb-5">
         {mobile
           ? <Segmented options={TABS} value={tab} onChange={setTab} />
           : <GlassSegmented options={TABS} value={tab} onChange={setTab} ariaLabel="Lore section" />}
       </div>
-      <div className="md:ml-8">
+      <div>
         {account && !isAdmin && !editing && <LoreMySuggestions refreshKey={suggestedKey} />}
         {error && !page ? (
           <div className="text-center py-16">
@@ -402,7 +409,7 @@ Live page: ${s.word_count.toLocaleString()} words, ${s.sources} sources, ${s.eve
             <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)}>Try again</button>
           </div>
         ) : !page ? (
-          <p className="text-text-muted text-sm text-center py-16">Loading…</p>
+          <SkeletonText className="pt-2" />
         ) : editing && tab === 'story' ? (
           <ArticleEditor
             page={page}

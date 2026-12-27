@@ -6,10 +6,13 @@ import { createPortal } from 'react-dom'
 import { AlertCircle, Info, X } from 'lucide-react'
 import { dismissAppToast, subscribeAppToasts, type AppToast } from '../lib/appToast'
 import { TOAST_MOTION, useListMotion } from '../hooks/useListMotion'
+import { useTrackDrag } from '../lib/trackDrag'
 
 export default function AppToastHost(): JSX.Element {
   const [toasts, setToasts] = useState<AppToast[]>([])
   useEffect(() => subscribeAppToasts(setToasts), [])
+  // The places to drop a dragged song take this spot while a drag is on.
+  const dragging = useTrackDrag((s) => s.tracks.length > 0 && !s.waiting)
   const stackRef = useRef<HTMLDivElement>(null)
   useListMotion(stackRef, TOAST_MOTION)
   return createPortal(
@@ -20,8 +23,8 @@ export default function AppToastHost(): JSX.Element {
       ref={stackRef}
       role="status"
       aria-live="polite"
-      className="fixed inset-x-0 z-[200] flex flex-col items-center gap-2 pointer-events-none"
-      style={{ bottom: 'calc(var(--bottom-nav-height, 0px) + 96px)' }}
+      className={`fixed inset-x-0 z-[200] flex flex-col items-center gap-2 pointer-events-none ${dragging ? 'invisible' : ''}`}
+      style={{ bottom: 'max(calc(var(--bottom-nav-height, 0px) + 96px), calc(var(--bottom-dock) + 0.75rem))' }}
     >
       {toasts.map(t => (
         <div key={t.id} data-flip-key={t.id} className="pointer-events-auto relative flex items-center gap-2.5 pl-3 pr-2 py-2 rounded-2xl glass-thick glass-specular text-sm text-text-primary max-w-[90vw]">

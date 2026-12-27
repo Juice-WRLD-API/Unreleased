@@ -454,7 +454,8 @@ class Search {
     render()
   }
 
-  close(): void {
+  /** `keepMenu` when a press elsewhere closes it: the menu open by then is the one that press opened. */
+  close(keepMenu = false): void {
     this.isOpen = false
     this.query = ''
     this.input.value = ''
@@ -464,7 +465,7 @@ class Search {
     this.bar.classList.remove('open', 'busy')
     $('#tools').classList.remove('searching')
     page.keys(false)
-    closeMenu()
+    if (!keepMenu) closeMenu()
     render()
   }
 
@@ -984,6 +985,23 @@ $('[data-tool="settings"]').innerHTML = icons.gear
 $('[data-tool="mini"]').innerHTML = icons.mini
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && search.isOpen) search.close() })
 window.addEventListener('blur', () => { if (search.isOpen && !search.query) search.close() })
+// A click anywhere else closes it. Told by where the press began, so selecting text past the bar's end doesn't, and
+// not when it was a drag. Closed once the click has done its own work, as closing redraws the buttons.
+const inSearch = (el: Element | null): boolean => !!el?.closest('#searchbar, #search-grid, #menu')
+let pressedOutside = false
+window.addEventListener('pointerdown', (event) => { pressedOutside = event.button === 0 && !inSearch(event.target as Element) }, true)
+window.addEventListener('click', () => {
+  const outside = pressedOutside
+  pressedOutside = false
+  if (outside && search.isOpen && !justDragged()) window.setTimeout(() => { if (search.isOpen) search.close(true) })
+}, true)
+page.on('desktop:press-outside', (at) => { if (search.isOpen && !(at && inSearch(document.elementFromPoint(at.x, at.y)))) search.close() })
+page.on('desktop:open-search', () => {
+  // Made small, the player has no search: it grows back first.
+  if (live.settings?.player.mini) page.command('set', { player: { mini: false } })
+  search.open()
+  search.input.select()
+})
 
 // What takes clicks: everything drawn, but none of the clear containers round it - and the lyrics' words.
 seeThrough((x, y) => {

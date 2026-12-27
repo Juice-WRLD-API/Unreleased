@@ -377,7 +377,7 @@ export default function EditorPage({ initialSongId = null }: {
 
       {/* iOS nav bar: back, the centered title, a text action on the right */}
       <div className="shrink-0 flex items-center gap-2 px-2 pt-1 pb-1">
-        <BackButton onClick={() => { if (confirmDiscard()) setActiveView(backView) }} />
+        <BackButton onClick={() => { void confirmDiscard().then((yes) => { if (yes) setActiveView(backView) }) }} />
         <div className="flex-1 min-w-0 text-center">
           <h1 className="text-headline text-text-primary truncate">Song editor</h1>
           <p className="text-caption1 text-text-secondary truncate">
@@ -460,7 +460,7 @@ export default function EditorPage({ initialSongId = null }: {
                     <span className="text-text-muted opacity-40 text-[11px]">{song ? `#${song.id}` : 'new song'}</span>
                   </div>
                 </div>
-                <button onClick={() => { if (confirmDiscard()) closeSong() }} title="Close" aria-label="Close"
+                <button onClick={() => { void confirmDiscard().then((yes) => { if (yes) closeSong() }) }} title="Close" aria-label="Close"
                   className="shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-text-muted opacity-65 active:opacity-100 active:bg-[var(--fill)] transition-colors">
                   <X size={16} />
                 </button>

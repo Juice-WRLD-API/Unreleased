@@ -57,6 +57,9 @@ import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
 import { createDesktopSlice, type DesktopSlice } from './desktopSlice'
 import { DEFAULT_SKIN_ID, getSkin, setCustomSkinsCache, type Skin, type SkinId } from '../lib/skins'
 import { collapseWrld, fadeIntoWrld, wrldOpenedFrom } from '../lib/wrldExpand'
+import { nav, type Place } from '../lib/navHistory'
+import type { AudioOutput } from '../lib/audioOutputs'
+import { putScrollBack, rememberScroll } from '../lib/pageScroll'
 import { getFont, syncedFontId } from '../lib/fonts'
 import {
   sanitizeFieldKeys, DEFAULT_DETAIL_FIELDS, DEFAULT_MOBILE_DETAIL_FIELDS, DEFAULT_LIST_COLUMNS,
@@ -281,7 +284,11 @@ interface AppState {
   setSeekBarComments: (enabled: boolean) => void
   setCommentPopups: (enabled: boolean) => void
   sleepTimerEnd: number | null
+  /** Stop once the song that is on ends. One or the other, never both timers. */
+  sleepAfterSong: boolean
   audioOutput: string
+  /** The outputs to pick from. The main window's Player keeps it (lib/audioOutputs.ts). */
+  audioOutputs: AudioOutput[]
   accentColor: string
   // Text settings. appTextScale multiplies the root font-size (Tailwind's
   // rem-based sizes/spacing follow it, so it acts as an app-wide text zoom);
@@ -310,6 +317,9 @@ interface AppState {
   setShowRowRatings: (enabled: boolean) => void
   /** The "rate this song" card after most of an unrated song (components/RatePrompt.tsx). */
   ratePrompts: boolean
+  /** Similar songs go in once the queue runs out (lib/autoplay.ts). */
+  autoplaySimilar: boolean
+  setAutoplaySimilar: (enabled: boolean) => void
   setRatePrompts: (enabled: boolean) => void
   // User-chosen Tracker field layouts (see lib/trackerFields.ts): the
   // Detailed view's metadata grid on desktop and phone, and the List view's
@@ -605,6 +615,8 @@ interface AppState {
 interface AppActions {
   setCurrentTrackFull: (full: FullTrack | null | ((prev: FullTrack | null) => FullTrack | null)) => void
   setVolume: (vol: number) => void
+  /** Mute, or back to the last level that was held. */
+  toggleMute: () => void
   setPlaybackSpeed: (speed: number) => void
   setLyricsOffset: (offset: number) => void
   setEqEnabled: (enabled: boolean) => void
@@ -638,6 +650,9 @@ interface AppActions {
 
   setActiveView: (view: ViewType) => void
   navigateHistory: (direction: 'back' | 'forward') => void
+  /** A page's own Back button: one step back, or to `fallback` with nowhere to go
+   *  back to. `skip`: pages this one is a sibling of, which it doesn't stop at. */
+  goBack: (fallback?: ViewType, skip?: ViewType[]) => void
   /** Slides WRLD back down into the player bar, onto the page it was opened from. */
   minimizeWrld: () => void
   /** Sets which section the standalone admin console should show, and - when
@@ -681,6 +696,8 @@ interface AppActions {
   // Song the `track` view shows: the path moves to /wrld while the page
   // stays mounted under WRLD, so the page reads the id from here.
   songPageId: number | null
+  // Whose page `public-profile` shows, for Back and Forward. The page itself reads the path.
+  publicProfileId: number | null
   setShowDiagnostics: (show: boolean) => void
   setShowRecognition: (show: boolean) => void
   setShowQueue: (show: boolean) => void
@@ -714,6 +731,7 @@ interface AppActions {
   setPauseFade: (enabled: boolean) => void
   setConnectDevices: (enabled: boolean) => void
   setSleepTimer: (endTimestamp: number | null) => void
+  setSleepAfterSong: (on: boolean) => void
   setAudioOutput: (deviceId: string) => void
   setAccentColor: (color: string) => void
   setAppTextScale: (scale: number) => void
@@ -856,6 +874,8 @@ interface AppActions {
   renameFolder: (id: string, name: string) => void
   /** Deletes the folder; its playlists become ungrouped (they aren't deleted). */
   deleteFolder: (id: string) => void
+  /** Puts a deleted folder back in its place, less what has been filed elsewhere since. */
+  restoreFolder: (folder: PlaylistFolder, at: number) => void
   /** Files playlists under a folder (or `null` to remove them from any folder).
    *  A playlist lives in at most one folder, so this clears prior membership. */
   movePlaylistsToFolder: (playlistKeys: string[], folderId: string | null) => void
@@ -956,6 +976,8 @@ interface AppActions {
 
   createLocalPlaylist: (name: string) => void
   deleteLocalPlaylist: (id: string) => void
+  /** Puts deleted ones back where they were in the list. */
+  restoreLocalPlaylists: (gone: { playlist: LocalPlaylist; at: number }[]) => void
   renameLocalPlaylist: (id: string, name: string) => void
   updateLocalPlaylist: (id: string, updates: { name?: string; coverImage?: string | null }) => void
   addToLocalPlaylist: (playlistId: string, trackId: string) => void
@@ -1109,23 +1131,30 @@ let _reportsFlushing = false
 const PATH_PARAM_VIEWS: ViewType[] = ['track', 'shared-playlist', 'public-profile']
 const lastPathParamUrl: Partial<Record<ViewType, string>> = {}
 
-// View history for the mouse back/forward buttons. The desktop build skips URL
-// routing (file://), so browser history can't carry this.
-const NAV_HISTORY_MAX = 50
-const navBack: ViewType[] = []
-const navForward: ViewType[] = []
-let navReplaying = false
-function recordNav(from: ViewType): void {
-  if (navReplaying) return
-  if (navBack[navBack.length - 1] !== from) navBack.push(from)
-  if (navBack.length > NAV_HISTORY_MAX) navBack.shift()
-  navForward.length = 0
-}
+// The page on screen and what is open on it, for Back and Forward
+// (lib/navHistory). The desktop build skips URL routing (file://), so the
+// browser's history can't carry this. A subscription at the end of this file
+// records every change, whoever makes it.
+const placeOf = (s: AppStore): Place => ({
+  view: s.activeView,
+  id: s.activeView === 'track' ? s.songPageId
+    : s.activeView === 'public-profile' ? s.publicProfileId
+      : s.activeView === 'albums' ? s.albumsSelectedId
+        : s.activeView === 'people' ? s.peopleSlug
+          : s.activeView === 'playlists' ? s.playlistsSelectedLocalId ?? s.playlistsSelectedId
+            : null,
+})
+/** The app has settled on its first page: nothing to go back to yet. */
+export const startNavHere = (): void => nav.startAt(placeOf(useStore.getState()))
 
 const PROFILE_PUSH_DEBOUNCE_MS = 1500
 let _profilePushTimer: ReturnType<typeof setTimeout> | null = null
 const LISTENING_REFRESH_MS = 60_000
 let _listeningRefreshedAt = 0
+/** Songs whose preferences changed here and haven't reached the server yet. */
+const markSongPrefUnsent = (songId: number): void => {
+  ls.set('songPrefsUnsent', Array.from(new Set([...(ls.get<number[]>('songPrefsUnsent') ?? []), songId])))
+}
 let _profilePushDirty = { songPrefs: false, listeningPlays: false, folders: false, userSettings: false }
 
 // loadAccount's sync* merges used to end by pushing the merged copy back
@@ -1173,6 +1202,11 @@ function initialTheme(): SkinId {
   // getSkin() maps unknown persisted ids (renamed/removed skins) back to the default.
   return getSkin(ls.get<string>('theme') ?? DEFAULT_SKIN_ID).id
 }
+
+let _lastVolumeTimer: ReturnType<typeof setTimeout> | undefined
+
+// Merged in their own way (unions, the one-time WRLD switch), so never kept over the server's copy.
+const MERGED_SETTINGS = new Set<keyof UserSettings>(['muted_user_ids', 'favorite_gifs', 'muted_servers', 'muted_conversations', 'wrld_skin_applied'])
 
 function buildUserSettings(s: AppStore): UserSettings {
   return {
@@ -1322,7 +1356,18 @@ export const useStore = create<AppStore>((set, get, store) => ({
       set({ currentTrackFull: full })
     }
   },
-  setVolume: (volume) => { set({ volume }); ls.set('volume', volume) },
+  setVolume: (volume) => {
+    set({ volume })
+    ls.set('volume', volume)
+    // Only a level that's held counts, so dragging down to 0 doesn't leave 1% to unmute to.
+    clearTimeout(_lastVolumeTimer)
+    if (volume > 0) _lastVolumeTimer = setTimeout(() => ls.set('lastVolume', volume), 400)
+  },
+  toggleMute: () => {
+    const { volume, setVolume } = get()
+    if (volume > 0) { ls.set('lastVolume', volume); setVolume(0) }
+    else setVolume(ls.get<number>('lastVolume') || 0.8)
+  },
   setPlaybackSpeed: (raw) => { const speed = safeSpeed(raw); set({ playbackSpeed: speed }); ls.set('playbackSpeed', speed); get()._scheduleProfilePush(['userSettings']) },
   setLyricsOffset: (offset) => { set({ lyricsOffset: offset }); ls.set('lyricsOffset', offset) },
 
@@ -1530,12 +1575,11 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // Already there: skip, so a repeat call can't stack duplicate history
     // entries or churn subscribers that key off previousView.
     if (get().activeView === view) return
-    recordNav(get().activeView)
     // Keeps the page being left under WRLD while WRLD fades in over it
     // (lib/wrldExpand); the player bar's slide sets its own up first.
     if (view === 'wrld') {
       const from = get().activeView
-      fadeIntoWrld(from, navReplaying || (from === 'terminal' && get().previousView === 'wrld'))
+      fadeIntoWrld(from, nav.how() !== 'new' || (from === 'terminal' && get().previousView === 'wrld'))
     }
     const paths: Partial<Record<ViewType, string>> = {
       'home': '/home',
@@ -1614,29 +1658,37 @@ export const useStore = create<AppStore>((set, get, store) => ({
     set((s) => ({ activeView: view, previousView: view === s.activeView ? s.previousView : s.activeView }))
   },
   navigateHistory: (direction) => {
-    const from = direction === 'back' ? navBack : navForward
-    const to = direction === 'back' ? navForward : navBack
-    const target = from.pop()
+    const target = nav.next(direction)
     if (!target) return
     const current = get().activeView
-    to.push(current)
-    const go = (): void => {
-      navReplaying = true
-      try {
-        if (target === 'public-profile') get().openPublicProfile(Number(lastPathParamUrl['public-profile']?.match(/\/u\/(\d+)/)?.[1]) || get().account?.id || 0)
-        else get().setActiveView(target)
-      } finally { navReplaying = false }
-    }
+    const view = target.view as ViewType
+    const go = (): void => nav.during(direction, () => {
+      const s = get()
+      if (view === 'track' && typeof target.id === 'number') { s.openSongPage(target.id); return }
+      if (view === 'public-profile') { s.openPublicProfile(Number(target.id ?? s.account?.id ?? 0)); return }
+      if (view === 'albums') s.setAlbumsSelectedId(target.id as number | null)
+      if (view === 'people') s.setPeopleSlug(target.id as string | null)
+      if (view === 'playlists') {
+        s.setPlaylistsSelectedLocalId(typeof target.id === 'string' ? target.id : null)
+        s.setPlaylistsSelectedId(typeof target.id === 'number' ? target.id : null)
+      }
+      s.setActiveView(view)
+    })
     // Back out of a WRLD opened from the player bar slides it down, like its
     // own arrow. Fullscreen WRLD sits in a portal and just closes.
-    if (direction === 'back' && current === 'wrld' && target === wrldOpenedFrom() && !get().wrldFullscreen) collapseWrld(target, go)
+    if (direction === 'back' && current === 'wrld' && view === wrldOpenedFrom() && !get().wrldFullscreen) collapseWrld(view, go)
     else go()
+  },
+  goBack: (fallback = 'home', skip = []) => {
+    nav.skipBack(skip)
+    if (nav.next('back')) get().navigateHistory('back')
+    else get().setActiveView(fallback)
   },
   minimizeWrld: () => {
     if (get().activeView !== 'wrld') return
     const to = wrldOpenedFrom() ?? 'home'
     // A step back when that's where Back goes, so Forward reopens WRLD.
-    if (navBack[navBack.length - 1] === to) get().navigateHistory('back')
+    if (nav.next('back')?.view === to) get().navigateHistory('back')
     else collapseWrld(to, () => get().setActiveView(to))
   },
   setActiveAdminTab: (tab) => {
@@ -1723,15 +1775,13 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // e.g. navigating there from someone else's page) so the view re-reads
     // the new path.
     const path = `/u/${userId}`
-    if (get().activeView !== 'public-profile') recordNav(get().activeView)
     if (path !== window.location.pathname) window.history.pushState({ view: 'public-profile' }, '', path)
-    set((s) => ({ activeView: 'public-profile', previousView: s.activeView === 'public-profile' ? s.previousView : s.activeView }))
+    set((s) => ({ publicProfileId: userId, activeView: 'public-profile', previousView: s.activeView === 'public-profile' ? s.previousView : s.activeView }))
   },
   openSongPage: (songId) => {
     // Same shape as openPublicProfile: the id lives in the path, so push it
     // directly and always set state, even from another song's page.
     const path = `/track/${songId}`
-    if (get().activeView !== 'track') recordNav(get().activeView)
     if (path !== window.location.pathname) window.history.pushState({ view: 'track' }, '', path)
     set((s) => ({ songPageId: songId, activeView: 'track', previousView: s.activeView === 'track' ? s.previousView : s.activeView }))
   },
@@ -1831,7 +1881,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
   seekBarComments: ls.get<boolean>('seekBarComments') ?? true,
   commentPopups: ls.get<boolean>('commentPopups') ?? true,
   sleepTimerEnd: null,
+  sleepAfterSong: false,
   audioOutput: ls.get<string>('audioOutput') ?? '',
+  audioOutputs: [],
   accentColor: ls.get<string>('accentColor') ?? '#1db954',
   appTextScale: ls.get<number>('appTextScale') ?? 1,
   // getFont() maps unknown persisted ids (a renamed/removed stack) to System.
@@ -1845,6 +1897,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
   showRowRatings: ls.get<boolean>('showRowRatings') ?? true,
   setShowRowRatings: (enabled) => { set({ showRowRatings: enabled }); ls.set('showRowRatings', enabled) },
   ratePrompts: ls.get<boolean>('ratePrompts') ?? true,
+  autoplaySimilar: ls.get<boolean>('autoplaySimilar') ?? false,
+  setAutoplaySimilar: (enabled) => { set({ autoplaySimilar: enabled }); ls.set('autoplaySimilar', enabled) },
   setRatePrompts: (enabled) => { set({ ratePrompts: enabled }); ls.set('ratePrompts', enabled); get()._scheduleProfilePush(['userSettings']) },
   trackerDetailFields: sanitizeFieldKeys(ls.get('trackerDetailFields'), DEFAULT_DETAIL_FIELDS, MAX_DETAIL_FIELDS),
   trackerMobileDetailFields: sanitizeFieldKeys(ls.get('trackerMobileDetailFields'), DEFAULT_MOBILE_DETAIL_FIELDS, MAX_MOBILE_DETAIL_FIELDS),
@@ -1882,7 +1936,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setWaveformSeek: (enabled) => { set({ waveformSeek: enabled }); ls.set('waveformSeek', enabled) },
   setSeekBarComments: (enabled) => { set({ seekBarComments: enabled }); ls.set('seekBarComments', enabled) },
   setCommentPopups: (enabled) => { set({ commentPopups: enabled }); ls.set('commentPopups', enabled) },
-  setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd }),
+  setSleepTimer: (sleepTimerEnd) => set({ sleepTimerEnd, sleepAfterSong: false }),
+  setSleepAfterSong: (sleepAfterSong) => set({ sleepAfterSong, sleepTimerEnd: null }),
   setAudioOutput: (deviceId) => { set({ audioOutput: deviceId }); ls.set('audioOutput', deviceId) },
   setPreferOgVersion: (enabled) => { set({ preferOgVersion: enabled }); ls.set('preferOgVersion', enabled); get()._scheduleProfilePush(['userSettings']) },
 
@@ -2078,6 +2133,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
 
   // ── Muted users ───────────────────────────────────────────────────────────
   songPageId: null,
+  publicProfileId: null,
   mutedUserIds: ls.get<number[]>('mutedUserIds') ?? [],
   // Mirrors chatStore's own local mutedServers/mutedConversations (that
   // store owns them; see chatStore's loadMuted/saveMuted) so they can ride
@@ -2143,6 +2199,15 @@ export const useStore = create<AppStore>((set, get, store) => ({
   syncUserSettings: async (serverSettings) => {
     const s = get()
     if (!serverSettings) { get()._scheduleProfilePush(['userSettings']); return }
+    // Changed here since the server last had our copy (closed too soon, offline): kept, and sent up below.
+    const fromServer = serverSettings
+    const seen = ls.get<UserSettings>('settingsSynced')
+    if (seen) {
+      const mine = buildUserSettings(s)
+      const edited = (Object.keys(mine) as (keyof UserSettings)[])
+        .filter((k) => k in seen && !MERGED_SETTINGS.has(k) && stableJson(mine[k]) !== stableJson(seen[k]))
+      serverSettings = { ...serverSettings, ...Object.fromEntries(edited.map((k) => [k, mine[k]])) }
+    }
 
     const mergedMuted = Array.from(new Set([...(serverSettings.muted_user_ids ?? []), ...s.mutedUserIds]))
     if (mergedMuted.length !== s.mutedUserIds.length) { set({ mutedUserIds: mergedMuted }); ls.set('mutedUserIds', mergedMuted) }
@@ -2251,10 +2316,11 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // _syncChatMutes once it's merged, on the same account-hydrate pass that
     // loads its local copy. See chatStore's account effect.
 
+    ls.set('settingsSynced', fromServer)
     if (!get().account) return
     const built = buildUserSettings(get())
     const inSync = (Object.keys(built) as (keyof UserSettings)[])
-      .every((k) => stableJson(built[k]) === stableJson(serverSettings[k]))
+      .every((k) => stableJson(built[k]) === stableJson(fromServer[k]))
     if (inSync) dropProfilePush('userSettings')
     else get()._scheduleProfilePush(['userSettings'])
   },
@@ -2306,11 +2372,16 @@ export const useStore = create<AppStore>((set, get, store) => ({
       const dirty = _profilePushDirty
       _profilePushDirty = { songPrefs: false, listeningPlays: false, folders: false, userSettings: false }
       const state = get()
+      const sentSettings = dirty.userSettings ? buildUserSettings(state) : undefined
+      const sentPrefs = dirty.songPrefs ? ls.get<number[]>('songPrefsUnsent') ?? [] : []
       profilePushApi.pushProfile({
         songPrefs: dirty.songPrefs ? Object.values(state.songPrefs) : undefined,
         listeningPlays: dirty.listeningPlays ? state.listeningPlays : undefined,
         folders: dirty.folders ? state.playlistFolders : undefined,
-        userSettings: dirty.userSettings ? buildUserSettings(state) : undefined,
+        userSettings: sentSettings,
+      }).then(() => {
+        if (sentSettings) ls.set('settingsSynced', sentSettings)
+        if (sentPrefs.length) ls.set('songPrefsUnsent', (ls.get<number[]>('songPrefsUnsent') ?? []).filter((id) => !sentPrefs.includes(id)))
       }).catch((err) => {
         // Turned away for now: the same fields go up again once the wait is over.
         if (!isRateLimited(err)) return
@@ -2322,6 +2393,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
 
   _writeSongPref: (songId, patch) => {
     get()._setSongPrefs(patchPrefMap(get().songPrefs, songId, patch))
+    markSongPrefUnsent(songId)
     if (patch.name !== undefined || patch.cover_url !== undefined) get()._reapplySongPref(songId)
     // No rollback on push failure: the local write is already durable, and the
     // profile blob is replaced wholesale on the next push or login merge - a
@@ -2352,6 +2424,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const next = { ...before }
     delete next[songId]
     get()._setSongPrefs(next)
+    // Marked like an edit, or a push that never went out would bring the
+    // server's old row back at the next start.
+    markSongPrefUnsent(songId)
     get()._reapplySongPref(songId)
     get()._scheduleProfilePush(['songPrefs'])
   },
@@ -2392,6 +2467,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       const rows = serverPrefs ?? []
       const local = get().songPrefs
       const merged: SongPrefMap = {}
+      const unsent = new Set(ls.get<number[]>('songPrefsUnsent') ?? [])
       // The profile's copy wins for override fields (another device may have
       // edited them since this one last pushed) - except playcount, where
       // max() is the only merge that never loses plays made here offline.
@@ -2401,8 +2477,9 @@ export const useStore = create<AppStore>((set, get, store) => ({
         const row = normalizeSongPref(wire)
         const mine = local[row.song]
         merged[row.song] = mine
-          ? { ...row, playcount: Math.max(row.playcount, mine.playcount ?? 0) }
-          : row
+          ? { ...(unsent.has(row.song) ? mine : row), playcount: Math.max(row.playcount, mine.playcount ?? 0) }
+          // Reset here, but not on the server yet: only its plays are kept.
+          : unsent.has(row.song) ? normalizeSongPref({ song: row.song, playcount: row.playcount }) : row
       }
       // Rows that exist only on this device (set before signing in, or on
       // songs the profile blob dropped at the 500 cap) are kept and pushed.
@@ -2601,6 +2678,16 @@ export const useStore = create<AppStore>((set, get, store) => ({
     get()._scheduleProfilePush(['folders'])
   },
 
+  restoreFolder: (folder, at) => {
+    const now = get().playlistFolders
+    if (now.some((f) => f.id === folder.id)) return
+    const filed = new Set(now.flatMap((f) => f.playlistKeys))
+    const next = [...now]
+    next.splice(at, 0, { ...folder, playlistKeys: folder.playlistKeys.filter((k) => !filed.has(k)), updatedAt: Date.now() })
+    get()._setFolders(next)
+    get()._scheduleProfilePush(['folders'])
+  },
+
   movePlaylistsToFolder: (playlistKeys, folderId) => {
     const moving = new Set(playlistKeys)
     const now = Date.now()
@@ -2778,18 +2865,29 @@ export const useStore = create<AppStore>((set, get, store) => ({
         return
       }
       try {
+        const before = new Set(get().likedTrackIds)
         const favorites = await userApi.getFavorites()
+        // Liked or unliked while the list was on its way: it can't know yet, and that change sent its own request.
+        const now = new Set(get().likedTrackIds)
+        const unliked = new Set([...before].filter((id) => !now.has(id)))
         const serverIds = favorites.map((f) => `jw-${f.song.id}`)
-        const localOnly = get().likedTrackIds.filter((id) => !serverIds.includes(id))
+        // Liked on the server at the last sign-in and gone from it now: unliked on another device.
+        const synced = new Set(ls.get<string[]>('likedSyncedIds') ?? [])
+        const localOnly = get().likedTrackIds.filter((id) => !serverIds.includes(id) && !synced.has(id))
         await Promise.all(
           localOnly
             .map((id) => userApi.trackIdToSongId(id))
             .filter((sid): sid is number => sid != null)
             .map((sid) => userApi.addFavorite(sid).catch(() => undefined)),
         )
-        const merged = Array.from(new Set([...serverIds, ...localOnly]))
+        // The uploads above took a moment too.
+        const latest = new Set(get().likedTrackIds)
+        for (const id of now) if (!latest.has(id)) unliked.add(id)
+        const added = [...latest].filter((id) => !now.has(id))
+        const merged = Array.from(new Set([...serverIds, ...localOnly, ...added])).filter((id) => latest.has(id) || !unliked.has(id))
         set({ likedTrackIds: merged })
         ls.set('likedTrackIds', merged)
+        ls.set('likedSyncedIds', serverIds)
       } catch {}
       // The preference/folder blobs ride on the getMe() response - merge them
       // with local state and push the result back, no extra requests needed.
@@ -2888,6 +2986,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
     set({ account: null, playlists: [], likedTrackIds: localLikes, donorPlaylists: [] })
     // Like play history, these belong to the account, not the machine.
     ls.set('donorPlaylists', [])
+    for (const key of ['likedSyncedIds', 'settingsSynced', 'songPrefsUnsent']) ls.remove(key)
     clearDonorPlaybackCache()
     clearDonorImageCache()
     clearCoverArtImageCache()
@@ -3113,13 +3212,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // of it so it keeps pointing at the entry it pointed at before.
     const removedBefore = queue.reduce((n, t, i) => n + (t.id === id && i < queueIndex ? 1 : 0), 0)
     const nextQueue = queue.filter((t) => t.id !== id)
+    const deletedCurrent = queue[queueIndex]?.id === id ? 1 : 0
     set({
       libraryTracks: nextTracks,
       libraryArt: nextArt,
       localPlaylists: nextPlaylists,
       queue: nextQueue,
-      // -1 is the "nothing queued" sentinel the slice starts from.
-      queueIndex: nextQueue.length ? Math.max(0, Math.min(queueIndex - removedBefore, nextQueue.length - 1)) : -1,
+      // Deleting the song playing leaves the index before the one Next should play (-1 at the top).
+      queueIndex: Math.max(-1, Math.min(queueIndex - removedBefore - deletedCurrent, nextQueue.length - 1)),
     })
 
     // Persist both, or the track reappears from library-data.json next load.
@@ -3268,6 +3368,10 @@ export const useStore = create<AppStore>((set, get, store) => ({
       const result = await el.scanLibrary(libraryFolders, libraryTracks)
       if (result.error) { console.error('Scan error:', result.error); return }
       const now = Date.now()
+      // The scanner returns metadata only (covers are read on demand), so the
+      // track list can be persisted as-is without bloating library.json. Before
+      // the set() below: that tells the other windows to read this file again.
+      await el.saveLibraryData({ tracks: result.tracks, folders: libraryFolders, lastScanned: now })
       // Drop cached covers only for files that were added or changed this scan
       // (their on-disk art may now differ); unchanged files keep theirs so a
       // routine auto-refresh doesn't force every visible cover to re-read.
@@ -3280,9 +3384,6 @@ export const useStore = create<AppStore>((set, get, store) => ({
         return { libraryTracks: result.tracks, libraryArt, libraryLastScanned: now, libraryLoaded: true }
       })
       ls.set('libraryLastScanned', now)
-      // The scanner returns metadata only (covers are read on demand), so the
-      // track list can be persisted as-is without bloating library.json.
-      await el.saveLibraryData({ tracks: result.tracks, folders: libraryFolders, lastScanned: now })
     } catch(e) { console.error('scanLibrary error:', e) }
     finally { set({ libraryScanning: false }) }
   },
@@ -3299,6 +3400,15 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const next = get().localPlaylists.filter((p) => p.id !== id)
     const active = get().activeLocalPlaylistId
     set({ localPlaylists: next, activeLocalPlaylistId: active === id ? null : active })
+    el?.saveLocalPlaylists(next)
+  },
+  restoreLocalPlaylists: (gone) => {
+    const el = (window as any).electron
+    const next = [...get().localPlaylists]
+    for (const { playlist, at } of gone) {
+      if (!next.some((p) => p.id === playlist.id)) next.splice(Math.min(at, next.length), 0, playlist)
+    }
+    set({ localPlaylists: next })
     el?.saveLocalPlaylists(next)
   },
   renameLocalPlaylist: (id, name) => {
@@ -3459,6 +3569,17 @@ export const useStore = create<AppStore>((set, get, store) => ({
 userApi.onPlaylistGone((id) => {
   const { playlists } = useStore.getState()
   if (playlists.some(p => p.id === id)) useStore.setState({ playlists: playlists.filter(p => p.id !== id) })
+})
+
+// Before React draws the change, so the page being left can still say how far
+// down it was.
+useStore.subscribe((s) => {
+  const to = placeOf(s)
+  const from = nav.here()
+  if (from.view === to.view && from.id === to.id) return
+  if (!nav.midTurn()) rememberScroll(from)
+  nav.moved(to)
+  if (nav.cameBack()) putScrollBack(to)
 })
 
 // Notification-socket tickets wait for a confirmed account, not just a stored token.
