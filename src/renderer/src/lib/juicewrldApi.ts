@@ -1,5 +1,5 @@
 import { Track } from '../types'
-import { apiRequest, untilAborted } from './apiClient'
+import { apiRequest, isRateLimited, untilAborted } from './apiClient'
 import { cacheGet } from './apiCache'
 import { songLookups } from './requestLimiter'
 import { peekSongPref } from './songPrefs'
@@ -297,7 +297,8 @@ export async function searchFiles(term: string, extra: Record<string, string> = 
     try {
       lists.push(parseBrowseEntries(await apiFetch<JWApiBrowseResponse>('/files/browse/', { ...extra, search: variants[i] })))
     } catch (err) {
-      if (i === 0) throw err
+      // Nothing found because the rest was refused isn't "no such file".
+      if (i === 0 || (isRateLimited(err) && !lists.some((l) => l.length))) throw err
     }
   }
   const seen = new Set<string>()

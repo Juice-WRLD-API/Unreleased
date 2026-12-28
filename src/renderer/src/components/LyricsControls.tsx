@@ -187,7 +187,7 @@ export default function LyricsControls(): JSX.Element {
       {fisheye ? (
         <>
           <Choice label="Lens" sub="Auto bulges where the song is loud and stays flat where it's quiet" value={lens} choices={LENSES} onChange={(v) => setDesktop({ lyrics: { lens: v } })} />
-          <Choice label="Word effects" sub="Words that act out what they say. Subtle leaves time between them" value={effects} choices={WORD_EFFECTS} onChange={(v) => setDesktop({ lyrics: { effects: v } })} />
+          <Choice label="Word effects" sub="Words that act out what they say. Subtle shows fewer of them" value={effects} choices={WORD_EFFECTS} onChange={(v) => setDesktop({ lyrics: { effects: v } })} />
           <p className="text-text-muted text-xs">JWA Lyrics takes its colors from the cover.</p>
         </>
       ) : (

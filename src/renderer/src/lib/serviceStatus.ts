@@ -15,11 +15,20 @@ import { showAppToast } from './appToast'
 
 export type LiveState = 'unknown' | 'up' | 'down' | 'offline' | 'blocked'
 
+/** Which block refused this network. Servers from before 2026-12-28 don't say. */
+export interface IpBlock {
+  ip: string | null
+  /** The entry's id on the blocklist (`ipblock show <id>`). */
+  id: number | null
+}
+
 export interface LiveStatus {
   state: LiveState
   /** When this device first found it down (or itself blocked), ms timestamp. */
   downSince: number | null
   checking: boolean
+  /** Set while blocked. */
+  block: IpBlock | null
   /** Next /health/ poll while down or blocked, ms timestamp. */
   nextCheckAt: number | null
 }
@@ -41,7 +50,7 @@ const apiOrigin = ((): string => {
 // Pop-outs and the Desktop pages share apiClient but must not poll or raise
 // the banner; only the window that called startOutageMonitor does.
 let monitoring = false
-let snap: LiveStatus = { state: 'unknown', downSince: null, checking: false, nextCheckAt: null }
+let snap: LiveStatus = { state: 'unknown', downSince: null, checking: false, block: null, nextCheckAt: null }
 const listeners = new Set<() => void>()
 
 function publish(patch: Partial<LiveStatus>): void {
@@ -65,18 +74,30 @@ export function useServiceState(): LiveStatus['state'] {
   return useSyncExternalStore(subscribeStatus, () => snap.state, () => snap.state)
 }
 
-/** Whether a response is the IP blocklist's refusal. Reads a copy, so the caller can still use the body. */
-export async function isIpBlocked(res: Response): Promise<boolean> {
-  if (res.status !== 403) return false
-  return (await res.clone().json().catch(() => null))?.code === 'ip_blocked'
+/** The block behind a response that is the IP blocklist's refusal, else null. Reads a copy, so the caller can still
+ *  use the body. */
+export async function ipBlockOf(res: Response): Promise<IpBlock | null> {
+  if (res.status !== 403) return null
+  const body = await res.clone().json().catch(() => null)
+  if (body?.code !== 'ip_blocked') return null
+  return {
+    ip: typeof body.ip === 'string' && body.ip ? body.ip : null,
+    id: typeof body.block_id === 'number' ? body.block_id : null,
+  }
 }
 
-async function checkHealth(): Promise<'up' | 'down' | 'blocked'> {
+/** What someone has to pass on to have a block lifted: "IP 203.0.113.7 · Block #74". Empty when the server didn't say. */
+export function ipBlockText(block: IpBlock | null): string {
+  return [block?.ip && `IP ${block.ip}`, block?.id != null && `Block #${block.id}`].filter(Boolean).join(' · ')
+}
+
+async function checkHealth(): Promise<'up' | 'down' | IpBlock> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS)
   try {
     const res = await fetch(routeUrl('/health/'), { cache: 'no-store', signal: ctrl.signal })
-    if (await isIpBlocked(res)) return 'blocked'
+    const block = await ipBlockOf(res)
+    if (block) return block
     if (!res.ok) return 'down'
     return (await res.json().catch(() => null))?.status === 'ok' ? 'up' : 'down'
   } catch {
@@ -108,15 +129,18 @@ function schedulePoll(): void {
 }
 
 function goDown(): void {
-  publish({ state: 'down', downSince: snap.state === 'blocked' ? Date.now() : snap.downSince ?? Date.now() })
+  publish({ state: 'down', block: null, downSince: snap.state === 'blocked' ? Date.now() : snap.downSince ?? Date.now() })
   schedulePoll()
 }
 
-function goBlocked(): void {
+function goBlocked(block: IpBlock): void {
   if (snap.state !== 'blocked') {
     failures = []
     pollStep = 0
-    publish({ state: 'blocked', downSince: Date.now() })
+    publish({ state: 'blocked', block, downSince: Date.now() })
+  } else if (snap.block?.ip !== block.ip || snap.block?.id !== block.id) {
+    // Moved to another network that is blocked too, or blocked again under a new number.
+    publish({ block })
   }
   schedulePoll()
 }
@@ -124,7 +148,7 @@ function goBlocked(): void {
 function goOffline(): void {
   // The device lost its connection: not the server's outage.
   clearPoll()
-  publish({ state: 'offline', nextCheckAt: null })
+  publish({ state: 'offline', block: null, nextCheckAt: null })
 }
 
 function goUp(): void {
@@ -132,7 +156,7 @@ function goUp(): void {
   pollStep = 0
   failures = []
   const was = snap.state
-  publish({ state: 'up', downSince: null, nextCheckAt: null })
+  publish({ state: 'up', downSince: null, block: null, nextCheckAt: null })
   if (was === 'down' && monitoring) showAppToast(`${API_HOST} is back up`, { tone: 'info' })
   if (was === 'blocked' && monitoring) showAppToast(`Your network can reach ${API_HOST} again`, { tone: 'info' })
 }
@@ -144,7 +168,7 @@ export function recheck(): Promise<boolean> {
     publish({ checking: true })
     const health = await checkHealth().finally(() => publish({ checking: false }))
     if (health === 'up') goUp()
-    else if (health === 'blocked') goBlocked()
+    else if (health !== 'down') goBlocked(health)
     else if (deviceOffline()) goOffline()
     else goDown()
     return health === 'up'
@@ -153,9 +177,9 @@ export function recheck(): Promise<boolean> {
 }
 
 /** Called by apiClient when a request was refused by the IP blocklist. */
-export function noteIpBlocked(url: string): void {
+export function noteIpBlocked(url: string, block: IpBlock): void {
   if (!monitoring || !apiOrigin || !url.startsWith(apiOrigin) || snap.state === 'blocked') return
-  goBlocked()
+  goBlocked(block)
 }
 
 /** Called by apiClient for every request it sends. `status` is null for a

@@ -360,12 +360,14 @@ export const ACCOUNT_COMMANDS: TermCommand[] = [
         const song = await getSongById(np.song).catch(() => null)
         ctx.print(`${song?.name ?? `song #${np.song}`}  ${np.position ? `at ${Math.round(np.position)}s` : ''}${np.updated_at ? `  ·  ${relativeTime(np.updated_at)}` : ''}`)
       } else if (sub.toLowerCase() === 'clear') {
-        useStore.setState({ account: await updateNowPlaying(null) })
+        const now_playing = await updateNowPlaying(null)
+        useStore.setState((s) => (s.account ? { account: { ...s.account, now_playing } } : {}))
         ctx.print('now playing cleared', 'ok')
       } else if (sub.toLowerCase() === 'set') {
         if (more.length === 0) fail('usage: nowplaying set <song>')
         const song = await songFromArg(more.join(' '))
-        useStore.setState({ account: await updateNowPlaying({ song: song.id, path: song.path, position: 0 }) })
+        const now_playing = await updateNowPlaying({ song: song.id, path: song.path, position: 0 })
+        useStore.setState((s) => (s.account ? { account: { ...s.account, now_playing } } : {}))
         ctx.print(`now playing set to ${song.name}`, 'ok')
       } else fail('usage: nowplaying [set <song> | clear]')
     },

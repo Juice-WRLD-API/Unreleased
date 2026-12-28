@@ -27,6 +27,7 @@ import * as userApi from '../lib/userApi'
 import { addSongsInBackground } from '../lib/optimisticPlaylist'
 import { useCanEdit, useCanManage, isPrimaryChannelSlug } from '../hooks/useChannelRoles'
 import { resolveSongFile } from '../lib/sessionEditsApi'
+import { lookupInBulk } from '../lib/bulkLookups'
 import { triggerDownload } from '../lib/apiFilesShared'
 import { versionsEnabled, linkSongVersion, getOwnVersionMeta, setGroupVersionTitle, proposeVersionChange } from '../lib/versionsApi'
 import { fetchAllCompactGroups, filterCompactGroups, invalidateCompactGroupsCache, subscribeCompactGroupsInvalidation } from '../lib/compactGroups'
@@ -1369,7 +1370,7 @@ export default function ApiTrackerView(): JSX.Element {
     // Sessions download the file they play, which may be in another comp.
     const files = (await Promise.all(selectedSongs.map(async s => {
       const f = s.category === 'recording_session'
-        ? await resolveSongFile(s).catch(() => null)
+        ? await lookupInBulk(() => resolveSongFile(s)).catch(() => null)
         : s.path ? { path: s.path, url: buildStreamUrl(s.path, activeChannel || undefined), channel: activeChannel || undefined } : null
       return f && { ...f, songId: s.id }
     })))

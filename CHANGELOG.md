@@ -10,6 +10,11 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 
 ## [Unreleased]
 
+- **Improve** If your network is blocked from the site, the banner and the Status page show your IP and the block's number, to copy and send when you ask to be let back in. On phones the banner's text no longer gets squeezed by its buttons
+- **Fix** Downloading a playlist as a ZIP or exporting it as M3U finds its session songs a few at a time and waits when the site asks it to. Asking for them all at once left songs out, and could get a network blocked
+- **Improve** Synced lyrics: adlibs you tap are timed along in the later repeats of the same line, even when the other adlibs there differ
+- **Improve** JWA Lyrics: **Word effects** on Subtle no longer leaves a word plain just because one a line before acted
+- **Improve** Sharing what you're playing uses far less data
 - **New** **Quick open** (Ctrl+K, the search button on Home): find any song, album, person, playlist, page or setting, or run an action, by typing a few letters of it
 - **New** **Start a mix** in a song's menu builds a queue of songs that go with it, by era, producers, tempo and key. Home has a Mixes row, and the terminal has `mix` and `mixes`
 - **New** **Autoplay**, a switch at the end of the queue: similar songs follow when yours run out. Off until you turn it on

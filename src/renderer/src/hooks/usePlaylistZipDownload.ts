@@ -7,6 +7,7 @@
 import { useCallback, useState } from 'react'
 import { openZipTarget, saveItems } from '../lib/clientZip'
 import { resolveTrackFile } from '../lib/sessionEditsApi'
+import { lookupInBulk } from '../lib/bulkLookups'
 import { trackIdToSongId } from '../lib/userApi'
 import { isPrimaryChannelSlug } from './useChannelRoles'
 import { useStore } from '../store/useStore'
@@ -33,7 +34,7 @@ export function usePlaylistZipDownload(): {
       const useCdn = isPrimaryChannelSlug(channels, activeChannel)
       // A session not yet looked up has no file of its own until it is.
       const files = await Promise.all(all.filter(isServerFileTrack).map(t =>
-        resolveTrackFile(t).then(f => ({
+        lookupInBulk(() => resolveTrackFile(t)).then(f => ({
           name: f.path.split('/').pop() || t.title,
           url: f.url,
           // A file from another comp's tree isn't what the CDN holds at that path.

@@ -2,7 +2,7 @@ import { API_HOST } from '../lib/apiServers'
 import { useCallback, useEffect, useState } from 'react'
 import { Activity, AlertTriangle, Check, Gamepad2, Minus, Plus, RefreshCw, Trash2, Wrench, X, type LucideIcon } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
-import { formatDuration, recheck, useServiceStatus } from '../lib/serviceStatus'
+import { formatDuration, ipBlockText, recheck, useServiceStatus } from '../lib/serviceStatus'
 import {
   createIncident, deleteIncident, fetchIncidents, fetchStatusPage, savedStatusPage, INCIDENT_IMPACTS, INCIDENT_STATUSES, postIncidentUpdate,
   SERVICE_IDS, type Incident, type IncidentImpact, type IncidentStatus, type ServiceId, type StatusDay, type StatusPage,
@@ -383,7 +383,7 @@ export default function StatusView(): JSX.Element {
     const next = live.nextCheckAt ? Math.max(0, Math.ceil((live.nextCheckAt - now) / 1000)) : null
     bannerSub = `This device can't reach it since ${when(live.downSince ?? now)}.${live.checking ? ' Checking…' : next != null ? ` Checking again in ${next} s.` : ''}`
   } else if (liveBlocked) {
-    bannerSub = `${API_HOST} is up but refuses this network. A VPN or shared network can cause this: try another connection, or ask on the Discord server to have it lifted.`
+    bannerSub = `${API_HOST} is up but refuses this network. A VPN or shared network can cause this: try another connection, or ask on the Discord server to have it lifted${ipBlockText(live.block) ? ', with the details below' : ''}.`
   } else if (live.state === 'offline') {
     bannerSub = 'This device has no connection, so this is the last saved copy.'
   }
@@ -433,6 +433,7 @@ export default function StatusView(): JSX.Element {
             <BannerIcon size={20} strokeWidth={2.5} /> {banner.text}
           </p>
           {bannerSub && <p className="text-sm text-white/90 mt-1">{bannerSub}</p>}
+          {liveBlocked && ipBlockText(live.block) && <p className="text-sm font-medium mt-1 select-text break-words">{ipBlockText(live.block)}</p>}
         </section>
 
         {(liveDown || liveBlocked || live.state === 'offline') && (

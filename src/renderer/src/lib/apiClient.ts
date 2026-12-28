@@ -3,7 +3,7 @@
 // caller has to reimplement any of it.
 import { cacheGet, cacheSet } from './apiCache'
 // Feeds the outage monitor (Status page, the "down" and "blocked" banners).
-import { isGatewayError, isIpBlocked, noteApiResult, noteIpBlocked } from './serviceStatus'
+import { ipBlockOf, isGatewayError, noteApiResult, noteIpBlocked } from './serviceStatus'
 
 const hostOf = (url: string): string => { try { return new URL(url).host } catch { return 'the server' } }
 
@@ -218,7 +218,8 @@ async function sendRequest<T>(
   }
 
   noteApiResult(url, res.status)
-  if (await isIpBlocked(res)) noteIpBlocked(url)
+  const block = await ipBlockOf(res)
+  if (block) noteIpBlocked(url, block)
   if (cacheKey && isGatewayError(res.status)) {
     const cached = cacheGet<T>(cacheKey)
     if (cached !== undefined) return cached

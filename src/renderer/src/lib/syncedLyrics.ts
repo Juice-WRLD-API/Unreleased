@@ -35,7 +35,9 @@
 // repeat also replaces times that were only read in (a model's guesses),
 // never ones made this session. A repeat that has rough times doesn't need
 // that stamp: it follows the section as it's timed (followRepeats), and what it
-// got that way is marked `auto`. The LRC can't hold the marks, so whoever
+// got that way is marked `auto`. Adlibs, tapped in a pass of their own once the
+// lyrics have times, are timed in the later repeats as they're tapped
+// (followAdlibs), each measured from where its lyric starts. The LRC can't hold the marks, so whoever
 // keeps the lines as LRC carries them over with copiedKeys and withCopied.
 import type { LyricsSegment } from './lyricsGenApi'
 import { bracketedWords, isBackgroundText, leadLineEnd, lyricsEnd, sungPastNext, WORD_PACE } from './lyricBackground'
@@ -529,14 +531,63 @@ const sameText = (l: SyncLine, js: number[]): string => {
 const allWords = (l: SyncLine): number[] => wordsOf(l).map((_, j) => j)
 const sameLine = (a: SyncLine, b: SyncLine): boolean => sameText(a, allWords(a)) === sameText(b, allWords(b))
 
-/** The word of `src` each word of `dst` takes its time from, or -1. Adlibs
- *  only pair up when the whole line is the same. Null: the two don't fit. */
+/** The same entries of two lists, in order: the most that pair up, each `b` index with its `a` one. */
+function pairUp(a: string[], b: string[]): Map<number, number> {
+  const len = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0))
+  for (let x = a.length - 1; x >= 0; x--) {
+    for (let y = b.length - 1; y >= 0; y--) len[x][y] = a[x] === b[y] ? len[x + 1][y + 1] + 1 : Math.max(len[x + 1][y], len[x][y + 1])
+  }
+  const out = new Map<number, number>()
+  for (let x = 0, y = 0; x < a.length && y < b.length;) {
+    if (a[x] === b[y]) out.set(y++, x++)
+    else if (len[x + 1][y] >= len[x][y + 1]) x++
+    else y++
+  }
+  return out
+}
+
+/** The adlibs in brackets inside a line, one for each pair of brackets: their
+ *  words, and a key that is the same for the same adlib at the same spot in the lyrics. */
+function adlibsIn(l: SyncLine): { key: string; js: number[] }[] {
+  if (isAdlibLine(l)) return []
+  const ws = wordsOf(l)
+  const out: { spot: number; js: number[] }[] = []
+  let spot = 0
+  adlibWords(l).forEach((a, j, all) => {
+    if (!a) spot++
+    else if (all[j - 1] && !(ws[j].text.startsWith('(') && ws[j - 1].text.includes(')'))) out[out.length - 1].js.push(j)
+    else out.push({ spot, js: [j] })
+  })
+  return out.map((x) => ({ key: `${x.spot} ${sameText(l, x.js)}`, js: x.js }))
+}
+
+/** The adlib lines right under line `i`. */
+function adlibLinesUnder(lines: SyncLine[], i: number): number[] {
+  const out: number[] = []
+  for (let k = i + 1; isAdlibLine(lines[k]); k++) out.push(k)
+  return out
+}
+
+/** The adlib lines under `s` and `i` that are the same, as [under s, under i]. */
+function sameUnder(lines: SyncLine[], s: number, i: number): [number, number][] {
+  const from = adlibLinesUnder(lines, s)
+  const to = adlibLinesUnder(lines, i)
+  const text = (k: number): string => sameText(lines[k], allWords(lines[k]))
+  return [...pairUp(from.map(text), to.map(text))].map(([y, x]) => [from[x], to[y]])
+}
+
+/** The word of `src` each word of `dst` takes its time from, or -1. An adlib
+ *  pairs up with the same one at the same spot, whatever the line's other
+ *  adlibs are. Null: the two don't fit. */
 function pairWords(src: SyncLine, dst: SyncLine, anyWords: boolean): number[] | null {
   if (sameLine(src, dst)) return allWords(dst)
   const a = voiceOf(src)
   const b = voiceOf(dst)
   if (a.length !== b.length || !b.length || (!anyWords && sameText(src, a) !== sameText(dst, b))) return null
-  return allWords(dst).map((j) => a[b.indexOf(j)] ?? -1)
+  const out = allWords(dst).map((j) => a[b.indexOf(j)] ?? -1)
+  const [from, to] = [adlibsIn(src), adlibsIn(dst)]
+  for (const [y, x] of pairUp(from.map((u) => u.key), to.map((u) => u.key))) to[y].js.forEach((j, n) => { out[j] = from[x].js[n] })
+  return out
 }
 
 /** `dst` with the word times of `src`, `d` seconds later. */
@@ -740,10 +791,10 @@ function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, least: num
       filled++
       changed++
       to = i
-      for (let k = 1; isAdlibLine(lines[s + k]) && isAdlibLine(lines[i + k]) && sameLine(lines[s + k], lines[i + k]); k++) {
-        if (lineStart(lines[s + k]) === null) continue
-        if (lineStart(lines[i + k]) === null) give(lines[s + k], i + k, by)
-        else if (strayed(s + k, i + k, by)) retime(s + k, i + k, by)
+      for (const [x, y] of sameUnder(lines, s, i)) {
+        if (lineStart(lines[x]) === null) continue
+        if (lineStart(lines[y]) === null) give(lines[x], y, by)
+        else if (strayed(x, y, by)) retime(x, y, by)
       }
       continue
     }
@@ -754,12 +805,9 @@ function fillRepeat(lines: SyncLine[], t: SyncTarget, mode: SyncMode, least: num
     give(lines[s], i, d)
     filled++
     to = i
-    // The adlib lines under it, while they're the same ones.
-    for (let k = 1; isAdlibLine(lines[s + k]) && isAdlibLine(lines[i + k]) && i + k < lines.length; k++) {
-      if (!sameLine(lines[s + k], lines[i + k])) break
-      const has = (x: number): boolean => (fresh ? own(x).some((v) => v !== null) || ownStart(x) !== null : lineStart(lines[x]) !== null)
-      if (has(s + k) && !has(i + k)) give(lines[s + k], i + k, d)
-    }
+    // The adlib lines under it that are the same.
+    const has = (x: number): boolean => (fresh ? own(x).some((v) => v !== null) || ownStart(x) !== null : lineStart(lines[x]) !== null)
+    for (const [x, y] of sameUnder(lines, s, i)) if (has(x) && !has(y)) give(lines[x], y, d)
   }
   if (replace) return changed ? { lines: out, filled, to } : none
   const any = filled > 1 || (words && voiceOf(source).length > 1)
@@ -1033,14 +1081,149 @@ export function followRepeats(before: SyncLine[], lines: SyncLine[], line: numbe
       } else if (back + ahead < REPEAT_LINES) d = null
       if (d === null || d <= 0) continue
       follow(s, i, d)
-      // The adlib lines under it that were timed here, while they're the same ones.
-      for (let n = 1; isAdlibLine(lines[s + n]) && isAdlibLine(lines[i + n]) && sameLine(lines[s + n], lines[i + n]); n++) {
-        if (worked(lines[s + n]) && ready(lines[s + n]) && !worked(lines[i + n])) follow(s + n, i + n, d)
-      }
+      // The same adlib lines under it that were timed here.
+      for (const [x, y] of sameUnder(lines, s, i)) if (worked(lines[x]) && ready(lines[x]) && !worked(lines[y])) follow(x, y, d)
     }
   }
   return followed || out.some((l, i) => l !== lines[i]) ? { lines: out, followed } : none
 }
+
+/** An adlib sung over a lyric: words in brackets in its line, or an adlib line (`own`) under it. */
+interface Adlib { line: number; key: string; js: number[]; own: boolean }
+
+/**
+ * Times the same adlibs in the other places a lyric is sung. `line` was just
+ * stamped or nudged: an adlib line, or a lyric. Each adlib changed there is
+ * timed the same way in every later repeat of its lyric, as long after that
+ * repeat's lyrics start as it is here. Adlibs are tapped once the lyrics have
+ * their times, so stamping the start of a repeat (stampAndFill) had nothing to
+ * copy yet. One with only its first word timed by hand gets the rest from
+ * there; one timed further by hand is left alone, and so is one whose lyric
+ * has no time. A repeat goes by the earlier part it matches the longest, like
+ * its lyrics do. What's filled is marked the way its lyric's start is
+ * (`copied` or `auto`), so it goes along when that is stamped. `filled`: the
+ * lines with an adlib timed this way for the first time.
+ */
+export function followAdlibs(before: SyncLine[], lines: SyncLine[], line: number, mode: SyncMode): { lines: SyncLine[]; filled: number[] } {
+  const none = { lines, filled: [] }
+  if (!wordy(lines[line]) || before.length !== lines.length) return none
+  const words = mode === 'words'
+  const { shown, keys, matchAround } = repeatsOf(lines, mode)
+  let p = shown.length - 1
+  while (p >= 0 && shown[p] > line) p--
+  if (p < 0 || (shown[p] !== line && !adlibLinesUnder(lines, shown[p]).includes(line))) return none
+
+  const adlibsOf = (i: number): Adlib[] => [
+    ...(words ? adlibsIn(lines[i]).map((u) => ({ ...u, line: i, own: false })) : []),
+    ...adlibLinesUnder(lines, i).map((k) => ({ line: k, key: `under ${sameText(lines[k], allWords(lines[k]))}`, js: allWords(lines[k]), own: true })),
+  ]
+  const wordsIn = (ls: SyncLine[], u: Adlib): SyncWord[] => { const ws = wordsOf(ls[u.line]); return u.js.map((j) => ws[j]) }
+  const byHand = (x: SyncWord | SyncLine): boolean => !!x.hand && !x.copied
+  const worked = (u: Adlib): boolean => (u.own && byHand(lines[u.line])) || (words && wordsIn(lines, u).some(byHand))
+  const inOrder = (u: Adlib): boolean => {
+    const at = wordsIn(lines, u).flatMap((w) => (w.start === null ? [] : [w.start]))
+    return at.every((x, n) => !n || x >= at[n - 1] - 0.005)
+  }
+  /** How much later the lyric at `b` starts than the one at `a`. */
+  const later = (a: SyncLine, b: SyncLine): number | null => {
+    const [x, y] = [words ? voiceStart(a) : null, words ? voiceStart(b) : null]
+    const [from, to] = x !== null && y !== null ? [x, y] : [lineStart(a), lineStart(b)]
+    return from === null || to === null || to <= from ? null : to - from
+  }
+
+  const starts = (l: SyncLine): string => `${words ? voiceStart(l) : null} ${lineStart(l)}`
+  const leadMoved = starts(before[shown[p]]) !== starts(lines[shown[p]])
+  const times = (ls: SyncLine[], u: Adlib): string => [u.own ? ls[u.line].start : null, ...wordsIn(ls, u).map((w) => w.start)].join()
+  const changed = (u: Adlib): boolean => leadMoved || times(before, u) !== times(lines, u)
+  const here = adlibsOf(shown[p])
+  if (!here.some(changed)) return none
+
+  /** The adlibs of each earlier part that go with those of `b`, the best part first. */
+  const partsOf = (b: number, mine: Adlib[]): { a: number; pairs: Map<number, Adlib> }[] => keys
+    .flatMap((k, a) => {
+      if (a >= b || k !== keys[b]) return []
+      const { back, ahead } = matchAround(a, b)
+      const theirs = adlibsOf(shown[a])
+      const pairs = new Map([...pairUp(theirs.map((u) => u.key), mine.map((u) => u.key))].map(([y, x]) => [y, theirs[x]]))
+      return [{ a, pairs, size: back + ahead }]
+    })
+    .sort((x, y) => y.size - x.size || x.a - y.a)
+
+  const out = lines.slice()
+  const filled = new Set<number>()
+  /** Adlib `to` timed like `from`, `d` seconds later. */
+  const time = (from: Adlib, to: Adlib, d: number, mark: { copied?: boolean; auto?: boolean }): void => {
+    const src = lines[from.line]
+    const l = out[to.line]
+    const had = lineStart(l)
+    if (!words) {
+      if (byHand(l) || lineStart(src) === null) return
+      const at = cs(lineStart(src)! + d)
+      if (had === at) return
+      out[to.line] = { ...(had === null ? touch(l, {}) : moveLine(l, at - had)), start: at, copied: false, auto: false, ...mark }
+      if (had === null) filled.add(to.line)
+      return
+    }
+    const given = wordsIn(lines, from)
+    const mine = wordsIn(out, to)
+    if (mine.slice(1).some(byHand)) return
+    const begun = byHand(mine[0])
+    // The line itself was put here by hand, with whatever it holds.
+    if (!begun && to.own && byHand(l)) return
+    if (begun) {
+      if (given[0].start === null) return
+      d = mine[0].start! - given[0].start
+    }
+    const ws = wordsOf(l).slice()
+    let any = false
+    to.js.forEach((j, n) => {
+      if ((begun && !n) || given[n].start === null) return
+      const at = cs(given[n].start! + d)
+      if (ws[j].start === at) return
+      if (ws[j].start === null) filled.add(to.line)
+      ws[j] = { text: ws[j].text, start: at, ...mark }
+      any = true
+    })
+    // A line stamped whole, with no words timed.
+    const whole = to.own && !begun && src.start !== null ? cs(src.start + d) : null
+    if (!any && (whole === null || whole === l.start)) return
+    if (whole !== null && had === null) filled.add(to.line)
+    const first = ws[0].start
+    // A lyric's line starts with an adlib that comes first in it.
+    const leads = !to.own && to.js[0] === 0 && first !== null && (l.start === null || first < l.start || l.start === wordsOf(l)[0].start)
+    const last = Math.max(...ws.map((w) => w.start ?? -Infinity))
+    const closes = src.end !== null && from.js[from.js.length - 1] === wordsOf(src).length - 1 && to.js[to.js.length - 1] === ws.length - 1
+    const end = closes ? cs(src.end! + d) : l.end
+    out[to.line] = touch(l, {
+      words: ws.some((w) => w.start !== null) ? ws : l.words,
+      start: whole ?? (leads ? first : l.start),
+      end: end !== null && end > last ? end : null,
+      ...(whole !== null ? { estimated: false, copied: false, auto: false, ...mark } : {}),
+    })
+  }
+
+  for (let q = p; q < shown.length; q++) {
+    if (keys[q] !== keys[p]) continue
+    const lead = lines[shown[q]]
+    const mine = q === p ? here : adlibsOf(shown[q])
+    if (!mine.length) continue
+    const parts = partsOf(q, mine)
+    const start = (words && wordsOf(lead)[voiceOf(lead)[0]]) || lead
+    const mark = madeHere(start) || madeHere(lead) ? { copied: true } : { auto: true }
+    mine.forEach((u, y) => {
+      if (q === p && !changed(u)) return
+      const part = parts.find(({ pairs }) => { const from = pairs.get(y); return !!from && worked(from) && inOrder(from) })
+      const from = part?.pairs.get(y)
+      if (!part || !from || (q !== p && (part.a !== p || !changed(from)))) return
+      const d = later(lines[shown[part.a]], lead)
+      if (d !== null) time(from, u, d, mark)
+    })
+  }
+  return out.some((l, i) => l !== lines[i]) ? { lines: out, filled: [...filled] } : none
+}
+
+/** Timed from a repeat, not gone over by hand since. */
+export const isFilled = (w: SyncWord | undefined): boolean => !!w && w.start !== null && !w.hand && !!(w.copied || w.auto)
 
 /**
  * Gives line `i` the word spacing of `src` (a line copied earlier), replacing

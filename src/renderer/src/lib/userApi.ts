@@ -798,16 +798,18 @@ export async function updateUserSettings(settings: UserSettings): Promise<Accoun
   return result
 }
 
+/** Resolves to what the server stored. Goes out every 20 seconds while a song
+ *  plays, so it asks for the short reply instead of the whole account with its
+ *  10,000 plays (an older server still sends that). Either way the reply isn't
+ *  the account, so it's never cached as one. */
 export async function updateNowPlaying(
   nowPlaying: { song: number; path?: string; position?: number } | null,
-): Promise<AccountUser> {
-  const url = `${ACCOUNT_BASE}/account/me/`
-  const result = await request<AccountUser>(url, {
+): Promise<AccountUser['now_playing']> {
+  const result = await request<Pick<AccountUser, 'now_playing'>>(`${ACCOUNT_BASE}/account/me/?brief=1`, {
     method: 'PATCH',
     body: JSON.stringify({ now_playing: nowPlaying ?? {} }),
   })
-  cacheSet(url, result)
-  return result
+  return result.now_playing
 }
 
 export async function getPublicProfile(userId: number): Promise<PublicProfile> {

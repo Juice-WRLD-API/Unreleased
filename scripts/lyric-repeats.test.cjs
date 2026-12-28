@@ -437,3 +437,74 @@ test('a fill stamped too late settles once words timed by hand on both sides agr
   const apart = [0, 1].reduce((x, w) => sync.stampTarget(x, { line: 6, word: w }, 44.5 + w * 0.4), r)
   near(starts(sync.settleRepeat(apart, 6, 'words')[5]), [42.7, 43.1])
 })
+
+// Tapped on the adlibs pass: nothing is filled in but adlibs.
+const tapAdlib = (lines, line, word, time) => {
+  const r = sync.stampAndFill(lines, { line, word }, time, 'words', false)
+  return sync.followAdlibs(lines, r.lines, line, 'words')
+}
+const tapAdlibs = (lines, ...taps) => taps.reduce((ls, [line, word, time]) => reread(tapAdlib(ls, line, word, time).lines), lines)
+
+test('adlibs match one by one, whatever the others in the line or under it are', () => {
+  const lines = parse(
+    '[0:10.00] <0:10.00>One <0:10.50>two <0:10.80>(yeah) <0:11.00>(ayy)', '[0:11.20] <0:11.20>(uh)', '[0:11.50] <0:11.50>(huh)', VERSE,
+    'One two (what) (ayy)', '(ooh)', '(huh)', 'One (yeah) two')
+  const a = sync.stampAndFill(lines, { line: 4, word: 0 }, 30, 'words').lines
+  assert.deepEqual(starts(a[4]), [30, 30.5, null, 31])
+  assert.deepEqual(starts(a[5]), [null])
+  assert.deepEqual(starts(a[6]), [31.5])
+  // The same adlib at another spot in the line is another adlib.
+  assert.deepEqual(starts(sync.stampAndFill(lines, { line: 7, word: 0 }, 40, 'words').lines[7]), [40, null, 40.5])
+  // Pasting goes by the same rule.
+  assert.deepEqual(starts(sync.pasteTiming(lines, 4, lines[0], 30).lines[4]), [30, 30.5, null, 31])
+})
+
+test('adlibs tapped after the lyrics are timed in every later repeat', () => {
+  const lines = parse(
+    '[0:10.00] <0:10.00>One <0:10.50>two (yeah)', '(uh huh)', VERSE,
+    '[0:30.00] <0:30.00>One <0:30.50>two (yeah)', '(uh huh)', '[0:40.00] <0:40.00>One <0:40.60>two (what)', '(uh huh)', 'One two (yeah)')
+  const first = tapAdlib(lines, 0, 2, 10.8)
+  assert.deepEqual([...first.filled], [3])
+  const r = tapAdlibs(lines, [0, 2, 10.8], [1, 0, 11], [1, 1, 11.3])
+  near(starts(r[3]), [30, 30.5, 30.8])
+  near(starts(r[4]), [31, 31.3])
+  near([r[4].start], [31])
+  assert.deepEqual(starts(r[5]), [40, 40.6, null])
+  near(starts(r[6]), [41, 41.3])
+  // A lyric with no time has nowhere to put them.
+  assert.deepEqual(starts(r[7]), [null, null, null])
+  // It gets them with its own stamp.
+  near(starts(sync.stampAndFill(r, { line: 7, word: 0 }, 50, 'words').lines[7]), [50, 50.5, 50.8])
+  // Tapped again, they follow; the lyrics never move.
+  const again = tapAdlibs(r, [1, 0, 11.1])
+  near(starts(again[4]), [31.1, 31.3])
+  near(starts(again[3]), [30, 30.5, 30.8])
+})
+
+test('an adlib timed by hand is kept, and one only begun is filled in from there', () => {
+  const lines = parse('[0:10.00] <0:10.00>One <0:10.50>two', '(uh huh)', VERSE, '[0:30.00] <0:30.00>One <0:30.50>two', '(uh huh)', '[0:40.00] <0:40.00>One <0:40.50>two', '(uh huh)')
+  const r = tapAdlibs(lines, [1, 0, 11], [1, 1, 11.3], [4, 0, 31.4])
+  near(starts(r[4]), [31.4, 31.7])
+  const own = tapAdlibs(r, [4, 1, 31.9])
+  const after = tapAdlibs(own, [1, 0, 10.9], [1, 1, 11.2])
+  assert.deepEqual(starts(after[4]), [31.4, 31.9])
+  // The third still goes by the first, not by the one before it.
+  near(starts(after[6]), [40.9, 41.2])
+})
+
+test('adlibs filled in go along when the lyric they are over is stamped again', () => {
+  // Stamped here, and only read in.
+  for (const ready of [tapAdlibs(parse('One two', '(uh huh)', VERSE, 'One two', '(uh huh)'), [0, 0, 10], [0, 1, 10.5], [3, 0, 30], [3, 1, 30.5]),
+    parse('[0:10.00] <0:10.00>One <0:10.50>two', '(uh huh)', VERSE, '[0:30.00] <0:30.00>One <0:30.50>two', '(uh huh)')]) {
+    const r = tapAdlibs(ready, [1, 0, 11], [1, 1, 11.3])
+    near(starts(r[4]), [31, 31.3])
+    const s = sync.stampAndFill(r, { line: 3, word: 0 }, 30.4, 'words')
+    near(starts(sync.followAdlibs(r, s.lines, 3, 'words').lines[4]), [31.4, 31.7])
+  }
+})
+
+test('adlib lines are timed along by the line too', () => {
+  const lines = parse('[0:10.00] One two', '(uh huh)', '[0:20.00] Verse', '[0:30.00] One two', '(uh huh)')
+  const s = sync.stampAndFill(lines, { line: 1, word: null }, 11, 'lines')
+  assert.equal(sync.followAdlibs(lines, s.lines, 1, 'lines').lines[4].start, 31)
+})

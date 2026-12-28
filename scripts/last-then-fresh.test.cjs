@@ -33,7 +33,7 @@ function setup() {
   })
   const cache = load('apiCache.ts', { localStorage, Date, JSON })
   const client = load('apiClient.ts', {
-    require: (name) => (name === './apiCache' ? cache : new Proxy({}, { get: (_, key) => (key === 'isIpBlocked' ? async () => false : key === 'isGatewayError' ? (s) => s === 530 : () => {}) })),
+    require: (name) => (name === './apiCache' ? cache : new Proxy({}, { get: (_, key) => (key === 'ipBlockOf' ? async () => null : key === 'isGatewayError' ? (s) => s === 530 : () => {}) })),
     fetch, navigator: { onLine: true }, TypeError, AbortController, AbortSignal, DOMException, Headers, Response, URL, setTimeout, clearTimeout,
   })
   const page = (signal) => client.apiRequest('https://x/people/', { signal, cacheKey: 'https://x/people/' })
