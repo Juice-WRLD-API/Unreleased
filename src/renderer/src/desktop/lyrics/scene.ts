@@ -4,7 +4,7 @@
 // looks like (present) and how a word comes in (sing); this does the rest: which line is sung now, catching up after
 // a jump, holding still while the song is paused, and the song's name before the first line and through long breaks.
 import { hsbToRgb, type AlbumColors, type Meter } from '../light/engine'
-import { faceCSS } from './looks'
+import { faceCSS, type Lens, type WordEffects } from './looks'
 import { cssColor, matchedSize, metricsOf, wrap, type FaceMetrics, type Picture, type RGB } from './type'
 import { InterludeMark } from './interlude'
 import type { TimedLyrics, TimedWord } from './timing'
@@ -44,6 +44,9 @@ export interface StageLook {
   cue?: (cue: StageCue) => void
   /** The colors (hex) of the scene behind the lyrics, for words that glow in them (the fisheye); none, and they don't. */
   glow?: readonly string[] | null
+  /** How round the fisheye's lens is, and how many of its words act out what they say (looks.ts). */
+  lens?: Lens
+  effects?: WordEffects
   /** What's round the lyrics' box, for a style that throws things out past it (the fisheye): `open`, room to the window's
    *  edges; `frame`, some clear room and then the edge of its page, which cuts off hard. None, and it keeps to its box. */
   room?: 'open' | 'frame'

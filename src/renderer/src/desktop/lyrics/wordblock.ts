@@ -12,7 +12,8 @@
 // the last, those before it stepping back (lists.ts). Adlibs drift up beside the stack, some nearer than it and some
 // farther off. The whole block moves with the song too: the camera turns and
 // creeps closer over each phrase, a kick pushes the lens out, and a word held long swells until it's let go. Where the
-// song is loud the type is bigger, the bulge deeper and more words slam; where it's quiet, smaller, flatter and softer.
+// song is loud the type is bigger, the bulge deeper and more words slam; where it's quiet, smaller, flat and softer. The
+// blocks aren't all the same stack either: some line up on one side, some make one word large, some fill the box (compose.ts).
 // When it drops, from quiet to loud at once, the whole lens lunges. A phrase done with goes on a beat, if one comes
 // before the next is sung; a hook comes in the same way each time; a word or a line said again at once
 // knocks the one before it back, so they hang one behind another, and so does whatever cuts off a line he breaks off;
@@ -24,10 +25,11 @@
 // block's middle, y up, and turned into the page's y-down only at the transform.
 import { BeatFollower, hsbToRgb, type AlbumColors, type Meter } from '../light/engine'
 import { colorNamedBy } from '../../lib/lyricColors'
-import { faceCSS, STANDARD_FACE } from './looks'
+import { faceCSS, STANDARD_FACE, type Lens, type WordEffects } from './looks'
 import { cssColor, matchedSize, measure, metricsOf, rgbOf, type RGB } from './type'
 import { InterludeMark } from './interlude'
 import { listsIn, oversIn, patternsIn } from './lists'
+import { compose, subdue } from './compose'
 import { pictureOf } from './noise'
 import { Globe, heightOn, readyEarth } from './globe'
 import { calledThere } from './nations'
@@ -213,6 +215,7 @@ export function sleepsIn(cues: readonly Cue[]): Sleep[] {
 
 /** Which lines no gun goes off in, what's sung over them counted in. */
 const quietIn = (lyrics: TimedLyrics): boolean[] => quietLines(lyrics.lines.map((line) => [line.text, ...(line.adlibs || []).map((adlib) => adlib.text)].join(' ')))
+  .map((quiet, i) => quiet || !!lyrics.lines[i].quiet)
 
 /** What each word of a line acts out; in a `quiet` one no gun goes off. */
 function actsIn(texts: string[], quiet = false): (Act | undefined)[] {
@@ -220,14 +223,34 @@ function actsIn(texts: string[], quiet = false): (Act | undefined)[] {
   return texts.map((text, i) => (together.has(i) ? together.get(i) : actOf(text))).map((act) => (quiet && (act === 'shot' || act === 'blade' || act === 'cupid') ? undefined : act))
 }
 
-/** How loud the song is beside its usual self, and what a block that comes in then is like: the size of its type, and
- *  the lens's radius (a smaller one bulges more). `lean`: the most it leans toward the pointer, in degrees. A loud one
- *  is so round that, leaning further with the camera's turn on top, it would hide the end of a full row. */
+/** How loud the song is beside its usual self. */
 type Mood = 'loud' | 'even' | 'quiet'
-const MOODS: Record<Mood, { size: number; curve: number; lean: number }> = {
-  loud: { size: 1.08, curve: 0.88, lean: 4.5 },
-  even: { size: 1, curve: 1, lean: 8 },
-  quiet: { size: 0.88, curve: 1.25, lean: 8 },
+/** What a block is like: the size of its type, and the lens's radius (a smaller one bulges more). `lean`: the most it leans
+ *  toward the pointer, in degrees. A loud one is so round that, leaning further with the camera's turn on top, it would
+ *  hide the end of a full row. `turn`: how much further than that one the camera turns, and `push`, how much larger a kick
+ *  makes it: what has no bulge to swell shows less of both. */
+interface Shape { size: number; curve: number; lean: number; turn: number; push: number }
+/** So round a lens that it's flat, all but. */
+const FLAT = 30
+/** ...by how loud the song is as it comes in, and the lens asked for (looks.ts). On the lens a row's last letters are squeezed to
+ *  a third or less of their width, so it's kept for where the song is loud. The flatter, the wider a row is seen, and so
+ *  the smaller the type is, or the adlibs would have no room beside it. */
+const SHAPES: Record<Lens, Record<Mood, Shape>> = {
+  auto: {
+    loud: { size: 1.08, curve: 1, lean: 4.5, turn: 1, push: 0.03 },
+    even: { size: 0.95, curve: 2.2, lean: 8, turn: 1.6, push: 0.04 },
+    quiet: { size: 0.83, curve: FLAT, lean: 8, turn: 2.4, push: 0.04 },
+  },
+  off: {
+    loud: { size: 0.89, curve: FLAT, lean: 8, turn: 2.4, push: 0.055 },
+    even: { size: 0.85, curve: FLAT, lean: 8, turn: 2.4, push: 0.045 },
+    quiet: { size: 0.8, curve: FLAT, lean: 8, turn: 2.4, push: 0.04 },
+  },
+  full: {
+    loud: { size: 1.08, curve: 0.88, lean: 4.5, turn: 1, push: 0.03 },
+    even: { size: 1, curve: 1, lean: 8, turn: 1, push: 0.03 },
+    quiet: { size: 0.88, curve: 1.25, lean: 8, turn: 1, push: 0.03 },
+  },
 }
 /** Among a loud block's plain words, how many slam in besides its last, and how hard beside that one. */
 const MORE_SLAMS = 0.3
@@ -935,8 +958,10 @@ function seeded(seed: number): () => number {
   return next
 }
 
-interface Cue {
+export interface Cue {
   text: string; start: number; end: number; page: number; row: number; rows: number; x: number; shrink: number; style: WordStyle; color?: string; held: number
+  /** How far over the foot of the box it stands, where its rows aren't all of a size (compose.ts). */
+  foot?: number
   /** What the word acts out, and how its letters are filled for it. */
   act?: Act; look: Look
   /** What it puts behind the lyrics. */
@@ -1297,8 +1322,11 @@ export class WordBlock implements LyricRenderer {
   spare: Point = { x: 0, y: 0 }
   /** The colors of the scene behind, for the words to glow in. */
   glow: readonly string[] | null = null
-  /** What the block now up is like. */
+  /** How loud the song was as the block now up came in. */
   mood: Mood = 'even'
+  /** The lens and the word effects asked for. */
+  roundness: Lens = 'auto'
+  effects: WordEffects = 'subtle'
   tell: ((cue: StageCue) => void) | null = null
   interlude: InterludeMark
   song: StageSong | null = null
@@ -1360,15 +1388,19 @@ export class WordBlock implements LyricRenderer {
 
   get size(): number { return 64 * this.s }
   get width(): number { return 5.1 * this.size }
-  get radius(): number { return 172 * this.s * MOODS[this.mood].curve }
+  /** What the block now up is like. */
+  get shape(): Shape { return SHAPES[this.roundness][this.mood] }
+  get radius(): number { return 172 * this.s * this.shape.curve }
   get eye(): number { return 360 * this.s }
 
   /** Everything the block follows; it sets itself afresh only when the song, its look or the clock's course changed. */
   // The app's picked lyric colors (`tune`) are left out on purpose: the block is always in the cover's own colors.
   // Those picks are shared with the plain list, where white and grey are the usual choice, and here they drained
   // every word of color.
-  show(song: StageSong, { clock, isSeen, colors, face, scale, meter, cue, glow, room }: StageLook): void {
+  show(song: StageSong, { clock, isSeen, colors, face, scale, meter, cue, glow, room, lens = 'auto', effects = 'subtle' }: StageLook): void {
     let redo = false
+    if (lens !== this.roundness) { this.roundness = lens; redo = true }
+    if (effects !== this.effects) { this.effects = effects; this.song = null; this.arts.clear() }
     if ((room ?? null) !== this.room) { this.room = room ?? null; this.host.classList.toggle('wb-open', !!room) }
     if ((glow ?? null)?.join() !== this.glow?.join()) {
       this.glow = glow ?? null
@@ -1384,7 +1416,7 @@ export class WordBlock implements LyricRenderer {
       this.arts.clear(); redo = true
     }
     if (!this.palette) this.palette = paletteOf(colors)
-    if (song.id !== this.song?.id) { this.loudness = null; this.hearing = null; this.voice = new VoiceFollower() }
+    if (song.id !== this.song?.id) this.hearAfresh()
     if (scale !== this.s || song.id !== this.song?.id || song.lyrics !== this.song?.lyrics) {
       this.s = scale
       this.song = song
@@ -1394,6 +1426,9 @@ export class WordBlock implements LyricRenderer {
       this.pitch = 1.02 * this.size * Math.max(1, (own.ascent + own.descent) / Math.max(standard.ascent + standard.descent, 1))
       this.shapeBlock()
       this.cues = this.typeset(song.lyrics)
+      if (this.effects === 'subtle') subdue(this.cues)
+      compose(this.cues, { width: this.width, height: this.blockHeight, pitch: this.pitch, cap: this.cap, random: seeded,
+        wide: (text) => measure(text, this.face, this.fontSize), slight: (text) => isLittle(text) || FILLER.test(text.toLowerCase().replace(/[^\p{L}]+/gu, '')) })
       this.sleeps = sleepsIn(this.cues)
       if (!this.calm && this.cues.some((cue) => cue.act === 'nation')) void readyEarth()
       // A list of short adlibs comes apart, each piece drifting up in its own place at its own time.
@@ -1444,6 +1479,13 @@ export class WordBlock implements LyricRenderer {
     this.blockHeight = height
     Object.assign(this.blockEl.style, { width: `${this.width}px`, height: `${height}px`, marginLeft: `${-this.width / 2}px`, marginTop: `${-height / 2}px` })
     for (const el of [this.lens, this.adlibHost, this.adlibsBehind]) el.style.perspective = `${this.eye}px`
+  }
+
+  /** The song is to be heard afresh from somewhere before: what's known of how loud it is goes. */
+  hearAfresh(): void {
+    this.loudness = null
+    this.hearing = null
+    this.voice = new VoiceFollower()
   }
 
   get now(): number | null {
@@ -1561,7 +1603,7 @@ export class WordBlock implements LyricRenderer {
     this.cues.forEach((cue, index) => {
       if (cue.page !== next) return
       const art = this.art(index)
-      const strips = this.strips(art, cue.x, this.baseline(cue.row, cue.rows), index, false, this.turns(cue) ? cue : undefined)
+      const strips = this.strips(art, cue.x, this.footOf(cue), index, false, this.turns(cue) ? cue : undefined)
       this.words.set(index, strips)
       this.dress(index)
       if (cue.act === 'chain') this.hang(cue, strips, art)
@@ -1626,7 +1668,7 @@ export class WordBlock implements LyricRenderer {
     const x = part(this.pointer.x, box.left, box.width, 0.5), y = part(this.pointer.y, box.top, box.height, 0.45)
     // One turn, about the line across the way to the pointer; less up and down than to the sides.
     const up = -0.7 * y, far = Math.hypot(up, x)
-    this.blockEl.style.rotate = far ? `${(up / far).toFixed(3)} ${(x / far).toFixed(3)} 0 ${(MOODS[this.mood].lean * Math.min(far, 1)).toFixed(2)}deg` : ''
+    this.blockEl.style.rotate = far ? `${(up / far).toFixed(3)} ${(x / far).toFixed(3)} 0 ${(this.shape.lean * Math.min(far, 1)).toFixed(2)}deg` : ''
     this.gaze(box)
     this.idle = window.setTimeout(this.level, LEANS)
   }
@@ -1655,8 +1697,8 @@ export class WordBlock implements LyricRenderer {
   /** The camera `t` (0 to 1) of the way through a block: closer, and turned from one side to the other - the other
    *  way on the next block. `reach`: how much of the whole move there's time for. */
   pose(t: number, reach: number): string {
-    const turn = (2 * t - 1) * this.side * reach
-    return `scale(${NEAR * MOODS[this.mood].size * (1 + 0.05 * t * reach)}) rotateX(${0.8 * turn}deg) rotateY(${2.4 * turn}deg)`
+    const { size, turn: more } = this.shape, turn = (2 * t - 1) * this.side * reach * more
+    return `scale(${NEAR * size * (1 + 0.05 * t * reach)}) rotateX(${0.8 * turn}deg) rotateY(${2.4 * turn}deg)`
   }
 
   /** The camera's move over the block now up, from where it is in it; `from`, where the last block left it, is eased
@@ -1759,18 +1801,36 @@ export class WordBlock implements LyricRenderer {
     return true
   }
 
-  /** The song drops: the lens draws back a breath and lunges, the bulge swelling with it, and the frame shakes. The
-   *  next block comes in as loud as the song now is. */
+  /** The song drops: the lens draws back a breath and lunges, the bulge swelling with it, and the frame shakes. A block
+   *  that was flat, or nearly, swells out into the lens. The next one comes in as loud as the song now is. */
   drop(): void {
     if (this.loudness && this.hearing) this.loudness.now = Math.max(this.loudness.now, this.hearing.level)
     this.signal({ kind: 'drop' }, 0)
     // No one sleeps through that.
     if (this.dream) this.rouse(true)
     if (this.calm || this.page < 0 || this.resting || this.titleShown) return
+    this.swellOut()
     const out = 'cubic-bezier(0.2, 0.8, 0.3, 1)', back = 'cubic-bezier(0.4, 0, 0.2, 1)'
     this.lens.animate([{ scale: '1', easing: 'ease-out' }, { scale: '0.92', offset: 0.07, easing: out }, { scale: '1.2', offset: 0.24, easing: back }, { scale: '1' }], { duration: 1100 })
     this.blockEl.animate([{ scale: '1 1 1', offset: 0 }, { scale: '1 1 1', offset: 0.07, easing: out }, { scale: '1.04 1.04 1.7', offset: 0.24, easing: back }, { scale: '1 1 1' }], { duration: 1100 })
     this.shake(0.15, STAR)
+  }
+
+  /** The block up takes the shape of a loud one, its words carried out onto the lens as it lunges, and stays so until it
+   *  goes. Not one with a word acting something out: its moves are told from where it stood. */
+  swellOut(): void {
+    if (this.roundness !== 'auto' || this.mood === 'loud' || this.cues.some((cue) => cue.page === this.page && cue.act)) return
+    const camera = getComputedStyle(this.blockEl).transform
+    this.mood = 'loud'
+    this.swells.forEach((held) => held.cancel())
+    this.swells = []
+    for (const strip of this.pageLayers) {
+      const flat = strip._final
+      strip.style.transform = strip._final = this.bulge(strip._spot)
+      // Kept there after, as the last word may still be on its way to where it stood before.
+      if (strip._seed <= this.shown) strip.animate([{ transform: flat }, { transform: strip._final }], { duration: 270, delay: 77, easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)', fill: 'both' })
+    }
+    this.film(camera)
   }
 
   /** Follows how loud the song is, beside how loud it usually is; its silences don't count. */
@@ -2006,7 +2066,7 @@ export class WordBlock implements LyricRenderer {
   kick(strength: number): void {
     if (this.dream) strength *= MUFFLED
     const now = getComputedStyle(this.blockEl).scale
-    const wide = 1 + 0.03 * strength, deep = 1 + 0.2 * strength
+    const wide = 1 + this.shape.push * strength, deep = 1 + 0.2 * strength
     this.blockEl.animate([
       { scale: now && now !== 'none' ? now : '1 1 1', easing: 'cubic-bezier(0.2, 0.8, 0.3, 1)' },
       { scale: `${wide} ${wide} ${deep}`, offset: 0.2, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' },
@@ -2066,7 +2126,7 @@ export class WordBlock implements LyricRenderer {
         this.signal({ kind: 'slam', strength: Math.min(strength, 1) }, landing)
         if (item && item.number === item.count - 1 && !this.calm) window.setTimeout(() => { if (this.isRunning) this.kick(1.3) }, landing * 1000)
       }
-      const named = animated ? (cue.act === 'liquid' ? cue.color : colorNamedBy(cue.text)) : undefined
+      const named = animated && this.effects !== 'off' ? (cue.act === 'liquid' ? cue.color : colorNamedBy(cue.text)) : undefined
       if (named) this.signal({ kind: 'color', color: named }, wait)
     }
     this.shown = target
@@ -2410,7 +2470,7 @@ export class WordBlock implements LyricRenderer {
     if (there) {
       const own = measure(cue.text, this.face, this.fontSize) * cue.shrink, theirs = measure(there, this.face, this.fontSize) * cue.shrink, fits = Math.min(1.12 * own / Math.max(theirs, 1), 1)
       const art = drawWord(there, this.face, this.fontSize * cue.shrink * fits, this.tintOf(cue), false, this.piece, cue.look)
-      const boards = this.strips(art, cue.x + (own - theirs * fits) / 2, this.baseline(cue.row, cue.rows), index), stays = Math.min(Math.max(0.35 * sung, 150), 420)
+      const boards = this.strips(art, cue.x + (own - theirs * fits) / 2, this.footOf(cue), index), stays = Math.min(Math.max(0.35 * sung, 150), 420)
       const over = (strip: Strip, n: number, of: number, comes: boolean, delay: number): void => {
         const f = strip._final, edge = { transform: `${f} rotateX(${comes ? 88 : -88}deg)` }, face = { transform: f, opacity: 1 }
         once(strip, comes ? [{ ...edge, opacity: 0 }, { ...edge, opacity: 1, offset: 0.01, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1.3)' }, face] : [{ ...face, easing: 'ease-in' }, { ...edge, opacity: 1, offset: 0.99 }, { ...edge, opacity: 0 }],
@@ -3172,7 +3232,7 @@ export class WordBlock implements LyricRenderer {
     const half = 0.5 * art.size.width - 0.1 * k, head = word.y + 0.5 * art.size.height, top = head - (art.top ?? 0) + 0.12 * k, foot = head - (art.foot ?? art.size.height) - 0.09 * k
     // Behind all of the word, which bends away toward its ends and over; its edges where the word's are seen from here.
     const edges = [[word.x - half, word.y], [word.x + half, word.y], [word.x, top], [word.x, foot]].map(([x, y]) => this.onLens({ x, y }, 0))
-    const deep = Math.min(...edges.map(([, z]) => z)) - 0.3 * k, eye = this.eye / (NEAR * MOODS[this.mood].size)
+    const deep = Math.min(...edges.map(([, z]) => z)) - 0.3 * k, eye = this.eye / (NEAR * this.shape.size)
     const [left, right, high, low] = edges.map(([p, z], i) => (i < 2 ? p.x : p.y) * (eye - deep) / (eye - z)), rim = 0.08 * k, under = 0.2 * k
     const card = this.lay('wb-photo', index, word, right - left + 2 * rim, high - low + rim + under, { x: (left + right) / 2, y: (high + rim + low - under) / 2 }, deep)
     const picture = within(card), white = within(picture)
@@ -3187,7 +3247,7 @@ export class WordBlock implements LyricRenderer {
     once(white, [{ opacity: 0.9 }, { opacity: 0 }], { duration: 560, delay: 40, easing: 'cubic-bezier(0.3, 0, 0.2, 1)', fill: 'both' })
     if (!cue.full || !this.mayFlash(at)) return
     // Over all of the stage and what's clear round it, gone by its edges.
-    const near = NEAR * MOODS[this.mood].size, front = 0.5 * this.size, share = (1 - front * near / this.eye) / near
+    const near = NEAR * this.shape.size, front = 0.5 * this.size, share = (1 - front * near / this.eye) / near
     const reach = (long: number, spare: number): number => (this.room === 'open' ? 1.8 * long : long + 2 * spare) * share
     const glare = this.lay('wb-glare', index, word, reach(this.host.clientWidth, this.spare.x), 0.9 * reach(this.host.clientHeight, this.spare.y), { x: 0, y: 0 }, front)
     glare.animate([{ opacity: 0 }, { opacity: 0.62, offset: 0.12, easing: 'cubic-bezier(0.2, 0.6, 0.4, 1)' }, { opacity: 0 }], { duration: 640, delay: at, fill: 'backwards' })
@@ -3197,7 +3257,7 @@ export class WordBlock implements LyricRenderer {
   /** From a mirror's word on, `at` ms from now or already (null), the whole block is seen again upside down under itself. It
    *  goes as the block does (unmirror). `rows`: how many it has. */
   reflect(rows: number, at: number | null): void {
-    const tall = this.host.clientHeight + 2 * this.spare.y, near = NEAR * MOODS[this.mood].size, [foot, deep] = this.onLens({ x: 0, y: this.baseline(rows - 1, rows) - this.blockHeight / 2 }, 0)
+    const tall = this.host.clientHeight + 2 * this.spare.y, near = NEAR * this.shape.size, [foot, deep] = this.onLens({ x: 0, y: this.baseline(rows - 1, rows) - this.blockHeight / 2 }, 0)
     // Where the foot of its last row is seen, and a little under it.
     const floor = 0.45 * tall + 0.1 * this.spare.y - foot.y * near / (1 - deep * near / this.eye) + 0.2 * this.size
     this.lens.style.setProperty('-webkit-box-reflect', `below ${(2 * (floor - tall)).toFixed(1)}px linear-gradient(transparent ${(floor - 3.6 * this.size).toFixed(1)}px, rgba(0, 0, 0, var(--wb-glass)) ${floor.toFixed(1)}px, transparent ${(floor + 1).toFixed(1)}px)`)
@@ -3323,7 +3383,7 @@ export class WordBlock implements LyricRenderer {
 
   /** The eyes there are look at the pointer, each from where it is; without one (null), straight ahead. */
   gaze(box: DOMRect | null): void {
-    const near = NEAR * MOODS[this.mood].size
+    const near = NEAR * this.shape.size
     for (const { _iris: iris, _spot: spot } of this.pageLayers) {
       if (!iris) continue
       if (!box) { iris.style.translate = ''; continue }
@@ -3600,7 +3660,7 @@ export class WordBlock implements LyricRenderer {
    *  falling just once: `most` of them, the first after `start` ms. Each stands on the sphere as a strip does, so it goes with the word. */
   beads(cue: Cue, index: number, art: Art, kind: 'drop' | 'pill' | 'chip' | 'bill' | 'ember' | 'bubble' | 'star' | 'flare' | 'sprinkle' | 'feather', ink: string, start: number, most: number, loop: Move): void {
     const k = this.size, random = seeded(Math.round(cue.start * 1000) + 99)
-    const corner = { x: cue.x - this.width / 2 - art.baseline.x, y: this.baseline(cue.row, cue.rows) - this.blockHeight / 2 - art.baseline.y }
+    const corner = { x: cue.x - this.width / 2 - art.baseline.x, y: this.footOf(cue) - this.blockHeight / 2 - art.baseline.y }
     const middle = { x: corner.x + art.size.width / 2, y: corner.y + art.size.height / 2 }
     let across: number[]
     const rises = kind === 'ember' || kind === 'bubble' || kind === 'star' || kind === 'flare'
@@ -3959,7 +4019,7 @@ export class WordBlock implements LyricRenderer {
     el.className = 'wb-adlib'
     const parts = adlib.parts && adlib.parts.length > 1 && adlib.parts.some((p) => p.start > adlib.start) ? adlib.parts : null
     if (parts) {
-      const acts = actsIn(parts.map((part) => part.text), adlib.quiet)
+      const acts = this.actsIn(parts.map((part) => part.text), adlib.quiet)
       parts.forEach((part, i) => {
         if (i) el.append(' ')
         const word = document.createElement('span')
@@ -3972,7 +4032,7 @@ export class WordBlock implements LyricRenderer {
         this.actOut(word, text, acts[i], wait, adlib.color != null)
       })
     } else {
-      const texts = adlib.text.split(/\s+/).filter(Boolean), acts = actsIn(texts, adlib.quiet)
+      const texts = adlib.text.split(/\s+/).filter(Boolean), acts = this.actsIn(texts, adlib.quiet)
       let turns = 0
       texts.forEach((text, i) => {
         if (i) el.append(' ')
@@ -4018,10 +4078,13 @@ export class WordBlock implements LyricRenderer {
     window.setTimeout(() => el.remove(), life)
   }
 
+  /** What the words act out, unless none are to. */
+  actsIn(texts: string[], quiet = false): (Act | undefined)[] { return this.effects === 'off' ? texts.map(() => undefined) : actsIn(texts, quiet) }
+
   /** An adlib's word acting out what it says, `wait` ms from now, as the block's words do but simply: its color, unless
    *  a lyric note gave the adlib one, and one small move. */
   actOut(word: HTMLElement, text: string, act: Act | undefined, wait: number, painted: boolean): void {
-    if (!painted && !act) word.style.color = colorNamedBy(text) ?? ''
+    if (!painted && !act && this.effects !== 'off') word.style.color = colorNamedBy(text) ?? ''
     if (!act) return
     if (!painted) word.style.color = liquidColorOf(text) ?? pillColorOf(text) ?? clothOf(brandOf(text) ?? '')?.ink ?? ADLIB_INK[act] ?? ''
     if (this.calm) return
@@ -4113,11 +4176,12 @@ export class WordBlock implements LyricRenderer {
     const cue = this.cues[this.shown]
     const center = { x: host.width / 2, y: host.height * 0.45 }
     if (!cue || cue.page !== this.page || this.resting || this.titleShown) return { left: center.x - this.width * 0.35, right: center.x + this.width * 0.35, middle: center.y }
-    const row = this.cues.filter((c) => c.page === cue.page && c.row === cue.row)
+    // Beside a small row of a block that has a large one, it would be over the end of that.
+    const row = this.cues.filter((c) => c.page === cue.page && (c.row === cue.row || cue.foot != null))
     const start = Math.min(...row.map((c) => c.x))
     const end = Math.max(...row.map((c) => c.x + measure(c.text, this.face, this.fontSize) * c.shrink))
-    const height = this.baseline(cue.row, cue.rows) - this.blockHeight / 2 + this.cap / 2
-    const near = NEAR * MOODS[this.mood].size
+    const height = this.footOf(cue) - this.blockHeight / 2 + this.cap * (cue.foot != null ? cue.shrink : 1) / 2
+    const near = NEAR * this.shape.size
     const seen = (p: Point): Point => {
       const r = this.radius, across = p.x / r, up = p.y / r
       const away = 1 - r * (Math.cos(up) * Math.cos(across) - 1) / this.eye
@@ -4206,15 +4270,20 @@ export class WordBlock implements LyricRenderer {
     return this.blockHeight - top - row * this.pitch - this.cap * 1.08
   }
 
+  /** Where a word's own row stands. */
+  footOf(cue: Cue): number { return cue.foot ?? this.baseline(cue.row, cue.rows) }
+
   /** Every word of the song, placed: each line split into the phrases it's sung in, each phrase wrapped in the box,
    *  four rows to a block, each row centered. */
   typeset(lyrics: TimedLyrics): Cue[] {
     const cues: Cue[] = []
     const phrased = this.phrased(lyrics), hooks = this.hooks(phrased), quietly = quietIn(lyrics)
+    const plain = this.effects === 'off'
     let page = 0, before = { key: '', until: -Infinity, broken: false }
     for (const [number, line] of lyrics.lines.entries()) {
       if (!line.words?.length) continue
-      const texts = line.words.map((w) => w.text), paid = texts.some((text) => PAID.test(text)), quiet = quietly[number], acts = actsIn(texts, quiet), brands = brandsIn(texts), behind = backdropsIn(texts)
+      const texts = line.words.map((w) => w.text), paid = texts.some((text) => PAID.test(text)), quiet = quietly[number], acts = this.actsIn(texts, quiet)
+      const brands = plain ? new Map<number, Brand>() : brandsIn(texts), behind = plain ? new Map<number, never>() : backdropsIn(texts)
       const acted = new Map(line.words.map((word, i) => [word, { act: acts[i], brand: quiet && /^(?:steel|chrome|blade)$/.test(brands.get(i) ?? '') ? undefined : brands.get(i), backdrop: behind.get(i), eyes: acts[i] === 'eyes' ? eyesOf(texts, i) : undefined }]))
       for (const phrase of phrased[number]) {
         // Eyes are two of the letter e, so there's no capital in them.
@@ -4238,8 +4307,8 @@ export class WordBlock implements LyricRenderer {
           for (const [text, x, shrink] of alike ? row.map((word, i): [string, number, number] => [word, alike.places[i].x, alike.places[i].share]) : piled ? row.flatMap((word) => this.center([word], PILED)) : this.center(row, items ? LISTED[0] + (LISTED[1] - LISTED[0]) * number / (rows.length - 1) : 1)) {
             const word = phrase[index]
             // A note's color comes first: such a word is drawn plainly in it, and pours in as nothing.
-            const { act: own, brand, backdrop, eyes } = acted.get(word)!, pours = liquidColorOf(text)
-            const liquid = word.color || !own || own === 'smoke' ? undefined : pours, pill = word.color ? undefined : pillColorOf(text), act = own === 'liquid' ? (liquid ? own : undefined) : own
+            const { act: own, brand, backdrop, eyes } = acted.get(word)!, pours = plain ? undefined : liquidColorOf(text)
+            const liquid = word.color || !own || own === 'smoke' ? undefined : pours, pill = word.color || plain ? undefined : pillColorOf(text), act = own === 'liquid' ? (liquid ? own : undefined) : own
             let style = pickStyle(text, index, phrase.length, hook ? `${hook}:${index}` : cues.length)
             if (act && ENTERS[act] && (style.entrance !== 'slam' || ALWAYS.has(act))) style = { ...style, entrance: ENTERS[act]! }
             const ends = items ? index + 1 === (items[number + 1] ?? phrase.length) : false
@@ -4254,7 +4323,7 @@ export class WordBlock implements LyricRenderer {
             }
             // Turning, outlines would be a scribble.
             if (eyes || act === 'tick' || act === 'stiff') style = { ...style, outline: false }
-            cues.push({ text, start: word.start, end: word.end, page, row: number % MOST + (piled && way < 0 ? 1 : 0), rows: inBlock, x, shrink, style, color: word.color ?? pours ?? pill ?? colorNamedBy(text),
+            cues.push({ text, start: word.start, end: word.end, page, row: number % MOST + (piled && way < 0 ? 1 : 0), rows: inBlock, x, shrink, style, color: word.color ?? pours ?? pill ?? (plain ? undefined : colorNamedBy(text)),
               ...(hook ? { hook: { seed: Number(hashOf(`${hook}:${index}`) & 0xFFFFFFFFn) } } : {}),
               ...(items ? { item: { number, count: items.length, ends } } : {}),
               ...(alike ? { item: { number, count: alike.rows, ends: index === phrase.length - 1 }, alike: { same, over: above ? x - above.x : 0 } } : {}),

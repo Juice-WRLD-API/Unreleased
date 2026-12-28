@@ -54,8 +54,9 @@ const type = {
   rgbOf: hex => [0, 2, 4].map(i => parseInt(hex.slice(1 + i, 3 + i), 16) / 255),
   cssColor: (rgb, a = 1) => `rgba(${rgb.map(v => Math.round(v * 255)).join(', ')}, ${a})`,
 }
+const compose = load(`${L}compose.ts`)
 const wordblock = load(`${L}wordblock.ts`, {
-  '../light/engine': engine, '../../lib/lyricColors': colors, './timing': timing, './wordActs': acts, './brands': brands, './jewels': jewels, './voice': voice, './lists': lists, './backdrops': backdrops, './noise': noise, './globe': globe, './nations': nations,
+  '../light/engine': engine, '../../lib/lyricColors': colors, './timing': timing, './wordActs': acts, './brands': brands, './jewels': jewels, './voice': voice, './lists': lists, './compose': compose, './backdrops': backdrops, './noise': noise, './globe': globe, './nations': nations,
   './looks': { STANDARD_FACE: 'Georgia', faceCSS: () => 'Georgia' }, './type': type,
 })
 const { WordBlock } = wordblock
@@ -78,7 +79,7 @@ const actor = (extra = {}) => ({
 /** A block set with `lrc`, its clock standing at `now`. */
 const blockOf = (lrc, now = 0, rate = 1) => {
   const block = Object.create(WordBlock.prototype)
-  Object.assign(block, { s: 1, room: null, spare: { x: 0, y: 0 }, face: 'Georgia', fontSize: 64, page: 0, shown: -1, swells: [], pageLayers: [], past: null, trail: [], night: null, dimming: null, sung: null, voice: new voice.VoiceFollower(), loudness: null, mood: 'even', tell: null, blockHeight: 256, pitch: 64, cap: 40, palette: { main: [1, 1, 1], second: [1, 0.8, 0.4] }, host: actor(), camera: null, isSeen: true, clock: { running: true, rate }, blockEl: actor() })
+  Object.assign(block, { roundness: 'full', effects: 'all', s: 1, room: null, spare: { x: 0, y: 0 }, face: 'Georgia', fontSize: 64, page: 0, shown: -1, swells: [], pageLayers: [], past: null, trail: [], night: null, dimming: null, sung: null, voice: new voice.VoiceFollower(), loudness: null, mood: 'even', tell: null, blockHeight: 256, pitch: 64, cap: 40, palette: { main: [1, 1, 1], second: [1, 0.8, 0.4] }, host: actor(), camera: null, isSeen: true, clock: { running: true, rate }, blockEl: actor() })
   Object.defineProperty(block, 'now', { get: () => now, configurable: true })
   block.cues = block.typeset(timing.timedFromLines(lyrics.parseLrc(lrc)))
   return block
@@ -701,7 +702,7 @@ test('words glow in the colors of the scene behind; the ones up keep theirs', ()
   const block = Object.assign(blockOf(LRC), { glow: null, song, colors, ears: 0, interlude: { hold() {} }, holdMoves() {}, schedule() {}, rebuild: () => assert.fail('set afresh') })
   block.arts = new Map([[0, 'up'], [3, 'next']])
   block.words = new Map([[0, []]])
-  const look = glow => ({ clock: block.clock, isSeen: true, colors, face: 'Georgia', scale: 1, glow })
+  const look = glow => ({ clock: block.clock, isSeen: true, colors, face: 'Georgia', scale: 1, glow, lens: 'full', effects: 'all' })
   block.show(song, look(['#ff0000']))
   assert.deepEqual([plain(block.glow), [...block.arts.keys()]], [['#ff0000'], [0]])
   block.arts.set(3, 'next')
@@ -2052,4 +2053,148 @@ test('heaven has a halo, feathers and its light; a camera flashes and prints the
   light = true
   try { assert.deepEqual([show('My angel'), show('My picture'), show('My mirror')].map(b => [kinds(b), b.glass ?? null]), [[[], null], [[], null], [[], null]]) } finally { light = false }
   later.length = 0
+})
+
+// ---- the lens the song chooses, the layouts, and fewer words acting (compose.ts) ----
+
+/** `lrc` set as it's shown: composed in the box the test's type has. */
+const composed = (lrc, more = {}) => {
+  const block = Object.assign(blockOf(lrc), { cap: 40, pitch: 64, blockHeight: 256, ...more })
+  const box = { width: block.width, height: 256, pitch: 64, cap: 40, wide: type.measure, slight: text => ['a', 'the', 'i', 'my', 'to'].includes(text.toLowerCase()), random: seed => { let n = seed + 1; const next = () => (n = (n * 48271) % 2147483647) / 2147483647; next(); next(); return next } }
+  return { block, box, layouts: compose.compose(block.cues, box) }
+}
+
+test('on Auto the lens is flat where the song is quiet and round where it is loud; Off never bulges, Full always does', () => {
+  const block = blockOf(LRC)
+  // How much of its width the last letter of a full row keeps, as it's seen.
+  const kept = (roundness, mood) => {
+    Object.assign(block, { roundness, mood })
+    const r = block.radius, seen = x => { const a = x / r; return r * Math.sin(a) * block.eye / (block.eye + r * (1 - Math.cos(a))) }, end = block.width / 2
+    return (seen(end) - seen(end - 0.01)) / 0.01
+  }
+  assert.ok(kept('auto', 'quiet') > 0.95)
+  assert.ok(kept('auto', 'even') > 0.65 && kept('auto', 'even') < 0.95)
+  assert.ok(kept('auto', 'loud') < 0.35)
+  for (const mood of ['loud', 'even', 'quiet']) {
+    assert.ok(kept('off', mood) > 0.95, `off ${mood}`)
+    assert.ok(kept('full', mood) < 0.5, `full ${mood}`)
+  }
+  // A row's as wide as the box leaves room for, whatever the lens: 440 is what the stage is made for, adlibs and all.
+  for (const roundness of ['auto', 'off', 'full']) for (const mood of ['loud', 'even', 'quiet']) {
+    Object.assign(block, { roundness, mood })
+    const r = block.radius, a = block.width / 2 / r
+    assert.ok(2 * 1.15 * block.shape.size * r * Math.sin(a) * block.eye / (block.eye + r * (1 - Math.cos(a))) < 350, `${roundness} ${mood}`)
+  }
+})
+
+test('a drop swells a flat block out into the lens: every word is carried there, and those to come wait there', () => {
+  const swollen = (more = {}, lrc = '[0:01.00] <0:01.00>All <0:01.20>of <0:01.60>us<0:03.60>') => {
+    const block = Object.assign(blockOf(lrc, 1.3), { roundness: 'auto', mood: 'quiet', page: 0, shown: 1, ...more })
+    block.pageLayers = [0, 1, 2].map(seed => actor({ _seed: seed, _spot: { x: 60 * seed + 40, y: 0 }, _word: { x: 0, y: 0 } }))
+    const flat = block.pageLayers.map(s => (s._final = block.bulge(s._spot)))
+    block.swellOut()
+    return { block, flat, strips: block.pageLayers }
+  }
+  const { block, flat, strips } = swollen()
+  assert.equal(block.mood, 'loud')
+  strips.forEach((s, i) => {
+    assert.equal(s._final, block.bulge(s._spot))
+    assert.notEqual(s._final, flat[i])
+    assert.equal(s.style.transform, s._final)
+  })
+  assert.deepEqual(strips.map(s => s.moves.length), [1, 1, 0])
+  assert.deepEqual([strips[0].moves[0].frames[0].transform, strips[0].moves[0].frames[1].transform], [flat[0], strips[0]._final])
+  // A word still coming in as it drops mustn't fall back to where it was going.
+  assert.equal(strips[0].moves[0].options.fill, 'both')
+  // Asked to stay as it is, round already, or with a word acting something out, it isn't touched.
+  for (const more of [{ roundness: 'off' }, { roundness: 'full' }, { mood: 'loud' }]) assert.ok(swollen(more).strips.every((s, i, all) => !s.moves.length), JSON.stringify(more))
+  assert.ok(swollen({}, '[0:01.00] <0:01.00>The <0:01.20>fire <0:01.60>burns<0:03.60>').strips.every(s => !s.moves.length))
+})
+
+test('the blocks of a song are laid out differently, and a hook the same each time', () => {
+  const lines = ['Baby please forgive', 'Nobody told me about tomorrow', 'Waiting by the window', 'Stay with me', 'Remember every summer morning', 'Leaving on a Sunday']
+  const lrc = [...lines, ...lines, ...lines].map((line, i) => `[${Math.floor(i * 6 / 60)}:${String(i * 6 % 60).padStart(2, '0')}.00] ${line}`).join('\n')
+  const { block, layouts } = composed(lrc)
+  assert.ok(new Set(layouts).size >= 3, layouts.join())
+  const pages = [...new Set(block.cues.map(c => c.page))], third = pages.length / 3
+  assert.equal(third % 1, 0)
+  assert.deepEqual(plain(layouts.slice(0, third)), plain(layouts.slice(third, 2 * third)))
+  assert.deepEqual(plain(composed(lrc).layouts), plain(layouts))
+})
+
+test('however a block is laid out its rows stay in the box, clear of each other and in the order they are sung', () => {
+  const words = ['love', 'the', 'forever', 'I', 'tomorrow', 'gone', 'my', 'something', 'stay', 'go', 'yesterday', 'a']
+  const seen = new Set()
+  for (let n = 0; n < 240; n++) {
+    const line = Array.from({ length: 1 + n % 7 }, (_, i) => words[(n * 5 + i * (1 + n % 11)) % words.length]).join(' ')
+    const { block, layouts } = composed(`[0:0${1 + n % 8}.${String(n % 100).padStart(2, '0')}] ${line}`, {})
+    layouts.forEach(way => seen.add(way))
+    for (const page of new Set(block.cues.map(c => c.page))) {
+      const own = block.cues.filter(c => c.page === page)
+      for (const c of own) assert.ok(c.x >= -0.01 && c.x + type.measure(c.text) * c.shrink <= block.width + 0.01, `${line}: ${c.text}`)
+      own.slice(1).forEach((c, i) => {
+        const was = own[i]
+        if (c.row === was.row) assert.ok(c.x >= was.x + type.measure(was.text) * was.shrink, line)
+        else assert.ok(c.row === was.row + 1 && block.footOf(c) + block.cap * c.shrink <= block.footOf(was) + 0.01, line)
+      })
+      assert.ok(own.every(c => block.footOf(c) >= 0 && block.footOf(c) + block.cap * c.shrink <= 256), line)
+    }
+  }
+  assert.deepEqual([...seen].sort(), ['fit', 'hero', 'left', 'right', 'solo', 'stack'])
+})
+
+test('a hero is the word he holds, or a long last one: it alone slams, in the other of the two colors', () => {
+  const heroes = (lrc, times = 60) => Array.from({ length: times }, (_, i) => composed(lrc(i))).filter(({ layouts }) => layouts[0] === 'hero').map(({ block }) => block.cues.filter(c => c.page === block.cues[0].page))
+  const at = i => `0:${String(1 + i % 50).padStart(2, '0')}`
+  const last = heroes(i => `[${at(i)}.${String(i).padStart(2, '0')}] Baby you are mine`)
+  assert.ok(last.length > 3)
+  for (const own of last) {
+    const [hero, ...more] = [...own].sort((a, b) => b.shrink - a.shrink)
+    assert.equal(hero.text, 'mine')
+    assert.ok(hero.shrink >= 1.25 && more.every(c => c.shrink < 0.7))
+    assert.deepEqual(plain(own.filter(c => c.style.entrance === 'slam').map(c => c.text)), ['mine'])
+    assert.ok(more.every(c => c.style.accent !== hero.style.accent))
+  }
+  const held = heroes(i => { const s = 1 + i % 50, t = (d) => `0:${String(s + Math.floor(d)).padStart(2, '0')}.${String(Math.round(d % 1 * 100)).padStart(2, '0')}`; return `[${t(0)}] <${t(0)}>I <${t(0.2)}>need <${t(2.4)}>you <${t(2.6)}>here<${t(2.9)}>` })
+  assert.ok(held.length > 3)
+  assert.ok(held.every(own => own.reduce((a, b) => (b.shrink > a.shrink ? b : a)).text === 'need'))
+})
+
+test('lists, words said over and over, and lines said again at once keep the layout they were set in', () => {
+  for (const lrc of ['[0:01.00] Percs, Xans, lean', '[0:01.00] Fast, fast, fast', '[0:01.00] Take me home\n[0:02.00] Take me home\n[0:03.00] Take me home']) {
+    const { block, layouts } = composed(lrc)
+    assert.ok(layouts.every(way => way === 'stack'), `${lrc}: ${layouts}`)
+    assert.ok(block.cues.every(c => c.foot === undefined))
+  }
+})
+
+test('Subtle leaves time between words that act; those left out keep their color, and sleep and a 999 always act', () => {
+  const acts = (lrc, effects = 'subtle') => { const block = blockOf(lrc); if (effects === 'subtle') compose.subdue(block.cues); return block.cues }
+  const lrc = '[0:01.00] Fire tonight\n[0:03.00] Crying again\n[0:09.00] Money again\n[0:15.00] Fire tonight\n[0:24.00] Fire tonight'
+  const acting = cues => cues.filter(c => c.act).map(c => Math.round(c.start))
+  assert.deepEqual(plain(acting(acts(lrc, 'all'))), [1, 3, 9, 15, 24])
+  // The second comes too soon after the first, the fourth is the same as the first too soon.
+  assert.deepEqual(plain(acting(acts(lrc))), [1, 9, 24])
+  const [all, some] = ['all', 'subtle'].map(effects => plain(acts(lrc, effects).map(c => [c.text, c.look, c.color ?? null])))
+  assert.deepEqual(some, all)
+  const always = '[0:01.00] Fire tonight\n[0:03.00] 999 forever\n[0:05.00] Dreaming again'
+  assert.deepEqual(plain(acting(acts(always))), plain(acting(acts(always, 'all'))))
+  assert.deepEqual(plain(wordblock.sleepsIn(acts(always))), plain(wordblock.sleepsIn(acts(always, 'all'))))
+  // A word whose letters are drawn as what it says is always so, right after another word acting something out too.
+  const drawn = acts('[0:01.00] Feeling on your love\n[0:01.90] If you feel on my dick\n[0:03.50] Look at her titties').filter(c => c.act)
+  assert.deepEqual(plain(drawn.map(c => c.act)), ['love', 'stiff', 'jiggle'])
+  // A car that only stands there doesn't drive in.
+  const car = acts('[0:01.00] Fire tonight\n[0:03.00] Lamborghini outside').find(c => c.text === 'Lamborghini')
+  assert.ok(!car.act && car.style.entrance !== 'drive')
+})
+
+test('with word effects off every word is plain, but for a color a lyric note gave it', () => {
+  const block = blockOf(LRC)
+  block.effects = 'off'
+  const cues = block.typeset(timing.timedFromLines(lyrics.parseLrc('[0:01.00] Purple lean and fire\n[0:05.00] Gucci diamonds in the dark')))
+  assert.ok(cues.length > 6 && cues.every(c => !c.act && !c.backdrop && !c.color && c.look === 'plain'))
+  assert.deepEqual(plain(block.actsIn(['fire', 'skrrt'])), [null, null])
+  const [line] = lyrics.parseLrc('[0:01.00] Purple sky')
+  const noted = block.typeset(timing.timedFromLines([colors.paintLine(line, [{ from: 0, to: 6, color: colors.LYRIC_COLORS.yellow }])]))
+  assert.equal(noted[0].color, colors.LYRIC_COLORS.yellow)
 })

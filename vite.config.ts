@@ -132,11 +132,12 @@ export default defineConfig({
     outDir: resolve(__dirname, 'dist'),
     emptyOutDir: true,
     // The app, and the desktop's own windows (electron/desktop): the light round the screens, the widgets, the
-    // desk's curtain, and the hidden page the widgets share a process through. Each is a page of its own.
+    // desk's curtain, the hidden page the widgets share a process through, and the one that draws a lyric clip
+    // (electron/lyricClip.js). Each is a page of its own.
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'src/renderer/index.html'),
-        ...Object.fromEntries(['host', 'light', 'player', 'playlist', 'clock', 'curtain']
+        ...Object.fromEntries(['host', 'light', 'player', 'playlist', 'clock', 'curtain', 'clip']
           .map((name) => [`desktop-${name}`, resolve(__dirname, `src/renderer/desktop/${name}.html`)])),
       },
     },

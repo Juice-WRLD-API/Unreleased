@@ -1,0 +1,16 @@
+/* A lyric clip, 1080 by 1920: the cover blurred, WRLD's visualizer over it, the lyrics in the middle, and the song under
+   them - clear of the top, the bottom and the right edge, where TikTok, Reels and Shorts put their own buttons and text. */
+#clip { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: hidden; background: linear-gradient(to bottom right, #111827, #000); }
+/* Under the picture, and not in the video: a color for each frame, by which the main process knows it has the new one. */
+#mark { position: absolute; left: 0; top: 1920px; width: 1080px; height: 2px; }
+#clip .back { position: absolute; inset: 0; width: 100%; height: 100%; }
+#clip .wash { position: absolute; inset: 0; background: linear-gradient(to bottom, rgb(0 0 0 / 0.4), transparent 30%, transparent 55%, rgb(0 0 0 / 0.6)); }
+#clip .drops { position: absolute; inset: 0; overflow: hidden; }
+#clip .words { position: absolute; left: 50%; top: 330px; width: 1056px; height: 1100px; margin-left: -528px; }
+#clip .song { position: absolute; left: 84px; right: 150px; top: 1392px; display: flex; align-items: center; gap: 30px; }
+#clip .song .art { width: 132px; height: 132px; border-radius: 22px; object-fit: cover; box-shadow: 0 14px 44px rgb(0 0 0 / 0.5); flex-shrink: 0; }
+#clip .song .names { min-width: 0; flex: 1; text-shadow: 0 2px 18px rgb(0 0 0 / 0.55); }
+#clip .song .names div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#clip .song .title { font-size: 46px; line-height: 1.25; font-weight: 700; }
+#clip .song .artist { margin-top: 4px; font-size: 34px; line-height: 1.25; font-weight: 500; color: rgb(255 255 255 / 0.72); }
+#clip .song .logo { height: 104px; width: auto; opacity: 0.92; flex-shrink: 0; filter: drop-shadow(0 4px 18px rgb(0 0 0 / 0.45)); }

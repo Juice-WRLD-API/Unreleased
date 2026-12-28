@@ -73,7 +73,7 @@ export function scanMp3(b: Uint8Array): { variable: boolean; seconds: number } |
 }
 
 /** 16-bit PCM WAV of up to two channels. */
-function wavOf(buf: AudioBuffer): Blob {
+export function wavOf(buf: AudioBuffer): Blob {
   const ch = Math.min(buf.numberOfChannels, 2)
   const n = buf.length
   const bytes = n * ch * 2

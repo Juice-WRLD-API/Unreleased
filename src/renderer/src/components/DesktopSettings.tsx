@@ -7,7 +7,7 @@ import { DESKTOP_DEFAULTS, type DesktopPatch, type DesktopSettings as Settings }
 import { ls } from '../lib/persist'
 import { LOOKS, PLACES } from '../desktop/light/looks'
 import { beatOf, hsbToRgb, type HSB } from '../desktop/light/engine'
-import { LYRIC_LOOKS, FACES, lyricLookOf, lyricFontFor } from '../desktop/lyrics/looks'
+import { LYRIC_LOOKS, LENSES, WORD_EFFECTS, FACES, lyricLookOf, lyricFontFor } from '../desktop/lyrics/looks'
 import { listenToMeter } from '../desktop/meter'
 import { desktopApi, desktopWindowsSupported, type DesktopDisplay } from '../desktop/api'
 import { lazyOverlay } from '../lib/lazyView'
@@ -103,14 +103,15 @@ function SliderLine({ label, value, reset, onChange, dim, min = 0, max = 1 }: {
   )
 }
 
-function Segments<T extends string | number | boolean>({ label, value, choices, onChange }: {
+function Segments<T extends string | number | boolean>({ label, sub, value, choices, onChange }: {
   label: string
+  sub?: string
   value: T
   choices: readonly (readonly [T, string])[]
   onChange: (v: T) => void
 }): JSX.Element {
   return (
-    <Line label={label}>
+    <Line label={label} sub={sub}>
       <GlassSegmented
         ariaLabel={label} className="shrink-0"
         options={choices.map(([v, name]) => ({ value: String(v), label: name }))}
@@ -371,6 +372,12 @@ export default function DesktopSettings({ heading = true }: { heading?: boolean 
             <button onClick={() => setPicker('lyrics')} className={BUTTON_CLASS} title="See every style playing"><LayoutGrid size={12} /> Browse</button>
           </div>
         </Line>
+        {lyrics.look === 'fisheye' && (
+          <>
+            <Segments label="Lens" sub="Auto bulges where the song is loud and stays flat where it's quiet" value={lyrics.lens} choices={LENSES} onChange={(lens) => set({ lyrics: { lens } })} />
+            <Segments label="Word effects" sub="Words that act out what they say. Subtle leaves time between them" value={lyrics.effects} choices={WORD_EFFECTS} onChange={(effects) => set({ lyrics: { effects } })} />
+          </>
+        )}
         {lyrics.look !== 'classic' && (
           <>
             <p className="text-text-muted text-[11px] mt-2 mb-1.5">Font for {lyricLook.title}</p>

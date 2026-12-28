@@ -236,3 +236,32 @@ test('Ctrl+C copies a line\'s spacing and Ctrl+V gives it to the next lines', ()
   key('c', { ctrlKey: true })
   assert.equal(state.clip, null)
 })
+
+test('a chorus with rough times later is timed along, and tapping goes past it', () => {
+  const { state, key, pick } = controls('words', '')
+  // Two lines in the part, or it wouldn't be sure enough of it.
+  state.lines = state.parseSyncedLyrics([
+    '[00:10.00]<00:10.00>All <00:10.50>girls', '[00:12.00]<00:12.00>the <00:12.50>same', '[00:20.00]<00:20.00>Verse',
+    '[00:30.00]<00:30.00>All <00:30.60>girls', '[00:32.00]<00:32.00>the <00:32.50>same', '[00:40.00]<00:40.00>After'].join('\n'))
+  pick({ line: 0, word: 0 })
+  for (const t of [10.1, 10.8, 12.1, 12.9, 20.1]) { state.time = t; key(' ') }
+  const at = i => state.wordsOf(state.lines[i]).map(w => w.start)
+  assert.ok(Math.abs(at(3)[1] - at(3)[0] - 0.7) < 0.011 && Math.abs(at(4)[1] - at(4)[0] - 0.8) < 0.011)
+  assert.equal(state.toasts.filter(t => /sung again/.test(t)).length, 1)
+  // On to the line after the second chorus.
+  assert.deepEqual({ ...state.sel }, { line: 5, word: 0 })
+  // Picked and stamped, the second chorus moves there whole.
+  pick({ line: 3, word: 0 })
+  state.time = 30.4
+  key(' ')
+  assert.ok(Math.abs(at(4)[0] - 32.4) < 0.011)
+  assert.deepEqual({ ...state.sel }, { line: 5, word: 0 })
+  // Off, nothing follows.
+  const off = controls('words', '')
+  off.state.fillOn = false
+  off.state.lines = off.state.parseSyncedLyrics('[00:10.00]<00:10.00>All <00:10.50>girls\n[00:12.00]<00:12.00>the <00:12.50>same\n[00:30.00]<00:30.00>All <00:30.60>girls\n[00:32.00]<00:32.00>the <00:32.50>same')
+  off.pick({ line: 0, word: 1 })
+  off.state.time = 10.9
+  off.key(' ')
+  assert.equal(off.state.wordsOf(off.state.lines[2])[1].start, 30.6)
+})

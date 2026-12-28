@@ -4,7 +4,7 @@
 // system's menu over a window on the desktop (electron/desktop, which asks the main window for it). Picking a row
 // sends its command as a widget's press does (lib/desktopBridge's runDesktopCommand; 'clear' is the main process's).
 import { DESKTOP_DEFAULTS, type DesktopSettings, type PlaylistSource } from '../store/desktopSlice'
-import { LYRIC_LOOKS } from './lyrics/looks'
+import { LENSES, LYRIC_LOOKS, WORD_EFFECTS } from './lyrics/looks'
 
 export type WidgetWhich = 'player' | 'playlist' | 'clock'
 /** A part of a widget with a menu of its own: the player's lyrics. */
@@ -75,6 +75,10 @@ export function widgetMenu(which: WidgetWhich, desktop: DesktopSettings, ctx: Wi
       ...(ctx.lyrics?.timed ? [{ label: 'Download synced lyrics', cmd: 'download-lyrics' }] : []),
       'divider',
       { label: 'Style', children: LYRIC_LOOKS.map((l) => ({ label: l.title, radio: true, checked: l.id === look, cmd: 'set', arg: { lyrics: { look: l.id } } })) },
+      ...(look === 'fisheye' ? [
+        { label: 'Lens', children: LENSES.map(([lens, label]) => ({ label, radio: true, checked: lens === desktop.lyrics.lens, cmd: 'set', arg: { lyrics: { lens } } })) },
+        { label: 'Word effects', children: WORD_EFFECTS.map(([effects, label]) => ({ label, radio: true, checked: effects === desktop.lyrics.effects, cmd: 'set', arg: { lyrics: { effects } } })) },
+      ] : []),
       toggle('Fold the card away with lyrics', 'hidesLyricsCard', p.hidesLyricsCard),
       { label: 'Hide lyrics', ...set({ lyricsOpen: false }) },
     )

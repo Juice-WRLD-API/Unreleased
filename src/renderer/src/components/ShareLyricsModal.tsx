@@ -14,6 +14,8 @@ import { useStore } from '../store/useStore'
 import { hasChatAccess } from '../lib/chatAccess'
 import { lazyOverlay } from '../lib/lazyView'
 import { lyricLinesOf } from '../lib/annotationAnchors'
+import { canClip, type ClipSong } from '../lib/lyricClip'
+import ShareLyricsVideo from './ShareLyricsVideo'
 import { allFonts, getFont } from '../lib/fonts'
 import logo from '../assets/logo.png'
 
@@ -34,6 +36,8 @@ interface Props {
   startLine?: number | null
   /** The catalogue song, for its lyric notes' colors; none for files. */
   songId?: number | null
+  /** Open on the Video tab (lyric clips, desktop app only), where there is one. */
+  video?: boolean
   onClose: () => void
 }
 
@@ -167,11 +171,16 @@ function SegmentedControl<T extends string>({ label, value, options, onChange }:
   )
 }
 
-export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, startLine, songId = null, onClose }: Props): JSX.Element {
+export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, startLine, songId = null, video = false, onClose }: Props): JSX.Element {
   const noteLines = useMemo(() => lyricLinesOf(rawLyrics, null), [rawLyrics])
   const noteColors = useNoteColors(songId, noteLines)
   const shareable = useMemo(() => shareableLines(rawLyrics, noteColors), [rawLyrics, noteColors])
   const lines = useMemo(() => shareable.map(l => l.text), [shareable])
+
+  const clipSong = useMemo<ClipSong>(() => ({ songId, title, artist, imageUrl, rawLyrics: rawLyrics ?? '' }), [songId, title, artist, imageUrl, rawLyrics])
+  // Once, on opening: the player moving on to another song doesn't take the tab away.
+  const [clippable] = useState(() => canClip(clipSong))
+  const [asVideo, setAsVideo] = useState(video && clippable)
 
   // Sorted line indices - a plain toggle set rather than a [start, end] range,
   // so a selection can skip lines in the middle (e.g. a verse's 1st, 2nd and
@@ -431,12 +440,31 @@ export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, s
       {() => (
         <div className="flex flex-col h-full">
           <div className="flex items-center justify-between px-5 py-4 border-b border-[var(--border)] shrink-0">
-            <h2 className="text-text-primary text-sm font-semibold">Share lyrics</h2>
+            <div className="flex items-center gap-4 min-w-0">
+              <h2 className="text-text-primary text-sm font-semibold">Share lyrics</h2>
+              {clippable && (
+                <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--surface-highest)]">
+                  {([[false, 'Image'], [true, 'Video']] as const).map(([on, label]) => (
+                    <button
+                      key={label}
+                      onClick={() => setAsVideo(on)}
+                      aria-pressed={asVideo === on}
+                      className={`w-16 h-7 rounded-md text-[11px] font-medium transition-colors ${
+                        asVideo === on ? 'bg-accent text-white' : 'text-text-secondary hover:bg-surface-overlay'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button onClick={onClose} title="Close" className="text-text-muted hover:text-text-primary transition-colors">
               <X size={18} />
             </button>
           </div>
 
+          {asVideo ? <ShareLyricsVideo song={clipSong} startLine={startLine} /> : (
           <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
             {/* On mobile this whole column stack scrolls as one unit (the
                 outer overflow-y-auto above), so this section can't rely on
@@ -762,6 +790,7 @@ export default function ShareLyricsModal({ title, artist, imageUrl, rawLyrics, s
               {error && <p className="text-red-400 text-xs -mt-2">{error}</p>}
             </div>
           </div>
+          )}
         </div>
       )}
     </ModalOverlay>

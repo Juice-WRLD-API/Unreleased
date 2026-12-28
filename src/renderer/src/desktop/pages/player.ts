@@ -838,6 +838,7 @@ function drawLyrics(open: boolean): void {
   // The app's Reduce effects, where the lyric styles look for it.
   document.documentElement.classList.toggle('reduce-effects', !!live.state.lightEffects)
   stage.show(song, { clock: live.state.clock ?? null, isSeen: !live.unseen, colors: live.state.colors ?? null, face: lyricFontFor(live.settings?.lyrics.fonts, stage.look), scale: m.s, tune: live.state.lyricTune, meter: () => live.meter,
+    lens: live.settings?.lyrics.lens, effects: live.settings?.lyrics.effects,
     cue: IN_WRLD ? (cue) => page.command('lyric-cue', cue) : undefined,
     glow: IN_WRLD ? live.state.sceneGlow : null,
     room: 'frame',

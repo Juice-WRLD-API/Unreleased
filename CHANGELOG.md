@@ -6,6 +6,21 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.7.11] — 2026-12-28
+
+Changes since 2.7.10:
+
+- **New** **Lyric clips** in the desktop app: Share lyrics has a **Video** tab. Pick up to a minute of lines and it makes a vertical video of them in JWA Lyrics, with WRLD's visualizer behind and the song playing, ready for TikTok, Reels or Shorts. Also in quick open ("Make a lyric clip") and the terminal (`lyricclip`)
+- **Improve** The Fisheye lyric style is now called **JWA Lyrics**. If you use it, it stays picked, with the font you chose
+- **Improve** JWA Lyrics is the default lyric style. If you were on Karaoke, the old default, you're moved over once: pick Karaoke again and it stays
+- **Improve** JWA Lyrics: the lens follows the song. Quiet parts are flat, loud ones bulge, and when the song drops the words on screen swell out into the lens. **Lens** (Settings → Desktop, or Customize lyrics in WRLD) keeps it flat or always round
+- **Improve** JWA Lyrics: phrases are laid out in more ways than one centered stack: lined up on one side, one large word with the rest small around it, rows of equal width, or a word or two filling the space. A hook looks the same every time
+- **Improve** JWA Lyrics: fewer words act out what they say, with time between them. **Word effects** brings them all back, or turns them off
+- **New** The terminal has `desktop lens` and `desktop effects`
+- **Improve** Synced lyrics: a repeated chorus no longer needs a stamp of its own. Where a part is sung again and already has rough times, it's timed along as you time the first one, and tapping goes on after it. Stamp its start if it comes in earlier or later. A part with no times yet still needs that one stamp
+- **Fix** Synced lyrics: nudging the start of a filled in chorus takes the rest of it along. Only the first word used to move, so a chorus stamped a little late stayed late. One that's already off moves into place once you've timed words on both sides of it
+- **Fix** Synced lyrics: **Fill repeats** fills in a repeated chorus when you only corrected some of the words the first time round. It used to need every word stamped. A repeat whose first word you had already stamped fills in too when you stamp it again
+
 ## [2.7.10] — 2026-12-27
 
 Changes since 2.7.9:

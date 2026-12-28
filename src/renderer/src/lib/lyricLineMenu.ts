@@ -25,9 +25,9 @@ export interface LyricLineMenuRequest {
   extra?: ContextMenuEntry[]
 }
 
-/** What the menu opens: the note form, the share card, or the notes already on the line (the player widget's note
- *  button, which can't show them itself). */
-export type LyricLineDialog = 'note' | 'share' | 'notes'
+/** What the menu opens: the note form, the share card (`clip`: on its Video tab), or the notes already on the line (the
+ *  player widget's note button, which can't show them itself). */
+export type LyricLineDialog = 'note' | 'share' | 'clip' | 'notes'
 
 interface LyricLineState {
   menu: LyricLineMenuRequest | null

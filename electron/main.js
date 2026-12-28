@@ -2870,6 +2870,22 @@ ipcMain.handle('session-zip-remove', (_, dir, filename) => {
   try { fs.unlinkSync(dest); return true } catch { return false }
 })
 
+// Lyric clips (Share lyrics → Video): drawn in a hidden window, put together by the on-demand ffmpeg.
+const lyricClips = require('./lyricClip').createLyricClips({
+  pageUrl: () => (isDev ? 'http://localhost:3018/desktop/clip.html' : require('url').pathToFileURL(path.join(__dirname, '../dist/desktop/clip.html')).href),
+  tempDir: () => app.getPath('temp'),
+  videosDir: () => app.getPath('videos'),
+  ffmpeg: async (onProgress) => {
+    if (!resolveFfmpegPath()) {
+      try { await downloadTool('ffmpeg', onProgress) } catch (e) { throw new Error(`Could not download the video encoder: ${e.message}`) }
+    }
+    const found = resolveFfmpegPath()
+    if (!found) throw new Error('The video encoder is not installed.')
+    return found
+  },
+  log,
+})
+
 // Studio's MP3 export: the rendered mix comes in as WAV bytes and goes through
 // the on-demand ffmpeg (downloaded here on first use), never touching disk.
 ipcMain.handle('studio-encode-mp3', async (_, { wav, bitrate }) => {
@@ -4713,6 +4729,7 @@ app.on('will-quit', () => {
   globalShortcut.unregisterAll()
   desktop?.dispose()
   desktop = null
+  lyricClips.end()
   if (!betaInstallerPath || installingUpdate) return
   log('Installing pending beta on quit:', betaInstallerPath)
   try {

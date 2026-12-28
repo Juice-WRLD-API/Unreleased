@@ -53,6 +53,8 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
   const stageRef = useRef<LyricStage | null>(null)
   const lyricsOffset = useStore((s) => s.lyricsOffset)
   const fonts = useStore((s) => s.desktop.lyrics.fonts)
+  const lens = useStore((s) => s.desktop.lyrics.lens)
+  const effects = useStore((s) => s.desktop.lyrics.effects)
   // The app's lyric size and colors, for the styles that follow them.
   const tune = useStore(useShallow((s): LyricTune => ({ size: s.lyricsScale, active: s.lyricsColorActive, inactive: s.lyricsColorInactive })))
   // A line clicked plays the song from it - not on 999 FM, which can't be moved.
@@ -127,9 +129,9 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
       shownSong.current = null
       return
     }
-    stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek, meter: latestMeter, cue: onStageCue, glow, room: 'open' })
+    stage.show(song, { clock, isSeen: true, colors, face: lyricFontFor(fonts, stage.look), scale, tune, seek, meter: latestMeter, cue: onStageCue, glow, room: 'open', lens, effects })
     shownSong.current = song.id
-  }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek, glow])
+  }, [look, song, clock, seen, colors, colorsReady, waitedFor, fonts, scale, tune, seek, glow, lens, effects])
 
   // The fisheye kicks with the bass: the meter runs only while it's in sight and the song plays.
   const hears = look === 'fisheye' && seen && !!clock?.running

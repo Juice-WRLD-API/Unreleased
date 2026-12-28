@@ -1,5 +1,5 @@
 import { createElement, type ReactNode } from 'react'
-import { AtSign, Blend, Bookmark, BookOpenText, CalendarRange, CircleHelp, Disc3, Heart, Library as LibraryIcon, ListMusic, Mic2, Palette, PartyPopper, Settings as SettingsIcon, Signal, User, Zap } from 'lucide-react'
+import { AtSign, Blend, Bookmark, BookOpenText, CalendarRange, CircleHelp, Clapperboard, Disc3, Heart, Library as LibraryIcon, ListMusic, Mic2, Palette, PartyPopper, Settings as SettingsIcon, Signal, User, Zap } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { openPartyDialog } from '../store/partyStore'
 import { useLibraryTools } from '../store/libraryToolsStore'
@@ -124,7 +124,7 @@ export const quickSearches = (): QuickItem[] => useSavedSearches.getState().list
 }))
 
 // Dialogs that have no shortcut of their own.
-const DIALOGS: { id: string; label: string; also?: string[]; icon: ReactNode; run: () => void }[] = [
+const DIALOGS: { id: string; label: string; also?: string[]; icon: ReactNode; electronOnly?: true; run: () => void }[] = [
   { id: 'party', label: 'Listening party', also: ['listen together', 'jam'], icon: icon(PartyPopper), run: () => openPartyDialog() },
   { id: 'identify', label: 'Identify a song', also: ['shazam', 'recognize'], icon: icon(Mic2), run: () => useStore.getState().setShowRecognition(true) },
   { id: 'spotify', label: 'Import a Spotify playlist', icon: icon(ListMusic), run: () => useLibraryTools.getState().openTools('spotify') },
@@ -134,6 +134,7 @@ const DIALOGS: { id: string; label: string; also?: string[]; icon: ReactNode; ru
     if (currentTrack) openMix(currentTrack)
     else showAppToast('Play a song first, then start a mix from it', { tone: 'info' })
   } },
+  { id: 'clip', label: 'Make a lyric clip', also: ['share lyrics as a video', 'lyric video', 'tiktok', 'reel', 'short'], icon: icon(Clapperboard), electronOnly: true, run: () => { void import('./lyricClip').then((m) => m.openClipOfPlaying()) } },
   { id: 'lyrics', label: 'Synced lyrics tool', also: ['time lyrics', 'sync lyrics'], icon: icon(AtSign), run: () => useStore.getState().openLyricsGen() },
   { id: 'faq', label: 'Help and FAQ', icon: icon(CircleHelp), run: () => useStore.getState().openSettings('about') },
 ]
@@ -147,7 +148,7 @@ export function quickCommands(): QuickItem[] {
     .map((a) => ({ ref: `do:${a.id}`, title: a.label, icon: icon(Zap), keys: keysOf(a.id),
       // "mini player" means "Open mini player", "queue" "Toggle queue panel".
       names: [a.label, a.label.replace(/^(Open|Toggle|Show) (the )?/, '').replace(/ panel$/, '')].map(fold) }))
-  const dialogs = DIALOGS.map((d) => ({ ref: `open:${d.id}`, title: d.label, icon: d.icon, names: [d.label, ...(d.also ?? [])].map(fold) }))
+  const dialogs = DIALOGS.filter((d) => !d.electronOnly || desktop).map((d) => ({ ref: `open:${d.id}`, title: d.label, icon: d.icon, names: [d.label, ...(d.also ?? [])].map(fold) }))
   const themes = allSkins().map((s) => ({
     ref: `theme:${s.id}`, title: `Theme: ${s.name}`, icon: icon(Palette), names: [`theme ${s.name}`, s.name, `skin ${s.name}`].map(fold),
   }))

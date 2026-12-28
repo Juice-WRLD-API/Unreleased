@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.265** · updated 2026-12-27. Bump the version and date whenever you
+**Version 1.271** · updated 2026-12-28. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -1294,7 +1294,17 @@ away). Times stamped or nudged in the dialog, and a pasted line's start, are mar
 earlier section is timed that way (or filled), stamping the start of its
 repeat replaces every time that was only read in (Whisper's guesses) up to
 the first `hand` or `copied` one, so a chorus is tapped once even when the
-whole song already has rough times. The dialog keeps the lines as LRC,
+whole song already has rough times. A line counts as timed that way once any word past its first is `hand` or
+`copied` (until 2026-12-28 every word had to be): people stamp only the words that are off, so the rest were right
+as read in. A repeat whose start alone was stamped earlier still fills in when it's stamped again.
+A later repeat that has rough times needs no stamp at all (`followRepeats`, run by the tool after every stamp and nudge, also under Fill repeats): it takes the
+spacing of the line just changed, placed by the median distance between its rough times and the first part's from *before* the change. What it gets is marked `auto`,
+which counts as read in, so a stamp on its start still fills it in the old way; never treat `auto` like `copied`. Lines with no times at all have no place to go and wait for
+a stamp. A line that repeats on its own (no neighbors that match) only follows when its old times are close. Check a change there against the catalogue's word-timed songs
+(34 on 2026-12-28): typical error of the followed words was 0.05 s against 0.12 s for the rough ones. A late first stamp puts a whole fill off, and
+people then put right only the words they notice. So the tool nudges through `nudgeAndFill` (a nudged line start takes what was filled in after it along, as a new stamp does), and
+`settleRepeat` moves filled words that disagree with the hand-timed ones on both sides of them. Repeats are measured against an original, never a filled in copy while an original
+exists (`repeatsOf`): copies of copies add up what's off in each. The dialog keeps the lines as LRC,
 which drops those marks, so the tool keeps them itself (`kept`, `copiedKeys` /
 `withCopied`); a new flag on `SyncLine` that must outlive a change needs the
 same.
@@ -1359,7 +1369,8 @@ take painted lines from `usePaintedLines` (WRLD paints once, in
 `plainLineRuns` / `pacedFromText`; the desktop bridge reads notes through
 `peekSongAnnotations` and re-sends on `subscribeSongAnnotations`. A new
 lyrics view draws through `lyricRuns` / `LyricRunsText` with those colors.
-Never over 999 FM (another song's lyrics). One exception, Fisheye only: a word that
+Never over 999 FM (another song's lyrics). One exception, JWA Lyrics only (called Fisheye until 2026-12-27, the user's
+call, as the lens isn't always the best look; its id stays `fisheye`, which saved settings and fonts go by, and the code and tests still say fisheye): a word that
 names a color is written in that color (`colorNamedBy`), unless a note colors it; "purple" alone pours in as liquid, since it means lean (`liquidColorOf`).
 `desktop/lyrics/wordActs.ts` lists the other words that act out what they say there ("purple", lean and potions are purple
 liquid, wet words and sweat blue, blood dark red; tears well up on their letters and run down them (`weep`; not poured, the user's call); drugs are two-tone capsules, `pillColorOf`; fire, devils and hell burn; "gone" goes to dust, "broken" cracks,
@@ -1376,7 +1387,11 @@ and "broke" (mostly no money); "band", "check", "paper" and "stack" aren't money
 No gun goes off in a line where someone turns one on himself, nor beside one about suicide (`quietLines`, adlibs too): keep that when adding gun words. A muzzle
 flashes at most once in `FLASHES` (350 ms), under the three a second that can set off a seizure. "Stick", "pole", "heat", "tool", "pop" and "loud" are left out, each mostly something else. The lens leans toward the pointer with the block's CSS `rotate`; its `transform`, `scale` and
 `translate` are taken by the camera, the kick and the slam, so a new move of the whole lens needs an element of its own.
-Fisheye also talks with WRLD's visualizer both ways through `lib/wrldCues.ts`: slams, color words and drops go out (`StageCue`), its palette comes back
+Its lens goes by the song (`SHAPES`, setting `desktop.lyrics.lens`: auto, off, full): flat where it's quiet, round where it's loud, and `drop` swells a flat block out (`swellOut`). Take a block's size and
+roundness from `shape` / `radius`, never a number of your own, and look at a new move on a flat block too. Once the words are set, `lyrics/compose.ts` thins out what's acted (`subdue`, for `effects: 'subtle'`, the
+default) and lays the blocks out (`compose`): a word may then be up to twice the usual size (`shrink` over 1) and stand at `foot`, so ask `footOf(cue)`, not `baseline(row, rows)`. A block with a word that acts, a list, or a
+repeat keeps its even rows; one with a muted word (its `act` gone, its `look` kept) doesn't. A new act that changes more than its own moment (as sleep does) goes in `ALWAYS` there. The tests run with `full` and `all`.
+JWA Lyrics also talks with WRLD's visualizer both ways through `lib/wrldCues.ts`: slams, color words and drops go out (`StageCue`), its palette comes back
 for words to glow in (`sceneGlow`; the widget player gets it as the `sceneGlow` state). A drop is heard, not timed (`hearsDrop`): 4 dB over the loudest moment of the
 last 2.3 s, because masters are so compressed that a real song's drops are only 5-7 dB. A word is cut into upright strips on a sphere; `bulge` narrows
 each toward the top and bottom so neighbors meet, or a letter ends in a straight cut.
@@ -1425,6 +1440,23 @@ slowly (over a second each) so nothing flickers, and keep time across a word's s
 ("my ice", not "over ice"; "wedding ring", not a phone's); check a change there against every song's lyrics.
 Things he lists ("Percs, Xans, lean") come a row each and build up; `lyrics/lists.ts` finds them by commas, so its `LOOSE` words
 keep sentences out. Check a change there against every song's lyrics, not a few lines.
+
+JWA Lyrics is the default style since 2026-12-27 (the user's call). `loadDesktop` moves a saved `karaoke` over once (`desktopJwaDefault`); don't move
+anyone again. Words that are drawings of what they say (`stiff`, `jiggle`) are in `ALWAYS` too: `subtle` kept only half of them, and the user missed them.
+
+**Lyric clips** (`app` only; Share lyrics → Video, quick open, terminal `lyricclip`): a few lines as a 1080 by 1920 video in JWA Lyrics with the song.
+`lib/lyricClip.ts` gathers the sound, words and look (state is kept there, so it goes on with the dialog closed), `electron/lyricClip.js` opens a hidden
+offscreen window on `desktop/pages/clip.ts`, steps it a frame at a time, pictures each frame and pipes it to ffmpeg.
+- The page's time is its own (`desktop/clip/clock.ts`): `performance.now`, `Date.now`, timers, frames and every animation (`animate`, and CSS
+  transitions and `@keyframes` a frame late) move only by `step`, and the main process stops the document's timeline over CDP. Lyric code that keeps
+  time by anything else (a video, a worker) runs at its own speed in a clip.
+- `capturePage` can hand back the frame before (one in 20 did). The page colors two rows under the picture for each frame and main takes it again
+  until the color fits; those rows are cut off before ffmpeg.
+- A window is made no bigger than the screen: `setContentSize` again after making it gives the full 1920 rows.
+- It hears the 20 s before the clip first (`RUN_UP`), for the lens and the voice to know how loud the song usually is, and goes through the clip once
+  before it's recorded, for every big picture to be painted.
+- The lines round a clip aren't in it, so what they'd say about a gun is put on the clip's own (`TimedLine.quiet`): keep that when cutting lyrics up.
+- To test one without the app: a script that requires `electron/lyricClip.js`, with a `userData` of its own, and calls `lyric-clip-make`.
 
 **Web (`web`)**: same renderer plus mobile layouts (`IS_MOBILE`), PWA install,
 and `server/social-preview.mjs` for link previews (nginx setup in

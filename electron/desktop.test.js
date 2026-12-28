@@ -156,7 +156,7 @@ test('everything Desktop starts off, and saved settings keep defaults added late
   assert.equal(d.player.isOn, false)
   assert.equal(d.playlist.isOn, false)
   assert.equal(d.clock.isOn, false)
-  assert.equal(d.lyrics.look, 'karaoke')
+  assert.equal(d.lyrics.look, 'fisheye')
   // The cleared desk shows WRLD's visualizer once there's one to show; settings saved before it get that too.
   assert.equal(d.clear.visualizer, true)
   assert.equal(slice.mergeDesktop(d, { light: { look: 'lava' } }).clear.visualizer, true)
@@ -170,6 +170,28 @@ test('everything Desktop starts off, and saved settings keep defaults added late
   assert.equal(merged.player.tilt, d.player.tilt)
   assert.deepEqual(merged.hiddenDisplays, ['DELL'])
   assert.equal(slice.mergeDesktop(d, null), d)
+})
+
+test('JWA Lyrics takes over from the styles that were the default before it, once', () => {
+  const started = (saved, flags = {}) => {
+    const store = new Map([['desktop', saved], ...Object.entries(flags)])
+    const load = () => loadTs(path.join(RENDERER, 'store/desktopSlice.ts'), {
+      '../lib/persist': { ls: { get: (k) => store.get(k) ?? null, set: (k, v) => store.set(k, v) } },
+    }).createDesktopSlice(() => {}, () => ({})).desktop.lyrics.look
+    return { store, load }
+  }
+  const had = { desktopKaraokeDefault: true }
+  assert.equal(started(null).load(), 'fisheye')
+  assert.equal(started({ lyrics: { look: 'karaoke' } }, had).load(), 'fisheye')
+  assert.equal(started({ lyrics: { look: 'classic' } }).load(), 'fisheye')
+  // Picked, not just what it came with.
+  assert.equal(started({ lyrics: { look: 'classic' } }, had).load(), 'classic')
+  assert.equal(started({ lyrics: { look: 'neon' } }, had).load(), 'neon')
+  // Karaoke picked again after stays.
+  const again = started({ lyrics: { look: 'karaoke' } }, had)
+  again.load()
+  again.store.set('desktop', { lyrics: { look: 'karaoke' } })
+  assert.equal(again.load(), 'karaoke')
 })
 
 test('a widget\'s right-click menu hides and shows it where it was clicked, and sets what the settings do', () => {
@@ -208,7 +230,8 @@ test('a widget\'s right-click menu hides and shows it where it was clicked, and 
   assert.equal(find(onLyrics, 'Copy lyrics').cmd, 'copy-lyrics')
   assert.equal(find(onLyrics, 'Download synced lyrics'), undefined)
   assert.equal(find(onLyrics, 'Mini player'), undefined)
-  assert.deepEqual(find(find(onLyrics, 'Style').children, 'Karaoke'), { label: 'Karaoke', radio: true, checked: true, cmd: 'set', arg: { lyrics: { look: 'karaoke' } } })
+  assert.deepEqual(find(find(onLyrics, 'Style').children, 'Karaoke'), { label: 'Karaoke', radio: true, checked: false, cmd: 'set', arg: { lyrics: { look: 'karaoke' } } })
+  assert.equal(find(find(onLyrics, 'Style').children, 'JWA Lyrics').checked, true)
   assert.deepEqual(find(onLyrics, 'Hide lyrics').arg, { player: { lyricsOpen: false } })
   assert.ok(find(onLyrics, 'Lock position'))
   // On a line of them: a note on it (or signing in first), and the share card from it, on the desktop too.

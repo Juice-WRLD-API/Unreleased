@@ -47,7 +47,7 @@ const palettes = new Map<string, Promise<RGB[] | null>>()
 
 /** The cover's colors as WRLD's visualizer takes them: the API site's era images can't be sampled (no CORS), so
  *  theirs are baked; the rest are sampled at 48px, which the small cover is enough for. */
-function paletteOf(cover: string): Promise<RGB[] | null> {
+export function paletteOf(cover: string): Promise<RGB[] | null> {
   let found = palettes.get(cover)
   if (!found) {
     const era = eraAssetPath(cover)

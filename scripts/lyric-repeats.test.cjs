@@ -179,6 +179,40 @@ test('a chorus timed before the lyrics were opened again still fills in its repe
   assert.equal(sync.handTimed(parse(...CHORUS, VERSE)).size, 0)
 })
 
+test('words left as they were in a line gone over still count, and a start stamped before fills in later', () => {
+  // Moment: a chorus with rough times for every word, where only the wrong ones were stamped again.
+  const at = (m, s) => `[${m}:${s.toFixed(2)}] <${m}:${s.toFixed(2)}>`
+  const chorus = (m, s) => [
+    `${at(m, s)}It's <${m}:${(s + 0.1).toFixed(2)}>not <${m}:${(s + 0.3).toFixed(2)}>in <${m}:${(s + 0.4).toFixed(2)}>plans`,
+    `${at(m, s + 1)}But <${m}:${(s + 1.2).toFixed(2)}>me`,
+    `${at(m, s + 2)}Rockstar <${m}:${(s + 2.5).toFixed(2)}>boy`]
+  const lines = parse(...chorus(0, 20), '[0:30.00] <0:30.00>Verse', ...chorus(1, 10))
+  const stamp = (ls, line, word, t) => sync.stampAndFill(ls, { line, word }, t, 'words')
+  // The repeat's start comes first, with nothing to fill it in from yet.
+  let r = stamp(lines, 4, 0, 70.05)
+  assert.equal(r.filled, 0)
+  // "not" and "in" were right, and so was the whole second line.
+  for (const [l, w, t] of [[0, 0, 20.02], [0, 3, 20.8], [2, 0, 22.1], [2, 1, 22.7]]) r = stamp(r.lines, l, w, t)
+  const done = r.lines
+  r = stamp(done, 4, 0, 70.02)
+  assert.equal(r.filled, 3)
+  assert.equal(r.to, 6)
+  assert.deepEqual(starts(r.lines[4]), [70.02, 70.1, 70.3, 70.8])
+  assert.deepEqual(starts(r.lines[5]), [71, 71.2])
+  assert.deepEqual(starts(r.lines[6]), [72.1, 72.7])
+  // A start alone gives nothing: the line may be only just begun.
+  assert.equal(stamp(stamp(lines, 0, 0, 20.02).lines, 4, 0, 70.02).filled, 0)
+  // Nor does a repeat that was worked on itself get filled over.
+  const worked = stamp(done, 4, 2, 70.4).lines
+  assert.deepEqual(starts(stamp(worked, 4, 0, 70.02).lines[4]), [70.02, 70.1, 70.4, 70.4])
+  // A line left alone that is somewhere else altogether isn't passed on.
+  const lost = done.map((l, i) => (i === 1 ? { ...l, start: 200, words: l.words.map((w, j) => ({ ...w, start: 200 + j })) } : l))
+  r = stamp(lost, 4, 0, 70.02)
+  assert.equal(r.filled, 1)
+  assert.deepEqual(starts(r.lines[4]), [70.02, 70.1, 70.3, 70.8])
+  assert.deepEqual(starts(r.lines[5]), [71, 71.2])
+})
+
 test('a line sung twice in a row fills over read-in times once the first is timed this session', () => {
   const read = parse(HOOK(46), HOOK(50), '[0:54.00] <0:54.00>Dead <0:54.50>presidents')
   const at = { line: 1, word: 0 }
@@ -280,4 +314,126 @@ test('adlibs are never out of order, and never put the lyrics out of order', () 
     '[1:29.50] <1:29.50>Too <1:31.00>early')
   // Only the lyric stamped before a lyric above it.
   assert.deepEqual([...sync.outOfOrder(lines)].sort(), ['4', '4.0'])
+})
+
+// A stamp or nudge as the tool makes it: the later repeats follow.
+const tapAlong = (lines, line, word, time) => {
+  const r = sync.stampAndFill(lines, { line, word }, time, 'words')
+  return sync.followRepeats(lines, r.lines, line, 'words')
+}
+const near = (a, b) => { assert.equal(a.length, b.length); a.forEach((x, i) => assert.ok(Math.abs(x - b[i]) < 0.011, `${a} is not ${b}`)) }
+
+test('a repeat with rough times follows the part it repeats, with no stamp of its own', () => {
+  // The second chorus comes 30 s later; a model guessed both a little off.
+  const lines = parse(...CHORUS, VERSE, '[0:40.00] <0:40.00>All <0:40.70>girls', '[0:42.00] <0:42.00>are <0:42.40>the <0:42.80>same', '[0:50.00] <0:50.00>After')
+  let r = tapAlong(lines, 0, 1, 10.62)
+  assert.equal(r.followed, 1)
+  near(starts(r.lines[3]), [40, 40.62])
+  assert.ok(sync.isFollowed(r.lines[3]))
+  // Nothing in its second line was touched yet.
+  assert.deepEqual(starts(r.lines[4]), [42, 42.4, 42.8])
+  r = tapAlong(r.lines, 1, 2, 13.1)
+  assert.equal(r.followed, 1)
+  near(starts(r.lines[4]), [42, 42.4, 43.1])
+  near([r.lines[4].start, r.lines[4].end], [42, 43.5])
+  // It keeps following, and stays where it is.
+  r = tapAlong(r.lines, 0, 1, 10.55)
+  assert.equal(r.followed, 0)
+  near(starts(r.lines[3]), [40, 40.55])
+  r = tapAlong(r.lines, 0, 0, 10.1)
+  near(starts(r.lines[3]), [40.1, 40.55])
+  assert.deepEqual(starts(r.lines[5]), [50])
+  // The marks come back on the same lyrics.
+  const again = sync.withCopied(sync.parseSyncedLyrics(sync.serializeSyncedLyrics(r.lines)), sync.copiedKeys(r.lines))
+  assert.ok(sync.isFollowed(again[3]) && sync.isFollowed(again[4]) && !sync.isFollowed(again[0]))
+  near(starts(tapAlong(again, 1, 1, 12.5).lines[4]), [42, 42.5, 43.1])
+})
+
+test('stamping the start of a repeat that followed moves all of it there', () => {
+  const lines = parse(...CHORUS, VERSE, '[0:40.00] <0:40.00>All <0:40.70>girls', '[0:42.00] <0:42.00>are <0:42.40>the <0:42.80>same')
+  let r = tapAlong(tapAlong(lines, 0, 1, 10.6).lines, 1, 2, 13)
+  const s = sync.stampAndFill(r.lines, { line: 3, word: 0 }, 40.5, 'words')
+  assert.deepEqual([s.filled, s.to], [2, 4])
+  near(starts(s.lines[3]), [40.5, 41.1])
+  near(starts(s.lines[4]), [42.5, 42.9, 43.5])
+  // It's the listener's now, so the first part no longer moves it.
+  assert.ok(!sync.isFollowed(s.lines[3]))
+  near(starts(tapAlong(s.lines, 0, 1, 10.8).lines[3]), [40.5, 41.1])
+})
+
+test('a repeat keeps what was timed by hand, and only follows a place its times agree on', () => {
+  // Gone over by hand: left alone.
+  const twice = parse(...CHORUS, VERSE, '[0:40.00] <0:40.00>All <0:40.70>girls', '[0:42.00] <0:42.00>are <0:42.40>the <0:42.80>same')
+  const hand = tapAlong(twice, 3, 1, 40.9)
+  assert.equal(hand.followed, 0)
+  assert.deepEqual(starts(tapAlong(hand.lines, 0, 1, 10.6).lines[3]), [40, 40.9])
+  // Only its start was stamped: the words go from there.
+  const begun = tapAlong(twice, 3, 0, 40.3)
+  near(starts(tapAlong(begun.lines, 0, 1, 10.6).lines[3]), [40.3, 40.9])
+  // No times at all: there's nothing to say where it is.
+  assert.equal(tapAlong(parse(...CHORUS, VERSE, 'All girls', 'are the same'), 0, 1, 10.6).followed, 0)
+  // All over the place: left for a stamp.
+  const lost = parse(...CHORUS, VERSE, '[0:30.00] <0:30.00>All <0:36.00>girls', '[0:48.00] <0:48.00>are <0:54.00>the <1:02.00>same')
+  assert.equal(tapAlong(lost, 0, 1, 10.6).followed, 0)
+})
+
+test('a line that repeats on its own follows only when it is sung alike', () => {
+  const one = second => parse('[0:10.00] <0:10.00>I <0:10.30>still <0:10.70>see', VERSE, second)
+  near(starts(tapAlong(one('[0:40.00] <0:40.00>I <0:40.40>still <0:40.60>see'), 0, 2, 10.9).lines[2]), [40, 40.3, 40.9])
+  assert.equal(tapAlong(one('[0:40.00] <0:40.00>I <0:41.40>still <0:43.60>see'), 0, 2, 10.9).followed, 0)
+  // With only a line time, its words go from that.
+  near(starts(tapAlong(one('[0:40.00] I still see'), 0, 2, 10.9).lines[2]), [40, 40.3, 40.9])
+})
+
+test('every later repeat follows the first part, not the one before it', () => {
+  const at = s => [`[0:${s}.00] <0:${s}.00>All <0:${s}.70>girls`, `[0:${s + 2}.00] <0:${s + 2}.00>are <0:${s + 2}.40>the <0:${s + 2}.80>same`]
+  const lines = parse(...CHORUS, VERSE, ...at(30), '[0:36.00] <0:36.00>Another', ...at(40))
+  const r = tapAlong(lines, 0, 1, 10.6)
+  assert.equal(r.followed, 2)
+  near(starts(r.lines[3]), [30, 30.6])
+  near(starts(r.lines[6]), [40, 40.6])
+  // The second timed another way by hand: the third stays with the first.
+  const s = tapAlong(tapAlong(r.lines, 3, 0, 30.1).lines, 3, 1, 30.9)
+  near(starts(s.lines[6]), [40, 40.6])
+})
+
+test('repeats follow by the line too', () => {
+  const lines = parse('[0:10.00] All girls', '[0:12.00] are the same', '[0:20.00] Verse', '[0:40.00] All girls', '[0:42.00] are the same')
+  const s = sync.stampAndFill(lines, { line: 1, word: null }, 12.4, 'lines')
+  const r = sync.followRepeats(lines, s.lines, 1, 'lines')
+  assert.deepEqual([r.lines[3].start, r.lines[4].start], [40, 42.4])
+})
+
+test('nudging the start of a filled repeat takes the rest of the fill along', () => {
+  const lines = parse(...CHORUS, VERSE, 'All girls', 'are the same', '[0:50.00] <0:50.00>After')
+  const s = sync.stampAndFill(lines, { line: 3, word: 0 }, 40.7, 'words').lines
+  near(starts(s[4]), [42.7, 43.1, 43.6])
+  let r = s
+  for (let i = 0; i < 7; i++) r = sync.nudgeAndFill(r, { line: 3, word: 0 }, -0.1).lines
+  near(starts(r[3]), [40, 40.5])
+  near(starts(r[4]), [42, 42.4, 42.9])
+  near([r[4].start, r[4].end], [42, 43.5])
+  assert.deepEqual(starts(r[5]), [50])
+  // Later too, by more than the gap to the next word.
+  near(starts(sync.nudgeAndFill(r, { line: 3, word: 0 }, 1).lines[3]), [41, 41.5])
+  // A word inside is only itself.
+  const one = sync.nudgeAndFill(r, { line: 3, word: 1 }, 0.1).lines
+  near(starts(one[3]), [40, 40.6])
+  near(starts(one[4]), [42, 42.4, 42.9])
+})
+
+test('a fill stamped too late settles once words timed by hand on both sides agree', () => {
+  const part = ['[0:10.00] <0:10.00>She <0:10.30>is <0:10.60>gone', '[0:12.00] <0:12.00>only <0:12.40>me', '[0:14.00] <0:14.00>make <0:14.40>them <0:14.80>go']
+  const lines = parse(...part, VERSE, 'She is gone', 'only me', 'make them go')
+  let r = [0, 1, 2].reduce((x, i) => sync.stampTarget(x, { line: i, word: 0 }, lines[i].start), lines)
+  r = sync.stampAndFill(r, { line: 4, word: 0 }, 40.7, 'words').lines
+  // Put right by hand at both ends, the way it was before nudges took the fill along.
+  for (const [line, word, at] of [[4, 0, 40], [4, 1, 40.32], [6, 0, 44.04], [6, 1, 44.4]]) r = sync.stampTarget(r, { line, word }, at).map((l, i) => (i === line ? { ...l, words: l.words.map((w, j) => (j === word ? { ...w, copied: false } : w)) } : l))
+  const s = sync.settleRepeat(r, 6, 'words')
+  near(starts(s[5]), [42.02, 42.42])
+  near(starts(s[4]), [40, 40.32, 40.62])
+  // With one side only, or sides that don't agree, it stays.
+  assert.equal(sync.settleRepeat(sync.stampAndFill(lines, { line: 4, word: 0 }, 40.7, 'words').lines, 4, 'words').some((l, i) => i === 5 && l.words[0].start !== 42.7), false)
+  const apart = [0, 1].reduce((x, w) => sync.stampTarget(x, { line: 6, word: w }, 44.5 + w * 0.4), r)
+  near(starts(sync.settleRepeat(apart, 6, 'words')[5]), [42.7, 43.1])
 })

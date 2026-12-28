@@ -361,6 +361,16 @@ contextBridge.exposeInMainWorld('electron', {
   },
   // Studio MP3 export through the on-demand ffmpeg: { wav: Uint8Array, bitrate? } -> { data } | { error }
   studioEncodeMp3: (payload) => ipcRenderer.invoke('studio-encode-mp3', payload),
+  // Lyric clips (electron/lyricClip.js): { job, wav } -> { path, seconds, bytes } | { canceled } | { error }
+  makeLyricClip: (payload) => ipcRenderer.invoke('lyric-clip-make', payload),
+  cancelLyricClip: () => ipcRenderer.invoke('lyric-clip-cancel'),
+  saveLyricClip: (payload) => ipcRenderer.invoke('lyric-clip-save', payload),
+  dragLyricClip: (file) => ipcRenderer.send('lyric-clip-drag', file),
+  onLyricClipProgress: (cb) => {
+    const fn = (_, d) => cb(d)
+    ipcRenderer.on('lyric-clip-progress', fn)
+    return () => ipcRenderer.removeListener('lyric-clip-progress', fn)
+  },
   onVstPlugins: (cb) => {
     const fn = (_, d) => cb(d)
     ipcRenderer.on('vst-plugins', fn)

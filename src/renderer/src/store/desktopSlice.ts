@@ -7,6 +7,7 @@
 import type { StateCreator } from 'zustand'
 import { ls } from '../lib/persist'
 import { DEFAULT_LIGHT, type LightStyle } from '../desktop/light/engine'
+import type { Lens, WordEffects } from '../desktop/lyrics/looks'
 
 export interface DesktopLight extends LightStyle {
   /** The light round the screens' edges (Windows). Its tuning and colors also drive WRLD's Edge light. */
@@ -82,6 +83,9 @@ export interface DesktopLyrics {
   look: string
   /** The face picked for each style, by its id; a style not picked for is set in its own. */
   fonts: Record<string, string>
+  /** JWA Lyrics: how round its lens is, and how many of its words act out what they say (looks.ts). */
+  lens: Lens
+  effects: WordEffects
 }
 
 export interface DesktopClear {
@@ -116,7 +120,7 @@ export const DESKTOP_DEFAULTS: DesktopSettings = {
     isOn: false, inWrld: true, size: 0.5, stretch: 0.55, weight: 0.3, tint: 0.45, useArtworkColor: true, showDate: true,
     locked: false, place: null, tabPlace: null,
   },
-  lyrics: { look: 'karaoke', fonts: {} },
+  lyrics: { look: 'fisheye', fonts: {}, lens: 'auto', effects: 'subtle' },
   clear: { visualizer: true },
   hiddenDisplays: [],
 }
@@ -147,14 +151,16 @@ function save(value: DesktopSettings): void {
   saveTimer = setTimeout(() => ls.set('desktop', value), 300)
 }
 
-/** The saved settings. Karaoke is the lyric style to start with now, not the plain list: settings saved on the plain
- *  list from before take it too, once - picking the list again after keeps it. */
+/** The saved settings. JWA Lyrics (its id is fisheye) is the lyric style to start with now. Before it that was Karaoke,
+ *  and before that the plain list: settings saved on what was the default then take it too, once. Whatever's picked after
+ *  stays, and so does the plain list where it was picked over Karaoke. */
 function loadDesktop(): DesktopSettings {
   const desktop = mergeDesktop(DESKTOP_DEFAULTS, ls.get<DesktopPatch>('desktop'))
-  if (ls.get<boolean>('desktopKaraokeDefault')) return desktop
-  ls.set('desktopKaraokeDefault', true)
-  if (desktop.lyrics.look !== 'classic') return desktop
-  const next = { ...desktop, lyrics: { ...desktop.lyrics, look: 'karaoke' } }
+  if (ls.get<boolean>('desktopJwaDefault')) return desktop
+  ls.set('desktopJwaDefault', true)
+  const hadKaraoke = ls.get<boolean>('desktopKaraokeDefault')
+  if (desktop.lyrics.look !== 'karaoke' && !(desktop.lyrics.look === 'classic' && !hadKaraoke)) return desktop
+  const next = { ...desktop, lyrics: { ...desktop.lyrics, look: 'fisheye' } }
   save(next)
   return next
 }

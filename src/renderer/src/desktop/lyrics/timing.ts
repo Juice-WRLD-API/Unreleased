@@ -20,6 +20,8 @@ export interface TimedLine {
   all?: TimedWord[]
   /** The words' times are the lyrics' own (enhanced LRC), not spread over the line. */
   wordTimed?: boolean
+  /** No gun goes off in it, for a reason that isn't among the lines with it (a clip's, which are only a few of a song's). */
+  quiet?: boolean
 }
 export interface TimedLyrics { lines: TimedLine[]; isSynced: boolean }
 

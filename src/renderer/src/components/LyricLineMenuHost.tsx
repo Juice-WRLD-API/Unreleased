@@ -73,13 +73,15 @@ export default function LyricLineMenuHost(): JSX.Element | null {
           onClose={closeLyricLineDialog}
         />
       )}
-      {dialog?.kind === 'share' && (
+      {(dialog?.kind === 'share' || dialog?.kind === 'clip') && (
         <ShareLyricsModal
           title={dialog.req.title || 'Lyrics'}
           artist={dialog.req.artist}
           imageUrl={dialog.req.imageUrl}
           rawLyrics={dialog.req.rawLyrics}
           startLine={dialog.line}
+          songId={dialog.req.songId}
+          video={dialog.kind === 'clip'}
           onClose={closeLyricLineDialog}
         />
       )}
