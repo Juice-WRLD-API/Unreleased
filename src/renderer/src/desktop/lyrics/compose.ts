@@ -16,27 +16,24 @@ export function blocksOf(cues: readonly Cue[]): Cue[][] {
 
 // ---- fewer words acting ----
 
-/** The least, in s, from one word acting something out to the next, and to the next acting out the same. */
-const APART = 5
+/** The least, in s, from one word acting something out to the next acting out the same. */
 const SAME = 18
 /** Those that always do: a 999, a globe that stays up over a list of countries, falling asleep and waking, which is how
  *  the whole lens is until the other comes, and the words with a letter or two drawn as what they say, which look like
  *  any other word without. */
-const ALWAYS = new Set<Act>(['nines', 'nation', 'dream', 'wake', 'stiff', 'jiggle'])
+const ALWAYS = new Set<Act>(['nines', 'nation', 'dream', 'wake', 'stiff', 'jiggle', 'eyes'])
 /** The ways in that make no sense without the act they're part of. */
 const ACTED = new Set<Cue['style']['entrance']>(['drive', 'skid', 'streak'])
 
-/** Leaves one thing acted out in a block, and lets the song breathe before another is. In every song that's sung now,
- *  about one block in four acts something out, often one right after another. The rest of those words keep the color or
+/** Leaves one thing acted out in a block, and the same not again for a while. The rest of those words keep the color or
  *  the cloth they're written in, and stand still. */
 export function subdue(cues: readonly Cue[]): void {
-  let last = -Infinity
   const seen = new Map<Act, number>()
   for (const block of blocksOf(cues)) {
     const acting = block.filter((cue) => cue.act), start = block[0].start
     if (!acting.length) continue
     let kept = new Set(acting.map((cue) => cue.act!).filter((act) => ALWAYS.has(act)))
-    if (!kept.size && start - last >= APART) {
+    if (!kept.size) {
       const fresh = acting.filter((cue) => start - (seen.get(cue.act!) ?? -Infinity) >= SAME)
       // The one at its fullest, or with something behind it, first; then the one held longest; then the last.
       const worth = (cue: Cue): number => (cue.full ? 4 : 0) + (cue.backdrop ? 3 : 0) + Math.min(cue.held, 2)
@@ -44,7 +41,6 @@ export function subdue(cues: readonly Cue[]): void {
       if (best) kept = new Set([best.act!])
     }
     for (const act of kept) seen.set(act, start)
-    if (kept.size) last = start
     for (const cue of acting) if (!kept.has(cue.act!)) still(cue)
   }
 }

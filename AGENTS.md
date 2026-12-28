@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.271** · updated 2026-12-28. Bump the version and date whenever you
+**Version 1.274** · updated 2026-12-28. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -512,7 +512,15 @@ polled (15 s, 30 s, then every 60 s). A raw `fetch` outside `apiClient`
 doesn't feed it. A 403 `ip_blocked` (the API's IP blocklist) sets the state
 `blocked` instead: the banner and the Status page say the network is blocked, not
 that the site is down, and `/health/` is polled the same way. Never treat a failed
-`recheck` as an outage without reading the state.
+`recheck` as an outage without reading the state. The refusal carries the client's `ip` and the blocklist entry's
+`block_id` (backend from 2026-12-28; older ones leave them out), shown as "IP … · Block #…" (`ipBlockText`) in the
+banner, on the Status page and by `downtime`, so whoever asks to be let back in can say which block it is
+(`ipblock show <id>`). Blocked requests are in no request log.
+
+**Looking up a list's sessions** (`app` and `web`). Finding the file a session plays takes several
+`/files/browse/?search=` calls, and the server allows 120 a minute; all of a playlist's at once got refused, dropped
+songs from the export and may have got listeners blocked (`ignoring_limits`). Anything that resolves a whole list goes
+through `lookupInBulk` (`lib/bulkLookups.ts`: three at a time, and all wait when told to); playing one song doesn't.
 
 **Listening parties.** A pop-up, not a page (the user's call, 2026-12-09):
 `PartyDialog.tsx`, mounted by App while `usePartyStore`'s `dialogOpen` is
@@ -1304,7 +1312,12 @@ a stamp. A line that repeats on its own (no neighbors that match) only follows w
 (34 on 2026-12-28): typical error of the followed words was 0.05 s against 0.12 s for the rough ones. A late first stamp puts a whole fill off, and
 people then put right only the words they notice. So the tool nudges through `nudgeAndFill` (a nudged line start takes what was filled in after it along, as a new stamp does), and
 `settleRepeat` moves filled words that disagree with the hand-timed ones on both sides of them. Repeats are measured against an original, never a filled in copy while an original
-exists (`repeatsOf`): copies of copies add up what's off in each. The dialog keeps the lines as LRC,
+exists (`repeatsOf`): copies of copies add up what's off in each. Adlibs are
+tapped in a pass of their own after the lyrics, when a repeat's start has already been stamped, so `followAdlibs` times the same adlibs
+in the later repeats as they're tapped, each as long after its lyric's *start* as in the first part (checked on the 35 word-timed songs:
+they land about 0.14 s from the real times, 0.3 s at worst for nine in ten). Adlibs match one by one, by their words and their spot in the
+lyrics (`adlibsIn`, `sameUnder`), so one that differs doesn't stop the others. What it fills is marked the way its lyric's start is
+(`copied` or `auto`), or it would be left behind when that start is stamped again. The dialog keeps the lines as LRC,
 which drops those marks, so the tool keeps them itself (`kept`, `copiedKeys` /
 `withCopied`); a new flag on `SyncLine` that must outlive a change needs the
 same.
@@ -1442,7 +1455,7 @@ Things he lists ("Percs, Xans, lean") come a row each and build up; `lyrics/list
 keep sentences out. Check a change there against every song's lyrics, not a few lines.
 
 JWA Lyrics is the default style since 2026-12-27 (the user's call). `loadDesktop` moves a saved `karaoke` over once (`desktopJwaDefault`); don't move
-anyone again. Words that are drawings of what they say (`stiff`, `jiggle`) are in `ALWAYS` too: `subtle` kept only half of them, and the user missed them.
+anyone again. Words that are drawings of what they say (`stiff`, `jiggle`, `eyes`) are in `ALWAYS` too: `subtle` kept only half of them, and the user missed them. Put a new one there as well. `subtle` keeps one act to a block and the same act once in 18 s; a gap of 5 s between any two was taken out (the user's call), as it left a word plain because of another one a line before.
 
 **Lyric clips** (`app` only; Share lyrics → Video, quick open, terminal `lyricclip`): a few lines as a 1080 by 1920 video in JWA Lyrics with the song.
 `lib/lyricClip.ts` gathers the sound, words and look (state is kept there, so it goes on with the dialog closed), `electron/lyricClip.js` opens a hidden

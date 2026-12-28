@@ -63,6 +63,7 @@ import { useGrailsStore } from '../store/grailsStore'
 import { loadEraFullNames, eraLabel } from '../lib/eras'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
 import { resolveTrackFile } from '../lib/sessionEditsApi'
+import { lookupInBulk } from '../lib/bulkLookups'
 import { fetchImageBlob } from '../lib/coverImage'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton } from './glassControls'
@@ -1676,7 +1677,7 @@ export default function PlaylistsView(): JSX.Element {
     const name = detail.name ?? summary?.name ?? 'playlist'
     // A session not yet looked up only has its marker, which no player can open.
     const resolved = await Promise.all(tracks.filter(isServerFileTrack).map(t =>
-      resolveTrackFile(t).then((f): Track => ({ ...t, path: f.path, streamUrl: f.url }), () => null)))
+      lookupInBulk(() => resolveTrackFile(t)).then((f): Track => ({ ...t, path: f.path, streamUrl: f.url }), () => null)))
     downloadBlob(playlistM3uContent(resolved.filter((t): t is Track => t != null)), 'audio/x-mpegurl', `${name}.m3u`)
   }, [detail, summary, tracks])
 

@@ -375,7 +375,7 @@ export default function DesktopSettings({ heading = true }: { heading?: boolean 
         {lyrics.look === 'fisheye' && (
           <>
             <Segments label="Lens" sub="Auto bulges where the song is loud and stays flat where it's quiet" value={lyrics.lens} choices={LENSES} onChange={(lens) => set({ lyrics: { lens } })} />
-            <Segments label="Word effects" sub="Words that act out what they say. Subtle leaves time between them" value={lyrics.effects} choices={WORD_EFFECTS} onChange={(effects) => set({ lyrics: { effects } })} />
+            <Segments label="Word effects" sub="Words that act out what they say. Subtle shows fewer of them" value={lyrics.effects} choices={WORD_EFFECTS} onChange={(effects) => set({ lyrics: { effects } })} />
           </>
         )}
         {lyrics.look !== 'classic' && (

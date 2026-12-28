@@ -2168,23 +2168,25 @@ test('lists, words said over and over, and lines said again at once keep the lay
   }
 })
 
-test('Subtle leaves time between words that act; those left out keep their color, and sleep and a 999 always act', () => {
+test('Subtle leaves time before a word acts the same way again; those left out keep their color, and sleep and a 999 always act', () => {
   const acts = (lrc, effects = 'subtle') => { const block = blockOf(lrc); if (effects === 'subtle') compose.subdue(block.cues); return block.cues }
   const lrc = '[0:01.00] Fire tonight\n[0:03.00] Crying again\n[0:09.00] Money again\n[0:15.00] Fire tonight\n[0:24.00] Fire tonight'
   const acting = cues => cues.filter(c => c.act).map(c => Math.round(c.start))
   assert.deepEqual(plain(acting(acts(lrc, 'all'))), [1, 3, 9, 15, 24])
-  // The second comes too soon after the first, the fourth is the same as the first too soon.
-  assert.deepEqual(plain(acting(acts(lrc))), [1, 9, 24])
+  // The fourth is the same as the first too soon; another act may come right after one.
+  assert.deepEqual(plain(acting(acts(lrc))), [1, 3, 9, 24])
+  // One to a block.
+  assert.equal(acts('[0:01.00] Fire and money').filter(c => c.act).length, 1)
   const [all, some] = ['all', 'subtle'].map(effects => plain(acts(lrc, effects).map(c => [c.text, c.look, c.color ?? null])))
   assert.deepEqual(some, all)
   const always = '[0:01.00] Fire tonight\n[0:03.00] 999 forever\n[0:05.00] Dreaming again'
   assert.deepEqual(plain(acting(acts(always))), plain(acting(acts(always, 'all'))))
   assert.deepEqual(plain(wordblock.sleepsIn(acts(always))), plain(wordblock.sleepsIn(acts(always, 'all'))))
-  // A word whose letters are drawn as what it says is always so, right after another word acting something out too.
-  const drawn = acts('[0:01.00] Feeling on your love\n[0:01.90] If you feel on my dick\n[0:03.50] Look at her titties').filter(c => c.act)
-  assert.deepEqual(plain(drawn.map(c => c.act)), ['love', 'stiff', 'jiggle'])
+  // A word whose letters are drawn as what it says is always so, however soon it comes again.
+  const drawn = acts('[0:01.00] Feeling on your love\n[0:01.90] If you feel on my dick\n[0:03.50] Look at her titties\n[0:05.00] Them beady-ass eyes\n[0:07.00] Feel on my dick\n[0:09.00] Look at them titties\n[0:11.00] Look in my eyes').filter(c => c.act)
+  assert.deepEqual(plain(drawn.map(c => c.act)), ['love', 'stiff', 'jiggle', 'eyes', 'stiff', 'jiggle', 'eyes'])
   // A car that only stands there doesn't drive in.
-  const car = acts('[0:01.00] Fire tonight\n[0:03.00] Lamborghini outside').find(c => c.text === 'Lamborghini')
+  const car = acts('[0:01.00] Lamborghini outside\n[0:03.00] Lamborghini tonight').filter(c => c.text === 'Lamborghini')[1]
   assert.ok(!car.act && car.style.entrance !== 'drive')
 })
 

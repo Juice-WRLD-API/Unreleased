@@ -41,7 +41,9 @@ function controls(mode, text) {
     ready: true, playing: true, rate: 1, now: () => state.time,
     seek: t => state.seeks.push(t), setPlaying: on => state.toggles.push(on),
   }
-  state.onChange = lines => { state.lines = lines }
+  // As in React, a key press sees the lines it started with to its end.
+  let changed = null
+  state.onChange = lines => { changed = lines }
   state.setRawSel = next => { state.sel = typeof next === 'function' ? next(state.sel) : next }
   state.setLastStamped = next => { state.lastStamped = next }
   state.setStampFinished = next => { state.stampFinished = next }
@@ -64,6 +66,8 @@ function controls(mode, text) {
   const key = (key, extra = {}) => {
     render()
     state.keyHandler.current({ key, preventDefault() {}, stopImmediatePropagation() {}, ...extra })
+    if (changed) state.lines = changed
+    changed = null
   }
   return { state, key, pick: target => { state.nextPick = target; vm.runInContext('setSel(nextPick)', context) } }
 }
@@ -264,4 +268,49 @@ test('a chorus with rough times later is timed along, and tapping goes past it',
   off.state.time = 10.9
   off.key(' ')
   assert.equal(off.state.wordsOf(off.state.lines[2])[1].start, 30.6)
+})
+
+test('on the adlibs pass repeats are filled in, and tapping goes past them', () => {
+  const text = ['One two (yeah)', '(uh huh)', 'Verse (ooh)', 'One two (yeah)', '(uh huh)', 'Outro (bye)'].join('\n')
+  const start = () => {
+    const c = controls('words', text)
+    c.state.syncPass = 'lead'
+    for (const t of [10, 10.5, 20, 30, 40]) { c.state.time = t; c.key(' ') }
+    c.state.syncPass = 'adlibs'
+    c.state.stampFinished = false
+    c.pick({ line: 0, word: 2 })
+    return c
+  }
+  const { state, key } = start()
+  const at = i => state.wordsOf(state.lines[i]).map(w => w.start)
+  for (const t of [10.8, 11, 11.3, 20.5]) { state.time = t; key(' ') }
+  assert.deepEqual([...at(3)], [30, 30.5, 30.8])
+  assert.deepEqual([...at(4)], [31, 31.3])
+  assert.deepEqual({ ...state.sel }, { line: 5, word: 1 })
+  assert.equal(state.toasts.filter(t => /same adlib/.test(t)).length, 1)
+  // One stamp is one step to undo, with what it filled in.
+  key('z', { ctrlKey: true })
+  key('z', { ctrlKey: true })
+  assert.deepEqual([...at(4)], [31, null])
+  // Off, every adlib is tapped by hand.
+  const off = start()
+  off.state.fillOn = false
+  for (const t of [10.8, 11, 11.3, 20.5]) { off.state.time = t; off.key(' ') }
+  assert.deepEqual({ ...off.state.sel }, { line: 3, word: 2 })
+  assert.equal(off.state.wordsOf(off.state.lines[3])[2].start, null)
+})
+
+test('adlibs written above their lyric move under it in the repeats too', () => {
+  const { state, key, pick } = controls('words', ['Before', '(uh huh)', 'One two', 'Verse', 'Before', '(uh huh)', 'One two'].join('\n'))
+  state.fillOn = false
+  state.syncPass = 'lead'
+  for (const t of [8, 10, 10.5, 20, 28, 30, 30.5]) { state.time = t; key(' ') }
+  state.fillOn = true
+  state.syncPass = 'adlibs'
+  state.stampFinished = false
+  pick({ line: 1, word: 0 })
+  for (const t of [10.6, 10.9]) { state.time = t; key(' ') }
+  assert.deepEqual([...state.lines.map(l => l.text)], ['Before', 'One two', '(uh huh)', 'Verse', 'Before', 'One two', '(uh huh)'])
+  assert.deepEqual([...state.wordsOf(state.lines[6]).map(w => w.start)], [30.6, 30.9])
+  assert.equal(state.stampFinished, true)
 })

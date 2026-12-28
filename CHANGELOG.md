@@ -6,6 +6,16 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.7.12] — 2026-12-28
+
+Changes since 2.7.11:
+
+- **Improve** If your network is blocked from the site, the banner and the Status page show your IP and the block's number, to copy and send when you ask to be let back in. On phones the banner's text no longer gets squeezed by its buttons
+- **Fix** Downloading a playlist as a ZIP or exporting it as M3U finds its session songs a few at a time and waits when the site asks it to. Asking for them all at once left songs out, and could get a network blocked
+- **Improve** Synced lyrics: adlibs you tap are timed along in the later repeats of the same line, even when the other adlibs there differ
+- **Improve** JWA Lyrics: **Word effects** on Subtle no longer leaves a word plain just because one a line before acted
+- **Improve** Sharing what you're playing uses far less data
+
 ## [2.7.11] — 2026-12-28
 
 Changes since 2.7.10:

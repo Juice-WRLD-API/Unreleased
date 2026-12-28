@@ -26,7 +26,7 @@ test('existing-server lyrics jobs work with a multipart-only endpoint without up
   const requests = []
   const apiClient = load('apiClient.ts', {
     './apiCache': {},
-    './serviceStatus': { isIpBlocked: () => false, noteApiResult() {}, noteIpBlocked() {} },
+    './serviceStatus': { ipBlockOf: async () => null, noteApiResult() {}, noteIpBlocked() {} },
   }, {
     fetch: async (url, init) => {
       const request = new Request(url, init)
