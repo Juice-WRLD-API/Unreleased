@@ -37,6 +37,13 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 - **Improve** Menus: clicking a row no longer closes the submenu that hovering opened, and Enter goes into it
 - **Improve** Playlists without a cover show four different covers, or one, never the same one four times
 - **Improve** The song web, Juice Lore and Contribute come back the way you left them.
+- **New** The terminal has `desktop lens` and `desktop effects`
+- **Improve** The Fisheye lyric style is now called **JWA Lyrics**. If you use it, it stays picked, with the font you chose
+- **Improve** JWA Lyrics is the default lyric style. If you were on Karaoke, the old default, you're moved over once: pick Karaoke again and it stays
+- **Improve** JWA Lyrics: the lens follows the song. Quiet parts are flat, loud ones bulge, and when the song drops the words on screen swell out into the lens. **Lens** (Settings → Desktop, or Customize lyrics in WRLD) keeps it flat or always round
+- **Improve** JWA Lyrics: phrases are laid out in more ways than one centered stack: lined up on one side, one large word with the rest small around it, rows of equal width, or a word or two filling the space. A hook looks the same every time
+- **Improve** JWA Lyrics: fewer words act out what they say, with time between them. **Word effects** brings them all back, or turns them off
+- **Improve** Synced lyrics: a repeated chorus no longer needs a stamp of its own. Where a part is sung again and already has rough times, it's timed along as you time the first one, and tapping goes on after it. Stamp its start if it comes in earlier or later. A part with no times yet still needs that one stamp
 - **Fix** Deleting or leaving a playlist asks first
 - **Fix** The song web's names no longer lie on top of each other
 - **Fix** Studio: a take from a recording that was cut short no longer shows as hours long, an imported file that went missing can be imported again, and shortcuts no longer type into a track's name
@@ -55,7 +62,7 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 - **Fix** Switching to Playlists with a big playlist open no longer freezes the app for a second or two in the compact and grid layouts, which now only draw the rows on screen, like the list layout
 - **New** **Desktop**, in Settings → Desktop: the lyric styles, an Edge light and the widgets for the WRLD tab, following what you play. Everything starts off
   - **Widgets in WRLD**: the player, playlist and clock inside the WRLD tab, over the visualizer, from the toolbar's Widgets button or Layout → Widgets in the visualizer settings. Drag them about the tab; each can be left out in Settings → Desktop
-  - **Lyric styles** for the WRLD tab: Fisheye, Spread, Karaoke, Typewriter, Neon, Echo, Glitch and Cinema, sung word by word, each in a font of your choice, with a note through instrumental breaks
+  - **Lyric styles** for the WRLD tab: JWA Lyrics, Spread, Karaoke, Typewriter, Neon, Echo, Glitch and Cinema, sung word by word, each in a font of your choice, with a note through instrumental breaks
   - An **Edge light** for the WRLD tab: any of the 22 lights round its edges, over the visualizer or on its own with the visualizer off, in your colors or the cover's
   - Browse every light and every lyric style playing live before picking one; hotkeys and a `desktop` terminal command reach all of it
 - **New** Browse every WRLD visualizer, classic and shader, playing live before picking one, from the visualizer settings
@@ -74,6 +81,8 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 - **Fix** Playback no longer stops by itself after a dead spot in the connection, a stalled radio pick, or the browser resuming audio after a call; songs that keep failing are skipped instead of stopping the queue, and pressing play after a "Couldn't play" retries properly
 - **Fix** On phones, the next song starts with the screen off or the app in the background: it loads during the last 30 seconds of the current song and takes over the moment that one ends, instead of downloading only after the music has stopped. Playback that stalls on a bad connection also resumes on its own again, instead of waiting until the app is opened
 - **Fix** Synced lyrics: a chorus you timed before closing the dialog still fills in its repeats when you open it again
+- **Fix** Synced lyrics: nudging the start of a filled in chorus takes the rest of it along. Only the first word used to move, so a chorus stamped a little late stayed late. One that's already off moves into place once you've timed words on both sides of it
+- **Fix** Synced lyrics: **Fill repeats** fills in a repeated chorus when you only corrected some of the words the first time round. It used to need every word stamped. A repeat whose first word you had already stamped fills in too when you stamp it again
 
 ---
 

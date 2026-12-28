@@ -10,7 +10,7 @@ import { exactSeekAudio } from '../lib/exactSeekAudio'
 import { useStore } from '../store/useStore'
 import { ADLIB_OPACITY, splitAdLibs } from '../lib/lyrics'
 import {
-  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, copiedKeys, handTimed, hasSpacing, pasteTiming, stampAndFill, withCopied, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp, lyricsHeldAt,
+  adlibCount as countAdlibs, adlibWords, backgroundAt, backgroundLines, clearTarget, copiedKeys, followRepeats, handTimed, hasSpacing, pasteTiming, stampAndFill, withCopied, firstTarget, hasWordTiming, heldAt, insertLine, isAdlibLine, isFollowed, isMoved, lineAt, lineStart, linesFromPlain, lrcStamp, lyricsHeldAt, nudgeAndFill, settleRepeat,
   nudgeTarget, outOfOrder, parseStamp, parseSyncedLyrics, placeAdlib, removeLine, resetTarget, serializeSyncedLyrics, setAdlib, setLineText, setWordAdlib, shiftAll,
   stepTarget, syncProgress, targetKey, targetStart, wordAt, wordsOf, wordTimes, type SyncLine, type SyncMode, type SyncPass, type SyncTarget,
 } from '../lib/syncedLyrics'
@@ -447,11 +447,23 @@ export default function SyncedLyricsTool({
   // once its time says so (placeAdlib). Said once, so rows jumping during a
   // pass aren't a mystery.
   const toldPlaced = useRef(false)
+  // Later repeats that have rough times are timed along with the line just
+  // changed. Said once too: it happens on nearly every tap of a chorus.
+  const toldFollowed = useRef(false)
+  const followed = (next: SyncLine[], line: number): SyncLine[] => {
+    if (!fillOn || syncPass === 'adlibs') return next
+    const r = followRepeats(lines, settleRepeat(next, line, mode), line, mode)
+    if (r.followed && !toldFollowed.current) {
+      toldFollowed.current = true
+      showAppToast('Where this is sung again is timed along with it, no stamp needed. Turn off Fill repeats to time each one yourself.', { tone: 'info' })
+    }
+    return r.lines
+  }
   const stampAt = (t: SyncTarget, time: number): { lines: SyncLine[]; move: (k: number) => number; filled: number; to?: number } => {
     // A repeat of an earlier section fills in from its first stamp; not while tapping adlibs.
     const stamped = stampAndFill(lines, t, time, mode, fillOn && syncPass !== 'adlibs')
     if (stamped.filled) showAppToast(`Filled in ${stamped.filled} line${stamped.filled === 1 ? '' : 's'} timed the same as before. Ctrl+Z takes it back.`, { tone: 'info' })
-    const placed = { ...placeAdlib(stamped.lines, t.line), filled: stamped.filled, to: stamped.to }
+    const placed = { ...placeAdlib(followed(stamped.lines, t.line), t.line), filled: stamped.filled, to: stamped.to }
     if (placed.move(t.line) !== t.line && !toldPlaced.current) {
       toldPlaced.current = true
       showAppToast('Moved the adlib under the line it\'s sung over.', { tone: 'info' })
@@ -472,9 +484,18 @@ export default function SyncedLyricsTool({
     if (advance) {
       // Stepped in the old order, so adlibs written above the one that moved
       // aren't passed over. After a fill, on past what it filled.
-      const next = placed.to !== undefined ? stepTarget(placed.lines, { line: placed.to, word: mode === 'words' ? Infinity : null }, 1, mode, syncPass)
+      let next = placed.to !== undefined ? stepTarget(placed.lines, { line: placed.to, word: mode === 'words' ? Infinity : null }, 1, mode, syncPass)
         : placed.filled ? untimedAfter(placed.lines, t, mode, syncPass) : stepTarget(lines, t, 1, mode, syncPass)
-      const finished = targetKey(next) === targetKey(t) || next.word === Infinity || (mode === 'lines' && next.line === placed.to)
+      // Past the repeats that were timed along, unless one is being tapped over.
+      const retapping = isFollowed(lines[t.line]) || lines[t.line].words?.some((w) => w.auto)
+      let passedAll = false
+      while (!retapping && syncPass !== 'adlibs' && next.line !== t.line && next.word !== Infinity && isFollowed(placed.lines[placed.move(next.line)])) {
+        const after = stepTarget(lines, { line: next.line, word: mode === 'words' ? Infinity : null }, 1, mode, syncPass)
+        passedAll = after.line === next.line
+        if (passedAll) break
+        next = after
+      }
+      const finished = passedAll || targetKey(next) === targetKey(t) || next.word === Infinity || (mode === 'lines' && next.line === placed.to)
       setRawSel(finished ? null : { ...next, line: placed.move(next.line) })
       setStampFinished(finished)
     } else if (here.line !== t.line) {
@@ -487,12 +508,12 @@ export default function SyncedLyricsTool({
   const lastStopToast = useRef(0)
   const nudge = (by: number): void => {
     if (!sel) return
-    const r = nudgeTarget(lines, sel, by)
+    const r = fillOn && syncPass !== 'adlibs' ? nudgeAndFill(lines, sel, by) : nudgeTarget(lines, sel, by)
     if (r.stopped && Date.now() - lastStopToast.current > 2500) {
       lastStopToast.current = Date.now()
       showAppToast('That\'s as early as it goes: everything before it is up against the start of the song.', { tone: 'info' })
     }
-    if (r.lines !== lines) change(r.lines, `nudge:${targetKey(sel)}`)
+    if (r.lines !== lines) change(followed(r.lines, sel.line), `nudge:${targetKey(sel)}`)
   }
   const clear = (): void => { if (sel && editText) change(clearTarget(lines, sel)) }
   // On a picked word, just that word (or the brackets it's in); on a line, the whole line.
@@ -780,7 +801,7 @@ export default function SyncedLyricsTool({
           onClick={toggleFill}
           aria-pressed={fillOn}
           title={fillOn
-            ? 'Fill repeats is on: stamping the start of a line or part sung before (a chorus) times the rest of it the same way'
+            ? 'Fill repeats is on: a line or part sung again later (a chorus) is timed the same way. If it has no times yet, stamp its start and the rest is filled in'
             : 'Fill repeats is off: every line is stamped by hand'}
           className={`${MINI_BTN} ${fillOn ? '!text-accent bg-accent/10' : ''}`}
         >
@@ -1228,13 +1249,14 @@ const Row = memo(function Row({
           data-chip
           onDoubleClick={(e) => { e.stopPropagation(); if (!readOnly) actions.editTime(i) }}
           title={marks.lineOut ? 'Starts before a line above it' : readOnly ? (l.estimated ? 'Estimated timing' : undefined)
-            : l.copied && start !== null ? 'Timed the same as the part it repeats. Stamp it again to move it, and what was filled in after it'
+            : isFollowed(l) && start !== null ? 'Timed along with the part it repeats. Stamp its start if it comes in earlier or later'
+              : l.copied && start !== null ? 'Timed the same as the part it repeats. Stamp it again to move it, and what was filled in after it'
               : l.estimated ? 'Estimated timing. Double-click to type a time' : 'Double-click to type a time'}
-          className={`w-[62px] shrink-0 font-mono text-[11px] tabular-nums transition-colors ${l.estimated || (l.copied && start !== null) ? 'italic' : ''} ${
+          className={`w-[62px] shrink-0 font-mono text-[11px] tabular-nums transition-colors ${l.estimated || ((l.copied || isFollowed(l)) && start !== null) ? 'italic' : ''} ${
             marks.lineOut ? `text-amber-300 ${ORDER_MARK}` : now ? 'text-accent' : start === null ? 'text-text-muted/50' : `text-text-muted ${canSeek ? 'group-hover:text-accent' : ''}`
           } ${marks.lineMoved && !marks.lineOut ? MOVED_MARK : ''}`}
         >
-          {start === null ? '–:––.––' : `${l.estimated || l.copied ? '~' : ''}${lrcStamp(start)}`}
+          {start === null ? '–:––.––' : `${l.estimated || l.copied || isFollowed(l) ? '~' : ''}${lrcStamp(start)}`}
         </span>
       )}
       {editing === 'text' ? (

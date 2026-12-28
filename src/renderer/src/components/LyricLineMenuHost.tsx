@@ -80,6 +80,7 @@ export default function LyricLineMenuHost(): JSX.Element | null {
           imageUrl={dialog.req.imageUrl}
           rawLyrics={dialog.req.rawLyrics}
           startLine={dialog.line}
+          songId={dialog.req.songId}
           onClose={closeLyricLineDialog}
         />
       )}

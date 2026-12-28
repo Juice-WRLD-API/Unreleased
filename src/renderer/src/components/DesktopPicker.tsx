@@ -195,6 +195,9 @@ function LyricGrid({ chosen, onPick, colors }: { chosen: string; onPick: (id: st
   const fonts = useStore((s) => s.desktop.lyrics.fonts)
   const fontsRef = useRef(fonts)
   fontsRef.current = fonts
+  const lens = useStore((s) => s.desktop.lyrics.lens), effects = useStore((s) => s.desktop.lyrics.effects)
+  const ownRef = useRef({ lens, effects })
+  ownRef.current = { lens, effects }
   const colorsRef = useRef(colors)
   colorsRef.current = colors
   const singRef = useRef<() => void>(() => {})
@@ -217,7 +220,7 @@ function LyricGrid({ chosen, onPick, colors }: { chosen: string; onPick: (id: st
       const round = Math.floor((now - t.from) / PERIOD)
       const clock = { seconds: 0, at: t.from + round * PERIOD, running: true }
       t.stage.show({ id: `preview-${round}`, lyrics: PREVIEW_LYRICS, title: 'Unreleased', artist: '' },
-        { clock, isSeen: t.seen, colors: colorsRef.current, face: lyricFontFor(fontsRef.current, t.id), scale: SCALE })
+        { clock, isSeen: t.seen, colors: colorsRef.current, face: lyricFontFor(fontsRef.current, t.id), scale: SCALE, ...ownRef.current })
     }
     const singAll = (): void => tiles.forEach(sing)
     singRef.current = singAll
@@ -237,7 +240,7 @@ function LyricGrid({ chosen, onPick, colors }: { chosen: string; onPick: (id: st
     }
   }, [])
 
-  useEffect(() => { singRef.current() }, [fonts, colors])
+  useEffect(() => { singRef.current() }, [fonts, colors, lens, effects])
 
   return (
     <div ref={gridRef} className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-4 overflow-y-auto p-5 pt-1 min-h-0">
