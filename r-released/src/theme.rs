@@ -10,7 +10,7 @@ use std::{
     io::{self, Cursor},
     mem::size_of,
     ptr::null_mut,
-    sync::mpsc,
+    sync::{Arc, Mutex, mpsc},
 };
 use windows_sys::Win32::{
     Foundation::*,
@@ -1025,6 +1025,19 @@ const GLASS_OPACITY: u32 = 60;
 
 pub fn set_cover_tint(enabled: bool) {
     GLASS_COVER.with(|slot| slot.set(enabled));
+    update_cover_tint();
+}
+
+pub fn cover_theme_selected() -> bool {
+    GLASS_COVER.with(Cell::get)
+}
+
+pub fn fixed_theme_selected(index: usize) -> bool {
+    !cover_theme_selected() && index == theme_index()
+}
+
+pub fn cover_theme_swatch() -> COLORREF {
+    COVER_TINT.with(Cell::get).unwrap_or_else(muted)
 }
 
 fn refresh_palette() -> bool {
@@ -1048,7 +1061,7 @@ pub fn update_cover_tint() -> bool {
                     .entries
                     .get(&current.borrow().0)?
                     .as_ref()
-                    .and_then(dominant_color)
+                    .and_then(|cover| cover.tint)
             })
         })
     } else {
@@ -1058,14 +1071,14 @@ pub fn update_cover_tint() -> bool {
     refresh_palette()
 }
 
-fn dominant_color(cover: &Cover) -> Option<COLORREF> {
+fn dominant_color(pixels: &[u8]) -> Option<COLORREF> {
     let mut vivid = [0u32; 3];
     let mut neutral = [0u32; 3];
     let mut vivid_count = 0;
     let mut neutral_count = 0;
     // The cover cache stores BGRA. Skip transparent pixels and favour coloured
     // areas over neutral lettering or borders.
-    for pixel in cover.pixels.chunks_exact(4).step_by(31) {
+    for pixel in pixels.chunks_exact(4).step_by(31) {
         if pixel[3] < 128 {
             continue;
         }
@@ -1109,14 +1122,14 @@ fn cover_accent_overrides_theme_and_restores_the_saved_choice() {
     COVERS.with(|cache| {
         cache.borrow_mut().entries.insert(
             "test-cover".into(),
-            Some(Cover {
-                pixels: vec![48, 196, 38, 255],
-            }),
+            Some(Cover::from_pixels(vec![48, 196, 38, 255])),
         );
     });
     CURRENT.with(|current| current.borrow_mut().0 = "test-cover".into());
+    assert!(fixed_theme_selected(1));
     set_cover_tint(true);
-    assert!(update_cover_tint());
+    assert!(cover_theme_selected());
+    assert!(!fixed_theme_selected(1));
     assert_eq!(accent(), rgb(38, 196, 48));
 
     set_theme(4);
@@ -1129,7 +1142,7 @@ fn cover_accent_overrides_theme_and_restores_the_saved_choice() {
     CURRENT.with(|current| current.borrow_mut().0 = "test-cover".into());
     assert!(update_cover_tint());
     set_cover_tint(false);
-    assert!(update_cover_tint());
+    assert!(fixed_theme_selected(4));
     assert_eq!(accent(), theme_color(4));
 }
 
@@ -2140,7 +2153,7 @@ pub fn set_queue_empty(window: HWND, empty: bool) {
 }
 pub fn set_now(window: HWND, path: &str, title: &str) {
     CURRENT.with(|current| *current.borrow_mut() = (path.into(), title.into()));
-    COVERS.with(|cache| cache.borrow_mut().request(path));
+    COVERS.with(|cache| cache.borrow_mut().prioritize(path));
     refresh_now_art(window);
 }
 pub fn refresh_now_art(window: HWND) {
@@ -3627,6 +3640,14 @@ pub fn badge(dc: HDC, bounds: RECT, category: &str) {
 
 pub struct Cover {
     pixels: Vec<u8>,
+    tint: Option<COLORREF>,
+}
+
+impl Cover {
+    fn from_pixels(pixels: Vec<u8>) -> Self {
+        let tint = dominant_color(&pixels);
+        Self { pixels, tint }
+    }
 }
 const COVER_SIZE: u32 = 192;
 pub fn artwork_url(path: &str) -> Option<String> {
@@ -3678,30 +3699,118 @@ pub fn load_cover(path: &str) -> io::Result<Cover> {
     for pixel in pixels.chunks_exact_mut(4) {
         pixel.swap(0, 2);
     }
-    Ok(Cover { pixels })
+    Ok(Cover::from_pixels(pixels))
 }
-#[derive(Default)]
-struct ArtCache {
-    send: Option<mpsc::SyncSender<String>>,
-    entries: HashMap<String, Option<Cover>>,
-    completed: VecDeque<String>,
+const ART_QUEUE_LIMIT: usize = 3;
+type PendingArt = Arc<Mutex<VecDeque<String>>>;
+
+pub struct ArtSender {
+    pending: PendingArt,
+    wake: mpsc::SyncSender<()>,
 }
-impl ArtCache {
-    fn request(&mut self, path: &str) {
-        if !path.is_empty()
-            && !self.entries.contains_key(path)
-            && self
-                .send
-                .as_ref()
-                .is_some_and(|send| send.try_send(path.to_owned()).is_ok())
-        {
-            self.entries.insert(path.to_owned(), None);
+pub struct ArtReceiver {
+    pending: PendingArt,
+    wake: mpsc::Receiver<()>,
+}
+
+pub fn art_requests() -> (ArtSender, ArtReceiver) {
+    let pending = Arc::new(Mutex::new(VecDeque::new()));
+    let (send, receive) = mpsc::sync_channel(1);
+    (
+        ArtSender {
+            pending: pending.clone(),
+            wake: send,
+        },
+        ArtReceiver {
+            pending,
+            wake: receive,
+        },
+    )
+}
+
+impl ArtReceiver {
+    pub fn next(&self) -> Option<String> {
+        loop {
+            if let Some(path) = self.pending.lock().unwrap().pop_front() {
+                return Some(path);
+            }
+            self.wake.recv().ok()?;
         }
     }
 }
-pub fn init_art(send: mpsc::SyncSender<String>) {
+
+#[derive(Default)]
+struct ArtCache {
+    send: Option<ArtSender>,
+    entries: HashMap<String, Option<Cover>>,
+    completed: VecDeque<String>,
+}
+
+impl ArtCache {
+    fn request(&mut self, path: &str) {
+        self.enqueue(path, false);
+    }
+
+    fn prioritize(&mut self, path: &str) {
+        self.enqueue(path, true);
+    }
+
+    fn enqueue(&mut self, path: &str, priority: bool) {
+        let Some(send) = self.send.as_ref().filter(|_| !path.is_empty()) else {
+            return;
+        };
+        let mut pending = send.pending.lock().unwrap();
+        if self.entries.contains_key(path) {
+            if priority {
+                if let Some(index) = pending.iter().position(|queued| queued == path) {
+                    let queued = pending.remove(index).unwrap();
+                    pending.push_front(queued);
+                }
+            }
+            return;
+        }
+        if pending.len() >= ART_QUEUE_LIMIT {
+            if !priority {
+                return;
+            }
+            if let Some(displaced) = pending.pop_back() {
+                self.entries.remove(&displaced);
+            }
+        }
+        if priority {
+            pending.push_front(path.to_owned());
+        } else {
+            pending.push_back(path.to_owned());
+        }
+        self.entries.insert(path.to_owned(), None);
+        drop(pending);
+        let _ = send.wake.try_send(());
+    }
+}
+
+pub fn init_art(send: ArtSender) {
     COVERS.with(|cache| cache.borrow_mut().send = Some(send));
 }
+
+#[cfg(test)]
+#[test]
+fn current_cover_moves_ahead_of_waiting_thumbnails() {
+    let (send, worker) = art_requests();
+    let mut cache = ArtCache {
+        send: Some(send),
+        ..ArtCache::default()
+    };
+    for path in ["first", "second", "third"] {
+        cache.request(path);
+    }
+    cache.prioritize("current");
+    assert!(!cache.entries.contains_key("third"));
+    assert_eq!(worker.next().as_deref(), Some("current"));
+    cache.prioritize("second");
+    assert_eq!(worker.next().as_deref(), Some("second"));
+    assert_eq!(worker.next().as_deref(), Some("first"));
+}
+
 pub fn complete_art(path: String, cover: Option<Cover>) -> bool {
     let current = CURRENT.with(|current| current.borrow().0 == path);
     COVERS.with(|cache| {
@@ -3713,8 +3822,6 @@ pub fn complete_art(path: String, cover: Option<Cover>) -> bool {
         }
         cache.entries.insert(path.clone(), cover);
         cache.completed.push_back(path);
-        // A full thumbnail queue must not leave the player stuck on a placeholder.
-        CURRENT.with(|now| cache.request(&now.borrow().0));
     });
     current
 }

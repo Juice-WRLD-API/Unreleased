@@ -1,6 +1,6 @@
 # r-released
 
-By [juiceweird](https://github.com/juiceweird).
+By [juiceweird](https://github.com/juiceweird). Contributor: [OpenAI Codex](https://openai.com/codex/).
 
 A native Windows music player for the Juice WRLD catalog and community archive. Run `r-released.exe` from this folder. The player uses standard Windows controls, WinHTTP and Windows Media Foundation.
 

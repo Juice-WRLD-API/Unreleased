@@ -698,13 +698,13 @@ unsafe fn run_window() -> io::Result<()> {
         );
         let ui = View::new(window);
         let (tx, rx) = mpsc::channel();
-        let (art_send, art_receive) = mpsc::sync_channel::<String>(3);
+        let (art_send, art_receive) = theme::art_requests();
         let art_updates = tx.clone();
         let art_window = window as usize;
         if thread::Builder::new()
             .name("r-released-art".into())
             .spawn(move || {
-                while let Ok(path) = art_receive.recv() {
+                while let Some(path) = art_receive.next() {
                     let image = theme::load_cover(&path).ok();
                     if art_updates.send(Update::Art(path, image)).is_err() {
                         break;
@@ -929,13 +929,19 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, w: WPARAM, l: LPAR
                     ACTIVE_ARCHIVE.with(Cell::get) == Some(index),
                 );
             }
+            SET_GLASS_COVER => theme::paint_theme_button(
+                item,
+                "Cover Tint",
+                theme::cover_theme_swatch(),
+                theme::cover_theme_selected(),
+            ),
             id if (THEME_FIRST..THEME_FIRST + theme::THEMES.len() as u16).contains(&id) => {
                 let index = (id - THEME_FIRST) as usize;
                 theme::paint_theme_button(
                     item,
                     theme::THEMES[index].0,
                     theme::theme_color(index),
-                    index == theme::theme_index(),
+                    theme::fixed_theme_selected(index),
                 );
             }
             NAV => {
@@ -1587,7 +1593,7 @@ impl View {
                 (SET_REPEAT, "Repeat one: off"),
                 (SET_GRADIENT, "Gradient: off"),
                 (SET_GLASS, "Glass: off"),
-                (SET_GLASS_COVER, "Cover tint: off"),
+                (SET_GLASS_COVER, "Cover Tint"),
                 (SIGN_IN, "Sign in"),
                 (SYNC, "Sync now"),
                 (SIGN_OUT, "Sign out"),
@@ -2530,7 +2536,7 @@ impl App {
                 let theme_gap = 10;
                 let theme_w = ((sw - theme_gap * 3) / 4).max(130);
                 let theme_h = 46;
-                let rows = (theme::THEMES.len() + 3) / 4;
+                let rows = (theme::THEMES.len() + 1).div_ceil(4);
                 let appearance_y = grid_y + rows as i32 * (theme_h + 10) + 16;
                 let appear_toggle_y = appearance_y + 28;
                 let playback_y = appear_toggle_y + 32 + 20;
@@ -2567,8 +2573,11 @@ impl App {
                     }
                 }
                 place(self.ui.settings_themes, sx, themes_y, 260, 20);
-                for (index, (_, _)) in theme::THEMES.iter().enumerate() {
-                    let id = THEME_FIRST + index as u16;
+                for (index, id) in (0..theme::THEMES.len() as u16)
+                    .map(|index| THEME_FIRST + index)
+                    .chain([SET_GLASS_COVER])
+                    .enumerate()
+                {
                     if let Some(hwnd) = self.ui.control(id) {
                         place(
                             hwnd,
@@ -2580,10 +2589,7 @@ impl App {
                     }
                 }
                 place(self.ui.settings_appearance, sx, appearance_y, 260, 20);
-                for (index, id) in [SET_GRADIENT, SET_GLASS, SET_GLASS_COVER]
-                    .into_iter()
-                    .enumerate()
-                {
+                for (index, id) in [SET_GRADIENT, SET_GLASS].into_iter().enumerate() {
                     if let Some(hwnd) = self.ui.control(id) {
                         place(
                             hwnd,
@@ -3801,16 +3807,16 @@ impl App {
             }
             Update::Art(path, image) => {
                 let refresh_player = theme::complete_art(path, image);
+                if refresh_player {
+                    self.refresh_cover_palette();
+                    theme::refresh_now_art(self.ui.window);
+                    self.publish_media_track();
+                }
                 if overview::active(self) {
                     overview::refresh(self);
                 }
                 unsafe {
                     InvalidateRect(self.ui.list, null(), 0);
-                }
-                if refresh_player {
-                    theme::refresh_now_art(self.ui.window);
-                    self.refresh_cover_palette();
-                    self.publish_media_track();
                 }
             }
             Update::Error(message) => {
@@ -4242,11 +4248,12 @@ impl App {
                 }
             }
             SET_GLASS_COVER => {
-                self.state.glass_cover = !self.state.glass_cover;
-                theme::set_cover_tint(self.state.glass_cover);
-                self.refresh_cover_palette();
-                self.changed();
-                self.refresh_settings();
+                if !self.state.glass_cover {
+                    self.state.glass_cover = true;
+                    theme::set_cover_tint(true);
+                    self.refresh_palette_surfaces();
+                    self.changed();
+                }
             }
             RADIO_PROPOSE => self.radio_action(r#"{"type":"propose_skip"}"#),
             RADIO_YES => self.radio_action(r#"{"type":"vote","value":true}"#),
@@ -4856,10 +4863,6 @@ impl App {
         );
         self.ui
             .button(SET_GLASS, &format!("Glass: {}", on(self.state.glass)));
-        self.ui.button(
-            SET_GLASS_COVER,
-            &format!("Cover tint: {}", on(self.state.glass_cover)),
-        );
         let signed_in = self.account.is_some();
         let status = if self.login_busy {
             "Contacting the account service...".to_owned()
@@ -5769,8 +5772,10 @@ impl App {
         self.popup_at(items, None);
     }
     fn apply_theme(&mut self, index: usize) {
+        let was_cover_theme = std::mem::replace(&mut self.state.glass_cover, false);
+        theme::set_cover_tint(false);
         let applied = theme::set_theme(index);
-        if self.state.theme != applied {
+        if was_cover_theme || self.state.theme != applied {
             self.state.theme = applied;
             self.changed();
         }
