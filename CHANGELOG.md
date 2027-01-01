@@ -10,6 +10,12 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 
 ## [Unreleased]
 
+- **Fix** **App gradients** off now turns the gradients off on the WRLD skin too, which is the one most people have. The blurred cover and the visualizer behind the pages go with it
+- **Fix** Files you link to session songs no longer come undone: they stay when you switch comps, they're kept with your account so your phone and computer share them, and a link follows its file when it's moved in Files
+- **Fix** A session with nothing in the comp you're on plays from the main one, instead of saying none was found
+- **Fix** A cover you picked that no longer exists shows the song's own art, not an empty square. One that was only moved in Files is found again
+- **Fix** Being blocked by the site, or an older sign-in running out, no longer throws away a sign-in you just made
+- **Fix** iPhone: music comes back by itself after a phone call or Siri, in the car too
 - **Fix** A shared playlist opens without an account. On a computer the link asked you to log in first; now a playlist that's private or deleted says so
 - **Fix** WRLD's listening party and comments cards take clicks again, the X included, in every layout
 - **Improve** If your network is blocked from the site, the banner and the Status page show your IP and the block's number, to copy and send when you ask to be let back in. On phones the banner's text no longer gets squeezed by its buttons

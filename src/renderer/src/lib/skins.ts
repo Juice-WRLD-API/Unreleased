@@ -794,6 +794,11 @@ export function getSkin(id: string | null | undefined): Skin {
   )
 }
 
+/** The WRLD skin's background shows behind the pages. App gradients off leaves it out, like every other wash. */
+export function wrldBehindPages(theme: string, gradients: boolean): boolean {
+  return gradients && getSkin(theme).backdrop === 'wrld'
+}
+
 // ── Custom-skin authoring / import-export ─────────────────────────────────────
 
 const SKIN_FILE_FORMAT = 'unreleased-skin'

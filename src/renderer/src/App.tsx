@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'r
 import { startNavHere, useStore, useStorePick } from './store/useStore'
 import { nav } from './lib/navHistory'
 import { pressBack } from './lib/pressBack'
-import { getSkin } from './lib/skins'
+import { wrldBehindPages } from './lib/skins'
 import { effectsReduced } from './lib/reduceEffects'
 import { useRadioChatStore } from './store/radioChatStore'
 import { useLibraryTools } from './store/libraryToolsStore'
@@ -172,6 +172,7 @@ import {
 import { useChatBootstrap } from './hooks/useChatBootstrap'
 import { startLyricsJobWatch } from './lib/lyricsJobWatch'
 import { startOutageMonitor } from './lib/serviceStatus'
+import { watchGoneCovers } from './lib/goneCovers'
 import { startPartySocket } from './lib/partySocket'
 import { useQuickOpen } from './store/quickOpenStore'
 import { useShortcutsSheet } from './store/shortcutsStore'
@@ -239,7 +240,7 @@ export default function App(): JSX.Element {
   const heldView = heldViewRef.current
   // The WRLD skin's moving backdrop. Off with effects reduced: the blurred
   // cover stays, and WRLD draws its own visualizer only while it's open.
-  const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
+  const wrldSkinViz = useStore((s) => wrldBehindPages(s.theme, s.gradientsEnabled) && !effectsReduced(s.reduceEffects))
   // The view on screen before this one, for the Home / browse / dashboard swipe
   // (lib/dashboardSwap.ts). Tracked here rather than read from previousView,
   // which history steps don't always update. The leaving page is copied during
@@ -377,6 +378,9 @@ export default function App(): JSX.Element {
 
   // Watches for juicewrldapi.com going down (banner, Status page).
   useEffect(() => startOutageMonitor(), [])
+
+  // Covers people picked that were moved or deleted since.
+  useEffect(() => watchGoneCovers(), [])
 
   // Listening now: a heartbeat with the playing song every 30 s while the tab
   // is visible. A song change is reported within seconds.

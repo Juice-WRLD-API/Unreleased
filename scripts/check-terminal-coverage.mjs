@@ -27,6 +27,8 @@ const LIB = join(SRC, 'lib')
 const NOT_APPLICABLE = {
   'requestLimiter.createRequestLimiter': 'no request: a queue that caps how many lookups run at once (its run helper shares a name with the upload modules\' run); callers make the requests',
   'bulkLookups.lookupInBulk': 'no request of its own: runs a list\'s session lookups a few at a time and waits when rate limited',
+  'goneCovers.watchGoneCovers': 'runs by itself when a picked cover no longer loads; cover picks another one',
+  'sessionEditsApi.replaceGoneSessionFile': 'runs by itself when the file a session plays was moved in Files; session-edits lists them',
   'requestLimiter.songLookups': 'no request: the shared six-at-a-time queue for song lookups; getSongsByIds makes the requests',
   'lazyViews.*': 'no request: the code-split page components (web only), matched by name; `open <view>` opens each one',
   'annotationAnchors.lyricLinesOf': 'no request: splits lyrics into lines (lyrics.parseLrc is counted as one by a false name match); annotations --lines prints them',

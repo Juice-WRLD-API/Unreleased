@@ -24,7 +24,7 @@ import { desktopWindowsSupported } from '../desktop/api'
 import { eraAssetPath } from '../lib/eraArt'
 import { acquireWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
 import { useWrldOpenedFrom } from '../lib/wrldExpand'
-import { getSkin } from '../lib/skins'
+import { wrldBehindPages } from '../lib/skins'
 import { effectsReduced } from '../lib/reduceEffects'
 
 const DESKTOP_WIDGETS = ['player', 'playlist', 'clock'] as const
@@ -140,8 +140,8 @@ export default function WrldVisualizer({
   const off = activeMode === 'none'
   // The WRLD skin already runs this visualizer behind every page; WRLD borrows
   // that engine rather than building its own (lib/wrldSkinEngine). With
-  // effects reduced the backdrop doesn't run, so WRLD builds its own here.
-  const skinEngine = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
+  // effects reduced or App gradients off the backdrop doesn't run, so WRLD builds its own here.
+  const skinEngine = useStore((s) => wrldBehindPages(s.theme, s.gradientsEnabled) && !effectsReduced(s.reduceEffects))
   const [showSettings, setShowSettings] = useState(false)
   useEscapeToClose(() => setShowSettings(false), showSettings)
   // The song's videos to pick from, in the old WRLD style (the Widgets layout's player card has its own button).

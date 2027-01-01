@@ -1,7 +1,7 @@
 ﻿import { create } from 'zustand'
 import { useShallow } from 'zustand/react/shallow'
 import { ViewType, Track, FullTrack, LibraryTrack, LocalPlaylist, GuestPlaylist, FollowedPlaylist, DonorPlaylist, LyricsGenTarget } from '../types'
-import { isRateLimited } from '../lib/apiClient'
+import { ApiError, isRateLimited } from '../lib/apiClient'
 import { clearDonorPlaybackCache } from '../lib/donorPlayback'
 import { clearDonorImageCache } from '../lib/donorImageCache'
 import { clearDecryptedAttachments } from '../lib/chatAttachmentCache'
@@ -23,6 +23,7 @@ import * as profilePushApi from '../lib/profilePushApi'
 import { apiFetch, apiPeek, getSongById, buildStreamUrl, buildImageUrl, parseDuration, overrideCoverUrl, fetchChannels, getSongsByIds, songToTrack, peekTrackerCatalog, fetchTrackerCatalog, OMIT_BULK } from '../lib/juicewrldApi'
 import type { JWApiSong, JWApiChannel } from '../lib/juicewrldApi'
 import { resolveSongFile } from '../lib/sessionEditsApi'
+import { mergeSessionLinkRows, sessionLinkRows } from '../lib/sessionEditOverrides'
 import {
   emptySongPref, isEmptySongPref, normalizePrefText, setSongPrefsCache, normalizeSongPref, songPrefsMatchServer,
   setServerPrefsLimit,
@@ -1041,6 +1042,7 @@ let _apiPrefetchInFlight = false
 // this a cold load could fire the sync 3-4x and turn 3 PATCH /me/ requests
 // into 9-12.
 let _loadAccountInFlight: Promise<void> | null = null
+let _loadAccountToken: string | null = null
 
 // Pending cover-art results awaiting a batched flush (see applyLibraryArt).
 // Covers arrive in bursts - one per visible row - and applying each through
@@ -1206,7 +1208,7 @@ function initialTheme(): SkinId {
 let _lastVolumeTimer: ReturnType<typeof setTimeout> | undefined
 
 // Merged in their own way (unions, the one-time WRLD switch), so never kept over the server's copy.
-const MERGED_SETTINGS = new Set<keyof UserSettings>(['muted_user_ids', 'favorite_gifs', 'muted_servers', 'muted_conversations', 'wrld_skin_applied'])
+const MERGED_SETTINGS = new Set<keyof UserSettings>(['muted_user_ids', 'favorite_gifs', 'muted_servers', 'muted_conversations', 'wrld_skin_applied', 'session_links'])
 
 function buildUserSettings(s: AppStore): UserSettings {
   return {
@@ -1272,6 +1274,7 @@ function buildUserSettings(s: AppStore): UserSettings {
     muted_servers: s.chatMutedServers,
     muted_conversations: s.chatMutedConversations,
     favorite_gifs: s.favoriteGifs,
+    session_links: sessionLinkRows(),
   }
 }
 
@@ -2218,6 +2221,8 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const mergedFavGifs = [...s.favoriteGifs, ...serverFavGifs.filter((g) => !s.favoriteGifs.some((f) => f.id === g.id))]
     if (mergedFavGifs.length !== s.favoriteGifs.length) { set({ favoriteGifs: mergedFavGifs }); ls.set('favoriteGifs', mergedFavGifs) }
 
+    mergeSessionLinkRows(serverSettings.session_links)
+
     // First sync after the one-time WRLD switch: keep it over the server's
     // older theme, unless this account was already switched on another device.
     const wrldPending = ls.get<boolean>('wrldSkinSyncPending') === true
@@ -2844,7 +2849,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
     // apiClient's in-flight map, but the PATCH /me pushes further down don't
     // (only GETs with a cacheKey do), so without this each duplicate caller
     // was pushing prefs/plays/folders all over again.
-    if (_loadAccountInFlight) return _loadAccountInFlight
+    const token = userApi.getToken()
+    if (_loadAccountInFlight) {
+      // Signed in while the last sign-in was still being checked: that answer isn't about this one.
+      if (_loadAccountToken === token) return _loadAccountInFlight
+      await _loadAccountInFlight.catch(() => undefined)
+      return get().loadAccount()
+    }
+    _loadAccountToken = token
     _loadAccountInFlight = (async () => {
       if (!userApi.getToken()) return
       // Nothing below feeds the playlist list, so it loads alongside the
@@ -2852,13 +2864,14 @@ export const useStore = create<AppStore>((set, get, store) => ({
       const playlistsLoaded = get().refreshPlaylists()
       try {
         const account = await userApi.getMe()
+        if (userApi.getToken() !== token) return
         set({ account })
         // Grails made on this device while signed out move to the account.
         void claimGrails().catch(() => undefined)
       } catch (err) {
-        // Only clear token on auth errors - network/server errors should not log the user out
-        const msg = String(err)
-        if (msg.includes('401') || msg.includes('403') || msg.includes('Unauthorized') || msg.includes('Forbidden')) {
+        // Only a 401 says the sign-in itself is no good. A 403 doesn't (a blocked network gets one for
+        // everything), nor does no answer, and a sign-in made since isn't the one that was refused.
+        if (err instanceof ApiError && err.status === 401 && userApi.getToken() === token) {
           userApi.clearToken()
           set({ account: null, playlists: [] })
         }

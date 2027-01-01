@@ -1,5 +1,7 @@
 export interface SessionEditLinkEntry {
   path: string
+  /** The comp the file was found in, when it isn't the one it was looked up for. */
+  channel?: string
   duration: string | null
 }
 
