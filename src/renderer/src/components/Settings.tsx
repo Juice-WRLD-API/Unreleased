@@ -5,6 +5,7 @@ import { useVstPlugins } from '../lib/vstPlugins'
 import { askFirst } from '../lib/askFirst'
 import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
+import { setSteadyFullscreen } from '../lib/steadyFullscreen'
 import { LITE_QUESTION, switchToLite, useLiteAvailable } from '../lib/liteVersion'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
@@ -44,6 +45,7 @@ import EraCoversSection from './EraCoversSection'
 import ThemedSelect from './ThemedSelect'
 import ThemedColorPicker from './ThemedColorPicker'
 import { Row, Toggle, SettingsGroup, SettingsLink, SettingsTitle } from './SettingsRow'
+import { IS_WINDOWS_APP } from '../lib/platform'
 import { LOW_END_DEVICE, effectsReduced } from '../lib/reduceEffects'
 import DesktopSettings from './DesktopSettings'
 import { useContentMotion } from '../hooks/useContentMotion'
@@ -350,6 +352,7 @@ interface AppSettings {
   offlineLibraryPath: string
   miniPlayerHidesWindows: boolean
   confirmCloseWhilePlaying: boolean
+  steadyFullscreen?: boolean
   windowTitleNowPlaying: boolean
   rememberWindowSizes: boolean
 }
@@ -753,6 +756,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
         (!r.devOnly || developerMode) &&
         (!r.pluginsOnly || vstAvailable) &&
         (!r.liteOnly || hasLite) &&
+        (!r.windowsOnly || IS_WINDOWS_APP) &&
         (r.label.toLowerCase().includes(settingsQueryTrimmed) || r.sub?.toLowerCase().includes(settingsQueryTrimmed))
       )
     : []
@@ -2777,6 +2781,26 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                   >
                     <Toggle on={appSettings.confirmCloseWhilePlaying} onClick={() => setSetting('confirmCloseWhilePlaying', !appSettings.confirmCloseWhilePlaying)} />
                   </Row>
+                  {IS_WINDOWS_APP && (
+                    <Row
+                      icon={Monitor}
+                      iconColor="#0ea5e9"
+                      label="Fix black flashing"
+                      sub="Turn on if the app flashes black in full screen. The app restarts to apply it"
+                    >
+                      <Toggle
+                        on={!!appSettings.steadyFullscreen}
+                        onClick={() => {
+                          const on = !appSettings.steadyFullscreen
+                          setAppSettings((prev) => ({ ...prev, steadyFullscreen: on }))
+                          setSteadyFullscreen(on).catch((e) => {
+                            setAppSettings((prev) => ({ ...prev, steadyFullscreen: !on }))
+                            showAppToast(errorMessage(e, 'The setting wasn’t saved'), { tone: 'error' })
+                          })
+                        }}
+                      />
+                    </Row>
+                  )}
                   <Row
                     icon={Volume2}
                     iconColor="#0891b2"

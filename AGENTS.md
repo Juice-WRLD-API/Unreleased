@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.278** · updated 2027-01-01. Bump the version and date whenever you
+**Version 1.279** · updated 2027-01-02. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -979,6 +979,13 @@ the main window only, and in a party only for the host. Which songs it added is 
 `lib/autoQueued.ts` for as long as the window is open: anything that adds the listener's own songs to the queue goes
 through `withOwnSongs`, which puts them ahead of Autoplay's.
 
+**Session links** (`app` and `web`). The file someone picks for a session song (`lib/sessionEditOverrides.ts`) is kept per comp
+on the device and goes up with the account's settings as `session_links`, newest first and capped, since settings over 50,000
+characters aren't saved at all. A link taken off stays as an empty path, or another device would bring it back. Write only through
+`setSessionEditOverride` and then `_scheduleProfilePush(['userSettings'])`. Read with `peekSessionEditOverride`, which answers
+with a link made in another comp when this one has none, and use the `channel` it gives, not the one that's on. A file that's
+gone (404) is looked for by name once (`replaceGoneSessionFile`); picked covers do the same in `lib/goneCovers.ts`.
+
 **Song prefs.** A pref changed or reset on this device goes through `markSongPrefUnsent`, or the next account sync
 brings the server's old value back.
 
@@ -1248,6 +1255,10 @@ Settings → App → Use the Lite version, terminal `lite`). Ships as `resources
   as an argument. Lite keeps its session, playlists and downloads in `%LOCALAPPDATA%\r-released`; nothing else is shared yet.
 - People see "Unreleased Lite" (`NAME` in `main.rs`); the exe, the crate and the data folder stay `r-released`, or saved data is lost.
 - A dev run finds it in `build/lite/` and switches, but never turns the setting on: it shares its settings with the installed app.
+
+**Black flashing** (`app`, Windows; Settings → App → Fix black flashing, terminal `flashfix`, `steadyFullscreen` in
+`electron/platform.js`): turns DirectComposition off at launch, for screens that flash black in full screen. One person reported
+it and it's not confirmed that this stops it, so it stays off by default. A dying graphics process goes in the run log (`child`).
 
 **Updates at launch** (`app`): a packaged launch shows the updating window
 (`electron/updating/`) first and only creates the main window once there is
@@ -1637,8 +1648,9 @@ Node 22.
   `AmbientBackdrop` (the playing cover, blurred and tinted), fixed at
   z-index -1, so `body`, `#root` and `.app-shell` stay transparent and a view
   must not paint an opaque full-size background. With App gradients off (no
-  `html.gradients`) that backdrop is hidden on every skin but WRLD (the mini player
-  keeps its cover); a new accent wash must check the class too. Sidebar,
+  `html.gradients`) that backdrop is hidden on every skin, WRLD included (the mini player
+  keeps its cover), and the WRLD skin's visualizer isn't mounted: ask `wrldBehindPages` (`lib/skins.ts`), not
+  `backdrop === 'wrld'`. A new accent wash must check the class too. Sidebar,
   side panels and Home tiles are translucent `.glass-pane`s over it. Glass
   fills mix from `--glass-base` (the surface with a hint of the accent,
   lifted toward white on light skins); mix new ones from it too. Docked
@@ -1752,6 +1764,15 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2027-01-02: Three bugs had been in for months because the fix was tried on the wrong setup. App gradients off did nothing on
+  the WRLD skin, the default. The player answered a phone call on iPhone by calling `pause()` on the song iOS had just
+  paused; WebKit takes that as the listener's own pause and doesn't play on after the call, so never `pause()` an element
+  that is paused already (`pauseSlot`). And `loadAccount` signed people out on any error with "403" in it, a blocked network
+  included: go by `err.status === 401`, and only if the token is still the one that was checked.
+
+- 2027-01-02: `wrld.pure0.lol`, where the Discord bot's `cover` command found its pictures, doesn't exist any more (no DNS
+  entry), so covers people picked from it are gone for good. The bot needs to use `/covers/` instead (docs/38).
 
 - 2027-01-01: "Log in or sign up" in Settings did nothing for anyone with Settings in its own window (the
   default): `showUserAuth` was set in the pop-out, and only App draws `UserAuthModal`. `setShowUserAuth(true)`

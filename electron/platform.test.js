@@ -5,6 +5,7 @@ const {
   appendCommaSeparatedSwitch,
   configureRuntime,
   detectDisplayServer,
+  steadyFullscreen,
 } = require('./platform')
 
 function fakeCommandLine(initial = {}) {
@@ -19,6 +20,14 @@ function fakeCommandLine(initial = {}) {
 
 test('detects Windows without consulting Linux session variables', () => {
   assert.equal(detectDisplayServer({ platform: 'win32', env: { XDG_SESSION_TYPE: 'wayland' } }), 'windows')
+})
+
+test('the black flashing fix is for Windows, and only when turned on', () => {
+  for (const [on, platform, set] of /** @type {[boolean, NodeJS.Platform, boolean][]} */ ([[true, 'win32', true], [false, 'win32', false], [true, 'linux', false], [true, 'darwin', false]])) {
+    const commandLine = fakeCommandLine()
+    assert.equal(steadyFullscreen({ commandLine }, on, platform), set)
+    assert.equal(commandLine.hasSwitch('disable-direct-composition'), set)
+  }
 })
 
 test('explicit Ozone backend overrides the desktop session', () => {

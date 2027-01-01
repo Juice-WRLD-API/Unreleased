@@ -6,6 +6,17 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.8.1] — 2027-01-02
+
+Changes since 2.8.0:
+
+- **New** Windows: **Fix black flashing** in Settings → App, for screens that flash black while the app is full screen. Off unless you turn it on, or type `flashfix on` in the terminal
+- **Fix** **App gradients** off now turns the gradients off on the WRLD skin too, which is the one most people have. The blurred cover and the visualizer behind the pages go with it
+- **Fix** Files you link to session songs no longer come undone: they stay when you switch comps, they're kept with your account so your phone and computer share them, and a link follows its file when it's moved in Files
+- **Fix** A session with nothing in the comp you're on plays from the main one, instead of saying none was found
+- **Fix** A cover you picked that no longer exists shows the song's own art, not an empty square. One that was only moved in Files is found again
+- **Fix** Being blocked by the site, or an older sign-in running out, no longer throws away a sign-in you just made
+
 ## [2.8.0] — 2027-01-01
 
 Changes since 2.7.14:

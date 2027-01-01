@@ -92,9 +92,26 @@ function configureRuntime(app, { platform = process.platform, env = process.env 
   return Object.freeze({ platform, displayServer, nativeWayland: displayServer === 'wayland', desktopName: LINUX_DESKTOP_NAME })
 }
 
+/**
+ * Windows hands a window that fills the screen straight to the graphics card
+ * (overlay planes, flip mode). Some drivers and variable refresh displays blink
+ * black there, in full screen only. Without DirectComposition the window is
+ * drawn through the desktop like any other; the GPU still does the drawing.
+ * Call before Electron's ready event.
+ * @param {{ commandLine: ReadCommandLine & { appendSwitch: (name: string, value?: string) => void } }} app
+ * @param {boolean} on
+ * @param {NodeJS.Platform} [platform]
+ */
+function steadyFullscreen(app, on, platform = process.platform) {
+  if (!on || platform !== 'win32') return false
+  app.commandLine.appendSwitch('disable-direct-composition')
+  return true
+}
+
 module.exports = {
   LINUX_DESKTOP_NAME,
   appendCommaSeparatedSwitch,
   configureRuntime,
   detectDisplayServer,
+  steadyFullscreen,
 }

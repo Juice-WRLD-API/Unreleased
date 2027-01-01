@@ -2,7 +2,7 @@ import type { SettingsTab } from '../store/useStore'
 import type { AccountPage } from '../components/AccountSettings'
 
 /** One setting row, for the searches that jump to it (Settings' own search box
- *  and quick open). `electronOnly`, `devOnly`, `pluginsOnly` and `liteOnly` mirror the gates
+ *  and quick open). `electronOnly`, `devOnly`, `pluginsOnly`, `liteOnly` and `windowsOnly` mirror the gates
  *  the rows are rendered behind, so a search never points at a page that isn't
  *  there. `page` is the Account sub-page a match lives on. */
 export interface SettingEntry {
@@ -13,6 +13,7 @@ export interface SettingEntry {
   devOnly?: boolean
   pluginsOnly?: boolean
   liteOnly?: boolean
+  windowsOnly?: boolean
   page?: AccountPage
 }
 
@@ -143,6 +144,7 @@ export const SETTINGS_SEARCH_INDEX: SettingEntry[] = [
   { tab: 'app', label: 'Remember window sizes', electronOnly: true },
   { tab: 'app', label: 'Sandbox', sub: 'Dock modals into a pill at the top of the window', electronOnly: true },
   { tab: 'app', label: 'Confirm before quitting while playing', electronOnly: true },
+  { tab: 'app', label: 'Fix black flashing', sub: 'For a screen that flashes or flickers black in full screen', electronOnly: true, windowsOnly: true },
   { tab: 'app', label: 'Media key overlay', electronOnly: true },
   { tab: 'app', label: 'Solo mini player', electronOnly: true },
   { tab: 'app', label: 'Lyric line in mini player', sub: 'The line being sung, under the title, while the lyrics are closed', electronOnly: true },

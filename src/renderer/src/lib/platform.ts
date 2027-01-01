@@ -22,6 +22,9 @@ export const IS_ELECTRON =
   typeof window !== 'undefined' &&
   !!(window as unknown as { electron?: unknown }).electron
 
+// The desktop app on Windows.
+export const IS_WINDOWS_APP = IS_ELECTRON && ua.includes('Windows')
+
 // The frameless window's min/max/close buttons (3 × 44px = 132px, fixed
 // top-right - see WindowControls in App.tsx) plus 8px of breathing room.
 export const ELECTRON_TITLEBAR_CLEARANCE_X = 140

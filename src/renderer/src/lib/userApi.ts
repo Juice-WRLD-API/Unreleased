@@ -2,6 +2,7 @@ import { coverTiles } from './coverTiles'
 import { Track, ViewType, DonorPlaylist } from '../types'
 import { routeUrl, buildStreamUrl, buildImageUrl, buildCoverArtUrl, parseDuration, overrideCoverUrl, resolveSessionEditSource, fileStem } from './juicewrldApi'
 import { isSessionEditPlaceholder } from './sessionEditLinksMirror'
+import type { SessionLinkRow } from './sessionEditOverrides'
 import type { JWApiSong } from './juicewrldApi'
 import { peekSongPref } from './songPrefs'
 import type { WireSongPreference } from './songPrefs'
@@ -195,6 +196,9 @@ export interface UserSettings {
   // and lib/gifApi) - stored whole so the picker's Favorites tab never has
   // to re-hit Tenor/Giphy just to redisplay them.
   favorite_gifs?: GifResult[]
+
+  // The files picked by hand for session songs (lib/sessionEditOverrides).
+  session_links?: SessionLinkRow[]
 }
 
 export interface NowPlayingState {

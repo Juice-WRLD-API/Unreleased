@@ -15,7 +15,7 @@ const https = require('https')
 const { pathToFileURL, fileURLToPath } = require('url')
 const { Readable } = require('stream')
 const discordRpc = require('./discordRpc')
-const { configureRuntime } = require('./platform')
+const { configureRuntime, steadyFullscreen } = require('./platform')
 const vstHost = require('./vstHost')
 const { registerPasskeyIpc } = require('./passkey')
 const { createDiscordBrowserLogin } = require('./discordLogin')
@@ -132,6 +132,8 @@ let appSettings = {
   // then is it got ready ahead of time, see prepareMiniPlayer).
   miniPlayerExpanded: true,
   miniPlayerUsed: false,
+  // Settings > App > Fix black flashing (Windows, see steadyFullscreen in platform.js). Read at launch.
+  steadyFullscreen: false,
   // Open the Lite version in place of this app (Windows, see liteVersion.js).
   liteVersion: false,
 }
@@ -156,6 +158,8 @@ settingsLoaded = true
 // Migrate the removed 'notification' minimize mode (an always-pin-the-tray-icon
 // experiment that Windows wouldn't reliably honor) down to plain 'tray'.
 if (appSettings.minimizeTo === 'notification') appSettings.minimizeTo = 'tray'
+// Must run before ready, like the switches above.
+steadyFullscreen(app, appSettings.steadyFullscreen)
 
 function saveSettings() {
   settingsFile.save(appSettings)
@@ -4882,6 +4886,10 @@ app.whenReady().then(() => {
   })
 })
 
+// Every window goes black for a moment when the graphics process dies and comes back, so leave a trail of it.
+app.on('child-process-gone', (_, details) => {
+  if (details.reason !== 'clean-exit') runLog('child', `${details.type} gone reason=${details.reason} exitCode=${details.exitCode}`)
+})
 app.on('second-instance', (_, argv) => {
   if (asksForFull(argv)) {
     setLiteVersion(false)

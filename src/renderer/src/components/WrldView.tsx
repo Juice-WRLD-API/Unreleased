@@ -42,7 +42,7 @@ import RadioFmControls from './RadioFmControls'
 import WrldFmWidget from './WrldFmWidget'
 import WrldPartyWidget from './WrldPartyWidget'
 import WrldCommentsWidget from './WrldCommentsWidget'
-import { getSkin } from '../lib/skins'
+import { getSkin, wrldBehindPages } from '../lib/skins'
 import WrldVisualizer from './WrldVisualizer'
 import WrldWidgets from './WrldWidgets'
 import LyricStageView from './LyricStageView'
@@ -697,7 +697,7 @@ export default function WrldView(): JSX.Element {
   // backdrop, so it keeps its own there. data-wrld-clear tells the entrance
   // (lib/wrldExpand) to fade out the page left under it, which would
   // otherwise show through.
-  const seeThrough = getSkin(theme).backdrop === 'wrld' && !fullscreen
+  const seeThrough = wrldBehindPages(theme, gradientsEnabled) && !fullscreen
 
   const inner = (
     // --wrld-top: room for the classic top nav bar, which floats over WRLD

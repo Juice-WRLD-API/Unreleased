@@ -3011,11 +3011,13 @@ export default function ApiTrackerView(): JSX.Element {
       duration = entry?.duration ?? null
     } catch (err) { console.error(err) }
     setSessionEditOverride(song.id, activeChannel, { path, duration, channel: fileChannel })
+    useStore.getState()._scheduleProfilePush(['userSettings'])
     setSessionEditOverrideVersion((v) => v + 1)
   }, [linkingSessionSong, activeChannel])
 
   const handleClearSessionLink = useCallback((song: JWApiSong): void => {
     setSessionEditOverride(song.id, activeChannel, null)
+    useStore.getState()._scheduleProfilePush(['userSettings'])
     setSessionEditOverrideVersion((v) => v + 1)
   }, [activeChannel])
 

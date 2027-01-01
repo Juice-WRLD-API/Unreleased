@@ -3,7 +3,7 @@ import { startNavHere, useStore, useStorePick } from './store/useStore'
 import { nav } from './lib/navHistory'
 import { rememberPage, startPage } from './lib/startPage'
 import { pressBack } from './lib/pressBack'
-import { getSkin } from './lib/skins'
+import { wrldBehindPages } from './lib/skins'
 import { effectsReduced } from './lib/reduceEffects'
 import { useCatalogSync } from './store/catalogSyncStore'
 import { useRadioChatStore } from './store/radioChatStore'
@@ -148,6 +148,7 @@ import { useIsMobile } from './hooks/useIsMobile'
 import { useChatBootstrap } from './hooks/useChatBootstrap'
 import { startLyricsJobWatch } from './lib/lyricsJobWatch'
 import { startOutageMonitor } from './lib/serviceStatus'
+import { watchGoneCovers } from './lib/goneCovers'
 import { startPartySocket } from './lib/partySocket'
 import { partyCodeFrom } from './lib/partyApi'
 import { closePartyDialog, openPartyDialog, usePartyStore } from './store/partyStore'
@@ -347,7 +348,7 @@ export default function App(): JSX.Element {
   const wrldOver = activeView !== 'wrld' && wrldCollapsing
   // The WRLD skin's moving backdrop. Off with effects reduced: the blurred
   // cover stays, and WRLD draws its own visualizer only while it's open.
-  const wrldSkinViz = useStore((s) => getSkin(s.theme).backdrop === 'wrld' && !effectsReduced(s.reduceEffects))
+  const wrldSkinViz = useStore((s) => wrldBehindPages(s.theme, s.gradientsEnabled) && !effectsReduced(s.reduceEffects))
   const underWrld = wrldUnder && !HOLD_UNDER_TERMINAL.includes(wrldUnder) ? wrldUnder : null
   // Studio is drawn on its own (kept mounted once visited, below), never
   // through the view list.
@@ -462,6 +463,9 @@ export default function App(): JSX.Element {
 
   // Watches for juicewrldapi.com going down (banner, Status page).
   useEffect(() => startOutageMonitor(), [])
+
+  // Covers people picked that were moved or deleted since.
+  useEffect(() => watchGoneCovers(), [])
 
   // Listening now: a heartbeat with the playing song, main window only
   // (pop-outs would count twice). A song change is reported within seconds.

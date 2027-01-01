@@ -9,6 +9,8 @@ import type { ViewType } from '../../types'
 import { APP_VERSION, COMMIT_HASH, fetchRunningCommit } from '../appVersion'
 import { cancelZipTask, isZipTaskId } from '../clientZip'
 import { formatBytes } from '../format'
+import { isSteadyFullscreen, setSteadyFullscreen } from '../steadyFullscreen'
+import { IS_WINDOWS_APP } from '../platform'
 import { LITE_QUESTION, liteAvailable, switchToLite } from '../liteVersion'
 import { clearNotifications, getNotifications, markNotificationsRead, removeNotification, type NotificationKind } from '../notificationHistory'
 import { openNotificationTarget } from '../openNotification'
@@ -343,6 +345,18 @@ token show prints it in full · token copy puts it on the clipboard`)
       if (!(await confirmAction(ctx, `${LITE_QUESTION.title} ${LITE_QUESTION.text}`, takeYes(args).yes))) return
       ctx.print('starting Lite…', 'dim')
       ctx.print(await switchToLite() ? 'this app closes now' : 'canceled', 'dim')
+    },
+  },
+  {
+    name: 'flashfix', group: 'App', usage: 'flashfix [on|off]',
+    description: 'For an app that flashes black in full screen (Windows): draws the window another way. Needs a restart. Same as Settings → App → Fix black flashing',
+    run: async (args, ctx) => {
+      if (!IS_WINDOWS_APP) return fail('flashfix is only in the Windows app')
+      const want = args.trim().toLowerCase()
+      if (!want) return ctx.print(`black flashing fix: ${(await isSteadyFullscreen()) ? 'on' : 'off'}`)
+      if (want !== 'on' && want !== 'off') return fail('usage: flashfix [on|off]')
+      ctx.print(`black flashing fix ${want} from the next start`, 'ok')
+      await setSteadyFullscreen(want === 'on')
     },
   },
   {

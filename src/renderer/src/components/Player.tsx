@@ -57,7 +57,7 @@ import { cachedDonorUrl, donorFileIdFromTrackId, ensureDonorUrl, isDonorStreamUr
 import { isSessionEditPlaceholder } from '../lib/sessionEditLinksMirror'
 import { automatically, notePlayerSeek } from '../lib/playerIntent'
 import { remotePlayer, takeResumeHere, useRemotePlayback } from '../lib/remotePlayback'
-import { SessionEditNotFoundError, peekSessionEditFile, sessionEditSongForFile } from '../lib/sessionEditsApi'
+import { SessionEditNotFoundError, replaceGoneSessionFile, peekSessionEditFile, sessionEditSongForFile } from '../lib/sessionEditsApi'
 import { showPlaybackNotice } from '../lib/playbackNotice'
 import { EMPTY_OUTPUT_WATCH, nextOutputWatch } from '../lib/outputDisconnect'
 import { showQueueEndedToast } from '../lib/queueEndedToast'
@@ -139,7 +139,7 @@ function fillSessionArtist(trackId: string, streamUrl: string | undefined): void
 // `reason` finishes the stop toast ("couldn't be played (reason)"); `detail`
 // goes to the run log.
 type SourceVerdict = 'down' | 'playable' | 'broken'
-interface SourceProbe { verdict: SourceVerdict; reason: string; detail: string }
+interface SourceProbe { verdict: SourceVerdict; reason: string; detail: string; gone?: boolean }
 // A probe that hasn't answered by now counts as no answer: a request on a
 // dropped connection can hang for minutes instead of failing.
 const PROBE_TIMEOUT_MS = 10000
@@ -159,7 +159,7 @@ async function probeSource(url: string): Promise<SourceProbe> {
     }
     void res.body?.cancel().catch(() => {})
     if (res.status >= 500 || res.status === 429) return { verdict: 'down', reason: `the server is having trouble: HTTP ${res.status}`, detail: `HTTP ${res.status}` }
-    if (!res.ok) return { verdict: 'broken', reason: `the server refused them: HTTP ${res.status}`, detail: `HTTP ${res.status}` }
+    if (!res.ok) return { verdict: 'broken', reason: `the server refused them: HTTP ${res.status}`, detail: `HTTP ${res.status}`, gone: res.status === 404 }
     const type = res.headers.get('Content-Type')?.split(';')[0].trim() ?? ''
     if (!type || document.createElement('audio').canPlayType(type) === '') {
       return {
@@ -626,7 +626,9 @@ export default function Player(): JSX.Element {
       // playing once the data arrives. Skip the pause if a newer play()
       // has since superseded this one (a quick resume raced back in).
       pending.finally(() => { if (!pendingPlays.has(audio) || pendingPlays.get(audio) === pending) audio.pause() })
-    } else {
+    } else if (!audio.paused) {
+      // Never pause() what's paused already: after a phone call or Siri took the sound, WebKit plays
+      // the song again by itself, unless a pause() in between tells it the listener wanted it off.
       audio.pause()
     }
   }
@@ -1227,6 +1229,8 @@ export default function Player(): JSX.Element {
   const unexpectedPauses   = useRef(0)
   // Tracks skipped in a row for being unplayable.
   const consecutiveSkips   = useRef(0)
+  // The missing session file already searched for, so a song is looked up once and not in a loop.
+  const lookedAgainFor     = useRef('')
 
   const clearRecoveryTimer = (): void => {
     if (recoveryTimer.current != null) { clearTimeout(recoveryTimer.current); recoveryTimer.current = null }
@@ -1462,6 +1466,36 @@ export default function Player(): JSX.Element {
     if (audio === getActive()) lastProgressAt.current = Date.now()
   }
 
+  // The file a session plays was moved or renamed in Files: look for it once before giving the song up.
+  const isGoneSession = (track: Track, src: string): boolean =>
+    track.genre === 'recording_session' && trackIdToSongId(track.id) != null && lookedAgainFor.current !== src
+
+  const playMovedSession = async (track: Track, src: string, giveUp: () => void): Promise<void> => {
+    lookedAgainFor.current = src
+    const songId = trackIdToSongId(track.id)
+    const gone = new URL(src).searchParams.get('path') ?? ''
+    const found = songId == null ? null : await replaceGoneSessionFile(songId, gone).catch((e) => {
+      console.error('Could not look for the moved session file', e)
+      return null
+    })
+    const s = useStore.getState()
+    const audio = getActive()
+    if (!audio || !s.isPlaying || s.currentTrack?.id !== track.id || remotePlayer()) return
+    if (!found) { giveUp(); return }
+    runLog('playback', `"${track.title}" (${track.id}): ${gone} is gone, playing ${found.path}`)
+    if (found.relinked) s._scheduleProfilePush(['userSettings'])
+    const at = { path: found.path, streamUrl: found.url, artist: fileStem(found.path) }
+    useStore.setState({
+      currentTrack: { ...s.currentTrack, ...at },
+      currentTrackFull: s.currentTrackFull?.id === track.id ? { ...s.currentTrackFull, ...at } : s.currentTrackFull,
+      queue: s.queue.map((t) => (t.id === track.id ? { ...t, ...at } : t)),
+    })
+    audio.src = found.url
+    audio.volume = volumeRef.current
+    applyRate(audio)
+    playSlot(audio)
+  }
+
   const handleAudioError = (audio: HTMLAudioElement, slot: string): void => {
     // The inactive slot gets its src blanked by cancelCF(), which fires an
     // error of its own, and a preload dying is harmless either way.
@@ -1510,6 +1544,8 @@ export default function Player(): JSX.Element {
         if (result.verdict === 'down' || (result.verdict === 'playable' && !src.startsWith('local-media:'))) {
           runLog('playback', `"${track?.title}" (${trackId}) failed to open, ${result.detail} - retrying`)
           recoverPlayback('server error')
+        } else if (result.gone && track && isGoneSession(track, src)) {
+          void playMovedSession(track, src, () => skipUnplayableTrack(result.reason, `${describeMediaError(err)}, ${describeSource(src)}, probe ${result.verdict}: ${result.detail}`))
         } else {
           skipUnplayableTrack(result.reason, `${describeMediaError(err)}, ${describeSource(src)}, probe ${result.verdict}: ${result.detail}`)
         }
