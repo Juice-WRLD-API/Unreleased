@@ -3,7 +3,7 @@ import { apiRequest } from './apiClient'
 import { createTtlCache } from './ttlCache'
 import { peekActiveChannel } from './activeChannelState'
 import { peekSessionEditLink, setSessionEditLink, setSessionEditLinksCache, sessionEditSongId, sessionEditPlaceholder, isSessionEditPlaceholder, sessionEditLinkSongForPath } from './sessionEditLinksMirror'
-import { peekSessionEditOverride, sessionEditOverrideSongForPath } from './sessionEditOverrides'
+import { peekSessionEditOverride, setSessionEditOverride, sessionEditOverrideSongForPath } from './sessionEditOverrides'
 
 export interface SessionEditFile {
   name: string
@@ -130,6 +130,8 @@ export const loadSessionEditMatches = createTtlCache(5 * 60_000, fetchSessionEdi
 export interface SessionEditLink {
   path: string
   duration: string | null
+  /** The comp the file is in, when it isn't the one asked for. */
+  channel?: string
 }
 
 async function buildLinkMap(channel: string): Promise<Map<number, SessionEditLink>> {
@@ -177,7 +179,15 @@ async function findSessionEditFile(term: string, extra: Record<string, string>):
   return hit ? { path: hit.path, duration: hit.duration ?? null } : null
 }
 
+/** In the comp that's on, else in the main one, which has session edits for most songs. */
 async function lookupSessionEdit(songId: number, channel: string): Promise<SessionEditLink | null> {
+  const here = await lookupSessionEditIn(songId, channel)
+  if (here || !channel) return here
+  const main = await lookupSessionEditIn(songId, '')
+  return main && { ...main, channel: '' }
+}
+
+async function lookupSessionEditIn(songId: number, channel: string): Promise<SessionEditLink | null> {
   const song = await getSongById(songId)
   const terms = [song.name, ...(song.track_titles ?? [])]
     .flatMap(titleVariants)
@@ -224,7 +234,7 @@ export function cachedSessionEditUrl(placeholder: string): string | null {
   const override = peekSessionEditOverride(sessionEditSongId(placeholder), channel)
   if (override) return buildStreamUrl(override.path, (override.channel ?? channel) || undefined)
   const link = peekSessionEditLink(sessionEditSongId(placeholder), channel)
-  return link ? buildStreamUrl(link.path, channel || undefined) : null
+  return link ? buildStreamUrl(link.path, (link.channel ?? channel) || undefined) : null
 }
 
 /** Looks up (once per song and channel) the session edit file a song plays, rejecting when there isn't one. */
@@ -245,13 +255,47 @@ export function ensureSessionEditUrl(placeholder: string): Promise<string> {
   return p.then((link) => {
     if (!link) throw new SessionEditNotFoundError(songId)
     setSessionEditLink(songId, channel, link)
-    return buildStreamUrl(link.path, channel || undefined)
+    return buildStreamUrl(link.path, (link.channel ?? channel) || undefined)
   })
+}
+
+const stemOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '').toLowerCase()
+
+/** A file that was moved to another folder in Files, or converted: the one audio file left with its name. */
+async function findMovedFile(path: string, channel: string): Promise<SessionEditLink | null> {
+  const stem = stemOf(path)
+  const found = (await searchFiles(path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, ''), channel ? { channel } : {}))
+    .filter((e) => e.type === 'file' && e.path !== path && AUDIO_FILE.test(e.name) && stemOf(e.path) === stem)
+  const edits = found.filter((e) => e.path.toLowerCase().startsWith(SESSION_EDITS_PREFIX))
+  const hit = edits.length === 1 ? edits[0] : found.length === 1 ? found[0] : null
+  return hit && { path: hit.path, duration: hit.duration ?? null, channel }
+}
+
+/** What a session plays now that `gonePath` isn't in Files any more: where the linked file was
+ *  moved to (the link follows it), else the file a fresh search finds. Null when there's nothing. */
+export async function replaceGoneSessionFile(songId: number, gonePath: string): Promise<{ path: string; url: string; relinked: boolean } | null> {
+  const channel = peekActiveChannel()
+  const at = (link: SessionEditLink, relinked = false) =>
+    ({ path: link.path, url: buildStreamUrl(link.path, (link.channel ?? channel) || undefined), relinked })
+  const linked = peekSessionEditOverride(songId, channel)
+  if (linked) {
+    // A queue from before the link was changed still holds the old file.
+    if (linked.path !== gonePath) return at(linked)
+    const moved = await findMovedFile(linked.path, linked.channel ?? channel)
+    if (moved) {
+      setSessionEditOverride(songId, channel, moved)
+      return at(moved, true)
+    }
+  }
+  const link = await lookupSessionEdit(songId, channel)
+  if (!link || link.path === gonePath) return null
+  setSessionEditLink(songId, channel, link)
+  return at(link)
 }
 
 /** The file a `sessionedit://<id>` marker plays, once known - the user's
  *  linked file first, then the looked-up one. */
-export function peekSessionEditFile(placeholder: string): { path: string } | undefined {
+export function peekSessionEditFile(placeholder: string): { path: string; channel?: string } | undefined {
   const songId = sessionEditSongId(placeholder)
   const channel = peekActiveChannel()
   return peekSessionEditOverride(songId, channel) ?? peekSessionEditLink(songId, channel)
@@ -273,9 +317,9 @@ export async function resolveTrackFile(track: { path: string; streamUrl?: string
 export async function resolveSongFile(song: { id: number; category: string; path: string; length: string }): Promise<{ path: string; url: string; channel: string | undefined }> {
   const src = resolveSessionEditSource(song)
   if (!isSessionEditPlaceholder(src.path)) return { path: src.path, url: buildStreamUrl(src.path, src.channel), channel: src.channel }
-  // A marker means no link of the user's, so the search runs in the active comp.
   const url = await ensureSessionEditUrl(src.path)
-  return { path: peekSessionEditFile(src.path)?.path ?? src.path, url, channel: peekActiveChannel() || undefined }
+  const file = peekSessionEditFile(src.path)
+  return { path: file?.path ?? src.path, url, channel: (file?.channel ?? peekActiveChannel()) || undefined }
 }
 
 /** Whether a session song has a session edit to play - a user override, an
