@@ -7,6 +7,7 @@ const { runsCode } = require('./runsCode')
 const { writeId3 } = require('./id3File')
 const { GLOBAL_SHORTCUT_IDS, isAccelerator } = require('./globalShortcuts')
 const { nameTaken, uniqueDestPath, placeInLibrary } = require('./saveNames')
+const miniPlayer = require('./miniPlayer')
 const { spawn } = require('child_process')
 const path = require('path')
 const fs = require('fs')
@@ -125,6 +126,11 @@ let appSettings = {
   // Set once the user allows microphone access for song recognition, so the
   // confirmation dialog isn't repeated on every Listen. Cancel is never stored.
   recognitionMicGranted: false,
+  // Whether the mini player was left with its lyrics or queue open, so its
+  // window is made the right size, and whether it has ever been opened (only
+  // then is it got ready ahead of time, see prepareMiniPlayer).
+  miniPlayerExpanded: true,
+  miniPlayerUsed: false,
 }
 const isPlainObject = (data) => !!data && typeof data === 'object' && !Array.isArray(data)
 
@@ -654,10 +660,9 @@ const FLOAT_SIZES = {
   // (1024px) so the art rail sits beside the fields instead of stacking above
   // them, and fits the body's max-w-6xl (1152px) plus its px-6 padding.
   'local-editor': { width: 1200, height: 860, minWidth: 700, minHeight: 520 },
-  // Compact bar height — must match MiniPlayer.tsx's h-[192px]. The window
-  // stays height-locked at this until the lyrics/queue panel expands it
-  // (see 'mini-player-set-expanded' below).
-  'mini-player': { width: 480,  height: 192, minWidth: 420, minHeight: 192 },
+  // The control bar alone; with the lyrics or the queue above it the window is
+  // taller (miniSize, and 'mini-player-set-expanded' below).
+  'mini-player': { width: 480,  height: miniPlayer.COMPACT_HEIGHT, minWidth: 420, minHeight: miniPlayer.COMPACT_HEIGHT },
   // The panel fills the window (tabs on top, body scrolls), so it only
   // needs room for the tab row across and one tab's worth down.
   equalizer:     { width: 420,  height: 560, minWidth: 380, minHeight: 400 },
@@ -769,9 +774,10 @@ function sanitizeFloatParams(params) {
 }
 
 // ── Window size persistence (setting: rememberWindowSizes) ────────────────────
-// Only the SIZE is remembered, never the position: pop-outs still get centered
+// Only the SIZE is remembered, not the position: pop-outs still get centered
 // on the active display (below), so a window can't reopen off-screen or on a
-// monitor that has since been unplugged.
+// monitor that has since been unplugged. The mini player is the exception
+// (rememberMiniPlace): it is put somewhere out of the way and belongs there.
 function clamp(n, min, max) { return Math.max(min, Math.min(max, n)) }
 
 // Saved size for `key`, clamped to the window's own minimums and to the work
@@ -800,12 +806,7 @@ function rememberSize(win, key) {
     if (win.isMinimized()) return
     const { width, height } = win.getNormalBounds()
     if (!appSettings.windowSizes || typeof appSettings.windowSizes !== 'object') appSettings.windowSizes = {}
-    appSettings.windowSizes[key] = key === 'mini-player'
-      // The mini player's height is driven by the compact/expanded toggle
-      // (mini-player-set-expanded), which locks it via setMaximumSize —
-      // restoring a stored height would fight that, so only the width persists.
-      ? { width }
-      : { width, height, ...(key === 'main' ? { maximized: win.isMaximized() } : {}) }
+    appSettings.windowSizes[key] = { width, height, ...(key === 'main' ? { maximized: win.isMaximized() } : {}) }
     saveSettings()
   }
   const schedule = () => { clearTimeout(timer); timer = setTimeout(record, 400) }
@@ -815,6 +816,46 @@ function rememberSize(win, key) {
   win.on('close', () => { clearTimeout(timer); record() })
 }
 
+// The mini player's place: its width, its height with something open above the
+// bar, and where the bar stands. The bar's bottom edge is kept, not the
+// window's top, as that is what stays put when the lyrics open and close.
+function rememberMiniPlace(win) {
+  let timer = null
+  const record = () => {
+    if (win.isDestroyed() || !miniWanted || win.isMinimized() || !appSettings.rememberWindowSizes) return
+    const { x, y, width, height } = win.getNormalBounds()
+    if (!appSettings.windowSizes || typeof appSettings.windowSizes !== 'object') appSettings.windowSizes = {}
+    const before = appSettings.windowSizes['mini-player']
+    const open = height >= miniPlayer.EXPANDED_MIN_HEIGHT
+    appSettings.windowSizes['mini-player'] = {
+      width, expandedHeight: open ? height : before?.expandedHeight,
+      // Wayland doesn't say where a window is.
+      ...(runtimePlatform.nativeWayland ? {} : { x, bottom: y + height }),
+    }
+    saveSettings()
+  }
+  const schedule = () => { clearTimeout(timer); timer = setTimeout(record, 400) }
+  win.on('resize', schedule)
+  win.on('move', schedule)
+  win.on('close', () => { clearTimeout(timer); record() })
+}
+
+/** What the mini player was last left at, or null when sizes aren't remembered. */
+function miniSaved() {
+  return appSettings.rememberWindowSizes ? appSettings.windowSizes?.['mini-player'] ?? null : null
+}
+
+/** The size its window is made at. */
+function miniSize() {
+  // Native Wayland does not permit reliable app-driven resizing after a
+  // surface is mapped, so there it always has the taller size and the
+  // renderer keeps something open in it.
+  const open = runtimePlatform.nativeWayland || appSettings.miniPlayerExpanded !== false
+  return open
+    ? { height: miniPlayer.expandedHeight(miniSaved()), minHeight: miniPlayer.EXPANDED_MIN_HEIGHT }
+    : { height: miniPlayer.COMPACT_HEIGHT, minHeight: miniPlayer.COMPACT_HEIGHT, maxHeight: miniPlayer.COMPACT_HEIGHT }
+}
+
 // A new BrowserWindow with no x/y lands centered on the PRIMARY display, so a
 // pop-out opened while the app sits on a second monitor would jump to the main
 // screen. Center it on whichever display currently holds the app instead —
@@ -822,12 +863,8 @@ function rememberSize(win, key) {
 // pop-out), falling back to the main window. Also resolves the window's size,
 // since centering depends on it.
 function floatBounds(view) {
-  const base = runtimePlatform.nativeWayland && view === 'mini-player'
-    // Native Wayland does not permit reliable app-driven resizing after a
-    // surface is mapped. Start the mini player at its panel size instead; the
-    // renderer keeps a panel open in this fixed-height mode.
-    ? { ...FLOAT_SIZES[view], height: MINI_EXPANDED_HEIGHT, minHeight: MINI_EXPANDED_MIN_HEIGHT }
-    : FLOAT_SIZES[view]
+  const isMini = view === 'mini-player'
+  const base = isMini ? { ...FLOAT_SIZES[view], ...miniSize() } : FLOAT_SIZES[view]
   if (runtimePlatform.nativeWayland) {
     // Wayland deliberately hides global coordinates and lets the compositor
     // place new surfaces. Supplying X/Y would be ignored and can trigger GTK
@@ -835,6 +872,12 @@ function floatBounds(view) {
     const { workArea } = screen.getPrimaryDisplay()
     const { width, height } = { ...base, ...savedWindowSize(view, base, workArea) }
     return { width, height }
+  }
+  const saved = isMini ? miniSaved() : null
+  if (Number.isFinite(saved?.x) && Number.isFinite(saved?.bottom)) {
+    const width = Math.max(Number.isFinite(saved.width) ? Math.round(saved.width) : base.width, base.minWidth)
+    const bounds = { x: Math.round(saved.x), y: Math.round(saved.bottom) - base.height, width, height: base.height }
+    return miniPlayer.keepOn(bounds, screen.getDisplayMatching(bounds).workArea)
   }
   const ref = BrowserWindow.getFocusedWindow() || mainWindow
   const { workArea } = ref && !ref.isDestroyed()
@@ -848,27 +891,89 @@ function floatBounds(view) {
   }
 }
 
+// ── The mini player's window is kept ──────────────────────────────────────────
+// Making a window means starting a process and loading the whole app in it: a
+// quarter of a second on a quiet machine, seconds on a busy one. So closing the
+// mini player only hides its window, and someone who uses it has one made ahead
+// of time, a little after launch. `miniWanted` is whether it is open as far as
+// anyone else can tell, `miniReady` whether its page has loaded.
+let miniWanted = false
+let miniReady = false
+const MINI_PREPARE_AFTER_MS = 12000
+
+function revealMiniPlayer(win) {
+  if (win.isMinimized()) win.restore()
+  // The display it was on may be gone since.
+  if (!runtimePlatform.nativeWayland && !win.isVisible()) {
+    const bounds = win.getBounds()
+    const kept = miniPlayer.keepOn(bounds, screen.getDisplayMatching(bounds).workArea)
+    if (kept.x !== bounds.x || kept.y !== bounds.y || kept.height !== bounds.height || kept.width !== bounds.width) win.setBounds(kept)
+  }
+  win.webContents.send('mini-player-shown', true)
+  win.show()
+  // Upgrade from the constructor's default 'floating' level to the one that
+  // actually clears fullscreen games, and start holding it there. Unpinned, it
+  // stays so for as long as the window is kept.
+  if (win.isAlwaysOnTop()) {
+    applyAlwaysOnTop(win, true)
+    startTopKeeper(win)
+  }
+  // Hide the other windows only once the mini player is actually on screen,
+  // so there's never a moment with no visible window.
+  if (appSettings.miniPlayerHidesWindows) hideWindowsForMiniPlayer()
+  if (!appSettings.miniPlayerUsed) { appSettings.miniPlayerUsed = true; saveSettings() }
+}
+
+// On hiding, and when its window really goes.
+function miniPlayerPutAway() {
+  miniWanted = false
+  stopTopKeeper()
+  broadcastFloatWindows()
+  // Always restore on close (even if the setting was turned off meanwhile) so
+  // hidden windows can never be stranded.
+  restoreWindowsAfterMiniPlayer()
+}
+
+function prepareMiniPlayer() {
+  setTimeout(() => {
+    if (isQuitting || !mainWindow || mainWindow.isDestroyed() || floatWindows.has('mini-player')) return
+    if (!appSettings.miniPlayerUsed && !appSettings.windowSizes?.['mini-player']) return
+    // It takes 130 to 180 MB, which a small machine has better uses for.
+    if (require('os').totalmem() < 7.5 * 1024 ** 3) return
+    createFloatWindow('mini-player', undefined, undefined, { hidden: true })
+  }, MINI_PREPARE_AFTER_MS)
+}
+
 // `id` lets a view have several windows (one per plug-in); returns the window.
-function createFloatWindow(view, params, id) {
+// `hidden` makes the mini player's without showing it.
+function createFloatWindow(view, params, id, { hidden = false } = {}) {
   const slot = id ? `${view}:${id}` : view
+  const isMini = view === 'mini-player'
+  if (isMini && !hidden) miniWanted = true
   const query = {
     float: view,
     ...sanitizeFloatParams(params),
+    ...(hidden ? { hidden: 'true' } : {}),
     ...(runtimePlatform.nativeWayland && view === 'mini-player' ? { fixedHeight: 'true' } : {}),
   }
   const existing = floatWindows.get(slot)
   if (existing && !existing.isDestroyed()) {
+    if (isMini) {
+      // Still loading, it shows itself once it's ready.
+      if (miniReady) revealMiniPlayer(existing)
+      broadcastFloatWindows()
+      return existing
+    }
     if (existing.isMinimized()) existing.restore()
     existing.show()
-    if (view !== 'mini-player') existing.focus()
+    existing.focus()
     existing.webContents.send('float-params', query)
-    if (view === 'mini-player' && appSettings.miniPlayerHidesWindows) hideWindowsForMiniPlayer()
     return existing
   }
   const win = new BrowserWindow({
     ...FLOAT_SIZES[view],
+    ...(isMini ? miniSize() : {}),
     ...floatBounds(view),
-    ...(runtimePlatform.nativeWayland && view === 'mini-player' ? { minHeight: MINI_EXPANDED_MIN_HEIGHT } : {}),
     ...(FLOAT_OPTIONS[view] || {}),
     title: floatTitle(view, params),
     backgroundColor: '#0a0a0a', icon: iconPath, frame: false,
@@ -880,30 +985,38 @@ function createFloatWindow(view, params, id) {
   // The shared bundle's <title> would otherwise overwrite the title above the
   // moment the page loads.
   win.on('page-title-updated', (e) => e.preventDefault())
-  rememberSize(win, view)
+  if (isMini) rememberMiniPlace(win)
+  else rememberSize(win, view)
   floatWindows.set(slot, win)
   broadcastFloatWindows()
   win.once('ready-to-show', () => {
-    win.show()
-    if (view !== 'mini-player') win.focus()
-    if (view === 'mini-player') {
-      // Upgrade from the constructor's default 'floating' level to the one
-      // that actually clears fullscreen games, and start holding it there.
-      applyAlwaysOnTop(win, true)
-      startTopKeeper(win)
+    if (isMini) {
+      miniReady = true
+      if (miniWanted) revealMiniPlayer(win)
+      return
     }
-    // Hide the other windows only once the mini player is actually on screen,
-    // so there's never a moment with no visible window.
-    if (view === 'mini-player' && appSettings.miniPlayerHidesWindows) hideWindowsForMiniPlayer()
+    win.show()
+    win.focus()
   })
+  if (isMini) {
+    win.on('close', (e) => {
+      // With the main window gone or the app on its way out it really closes.
+      if (isQuitting || !mainWindow || mainWindow.isDestroyed()) return
+      e.preventDefault()
+      win.webContents.send('mini-player-shown', false)
+      win.hide()
+      miniPlayerPutAway()
+    })
+    // A window whose page died would be kept, and shown blank, for good.
+    win.webContents.on('render-process-gone', () => { if (!win.isDestroyed()) win.destroy() })
+  }
   win.on('closed', () => {
     if (floatWindows.get(slot) === win) floatWindows.delete(slot)
-    broadcastFloatWindows()
-    // Always restore on close (even if the setting was turned off meanwhile) so
-    // hidden windows can never be stranded.
-    if (view === 'mini-player') {
-      stopTopKeeper()
-      restoreWindowsAfterMiniPlayer()
+    if (isMini) {
+      miniReady = false
+      miniPlayerPutAway()
+    } else {
+      broadcastFloatWindows()
     }
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -919,19 +1032,18 @@ function createFloatWindow(view, params, id) {
   return win
 }
 
+// Each takes itself off the list as it closes; the mini player's stays on it, hidden.
 function closeAllFloatWindows() {
-  for (const win of floatWindows.values()) {
+  for (const win of [...floatWindows.values()]) {
     if (!win.isDestroyed()) win.close()
   }
-  floatWindows.clear()
-  broadcastFloatWindows()
 }
 
 // Which pop-outs are currently open, pushed to every window. Lets a renderer
 // avoid rendering an in-app copy of a view that's already popped out (the
 // equalizer panel) and route its button to the existing window instead.
 function openFloatViews() {
-  return [...floatWindows.entries()].filter(([, w]) => !w.isDestroyed()).map(([view]) => view)
+  return [...floatWindows.entries()].filter(([view, w]) => !w.isDestroyed() && (view !== 'mini-player' || miniWanted)).map(([view]) => view)
 }
 
 function broadcastFloatWindows() {
@@ -1631,8 +1743,7 @@ ipcMain.handle('get-float-windows', () => openFloatViews())
 // e.g. the song editor, where reclicking "Edit" on another song should
 // swap its content rather than close it).
 ipcMain.handle('toggle-float-window', (_, view, params) => {
-  const existing = floatWindows.get(view)
-  if (existing && !existing.isDestroyed()) { existing.close(); return { open: false } }
+  if (openFloatViews().includes(view)) { floatWindows.get(view)?.close(); return { open: false } }
   if (Object.prototype.hasOwnProperty.call(FLOAT_SIZES, view)) createFloatWindow(view, params)
   return { open: true }
 })
@@ -1686,37 +1797,39 @@ ipcMain.handle('maximize-self', (event) => {
 
 ipcMain.handle('focus-main-window', () => showMainWindow())
 
-// Mini-player panel toggle. Compact mode locks the window height (only the
-// width resizes); expanding for the lyrics/queue panel frees vertical
-// resizing and grows the window if it's still at compact height. 100000
-// stands in for "unbounded" — Electron has no documented way to clear a
-// maximum once set.
-const MINI_EXPANDED_MIN_HEIGHT = 440
-const MINI_EXPANDED_HEIGHT = 540
+// The mini player's lyrics or queue opening and closing above its bar. The bar
+// alone has a fixed height (only the width resizes); with something open the
+// window can be made any height. 100000 stands in for "unbounded" — Electron
+// has no documented way to clear a maximum once set.
 ipcMain.handle('mini-player-set-expanded', (event, expanded) => {
   const win = BrowserWindow.fromWebContents(event.sender)
-  if (!win || win.isDestroyed()) return
+  if (!win || win.isDestroyed() || win !== floatWindows.get('mini-player')) return
+  if (appSettings.miniPlayerExpanded !== !!expanded) {
+    appSettings.miniPlayerExpanded = !!expanded
+    saveSettings()
+  }
   // Programmatic resize APIs are intentionally unavailable on native
   // Wayland. The fixed-height renderer mode never calls this handler, but
   // keep the boundary safe if a stale renderer or IPC replay does.
   if (runtimePlatform.nativeWayland) return
   const { minWidth, height: compactHeight } = FLOAT_SIZES['mini-player']
-  const [w, h] = win.getSize()
+  const bounds = win.getBounds()
+  const area = screen.getDisplayMatching(bounds).workArea
   if (expanded) {
     win.setMaximumSize(100000, 100000)
-    win.setMinimumSize(minWidth, MINI_EXPANDED_MIN_HEIGHT)
-    if (h < MINI_EXPANDED_HEIGHT) {
-      // Near the bottom of the screen it grows upwards.
-      const bounds = win.getBounds()
-      const area = screen.getDisplayMatching(bounds).workArea
-      const y = Math.max(area.y, Math.min(bounds.y, area.y + area.height - MINI_EXPANDED_HEIGHT))
-      win.setBounds({ ...bounds, y, height: MINI_EXPANDED_HEIGHT })
-    }
+    if (bounds.height < miniPlayer.EXPANDED_MIN_HEIGHT) win.setBounds(miniPlayer.resized(bounds, miniPlayer.expandedHeight(miniSaved()), area))
+    win.setMinimumSize(minWidth, miniPlayer.EXPANDED_MIN_HEIGHT)
   } else {
     win.setMinimumSize(minWidth, compactHeight)
-    win.setSize(w, compactHeight)
+    if (bounds.height !== compactHeight) win.setBounds(miniPlayer.resized(bounds, compactHeight, area))
     win.setMaximumSize(100000, compactHeight)
   }
+})
+
+// For a page that loads after the window was shown, or is loaded again.
+ipcMain.handle('mini-player-state', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender)
+  return { shown: miniWanted, pinned: !!win && win.isAlwaysOnTop() }
 })
 
 // Pin toggle for the mini player — returns the new state so the button's
@@ -1768,15 +1881,19 @@ ipcMain.handle('hide-other-windows', (event) => {
 // this only rejects structurally-wrong messages (a compromised renderer
 // injecting garbage), it doesn't validate the SYNC_KEYS payload contents,
 // which every receiving window still owns via useStore.setState.
-const WINDOW_SYNC_TYPES = new Set(['patch', 'snapshot', 'request', 'navigate', 'attach', 'command', 'library-patch', 'library-add', 'debug-toggle', 'debug-state'])
+const WINDOW_SYNC_TYPES = new Set(['patch', 'snapshot', 'request', 'navigate', 'attach', 'command', 'library-patch', 'library-add', 'debug-toggle', 'debug-state', 'listen', 'clock', 'meter'])
 function isValidWindowSyncMessage(msg) {
   return !!msg && typeof msg === 'object' && typeof msg.type === 'string' && WINDOW_SYNC_TYPES.has(msg.type)
 }
 ipcMain.on('window-sync', (event, msg) => {
   if (!isValidWindowSyncMessage(msg)) return
   if (!BrowserWindow.fromWebContents(event.sender)) return
-  // Only windows with this preload hear 'window-sync'.
-  for (const win of appWindows()) {
+  // Only windows with this preload hear 'window-sync'. The song's position and
+  // sound go out many times a second, to the one window that asks for them.
+  const mini = msg.type === 'clock' || msg.type === 'meter' ? floatWindows.get('mini-player') : null
+  if ((msg.type === 'clock' || msg.type === 'meter') && !mini) return
+  for (const win of mini ? [mini] : appWindows()) {
+    if (win.isDestroyed()) continue
     if (win.webContents.id !== event.sender.id) win.webContents.send('window-sync', msg)
   }
 })
@@ -4371,6 +4488,7 @@ function launchApp(checkedForUpdates) {
     releaseInstallStandIn()
   })
   if (isSmokeTest) return
+  mainWindow.once('ready-to-show', prepareMiniPlayer)
   startDesktop()
   createTray()
   setJumpList()

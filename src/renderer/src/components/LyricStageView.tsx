@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react'
-import { useStore } from '../store/useStore'
+import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { LyricStage, type LyricTune, type StageSong } from '../desktop/lyrics/stage'
 import { lyricFontFor } from '../desktop/lyrics/looks'
@@ -17,6 +17,7 @@ import { latestMeter, listenToMeter } from '../desktop/meter'
 import { onSceneGlow, onStageCue, sceneGlow } from '../lib/wrldCues'
 import { clockTime } from '../desktop/lyrics/scene'
 import { lineStarts, lyricIndexAt, type LineStart } from '../lib/lyricLineMenu'
+import { sendPlayerCommand } from '../lib/windowSync'
 import { seekAudio } from './Player'
 import type { SyncedLyricLine } from '../types'
 
@@ -43,12 +44,14 @@ interface Props {
   /** The catalogue song, for note colors on plain lyrics; null over 999 FM and for files. */
   noteSongId?: number | null
   artUrl: string | null | undefined
+  /** Show a button beside a sung line that has notes; the mini player has no room for what it opens. */
+  marks?: boolean
   /** A right-click on the lyrics: the line it's on (Karaoke's rows) or else the one being sung, as an index among
    *  the lyrics' lines (lyricLinesOf); null before the first. */
   onLineMenu?: (e: ReactMouseEvent<HTMLElement>, line: { index: number | null; text: string | null } | null) => void
 }
 
-export default function LyricStageView({ look, trackId, title, artist, duration, rawLyrics, isSynced, syncedLines, noteSongId = null, artUrl, onLineMenu }: Props): JSX.Element {
+export default function LyricStageView({ look, trackId, title, artist, duration, rawLyrics, isSynced, syncedLines, noteSongId = null, artUrl, marks = true, onLineMenu }: Props): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<LyricStage | null>(null)
   const lyricsOffset = useStore((s) => s.lyricsOffset)
@@ -59,7 +62,11 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
   const tune = useStore(useShallow((s): LyricTune => ({ size: s.lyricsScale, active: s.lyricsColorActive, inactive: s.lyricsColorInactive })))
   // A line clicked plays the song from it - not on 999 FM, which can't be moved.
   const radioFmActive = useStore((s) => s.radioFmActive)
-  const seek = useMemo(() => (radioFmActive ? undefined : (seconds: number) => seekAudio(Math.max(seconds, 0))), [radioFmActive])
+  const seek = useMemo(() => (radioFmActive ? undefined : (seconds: number) => {
+    const to = Math.max(seconds, 0)
+    if (IS_FLOAT_WINDOW) sendPlayerCommand('seek', to)
+    else seekAudio(to)
+  }), [radioFmActive])
   const { colors, ready: colorsReady } = useAlbumColorsState(artUrl)
   const clock = usePlayClock()
   // The covers a skip either way lands on, read ahead: a style rebuilds its whole stage when the colors change, so a
@@ -142,7 +149,7 @@ export default function LyricStageView({ look, trackId, title, artist, duration,
   const wrapRef = useRef<HTMLDivElement>(null)
   const noteRef = useRef<HTMLSpanElement>(null)
   const noteLines = useMemo(() => lyricLinesOf(rawLyrics, null), [rawLyrics])
-  const placedNotes = usePlacedAnnotations(radioFmActive ? null : noteSongId, noteLines)
+  const placedNotes = usePlacedAnnotations(radioFmActive || !marks ? null : noteSongId, noteLines)
   const starts = useMemo(() => lineStarts(rawLyrics, lyrics.lines, lyricsOffset), [rawLyrics, lyrics, lyricsOffset])
   const [sung, setSung] = useState<LineStart | null>(null)
   const [openNote, setOpenNote] = useState<{ notes: LyricAnnotation[]; anchor: Element } | null>(null)

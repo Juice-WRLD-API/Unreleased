@@ -6,6 +6,15 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.7.13] — 2027-01-01
+
+Changes since 2.7.12:
+
+- **New** The **mini player** shows the lyrics in the style you picked for WRLD, **JWA Lyrics** unless you changed it. They move with the song's sound, and rain, night or fire fill the whole window
+- **Improve** The mini player is laid out anew: the lyrics or the queue on top, and below them one bar with the cover, the seek bar and every control. Close them and only the bar is left. The bar stays where it is on your screen as they open and close
+- **Improve** The mini player opens at once: its window is kept ready after you close it, and made ahead of time a few seconds after launch if you've used it before
+- **Improve** The mini player opens where you last left it, at the size you left it. Turn off Remember window sizes to have it centered again
+
 ## [2.7.12] — 2026-12-28
 
 Changes since 2.7.11:

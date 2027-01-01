@@ -6,6 +6,7 @@ import { setCustomSkinsCache } from './skins'
 import { getEraCovers, replaceEraCovers } from './eraCovers'
 import type { ViewType, LibraryTrack } from '../types'
 import type { AdminTab } from '../hooks/useAdminQueue'
+import type { Meter } from '../desktop/light/engine'
 
 // State mirrored between the main window and pop-out windows (see FloatApp).
 // Each window runs its own renderer process with its own store instance, so
@@ -126,6 +127,27 @@ type SyncMessage =
   // ask the main window to start/stop instead, and it reports its state back.
   | { type: 'debug-toggle' }
   | { type: 'debug-state'; state: RemoteDebugState }
+  | FeedMessage
+
+/** What a pop-out that draws to the music is told (mainFeed.ts asks, popoutFeed.ts answers). Main passes `clock` and
+ *  `meter` on to the mini player alone. */
+export type FeedMessage =
+  | { type: 'listen'; clock: boolean; meter: boolean }
+  /** `seconds` into the song at `wall` (Date.now()), and how it runs on from there. */
+  | { type: 'clock'; seconds: number; wall: number; running: boolean; rate: number }
+  | { type: 'meter'; meter: Meter }
+
+let feedListener: ((msg: FeedMessage) => void) | null = null
+
+export function onFeedMessage(fn: (msg: FeedMessage) => void): void {
+  feedListener = fn
+}
+
+export function sendFeedMessage(msg: FeedMessage): void {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const el = (window as any).electron
+  el?.windowSyncSend?.(msg)
+}
 
 export interface RemoteDebugState {
   recording: boolean
@@ -277,6 +299,8 @@ export function initWindowSync(isFloat: boolean): void {
       useStore.getState().updateLibraryTrack(msg.id, msg.updates)
     } else if (msg.type === 'library-add') {
       useStore.getState().addLibraryTrack(msg.track)
+    } else if (msg.type === 'listen' ? !isFloat : isFloat) {
+      feedListener?.(msg)
     }
   })
 

@@ -143,7 +143,7 @@ export const SETTINGS_SEARCH_INDEX: SettingEntry[] = [
   { tab: 'app', label: 'Confirm before quitting while playing', electronOnly: true },
   { tab: 'app', label: 'Media key overlay', electronOnly: true },
   { tab: 'app', label: 'Solo mini player', electronOnly: true },
-  { tab: 'app', label: 'Lyric line in mini player', sub: 'The line being sung, under the title', electronOnly: true },
+  { tab: 'app', label: 'Lyric line in mini player', sub: 'The line being sung, under the title, while the lyrics are closed', electronOnly: true },
   { tab: 'connections', label: 'Show Discord status', sub: 'Discord Rich Presence', electronOnly: true },
   { tab: 'connections', label: 'Discord status header', sub: 'Artist, song name or Unreleased', electronOnly: true },
   { tab: 'app', label: 'Developer options', sub: 'Shows a Developer tab with cache & diagnostics tools', electronOnly: true },

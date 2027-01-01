@@ -2819,7 +2819,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                     icon={ScrollText}
                     iconColor="#ec4899"
                     label="Lyric line in mini player"
-                    sub="The line being sung, under the title, for songs with synced lyrics"
+                    sub="The line being sung, under the title, while the lyrics above it are closed"
                   >
                     <Toggle on={miniLyricLine} onClick={() => setMiniLyricLine(!miniLyricLine)} />
                   </Row>

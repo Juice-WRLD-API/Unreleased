@@ -2,6 +2,8 @@
 // (audioEffects' analysis tap), so it hears exactly what Unreleased plays and nothing else on the PC. It runs only
 // while something listens.
 import { getAnalysisTap, loadGraphWorklet, meterWorkletUrl } from '../lib/audioEffects'
+import { IS_FLOAT_WINDOW } from '../store/useStore'
+import { hearMainMeter } from '../lib/mainFeed'
 import type { Meter } from './light/engine'
 
 const SILENT: Meter = { decibels: -120, punch: 0, voice: -120 }
@@ -128,6 +130,8 @@ function publish(value: Meter): void {
 async function attach(): Promise<void> {
   window.clearTimeout(retry)
   if (hearing || starting || !listeners.size) return
+  // A pop-out plays nothing itself: the main window's meter tells it.
+  if (IS_FLOAT_WINDOW) { hearing = { stop: hearMainMeter(publish) }; return }
   const tap = getAnalysisTap()
   // The graph is built on the first play: look again shortly.
   if (!tap) { retry = window.setTimeout(attach, 1500); return }

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.274** · updated 2026-12-28. Bump the version and date whenever you
+**Version 1.276** · updated 2027-01-01. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -1218,16 +1218,21 @@ under the app CSP: no inline `style` attributes or `<style>` tags. Don't bring
 back WRLD's Cover Flow layout or iJWA's live wallpaper, artwork tray icon or
 energy rules.
 
-**Mini player** (`app`, `MiniPlayer.tsx`, the `mini-player` float window):
-glass like the main window, with `AmbientBackdrop` behind it (FloatApp
-leaves that view's background clear), the player bar's `bar-tool` buttons,
-`WaveformSeek` with `comments={false}` (markers and pop-ups open the main
-window's comments panel), and the sung line under the title
-(`miniLyricLine`, `set mini-lyrics`). The compact height (192 px) must match
-`FLOAT_SIZES['mini-player']` in `main.js`. On Windows a
-`-webkit-app-region: drag` area gets no mouse events, so `:hover` on the
-whole window drops while the pointer is over the cover or title; anything
-that reveals on hover must be no-drag itself (`.mini-winbar`).
+**Mini player** (`app`, `MiniPlayer.tsx`, the `mini-player` float window): the lyrics (or the queue, or nothing) over a
+bar with the controls, which stays where it is on the screen as they open and close, so the window grows upward.
+- Its window is kept: closing it only hides it, and one is made ahead of time 12 s after launch for anyone who has used
+  it (`prepareMiniPlayer`; not under 7.5 GB of memory, as it takes 130 to 180 MB). So "there is a window" doesn't mean it's open:
+  ask `openFloatViews()` in main, and `shown` on the page, and do nothing that moves, polls or listens while it isn't.
+- It has no audio. `watchPlayClock`, `playingSeconds`, `listenToMeter` and `latestMeter` work in any pop-out all the same: there they
+  ask the main window (`lib/mainFeed.ts`, answered by `lib/popoutFeed.ts` for as long as it's asked again every 4 s). Main passes
+  those messages to the mini player's window alone, so another pop-out that wants them needs adding in the `window-sync` relay.
+- The lyrics are WRLD's `LyricStageView` in the style picked there, with `WrldBackdrop` over the whole window; Classic and plain
+  lyrics go to `LyricsDisplay`. The styles are written in light, so a light skin gets a dark page behind them (`.mini-scene`).
+- Sizes and placing are in `electron/miniPlayer.js`; the bar's height is there and in `.mini-dock` (a test compares them).
+- On Windows a `-webkit-app-region: drag` area gets no mouse events, so `:hover` on the whole window drops while the
+  pointer is over the cover or title; anything that reveals on hover must be no-drag itself (`.mini-winbar`).
+- Seek bar: `WaveformSeek` with `comments={false}` (markers and pop-ups open the main window's comments panel). The sung line
+  under the title (`miniLyricLine`, `set mini-lyrics`) shows only while the lyrics are closed.
 
 **Updates at launch** (`app`): a packaged launch shows the updating window
 (`electron/updating/`) first and only creates the main window once there is

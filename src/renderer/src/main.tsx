@@ -6,6 +6,7 @@ import './index.css'
 import { installGlobalErrorLogging } from './lib/runLog'
 import { initWindowSync } from './lib/windowSync'
 import { initDesktopBridge } from './lib/desktopBridge'
+import { initPopoutFeed } from './lib/popoutFeed'
 import { installTranslateDomGuard } from './lib/translateDomGuard'
 import { installDebugRecorder } from './lib/debugRecorder'
 import { initDebugRecorderSync } from './components/DebugRecorder'
@@ -37,7 +38,7 @@ const floatView = new URLSearchParams(window.location.search).get('float')
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 if ((window as any).electron) { initWindowSync(!!floatView); initDebugRecorderSync() }
 // Desktop (Windows): only the main window drives the light and the desktop widgets.
-if (!floatView) initDesktopBridge()
+if (!floatView) { initDesktopBridge(); initPopoutFeed() }
 declare global {
   interface Window {
     api: {

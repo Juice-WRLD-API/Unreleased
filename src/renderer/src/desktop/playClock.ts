@@ -2,8 +2,9 @@
 // whether it runs on from there, sent again only when that stops being true - a play, a pause, a seek, a new song or
 // another speed - rather than every frame.
 import { useEffect, useState } from 'react'
-import { useStore } from '../store/useStore'
+import { useStore, IS_FLOAT_WINDOW } from '../store/useStore'
 import { getAudioCurrentTime } from '../components/Player'
+import { mainSeconds, watchMainClock } from '../lib/mainFeed'
 import { epochNow, type StageClock } from './lyrics/scene'
 
 /** How far the told position may drift from the audio before it's told again. */
@@ -29,9 +30,12 @@ useStore.subscribe((s, p) => {
   if (elapsed !== (p.radioFmNowPlaying?.elapsed_ms ?? 0)) fmBase = { elapsed, at: Date.now() }
 })
 
-/** The playing position: 999 FM's while it's on, otherwise the audio's. */
+/** The playing position: 999 FM's while it's on, otherwise the audio's. In a pop-out the main window's, as long as
+ *  something there follows the clock. */
 export function playingSeconds(): number {
-  return useStore.getState().radioFmActive ? radioFmSeconds() : getAudioCurrentTime()
+  const s = useStore.getState()
+  if (IS_FLOAT_WINDOW) return mainSeconds() ?? (s.radioFmActive ? radioFmSeconds() : s.currentTime)
+  return s.radioFmActive ? radioFmSeconds() : getAudioCurrentTime()
 }
 
 function read(): StageClock {
@@ -44,6 +48,7 @@ function read(): StageClock {
 
 /** Calls `onChange` with the clock now, and again each time it changes course. */
 export function watchPlayClock(onChange: (clock: StageClock) => void): () => void {
+  if (IS_FLOAT_WINDOW) return watchMainClock(onChange)
   let last: StageClock | null = null
   const check = (): void => {
     const next = read()

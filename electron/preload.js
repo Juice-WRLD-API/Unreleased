@@ -63,9 +63,16 @@ contextBridge.exposeInMainWorld('electron', {
   minimizeSelf:    ()     => ipcRenderer.invoke('minimize-self'),
   maximizeSelf:    ()     => ipcRenderer.invoke('maximize-self'),
   focusMainWindow: ()     => ipcRenderer.invoke('focus-main-window'),
-  // Mini player: panel expand/collapse resizes the window; pin toggles
+  // Mini player: its window is kept and hidden when it's closed, so the page
+  // hears when it is on screen. Opening the lyrics or queue resizes it; pin toggles
   // always-on-top and returns the new state; hideOtherWindows closes the
   // other pop-outs and hides the main window off the taskbar ("solo" mode).
+  miniPlayerState:       ()         => ipcRenderer.invoke('mini-player-state'),
+  onMiniPlayerShown: (cb) => {
+    const fn = (_, shown) => cb(shown)
+    ipcRenderer.on('mini-player-shown', fn)
+    return () => ipcRenderer.removeListener('mini-player-shown', fn)
+  },
   miniPlayerSetExpanded: (expanded) => ipcRenderer.invoke('mini-player-set-expanded', expanded),
   toggleAlwaysOnTopSelf: ()         => ipcRenderer.invoke('toggle-always-on-top-self'),
   hideOtherWindows:      ()         => ipcRenderer.invoke('hide-other-windows'),
