@@ -7,6 +7,7 @@ import { peekRotatedCover } from './coverRotation'
 import { peekEraCover } from './eraCovers'
 import { createTtlCache } from './ttlCache'
 import { peekSessionEditOverride } from './sessionEditOverrides'
+import { isCoverGone } from './goneCoverKeys'
 import { peekActiveChannel } from './activeChannelState'
 import { peekSessionEditLink, sessionEditPlaceholder, isSessionEditPlaceholder } from './sessionEditLinksMirror'
 import { JWAPI_BASE, baseFor, routeUrl } from './apiServers'
@@ -796,7 +797,7 @@ export function toSiteRelativeImageUrl(url: string): string {
  *  through the cover-art endpoint. Worth re-checking against the real column
  *  once /library/preferences/ ships - this is the one place that has to know. */
 export function resolvePrefCoverUrl(coverUrl: string | null | undefined): string | undefined {
-  if (!coverUrl || coverUrl === 'null') return undefined
+  if (!coverUrl || coverUrl === 'null' || isCoverGone(coverUrl)) return undefined
   if (/^(https?:|data:|blob:)/.test(coverUrl)) return coverUrl
   if (coverUrl.startsWith('/')) return buildImageUrl(coverUrl)
   // A bare path to an image file is the cover itself - the shape the file
@@ -1026,7 +1027,7 @@ export function resolveSessionEditSource(song: { id: number; category: string; p
   if (override) return { path: override.path, length: override.duration ?? song.length, channel: override.channel ?? channel }
   if (song.path && !isSessionEditPlaceholder(song.path)) return { path: song.path, length: song.length, channel }
   const link = peekSessionEditLink(song.id, channel)
-  if (link) return { path: link.path, length: link.duration ?? song.length, channel }
+  if (link) return { path: link.path, length: link.duration ?? song.length, channel: link.channel ?? channel }
   // Not looked up yet: playable, resolved by the Player when it's actually played.
   return { path: sessionEditPlaceholder(song.id), length: song.length, channel: undefined }
 }
