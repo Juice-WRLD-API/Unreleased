@@ -42,7 +42,7 @@ function createDiscordBrowserLogin({ openExternal, onDone = (_result) => {}, por
     if (typeof p.server.closeAllConnections === 'function') setImmediate(() => p.server.closeAllConnections())
     if (p.resolve) p.resolve(result)
     else p.result = result
-    if (result) onDone(result)
+    if (result?.code || result?.cancelled) onDone(result)
   }
 
   function handle(p, req, res) {
@@ -81,15 +81,16 @@ function createDiscordBrowserLogin({ openExternal, onDone = (_result) => {}, por
       server.once('error', () => resolve(null))
       server.listen(port, CALLBACK_HOST, () => {
         pending = p
-        p.timer = setTimeout(() => finish(null), waitMs)
+        p.timer = setTimeout(() => finish({ expired: true }), waitMs)
         resolve({ redirectUri })
       })
     })
   }
 
   // Opens the authorize URL in the default browser and resolves with
-  // { code, state }, { cancelled: true }, or null (timed out, cancelled here,
-  // or the URL isn't one this login can finish).
+  // { code, state }, { cancelled: true }, { expired: true }, { failed: true }
+  // (no browser opened), or null (cancelled here, or the URL isn't one this
+  // login can finish).
   async function wait(authorizeUrl) {
     const p = pending
     if (!p) return null
@@ -108,7 +109,7 @@ function createDiscordBrowserLogin({ openExternal, onDone = (_result) => {}, por
     try {
       await openExternal(authorizeUrl)
     } catch {
-      finish(null)
+      finish({ failed: true })
     }
     return result
   }

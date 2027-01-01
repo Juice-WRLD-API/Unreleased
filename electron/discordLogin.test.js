@@ -102,5 +102,5 @@ test('times out', async () => {
   const port = await freePort()
   const login = createDiscordBrowserLogin({ port, waitMs: 30, openExternal: async () => {} })
   const { redirectUri } = await login.start()
-  assert.equal(await login.wait(authorizeUrl(redirectUri, 's')), null)
+  assert.deepEqual(await login.wait(authorizeUrl(redirectUri, 's')), { expired: true })
 })

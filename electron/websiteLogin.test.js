@@ -44,6 +44,20 @@ test('a wrong nonce is refused and saying no ends the wait', async (t) => {
   assert.deepEqual(await waiting, { cancelled: true })
 })
 
+test('a sign-in that ends by itself says why, without pulling the app forward', async (t) => {
+  for (const [options, why] of /** @type {[any, any][]} */ ([
+    [{ openExternal: async () => { throw new Error('no browser') } }, { failed: true }],
+    [{ openExternal: async () => {}, waitMs: 20 }, { expired: true }],
+  ])) {
+    let done = 0
+    const login = createWebsiteLogin({ ...options, onDone: () => { done++ }, port: await freePort() })
+    t.after(() => login.cancel())
+    await login.start()
+    assert.deepEqual(await login.wait('https://player.example/'), why)
+    assert.equal(done, 0)
+  }
+})
+
 test('every sign-in has its own challenge', async (t) => {
   const first = await begin(t)
   const second = await begin(t)

@@ -49,7 +49,7 @@ import * as foldersApi from '../lib/foldersApi'
 import { ADMIN_TAB_PATHS } from '../hooks/useAdminQueue'
 import { foldersMatchServer, newFolderId, normalizeFolderName, pruneFolders } from '../lib/playlistFolders'
 import type { PlaylistFolder, ServerPlaylistFolder } from '../lib/playlistFolders'
-import { createQueueSlice, QueueSlice, withoutPlayHistory } from './queueSlice'
+import { createQueueSlice, leaveToMainWindow, QueueSlice, withoutPlayHistory } from './queueSlice'
 import { createDesktopSlice, type DesktopSlice } from './desktopSlice'
 import { DEFAULT_SKIN_ID, getSkin, setCustomSkinsCache, type Skin, type SkinId } from '../lib/skins'
 import { collapseWrld, fadeIntoWrld, wrldOpenedFrom } from '../lib/wrldExpand'
@@ -114,6 +114,13 @@ function offlineMetaFor(song: JWApiSong) {
 // may flush the report outbox � the live endpoints have no idempotency key,
 // so two windows flushing the same queue would double-send every report.
 export const IS_FLOAT_WINDOW = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('float')
+
+/** A browser sign-in that ended by itself. It used to end without a word; null is
+ *  the listener's own Cancel. */
+function throwIfLoginStuck(result: { expired?: boolean; failed?: boolean } | null): void {
+  if (result?.failed) throw new Error('Your browser did not open. Set a default browser in your system settings, or log in with a username and password.')
+  if (result?.expired) throw new Error('The sign-in took too long. Try again.')
+}
 
 // Lightweight localStorage persistence helper � see lib/persist.ts (it lives
 // there so queueSlice can share it without importing this module back).
@@ -3011,6 +3018,12 @@ export const useStore = create<AppStore>((set, get, store) => ({
   setPlaylistsOpenFolderId: (id) => set({ playlistsOpenFolderId: id }),
 
   setShowUserAuth: (showUserAuth) => {
+    // Only the main window draws the sign-in dialog. Settings opens in a window of
+    // its own, and its Log in button did nothing at all there.
+    if (showUserAuth && leaveToMainWindow('log-in', undefined)) {
+      void (window as unknown as { electron?: { focusMainWindow?: () => void } }).electron?.focusMainWindow?.()
+      return
+    }
     // Backdrop clicks intentionally collapse the sandbox without unmounting
     // its modals. Re-opening auth while it is still mounted therefore has to
     // expand the sandbox explicitly; setting an already-true boolean alone
@@ -3107,7 +3120,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
       } catch {}
     }
     const el = (window as any).electron
-    type LoginResult = { code?: string; state?: string; cancelled?: boolean } | null
+    type LoginResult = { code?: string; state?: string; cancelled?: boolean; expired?: boolean; failed?: boolean } | null
     if (el?.discordBrowserLoginStart && !opts?.inAppWindow) {
       // Desktop: sign in from the default browser, where Discord is usually
       // already signed in. A busy port falls through to the in-app window.
@@ -3124,6 +3137,7 @@ export const useStore = create<AppStore>((set, get, store) => ({
         const waiting = el.discordBrowserLoginWait(auth.authorize_url) as Promise<LoginResult>
         opts?.onBrowserOpen?.()
         const result = await waiting
+        throwIfLoginStuck(result)
         if (!result?.code || !result.state) return false
         await get().completeDiscordLogin(result.code, result.state, started.redirectUri)
         return true
@@ -3152,24 +3166,32 @@ export const useStore = create<AppStore>((set, get, store) => ({
     const el = (window as any).electron
     if (!el?.websiteLoginStart) return false
     const started = await el.websiteLoginStart() as { port: number; nonce: string; challenge: string } | null
-    if (!started?.port || !started.nonce) return false
+    // Its port is taken (another copy of the app, another program): Discord's own sign-in uses another one.
+    if (!started?.port || !started.nonce) return get().loginWithDiscord(opts)
     const base = window.location.protocol === 'file:' ? 'https://player.juicewrldapi.com' : window.location.origin
     const url = new URL(base)
     url.searchParams.set('app_port', String(started.port))
     url.searchParams.set('app_nonce', started.nonce)
     url.searchParams.set('app_challenge', started.challenge)
-    const waiting = el.websiteLoginWait(url.toString()) as Promise<{ code?: string; verifier?: string; cancelled?: boolean } | null>
+    const waiting = el.websiteLoginWait(url.toString()) as Promise<{ code?: string; verifier?: string; cancelled?: boolean; expired?: boolean; failed?: boolean } | null>
     opts?.onBrowserOpen?.()
     const result = await waiting
+    throwIfLoginStuck(result)
     if (!result?.code || !result.verifier) return false
-    const { token } = await userApi.exchangeAppLogin(result.code, result.verifier)
+    const { token, user } = await userApi.exchangeAppLogin(result.code, result.verifier)
     userApi.setToken(token)
+    // As the other sign-ins do: a profile that fails to load right after must not read as signed out.
+    if (user) set({ account: user })
     await get().loadAccount()
-    return !!get().account
+    if (!get().account) throw new Error('The browser signed in, but the app could not load your account. Try again.')
+    return true
   },
 
   cancelWebsiteLogin: () => {
-    void (window as any).electron?.websiteLoginCancel?.()
+    const el = (window as any).electron
+    void el?.websiteLoginCancel?.()
+    // loginFromWebsite may have gone on with Discord's sign-in.
+    void el?.discordBrowserLoginCancel?.()
   },
 
   completeDiscordLogin: async (code, state, redirectUriArg) => {

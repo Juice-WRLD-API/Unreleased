@@ -2378,6 +2378,8 @@ export default function Player(): JSX.Element {
     'open-song-page': (arg) => { if (typeof arg === 'number' && arg > 0) useStore.getState().openSongPage(arg) },
     // A submitter's name in the popped-out admin console.
     'open-user-page': (arg) => { if (typeof arg === 'number' && arg > 0) useStore.getState().openPublicProfile(arg) },
+    // "Log in" from a pop-out (Settings): the dialog is in this window.
+    'log-in': () => useStore.getState().setShowUserAuth(true),
     // Credit links (a producer's page) from a pop-out window.
     'open-person': (arg) => { if (typeof arg === 'string') openPerson(arg) },
   }

@@ -42,7 +42,7 @@ import { clearQueueSession, loadQueueSession, watchQueueSession } from './queueP
 // shuffle off (or reaching the end) there brought the old list back. It asks the
 // main window instead (Player's command table).
 const IN_POPOUT = typeof window !== 'undefined' && new URLSearchParams(window.location?.search ?? '').has('float')
-function leaveToMainWindow(cmd: string, arg: unknown): boolean {
+export function leaveToMainWindow(cmd: string, arg: unknown): boolean {
   if (!IN_POPOUT) return false
   ;(window as unknown as { electron?: { windowSyncSend?: (m: unknown) => void } }).electron?.windowSyncSend?.({ type: 'command', cmd, arg })
   return true

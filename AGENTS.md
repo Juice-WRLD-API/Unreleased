@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.276** · updated 2027-01-01. Bump the version and date whenever you
+**Version 1.277** · updated 2027-01-01. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -1736,6 +1736,16 @@ Node 22.
 
 Newest first. One entry each: date, what went wrong, what to do instead. Delete
 entries that stop being true.
+
+- 2027-01-01: "Log in or sign up" in Settings did nothing for anyone with Settings in its own window (the
+  default): `showUserAuth` was set in the pop-out, and only App draws `UserAuthModal`. `setShowUserAuth(true)`
+  now hands over to the main window (`log-in` player command). A store flag that opens a dialog App draws needs
+  the same when a pop-out can set it.
+
+- 2027-01-01: WRLD's party and comments cards took no clicks, not even on the X, in every layout but Widgets.
+  Their layer was `z-10`, the same as the layout's own row, which comes later in the page and so lay over them
+  (it has no background, so it can't be seen). Cards over WRLD take `z-[15]`, above the layout and below the
+  side menu (`z-20`).
 
 - 2026-12-27: Porting to `web`, `StatisticsPanel.tsx` and `ApiFilesBrowser.tsx` were easy to miss: they are
   `StatisticsPanel.desktop.tsx` and `ApiFilesView.desktop.tsx` there, so a port that goes by file name skips them.

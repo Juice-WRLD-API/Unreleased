@@ -6,6 +6,15 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.7.14] — 2027-01-01
+
+Changes since 2.7.13:
+
+- **Fix** **Log in or sign up** in the Settings window opens the sign-in dialog. It did nothing when Settings was in a window of its own
+- **Fix** Signing in through the browser says what went wrong when it times out, the browser doesn't open or your account doesn't load, instead of just stopping. If the app can't listen for the website's answer, it goes on with Discord's own sign-in
+- **Fix** A shared playlist opens without an account. On a computer the link asked you to log in first; now a playlist that's private or deleted says so
+- **Fix** WRLD's listening party and comments cards take clicks again, the X included, in every layout
+
 ## [2.7.13] — 2027-01-01
 
 Changes since 2.7.12:

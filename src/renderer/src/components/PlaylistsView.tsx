@@ -2543,7 +2543,8 @@ export default function PlaylistsView(): JSX.Element {
 
   // ── Auth guard ─────────────────────────────────────────────────────────────────────────
 
-  if (!account) {
+  // A shared playlist opens signed out too: it is public, and the link is often someone's first visit.
+  if (!account && !(isSharedView && selectedId != null)) {
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player nav-clear">
         <div className="px-6 pb-8" style={{ paddingTop: TOP_PAD }}>
@@ -2945,7 +2946,7 @@ export default function PlaylistsView(): JSX.Element {
                 </div>
               ) : (
                 <h1 className={`text-3xl md:text-4xl font-black truncate mb-2 ${heroLight ? 'text-white' : 'text-text-primary'}`}>
-                  {detail?.name ?? summary?.name ?? <span className="bg-white/10 rounded animate-pulse text-transparent select-none">Loading…</span>}
+                  {detail?.name ?? summary?.name ?? (isSharedView && !loadingDetail ? 'Playlist unavailable' : <span className="bg-white/10 rounded animate-pulse text-transparent select-none">Loading…</span>)}
                 </h1>
               )}
               <div className={`flex items-center gap-1.5 text-sm mb-2 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>
@@ -3157,8 +3158,10 @@ export default function PlaylistsView(): JSX.Element {
         ) : tracks.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 gap-2 text-center px-8">
             <Music2 className="text-text-muted opacity-20" size={40} />
-            <p className="text-text-muted text-sm">This playlist is empty.</p>
-            <p className="text-text-muted text-xs">Add tracks from the Discography or Liked Songs.</p>
+            <p className="text-text-muted text-sm">{isSharedView && !detail ? "This playlist couldn't be opened." : 'This playlist is empty.'}</p>
+            {isSharedView
+              ? !detail && <p className="text-text-muted text-xs">It may be private or deleted.</p>
+              : <p className="text-text-muted text-xs">Add tracks from the Discography or Liked Songs.</p>}
           </div>
         ) : (
           <>

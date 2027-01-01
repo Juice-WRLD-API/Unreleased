@@ -33,7 +33,7 @@ function createWebsiteLogin({ openExternal, onDone = (_result) => {}, port = CAL
     if (typeof p.server.closeAllConnections === 'function') setImmediate(() => p.server.closeAllConnections())
     if (p.resolve) p.resolve(result)
     else p.result = result
-    if (result) onDone(result)
+    if (result?.code || result?.cancelled) onDone(result)
   }
 
   function handle(p, req, res) {
@@ -69,7 +69,7 @@ function createWebsiteLogin({ openExternal, onDone = (_result) => {}, port = CAL
       server.once('error', () => resolve(null))
       server.listen(port, CALLBACK_HOST, () => {
         pending = p
-        p.timer = setTimeout(() => finish(null), waitMs)
+        p.timer = setTimeout(() => finish({ expired: true }), waitMs)
         resolve({ port, nonce: p.nonce, challenge })
       })
     })
@@ -88,7 +88,7 @@ function createWebsiteLogin({ openExternal, onDone = (_result) => {}, port = CAL
     try {
       await openExternal(parsed.toString())
     } catch {
-      finish(null)
+      finish({ failed: true })
     }
     return result
   }
