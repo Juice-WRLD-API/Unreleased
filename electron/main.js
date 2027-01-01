@@ -22,6 +22,7 @@ const { createDiscordBrowserLogin } = require('./discordLogin')
 const { createWebsiteLogin } = require('./websiteLogin')
 const { canRequestMicrophone, canCaptureSystemAudio, canUseFileSystem } = require('./microphonePermission')
 const { createLaunchGate } = require('./launchUpdate')
+const { createLite, litePath, asksForFull } = require('./liteVersion')
 const { resolveTypedPath } = require('./localPaths')
 const { isAlacContainerExt } = require('./alac')
 const { createAlacPlayback, liveBody } = require('./alacPlayback')
@@ -131,6 +132,8 @@ let appSettings = {
   // then is it got ready ahead of time, see prepareMiniPlayer).
   miniPlayerExpanded: true,
   miniPlayerUsed: false,
+  // Open the Lite version in place of this app (Windows, see liteVersion.js).
+  liteVersion: false,
 }
 const isPlainObject = (data) => !!data && typeof data === 'object' && !Array.isArray(data)
 
@@ -4346,6 +4349,67 @@ ipcMain.handle('website-login-start', () => websiteLogin.start())
 ipcMain.handle('website-login-wait', (_, targetUrl) => websiteLogin.wait(String(targetUrl || '')))
 ipcMain.handle('website-login-cancel', () => { websiteLogin.cancel() })
 
+// The Lite version (see liteVersion.js).
+const lite = createLite({
+  exe: litePath({ packaged: app.isPackaged, resources: process.resourcesPath, root: path.join(__dirname, '..') }),
+  // A dev run's exe is a bare electron.exe, which can't be gone back to.
+  appPath: app.isPackaged ? process.execPath : null,
+})
+/** Lite asked for the full app while this launch was still starting it. */
+let fullVersionAsked = false
+
+function setLiteVersion(on) {
+  // A dev run shares its settings with the installed app.
+  if (!app.isPackaged || appSettings.liteVersion === on) return
+  appSettings.liteVersion = on
+  saveSettings()
+}
+
+// Leaves Lite as the only one running. An update installed on the way out would
+// close it again, so a downloaded one waits for the next launch.
+function quitForLite() {
+  autoUpdater.autoInstallOnAppQuit = false
+  betaInstallerPath = null
+  updateDownloadedPending = false
+  // Its entries (Next song, Search…) only work in this app.
+  try { app.setUserTasks([]) } catch {}
+  app.quit()
+}
+
+// Before the update check: installing one closes a Lite that is open.
+async function liteIsOpen() {
+  if (!app.isPackaged || isSmokeTest) return false
+  if (asksForFull(process.argv)) setLiteVersion(false)
+  return appSettings.liteVersion && lite.available() && lite.bringForward()
+}
+
+// Resolves true when Lite took this launch over. Any trouble opens the app.
+async function openLite() {
+  if (!app.isPackaged || isSmokeTest || isQuitting || !appSettings.liteVersion || !lite.available()) return false
+  try {
+    await lite.start()
+    return !fullVersionAsked
+  } catch (e) {
+    log('Lite version failed to start:', e.message)
+    return false
+  }
+}
+
+ipcMain.handle('lite-available', () => lite.available())
+ipcMain.handle('lite-challenge', () => lite.challenge())
+ipcMain.handle('lite-switch', async (_, code) => {
+  try {
+    await lite.start(typeof code === 'string' && code ? code : null)
+  } catch (e) {
+    log('Lite version failed to start:', e.message)
+    return { ok: false, error: e.message }
+  }
+  setLiteVersion(true)
+  // After the page has its answer.
+  setImmediate(quitForLite)
+  return { ok: true }
+})
+
 // Passkey sign-in and setup run in a window of their own that Chromium treats
 // as https://player.juicewrldapi.com (see passkey.js for why and how).
 registerPasskeyIpc({ ipcMain, BrowserWindow, session, getMainWindow: () => mainWindow, iconPath, isDev })
@@ -4803,9 +4867,12 @@ app.whenReady().then(() => {
 
   if (isDev && process.env.UNRELEASED_DEV_SEED !== '0') devStorageSeedReady = readInstalledLocalStorage()
   // A bug in the update gate must never keep the app from opening.
-  updateBeforeLaunch()
-    .catch((err) => { log('Launch update failed:', err.message); return false })
-    .then(launchApp)
+  void liteIsOpen().catch(() => false).then(async (open) => {
+    if (open) return quitForLite()
+    const checked = await updateBeforeLaunch().catch((err) => { log('Launch update failed:', err.message); return false })
+    if (await openLite()) quitForLite()
+    else launchApp(checked)
+  })
 
   app.on('activate', () => {
     // Clicking the Dock icon. A window hidden to the tray, or widgets still open
@@ -4816,6 +4883,10 @@ app.whenReady().then(() => {
 })
 
 app.on('second-instance', (_, argv) => {
+  if (asksForFull(argv)) {
+    setLiteVersion(false)
+    fullVersionAsked = true
+  }
   const task = jumpList.taskFrom(argv)
   if (task && mainWindow && mainWindowReady) {
     // Playing and skipping leave the window where it is.

@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.277** · updated 2027-01-01. Bump the version and date whenever you
+**Version 1.278** · updated 2027-01-01. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -53,7 +53,9 @@ version number (desktop 2.5.x, web 2.3.x, Android/iOS 3.2.x, beta 3.0.x-beta as 
 - "Commit" means **commit and push** the branch to `origin`.
 - **Every push to `app` is a release.** `.github/workflows/auto-release.yml` bumps
   the patch version, tags it, creates the GitHub release and starts the three
-  platform builds (only a commit titled `vX.Y.Z` is skipped). So a pushed
+  platform builds (only a commit titled `vX.Y.Z` is skipped). For a minor or major
+  version, set it in `package.json` in the pushed commit: a version with no tag yet is
+  released as it is. So a pushed
   change is never "unreleased": the next version number is its release, and
   the changelog entry for it takes that number.
 - Author every commit as the user. **No
@@ -1234,6 +1236,19 @@ bar with the controls, which stays where it is on the screen as they open and cl
 - Seek bar: `WaveformSeek` with `comments={false}` (markers and pop-ups open the main window's comments panel). The sung line
   under the title (`miniLyricLine`, `set mini-lyrics`) shows only while the lyrics are closed.
 
+**Unreleased Lite** (`app`, Windows, beta; `r-released/`, a native Rust player by juiceweird; `electron/liteVersion.js`, `lib/liteVersion.ts`,
+Settings → App → Use the Lite version, terminal `lite`). Ships as `resources/r-released.exe`, built by `npm run build:lite`.
+- With `appSettings.liteVersion` on, every launch of Unreleased starts Lite instead of its own window and quits. So the shortcuts and the
+  update check at launch stay Unreleased's: don't give Lite an updater. With auto-download off, nothing looks for updates in Lite mode.
+- A running Lite is brought forward (`--activate`) *before* the update check: the installer closes everything that runs from the install folder.
+  `quitForLite` keeps a downloaded update from installing on the way out for the same reason.
+- Lite goes back with `Unreleased.exe --full-version`, which turns the setting off. If it can't start, or didn't close properly last time, it
+  offers that by itself. Keep a way back like that, as the setting can't be reached from a Lite that doesn't open.
+- Signing in goes by one-time code (backend `accounts/app_login.py`): Lite gets a session of its own, and the code goes over stdin, never
+  as an argument. Lite keeps its session, playlists and downloads in `%LOCALAPPDATA%\r-released`; nothing else is shared yet.
+- People see "Unreleased Lite" (`NAME` in `main.rs`); the exe, the crate and the data folder stay `r-released`, or saved data is lost.
+- A dev run finds it in `build/lite/` and switches, but never turns the setting on: it shares its settings with the installed app.
+
 **Updates at launch** (`app`): a packaged launch shows the updating window
 (`electron/updating/`) first and only creates the main window once there is
 nothing to install. A newer build is downloaded and installed right there,
@@ -1539,6 +1554,7 @@ main window), so it is a no-op on the website.
 | Smoke test | `npm run electron:smoke` |
 | Terminal coverage | `npm run terminal:check-coverage` |
 | Virtual list regression tests | `node --test scripts/renderer-virtual-window.test.cjs` |
+| Unreleased Lite: build, tests | `npm run build:lite`, `cargo test --locked` in `r-released/` |
 | Package installer | `npm run electron:build` (long, use a visible window) |
 | Release | `scripts\release.bat` (stable: bump, push, GitHub release, CI builds; beta: local build to the gated beta channel) |
 

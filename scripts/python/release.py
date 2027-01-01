@@ -629,6 +629,15 @@ def step_build():
     ok("VST3 host built → build/vsthost/vsthost.exe")
     print()
 
+    # Unreleased Lite (r-released, Rust), shipped the same way.
+    info("Building Unreleased Lite (scripts/build-lite.mjs)…")
+    lite = subprocess.run("node scripts/build-lite.mjs", shell=True, cwd=ROOT)
+    print()
+    if lite.returncode != 0:
+        raise RuntimeError("Unreleased Lite build failed. See output above.")
+    ok("Unreleased Lite built → build/lite/r-released.exe")
+    print()
+
     info("Packaging installer (electron-builder)…")
     result = subprocess.run(
         r"node_modules\.bin\electron-builder.cmd --win --publish never",

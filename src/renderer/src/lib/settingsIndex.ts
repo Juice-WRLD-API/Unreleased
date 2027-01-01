@@ -2,7 +2,7 @@ import type { SettingsTab } from '../store/useStore'
 import type { AccountPage } from '../components/AccountSettings'
 
 /** One setting row, for the searches that jump to it (Settings' own search box
- *  and quick open). `electronOnly`, `devOnly` and `pluginsOnly` mirror the gates
+ *  and quick open). `electronOnly`, `devOnly`, `pluginsOnly` and `liteOnly` mirror the gates
  *  the rows are rendered behind, so a search never points at a page that isn't
  *  there. `page` is the Account sub-page a match lives on. */
 export interface SettingEntry {
@@ -12,6 +12,7 @@ export interface SettingEntry {
   electronOnly?: boolean
   devOnly?: boolean
   pluginsOnly?: boolean
+  liteOnly?: boolean
   page?: AccountPage
 }
 
@@ -135,6 +136,7 @@ export const SETTINGS_SEARCH_INDEX: SettingEntry[] = [
   { tab: 'app', label: 'Start on', sub: 'The page the app opens on, or where you left off', electronOnly: true },
   { tab: 'app', label: 'Auto-download updates', electronOnly: true },
   { tab: 'app', label: 'Beta updates', electronOnly: true },
+  { tab: 'app', label: 'Use the Lite version', sub: 'A small, light player in place of the full app', electronOnly: true, liteOnly: true },
   { tab: 'app', label: 'Minimize to', sub: 'Taskbar or tray', electronOnly: true },
   { tab: 'app', label: 'Minimize to tray on close', electronOnly: true },
   { tab: 'app', label: 'Show current song in the window title', electronOnly: true },

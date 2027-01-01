@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.8.0] — 2027-01-01
+
+Changes since 2.7.14:
+
+- **New** **Unreleased Lite** (beta, Windows): a small, light player that can open in place of the full app, for slower PCs or if you only want the music. Turn it on in Settings → App → **Use the Lite version**, or type `lite` in the terminal. You stay signed in, and Lite's own settings have a button to switch back. Downloads, playlists on this device, the queue and your settings stay with the full app. Made by juiceweird
+
 ## [2.7.14] — 2027-01-01
 
 Changes since 2.7.13:

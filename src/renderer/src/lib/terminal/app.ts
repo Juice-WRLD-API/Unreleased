@@ -9,13 +9,14 @@ import type { ViewType } from '../../types'
 import { APP_VERSION, COMMIT_HASH, fetchRunningCommit } from '../appVersion'
 import { cancelZipTask, isZipTaskId } from '../clientZip'
 import { formatBytes } from '../format'
+import { LITE_QUESTION, liteAvailable, switchToLite } from '../liteVersion'
 import { clearNotifications, getNotifications, markNotificationsRead, removeNotification, type NotificationKind } from '../notificationHistory'
 import { openNotificationTarget } from '../openNotification'
 import { getToken } from '../userApi'
 import { relativeTime } from '../../components/adminShared'
 import { termAccess } from './access'
 import { completeSongs } from './player'
-import { asJson, confirmAction, fail, oneLine, parseArgs, pickByName, table, type TermCommand } from './types'
+import { asJson, confirmAction, fail, oneLine, parseArgs, pickByName, table, takeYes, type TermCommand } from './types'
 
 const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
 
@@ -331,6 +332,17 @@ token show prints it in full · token copy puts it on the clipboard`)
         // No event stream means nothing else will resolve this, so settle on the call itself.
         start?.().then(() => { if (!el.onUpdateStatus) resolve() }, (e: Error) => { ctx.print(`update failed: ${e.message}`, 'error'); off?.(); resolve() })
       })
+    },
+  },
+  {
+    name: 'lite', group: 'App', usage: 'lite [-y]',
+    description: 'Switch to Unreleased Lite, a small player that opens in place of this app from then on (Windows, beta). Its settings have a button to switch back. Same as Settings → App → Use the Lite version',
+    covers: ['liteVersion.switchToLite'],
+    run: async (args, ctx) => {
+      if (!(await liteAvailable())) return fail('the Lite version is only in the Windows app')
+      if (!(await confirmAction(ctx, `${LITE_QUESTION.title} ${LITE_QUESTION.text}`, takeYes(args).yes))) return
+      ctx.print('starting Lite…', 'dim')
+      ctx.print(await switchToLite() ? 'this app closes now' : 'canceled', 'dim')
     },
   },
   {

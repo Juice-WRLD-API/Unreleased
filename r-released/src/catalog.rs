@@ -10,6 +10,7 @@ use std::{
     io::{self, BufRead, Write},
     net::TcpListener,
     path::Path,
+    ptr::null,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -661,7 +662,7 @@ pub fn account(token: String) -> io::Result<Account> {
     let profile: Value = http::json(&format!("{API}/accounts/account/me/"), None, Some(&token))?;
     let mut playlists = Vec::new();
     pages(
-        "/library/playlists/?omit_cover_image=true&include_items=true",
+        "/library/playlists/?omit_cover_image=true&include_items=true&collaborative=1&omit=lyrics,synced_lyrics",
         Some(&token),
         |rows| {
             for playlist in rows {
@@ -690,9 +691,13 @@ pub fn account(token: String) -> io::Result<Account> {
         },
     )?;
     let mut likes = Vec::new();
-    pages("/library/favorites/", Some(&token), |rows| {
-        likes.extend(rows.iter().filter_map(|row| account_track(&row["song"])));
-    })?;
+    pages(
+        "/library/favorites/?omit=lyrics,synced_lyrics",
+        Some(&token),
+        |rows| {
+            likes.extend(rows.iter().filter_map(|row| account_track(&row["song"])));
+        },
+    )?;
     Ok(Account {
         name: string(&profile, "display_name"),
         bio: string(&profile, "bio"),
@@ -722,12 +727,12 @@ pub fn account(token: String) -> io::Result<Account> {
     })
 }
 
-fn login_nonce() -> io::Result<String> {
+fn random<const N: usize>() -> io::Result<[u8; N]> {
     use windows_sys::Win32::Security::Cryptography::{
         BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
     };
 
-    let mut bytes = [0u8; 16];
+    let mut bytes = [0u8; N];
     let status = unsafe {
         BCryptGenRandom(
             std::ptr::null_mut(),
@@ -739,22 +744,101 @@ fn login_nonce() -> io::Result<String> {
     if status < 0 {
         return Err(io::Error::other("Could not start a secure sign-in session"));
     }
-    Ok(format!("{:032x}", u128::from_be_bytes(bytes)))
+    Ok(bytes)
 }
 
-pub fn login(open: impl FnOnce(&str) -> io::Result<()>) -> io::Result<Account> {
+fn login_nonce() -> io::Result<String> {
+    Ok(format!("{:032x}", u128::from_be_bytes(random()?)))
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut text = String::new();
+    for chunk in bytes.chunks(3) {
+        let bits = chunk
+            .iter()
+            .fold(0u32, |bits, &byte| bits << 8 | u32::from(byte))
+            << (8 * (3 - chunk.len()));
+        for index in 0..=chunk.len() {
+            text.push(DIGITS[(bits >> (18 - 6 * index) & 63) as usize] as char);
+        }
+    }
+    text
+}
+
+/// What ties a sign-in code to this app: the SHA-256 of `verifier`, which never leaves it.
+fn challenge_of(verifier: &str) -> io::Result<String> {
+    use windows_sys::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
+
+    let mut digest = [0u8; 32];
+    let status = unsafe {
+        BCryptHash(
+            BCRYPT_SHA256_ALG_HANDLE,
+            null(),
+            0,
+            verifier.as_ptr(),
+            verifier.len() as u32,
+            digest.as_mut_ptr(),
+            digest.len() as u32,
+        )
+    };
+    if status < 0 {
+        return Err(io::Error::other("Could not start a secure sign-in session"));
+    }
+    Ok(base64url(&digest))
+}
+
+/// A one-time sign-in code with the verifier it was made for. Unreleased hands
+/// one over when it starts Lite; the website sends the code alone.
+#[derive(Deserialize)]
+pub struct LoginCode {
+    code: String,
+    verifier: String,
+}
+
+/// Trades the code for a session of this app's own.
+pub fn exchange(login: &LoginCode) -> io::Result<String> {
+    let body = serde_json::to_vec(&serde_json::json!({
+        "code": login.code, "verifier": login.verifier,
+    }))?;
+    let value: Value = http::json(
+        &format!("{API}/accounts/auth/app-login/"),
+        Some(&body),
+        None,
+    )?;
+    Some(string(&value, "token"))
+        .filter(|token| !token.is_empty())
+        .ok_or_else(|| io::Error::other("The server sent no session"))
+}
+
+/// Ends a session on the server, so a token that's thrown away stops working.
+pub fn logout(token: &str) -> io::Result<()> {
+    http::transfer(
+        &format!("{API}/accounts/logout/"),
+        Some(b"{}"),
+        Some(token),
+        io::sink(),
+        64 * 1024,
+    )
+}
+
+/// Signs in on the website. The browser comes back with a code, never a token:
+/// an address stays in its history.
+pub fn login(open: impl FnOnce(&str) -> io::Result<()>) -> io::Result<String> {
+    let verifier = base64url(&random::<32>()?);
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let nonce = login_nonce()?;
     open(&format!(
-        "https://player.juicewrldapi.com/?app_port={port}&app_nonce={nonce}"
+        "https://player.juicewrldapi.com/?app_port={port}&app_nonce={nonce}&app_challenge={}",
+        challenge_of(&verifier)?
     ))?;
-    let token = receive_login_token(listener, &nonce)?;
-    account(token)
+    let code = receive_login_code(listener, &nonce)?;
+    exchange(&LoginCode { code, verifier })
 }
 
-fn receive_login_token(listener: TcpListener, nonce: &str) -> io::Result<String> {
+fn receive_login_code(listener: TcpListener, nonce: &str) -> io::Result<String> {
     let start = Instant::now();
     loop {
         if start.elapsed() > Duration::from_secs(600) {
@@ -792,7 +876,10 @@ fn receive_login_token(listener: TcpListener, nonce: &str) -> io::Result<String>
         }
         let callback = login_callback(&request, nonce);
         let (status, message) = match &callback {
-            Some(Ok(_)) => ("200 OK", "Return to r-released to see your sign-in status."),
+            Some(Ok(_)) => (
+                "200 OK",
+                "Go back to Unreleased Lite. You can close this tab.",
+            ),
             Some(Err(_)) => ("200 OK", "Sign-in was cancelled. You can close this tab."),
             None => (
                 "400 Bad Request",
@@ -834,8 +921,8 @@ fn login_callback(request: &str, nonce: &str) -> Option<io::Result<String>> {
     {
         return Some(Err(io::Error::other("Discord sign-in cancelled")));
     }
-    param("token")
-        .filter(|token| !token.is_empty() && token.bytes().all(|byte| byte.is_ascii_graphic()))
+    param("code")
+        .filter(|code| !code.is_empty() && code.bytes().all(|byte| byte.is_ascii_graphic()))
         .map(Ok)
 }
 
@@ -885,21 +972,22 @@ mod tests {
     }
 
     #[test]
-    fn website_login_callback_checks_route_nonce_and_token() {
+    fn website_login_callback_checks_route_nonce_and_code() {
         for invalid in [
-            "GET /auth/token?nonce=old&token=example HTTP/1.1",
-            "GET /auth/token?token=example HTTP/1.1",
-            "GET /auth/token?nonce=current&token= HTTP/1.1",
-            "GET /auth/token?nonce=current&token=bad%0D%0Aheader HTTP/1.1",
-            "GET /auth/discord/callback?nonce=current&token=example HTTP/1.1",
+            "GET /auth/token?nonce=old&code=example HTTP/1.1",
+            "GET /auth/token?code=example HTTP/1.1",
+            "GET /auth/token?nonce=current&code= HTTP/1.1",
+            "GET /auth/token?nonce=current&code=bad%0D%0Aheader HTTP/1.1",
+            "GET /auth/token?nonce=current&token=example HTTP/1.1",
+            "GET /auth/discord/callback?nonce=current&code=example HTTP/1.1",
         ] {
             assert!(login_callback(invalid, "current").is_none());
         }
-        let token = login_callback(
-            "GET /auth/token?token=abc%2B123&nonce=current HTTP/1.1",
+        let code = login_callback(
+            "GET /auth/token?code=abc%2B123&nonce=current HTTP/1.1",
             "current",
         );
-        assert_eq!(token.unwrap().unwrap(), "abc+123");
+        assert_eq!(code.unwrap().unwrap(), "abc+123");
         assert!(
             login_callback(
                 "GET /auth/token?nonce=current&cancelled=1 HTTP/1.1",
@@ -911,7 +999,19 @@ mod tests {
     }
 
     #[test]
-    fn website_login_receives_token_over_loopback() {
+    fn challenge_is_the_unpadded_digest_the_server_checks() {
+        // The example in RFC 7636, appendix B.
+        assert_eq!(
+            challenge_of("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").unwrap(),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
+        assert_eq!(base64url(&random::<32>().unwrap()).len(), 43);
+        assert_eq!(base64url(b"ab"), "YWI");
+        assert_eq!(base64url(b"a"), "YQ");
+    }
+
+    #[test]
+    fn website_login_receives_code_over_loopback() {
         use std::{io::Read, net::TcpStream};
 
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -919,7 +1019,7 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let nonce = login_nonce().unwrap();
         let expected_nonce = nonce.clone();
-        let receiver = std::thread::spawn(move || receive_login_token(listener, &expected_nonce));
+        let receiver = std::thread::spawn(move || receive_login_code(listener, &expected_nonce));
         let browser_request = |nonce: &str| {
             let mut browser = TcpStream::connect_timeout(&address, Duration::from_secs(2)).unwrap();
             browser
@@ -927,7 +1027,7 @@ mod tests {
                 .unwrap();
             write!(
                 browser,
-                "GET /auth/token?nonce={nonce}&token=example HTTP/1.1\r\nHost: {address}\r\n\r\n"
+                "GET /auth/token?nonce={nonce}&code=example HTTP/1.1\r\nHost: {address}\r\n\r\n"
             )
             .unwrap();
             let mut response = String::new();

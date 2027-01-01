@@ -2,6 +2,10 @@ import { useState, useEffect, useRef, ReactNode, ElementType, CSSProperties } fr
 import { Activity, AlignCenter, AlignLeft, AppWindow, AudioLines, AudioWaveform, Bell, BellOff, Blend, BookOpen, Brush, Bug, Check, ChevronDown, CircleHelp, Clock, Cloud, CloudUpload, Disc, Download, DownloadCloud, Eye, EyeOff, FileText, FlaskConical, FolderOpen, FolderPlus, Github, Globe, GripVertical, Headphones, Heart, Home, House, Images, Info, Keyboard, Lightbulb, ListOrdered, Loader2, Menu, MessageCircle, MessageSquareQuote, Minimize2, Minus, Monitor, MonitorSpeaker, Palette, PanelBottom, PanelBottomClose, PanelLeft, PanelRight, PanelTop, PenLine, Pencil, PictureInPicture2, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, ShieldCheck, SlidersHorizontal, Star, Trash2, Type, Upload, User, Users, Volume2, Waves, Wrench, X, Zap } from 'lucide-react'
 import VstPluginSettings from './VstPluginSettings'
 import { useVstPlugins } from '../lib/vstPlugins'
+import { askFirst } from '../lib/askFirst'
+import { showAppToast } from '../lib/appToast'
+import { errorMessage } from '../lib/format'
+import { LITE_QUESTION, switchToLite, useLiteAvailable } from '../lib/liteVersion'
 import { DebugAnonymousToggle, DebugLogOpenButton, DebugRecordButton } from './DebugRecorder'
 import { ADDRESSES as DONATION_ADDRESSES, AddressRow as DonationAddressRow } from './DonationNotice'
 import VizControls from './VizControls'
@@ -699,6 +703,19 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
   // Plug-ins only exist where this build can host them (Windows desktop, for now).
   const vstHost = useVstPlugins().available
   const vstAvailable = !!vstHost
+  // Turning this on closes the app, so it only shows on while that is happening.
+  const hasLite = useLiteAvailable()
+  const [goingLite, setGoingLite] = useState(false)
+  const goLite = async (): Promise<void> => {
+    if (goingLite) return
+    setGoingLite(true)
+    try {
+      if (await askFirst(LITE_QUESTION) && await switchToLite()) return
+    } catch (e) {
+      showAppToast(errorMessage(e, "Couldn't switch to the Lite version"))
+    }
+    setGoingLite(false)
+  }
   const tabs: { id: Tab; label: string; icon: ElementType; color: string; gap?: boolean }[] = [
     { id: 'account', label: 'Account', icon: User, color: '#64748b' },
     { id: 'general', label: 'General', icon: SlidersHorizontal, color: '#6b7280', gap: true },
@@ -735,6 +752,7 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
         (!r.electronOnly || isElectron) &&
         (!r.devOnly || developerMode) &&
         (!r.pluginsOnly || vstAvailable) &&
+        (!r.liteOnly || hasLite) &&
         (r.label.toLowerCase().includes(settingsQueryTrimmed) || r.sub?.toLowerCase().includes(settingsQueryTrimmed))
       )
     : []
@@ -2702,6 +2720,16 @@ export default function Settings({ floating = false }: { floating?: boolean }): 
                           </button>
                         </div>
                       )}
+                    </Row>
+                  )}
+                  {hasLite && (
+                    <Row
+                      icon={Zap}
+                      iconColor="#0ea5e9"
+                      label="Use the Lite version (beta)"
+                      sub="A small, light player opens in place of the full app. Its settings have a button to switch back"
+                    >
+                      <Toggle on={goingLite} onClick={() => { void goLite() }} />
                     </Row>
                   )}
                 </SettingsGroup>

@@ -244,27 +244,57 @@ pub fn lrc(text: &str) -> Vec<(u64, String)> {
             let Some((stamp, tail)) = prefix.split_once(']') else {
                 break;
             };
-            let Some((minutes, seconds)) = stamp.split_once(':') else {
+            let Some(time) = stamp_ms(stamp) else {
                 break;
             };
-            let (Ok(minutes), Ok(seconds)) = (minutes.parse::<u64>(), seconds.parse::<f64>())
-            else {
-                break;
-            };
-            if !seconds.is_finite() || !(0.0..60.0).contains(&seconds) {
-                break;
-            }
-            stamps.push(
-                minutes
-                    .saturating_mul(60_000)
-                    .saturating_add((seconds * 1000.0).round() as u64),
-            );
+            stamps.push(time);
             rest = tail;
         }
-        lines.extend(stamps.into_iter().map(|time| (time, rest.to_owned())));
+        if !stamps.is_empty() {
+            let text = without_word_times(rest);
+            lines.extend(stamps.into_iter().map(|time| (time, text.clone())));
+        }
     }
     lines.sort_by_key(|line| line.0);
     lines
+}
+
+/// `m:ss.xx`, or `h:mm:ss.xx`.
+fn stamp_ms(stamp: &str) -> Option<u64> {
+    let (minutes, seconds) = stamp.rsplit_once(':')?;
+    let minutes = match minutes.split_once(':') {
+        Some((hours, minutes)) => hours
+            .parse::<u64>()
+            .ok()?
+            .saturating_mul(60)
+            .saturating_add(minutes.parse().ok()?),
+        None => minutes.parse().ok()?,
+    };
+    let seconds: f64 = seconds.parse().ok()?;
+    (0.0..60.0).contains(&seconds).then(|| {
+        minutes
+            .saturating_mul(60_000)
+            .saturating_add((seconds * 1000.0).round() as u64)
+    })
+}
+
+/// Songs timed by the word carry a `<0:06.88>` before each one. Lite lights
+/// whole lines, so those come out of the text.
+fn without_word_times(line: &str) -> String {
+    let mut text = String::with_capacity(line.len());
+    let mut rest = line;
+    while let Some((before, tag)) = rest.split_once('<') {
+        text.push_str(before);
+        match tag.split_once('>') {
+            Some((stamp, after)) if stamp_ms(stamp).is_some() => rest = after,
+            _ => {
+                text.push('<');
+                rest = tag;
+            }
+        }
+    }
+    text.push_str(rest);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]
@@ -279,6 +309,14 @@ mod tests {
                 (3200, "Hook".into()),
                 (62125, "Hook".into())
             ],
+        );
+    }
+
+    #[test]
+    fn leaves_word_times_out_of_the_line() {
+        assert_eq!(
+            lrc("[0:06.88] <0:06.88>No, <0:07.20>no<0:08.10>\n[1:00:02]I <3 you <b>"),
+            vec![(6880, "No, no".into()), (3_602_000, "I <3 you <b>".into())],
         );
     }
 

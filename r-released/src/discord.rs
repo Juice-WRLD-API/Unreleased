@@ -26,7 +26,7 @@ const LIVE: u8 = 1;
 const REJECTED: u8 = 2;
 const RETRY: Duration = Duration::from_secs(15);
 const CHECK: Duration = Duration::from_secs(3);
-const DISPLAY_NAME: &str = "r-released";
+const DISPLAY_NAME: &str = crate::NAME;
 
 #[derive(Default)]
 pub struct Presence {
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn listening_card_uses_custom_header_and_elapsed_time() {
         let a = song().activity();
-        assert_eq!(a["name"], "r-released");
+        assert_eq!(a["name"], DISPLAY_NAME);
         assert_eq!(a["status_display_type"], 0);
         assert_eq!(a["type"], 2);
         assert_eq!(a["details"], "Sample song");

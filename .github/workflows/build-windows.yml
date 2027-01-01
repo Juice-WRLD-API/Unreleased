@@ -92,6 +92,10 @@ jobs:
       - name: Build VST3 plug-in host
         run: node scripts/build-vsthost.mjs
 
+      # Unreleased Lite (r-released). The runner has Rust and the C++ tools.
+      - name: Build Unreleased Lite
+        run: node scripts/build-lite.mjs
+
       - name: Package installers (offline + web)
         run: npx electron-builder --win --publish never
 

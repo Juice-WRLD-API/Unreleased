@@ -3,6 +3,7 @@ name = "r-released"
 version = "0.1.0"
 authors = ["juiceweird"]
 edition = "2024"
+rust-version = "1.89"
 
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }

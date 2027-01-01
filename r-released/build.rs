@@ -1,62 +1,84 @@
-use std::{env, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 fn main() {
+    println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=r-released.rc");
+    println!("cargo:rerun-if-changed=assets/r-released.ico");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }
-
-    let out_dir = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
-    let rc_path = "r-released.rc";
-    let res_path = out_dir.join("r-released.res");
-
-    // Locate windres relative to the Cargo wrapper (same bin dir).
-    // Fall back to searching PATH if the sibling isn't found.
-    let windres = env::var("CARGO_HOME")
-        .ok()
-        .and_then(|_| {
-            // Cargo puts its own bin first; windres lives next to it in the
-            // MinGW bin dir that the user prepended to PATH before invoking cargo.
-            which_windres()
-        })
-        .unwrap_or_else(|| "windres".into());
-
-    let status = Command::new(&windres)
-        .args([
-            "--preprocessor=cmd",
-            "--preprocessor-arg=/c",
-            "--preprocessor-arg=type",
-            rc_path,
-            "-O",
-            "coff",
-            "-o",
-            res_path.to_str().expect("non-UTF-8 OUT_DIR"),
-        ])
+    let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR not set"));
+    let res = out.join("r-released.res");
+    // Each linker reads the format its own toolchain's resource compiler writes.
+    let mut command = if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        let rc = find_rc().expect("rc.exe not found: install the Windows SDK with the C++ tools");
+        let mut command = Command::new(rc);
+        command
+            .args(["/nologo", "/fo"])
+            .arg(&res)
+            .arg("r-released.rc");
+        command
+    } else {
+        let mut command =
+            Command::new(on_path(&["windres.exe", "windres"]).unwrap_or("windres".into()));
+        command
+            .args([
+                "--preprocessor=cmd",
+                "--preprocessor-arg=/c",
+                "--preprocessor-arg=type",
+                "r-released.rc",
+                "-O",
+                "coff",
+                "-o",
+            ])
+            .arg(&res);
+        command
+    };
+    let status = command
         .status()
-        .unwrap_or_else(|e| panic!("Failed to run windres ({windres}): {e}"));
-
-    assert!(status.success(), "windres exited with {status}");
-
-    // Tell the linker to include the compiled resource object.
-    println!("cargo:rustc-link-arg={}", res_path.display());
-
-    // Re-run if the .rc or the icon changes.
-    println!("cargo:rerun-if-changed=r-released.rc");
-    println!("cargo:rerun-if-changed=assets/r-released.ico");
+        .unwrap_or_else(|error| panic!("Could not run {:?}: {error}", command.get_program()));
+    assert!(
+        status.success(),
+        "The resource compiler exited with {status}"
+    );
+    println!("cargo:rustc-link-arg-bins={}", res.display());
 }
 
-/// Find windres.exe by walking the PATH entries — returns the first match.
-fn which_windres() -> Option<String> {
-    let path_var = env::var("PATH").ok()?;
-    for dir in env::split_paths(&path_var) {
-        let candidate = dir.join("windres.exe");
-        if candidate.is_file() {
-            return Some(candidate.to_string_lossy().into_owned());
-        }
-        // Also try without the .exe extension (non-Windows hosts building for Windows).
-        let candidate2 = dir.join("windres");
-        if candidate2.is_file() {
-            return Some(candidate2.to_string_lossy().into_owned());
-        }
-    }
-    None
+fn on_path(names: &[&str]) -> Option<PathBuf> {
+    env::split_paths(&env::var_os("PATH")?)
+        .flat_map(|dir| names.iter().map(move |name| dir.join(name)))
+        .find(|file| file.is_file())
+}
+
+/// rc.exe is on PATH only in a Visual Studio prompt, so look in the SDK too,
+/// newest version first.
+fn find_rc() -> Option<PathBuf> {
+    on_path(&["rc.exe"]).or_else(|| {
+        let kits = env::var_os("ProgramFiles(x86)")
+            .map_or_else(|| PathBuf::from(r"C:\Program Files (x86)"), PathBuf::from)
+            .join(r"Windows Kits\10\bin");
+        let mut found: Vec<_> = fs::read_dir(kits)
+            .ok()?
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|dir| rc_in(dir).is_file())
+            .collect();
+        found.sort_by_key(|dir| version(dir));
+        found.last().map(|dir| rc_in(dir))
+    })
+}
+
+fn rc_in(dir: &Path) -> PathBuf {
+    dir.join("x64").join("rc.exe")
+}
+
+fn version(dir: &Path) -> Vec<u32> {
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    name.split('.')
+        .filter_map(|part| part.parse().ok())
+        .collect()
 }

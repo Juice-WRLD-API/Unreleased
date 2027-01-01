@@ -95,7 +95,7 @@ const SETTINGS_PAGES: Record<string, string> = {
 }
 
 export function quickSettings(developerMode: boolean): QuickItem[] {
-  const rows = SETTINGS_SEARCH_INDEX.filter((r) => (!r.electronOnly || electron()) && (!r.devOnly || developerMode) && !r.pluginsOnly)
+  const rows = SETTINGS_SEARCH_INDEX.filter((r) => (!r.electronOnly || electron()) && (!r.devOnly || developerMode) && !r.pluginsOnly && (!r.liteOnly || navigator.userAgent.includes('Windows')))
   // The pages themselves, those with something on them here.
   const pages = [...new Set(rows.map((r) => r.tab))].map((tab) => {
     const label = SETTINGS_PAGES[tab] ?? tab

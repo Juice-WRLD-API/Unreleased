@@ -132,6 +132,11 @@ contextBridge.exposeInMainWorld('electron', {
   websiteLoginStart: () => ipcRenderer.invoke('website-login-start'),
   websiteLoginWait: (url) => ipcRenderer.invoke('website-login-wait', url),
   websiteLoginCancel: () => ipcRenderer.invoke('website-login-cancel'),
+  // The Lite version (liteVersion.js): whether this install has it, the
+  // challenge for its sign-in code, and the switch itself ({ ok, error? }).
+  liteAvailable: () => ipcRenderer.invoke('lite-available'),
+  liteChallenge: () => ipcRenderer.invoke('lite-challenge'),
+  liteSwitch: (code) => ipcRenderer.invoke('lite-switch', code),
   // Passkeys: whether this OS can show the prompt, and the prompt itself in
   // its own player.juicewrldapi.com window (see passkey.js). Resolves
   // { ok, credential } | { cancelled } | { error }.

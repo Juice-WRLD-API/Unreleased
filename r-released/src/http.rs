@@ -62,7 +62,8 @@ pub fn transfer(
     if body.is_some() {
         headers.push_str("Content-Type: application/json\r\n");
     }
-    let user_agent = wide("r-released/0.1");
+    // The account's list of signed-in devices names each one by this.
+    let user_agent = wide(concat!("UnreleasedLite/", env!("CARGO_PKG_VERSION")));
     let host = wide(host);
     let path = wide(&format!("/{path}"));
     let method = wide(if body.is_some() { "POST" } else { "GET" });
@@ -124,7 +125,16 @@ pub fn transfer(
             null_mut(),
         ))?;
         if !(200..300).contains(&status) {
-            return Err(io::Error::other(format!("HTTP {status}")));
+            if status == 401 && token.is_some() {
+                return Err(io::Error::new(
+                    io::ErrorKind::PermissionDenied,
+                    "Your session has ended. Sign in again",
+                ));
+            }
+            return Err(io::Error::other(match status {
+                429 | 503 => "The server is busy. Try again in a minute".to_owned(),
+                _ => format!("HTTP {status}"),
+            }));
         }
         let mut buffer = [0u8; 32768];
         let mut total = 0;

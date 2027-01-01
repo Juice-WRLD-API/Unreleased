@@ -100,4 +100,4 @@ function createWebsiteLogin({ openExternal, onDone = (_result) => {}, port = CAL
   return { start, wait, cancel, port }
 }
 
-module.exports = { createWebsiteLogin, CALLBACK_PORT, CALLBACK_PATH }
+module.exports = { createWebsiteLogin, createVerifier, CALLBACK_PORT, CALLBACK_PATH }

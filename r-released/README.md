@@ -1,8 +1,8 @@
-# r-released
+# Unreleased Lite (r-released)
 
 By [juiceweird](https://github.com/juiceweird). Contributor: [OpenAI Codex](https://openai.com/codex/).
 
-A native Windows music player for the Juice WRLD catalog and community archive. Run `r-released.exe` from this folder. The player uses standard Windows controls, WinHTTP and Windows Media Foundation.
+A native Windows music player for the Juice WRLD catalog and community archive. It comes with the Windows version of Unreleased, which opens it in its place when **Settings → App → Use the Lite version** is on. `r-released.exe` also runs by itself. The player uses standard Windows controls, WinHTTP and Windows Media Foundation.
 
 ## Listening
 
@@ -15,7 +15,7 @@ A native Windows music player for the Juice WRLD catalog and community archive. 
 
 ## Accounts and playlists
 
-Use **Settings → Sign in with Discord** to open the Unreleased player website in your default browser. Finish Discord sign-in there and return to r-released when prompted. The app saves your session using Windows encryption and restores it at launch to load your cloud playlists and likes. Use **Settings → Sign out of r-released** to remove the saved session from this PC.
+Use **Settings → Sign in with Discord** to open the Unreleased player website in your default browser. Finish signing in there and go back to the app when prompted. The website sends it a one-time code that only this app can trade for a session, never the session itself. When Unreleased starts Lite, it passes the same kind of code on, so you are signed in already. The app saves your session using Windows encryption and restores it at launch to load your cloud playlists and likes. Use **Settings → Sign out** to remove the saved session from this PC and end it on the server.
 
 Right-click a song or open **Track actions → Add to playlist**. Pick an existing playlist or choose **New playlist…** to create a local playlist with that song. For catalog songs and supported archive tracks, picking a **Cloud ·** playlist adds the track to your signed-in account. Files that exist only on this PC can be added to local playlists.
 
@@ -41,23 +41,30 @@ The sidebar and overview pages use a subset of [Lucide icons](assets/LUCIDE-LICE
 
 With Discord desktop open, click **View → Discord presence: off** to enable sharing. Click the same menu item again to disable it. The preference is saved in the main player profile. Sharing starts off for new profiles and upgrades from versions without this setting.
 
-While a track plays, the player sends Discord a **Listening to r-released** activity with its title, artist, public cover art where available, and elapsed time. Local song titles can be visible. Local file paths and player credentials are not sent. The cover label uses the era or public archive folder. Live 999 FM shows the current track without an elapsed timer. Pausing, stopping, disabling sharing or exiting clears the activity.
+While a track plays, the player sends Discord a **Listening to Unreleased Lite** activity with its title, artist, public cover art where available, and elapsed time. Local song titles can be visible. Local file paths and player credentials are not sent. The cover label uses the era or public archive folder. Live 999 FM shows the current track without an elapsed timer. Pausing, stopping, disabling sharing or exiting clears the activity.
 
 **Waiting** means a connection or acknowledgement is pending. **Live** means Discord acknowledged the activity. Visibility and the final card layout depend on Discord and the account’s activity settings.
 
 Audio format support depends on the installed Windows codecs. Discography entries without a published audio file may still have a separately available session edit. The player attempts to match those on demand, and the Files and Community screens can be browsed directly.
 
+## Starting it from another app
+
+| Argument | What it does |
+|---|---|
+| `--activate` | Brings a running copy forward. Exit code 1 when there is none |
+| `--unreleased=<path>` | The full app's exe. Settings then offers **Switch to full version**, which starts it with `--full-version` |
+| `--handoff` | Signs in with `{"code", "verifier"}` read from stdin |
+
 ## Build
 
-Use a current Rust toolchain on Windows 10 or 11. For the GNU Windows target, place MinGW-w64 binutils (including `dlltool.exe` and `as.exe`) and the GCC linker on PATH. The MSVC Rust target uses the Visual Studio C++ Build Tools and Windows SDK.
+Use a current Rust toolchain on Windows 10 or 11. For the GNU Windows target, place MinGW-w64 binutils (including `dlltool.exe` and `as.exe`) and the GCC linker on PATH. The MSVC Rust target uses the Visual Studio C++ Build Tools and Windows SDK, and links the C runtime in, so the exe needs nothing installed. Unreleased's own builds run `npm run build:lite` in the folder above, which puts it in `build/lite/`.
 
 ```powershell
 cargo build --release --locked
-python embed_player_icon.py target/release/r-released.exe r-released.exe assets/r-released.ico
 cargo test --locked
 cargo test --locked public_catalog_archive_community_albums_and_radio -- --ignored
 ```
 
-The optional Python 3 step embeds the Windows icon in the packaged executable. The Discord card is defined in `src/discord.rs` by `DISPLAY_NAME` and `Snapshot::activity`. The default public application ID is from [Unreleased](https://github.com/Juice-WRLD-API/Unreleased/blob/app/electron/discordRpc.js). To use a separate registration, set `R_RELEASED_DISCORD_APP_ID` before compiling and upload a fallback image with key `logo`.
+`build.rs` puts the icon and version details from `r-released.rc` in the exe. The Discord card is defined in `src/discord.rs` by `DISPLAY_NAME` and `Snapshot::activity`. The default public application ID is from [Unreleased](https://github.com/Juice-WRLD-API/Unreleased/blob/app/electron/discordRpc.js). To use a separate registration, set `R_RELEASED_DISCORD_APP_ID` before compiling and upload a fallback image with key `logo`.
 
 The [Unreleased desktop repository](https://github.com/Juice-WRLD-API/Unreleased/tree/app) and its public API usage informed this implementation.

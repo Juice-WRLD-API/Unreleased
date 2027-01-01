@@ -3680,7 +3680,16 @@ pub fn artwork_url(path: &str) -> Option<String> {
 pub fn load_cover(path: &str) -> io::Result<Cover> {
     let url = artwork_url(path).ok_or_else(|| io::Error::other("Unsupported artwork URL"))?;
     let mut bytes = Vec::new();
-    http::transfer(&url, None, None, &mut bytes, 2 * 1024 * 1024)?;
+    let sized = http::transfer(&url, None, None, &mut bytes, 2 * 1024 * 1024);
+    if let Err(error) = sized {
+        // The thumbnail route answers 404 for covers that do exist.
+        let Some(query) = url.strip_prefix(&format!("{API}/files/image-thumbnail/?")) else {
+            return Err(error);
+        };
+        bytes.clear();
+        let small = format!("{API}/files/download/?small=1&{query}");
+        http::transfer(&small, None, None, &mut bytes, 2 * 1024 * 1024)?;
+    }
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(2048);

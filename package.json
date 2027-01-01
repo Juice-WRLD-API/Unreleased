@@ -1,6 +1,6 @@
 {
   "name": "unreleased",
-  "version": "2.7.14",
+  "version": "2.8.0",
   "description": "A music player for Juice WRLD",
   "desktopName": "com.juicewrldapi.player.desktop",
   "main": "electron/main.js",
@@ -19,6 +19,7 @@
     "electron:build": "npm run build && electron-builder",
     "electron:smoke": "electron . --smoke-test",
     "build:vsthost": "node scripts/build-vsthost.mjs",
+    "build:lite": "node scripts/build-lite.mjs",
     "terminal:check-coverage": "node scripts/check-terminal-coverage.mjs"
   },
   "keywords": [],
@@ -92,6 +93,7 @@
       "!beta-builds/**/*",
       "!scripts/**/*",
       "!native/**/*",
+      "!r-released/**/*",
       "!.github/**/*",
       "!.git/**/*",
       "!.claude/**/*",
@@ -160,6 +162,10 @@
         {
           "from": "build/vsthost/vsthost.exe",
           "to": "vsthost.exe"
+        },
+        {
+          "from": "build/lite/r-released.exe",
+          "to": "r-released.exe"
         }
       ]
     },

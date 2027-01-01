@@ -2,6 +2,8 @@ name: Auto release on push
 
 # Every push to app bumps the patch version (2.5.14 -> 2.5.15), commits it,
 # tags it, creates the GitHub release and starts the three platform builds.
+# A version set by hand in package.json (2.8.0) has no tag yet, and is released
+# as it is.
 # Releases made with GITHUB_TOKEN don't fire `release: published`, so the
 # builds are started with workflow_dispatch instead.
 #
@@ -45,13 +47,17 @@ jobs:
           cur=$(node -p "require('./package.json').version")
           base="${cur%%-*}"
           IFS=. read -r maj min pat <<< "$base"
-          new="$maj.$min.$((pat + 1))"
-          sed -i -E "0,/(\"version\"[[:space:]]*:[[:space:]]*)\"[^\"]+\"/s//\1\"$new\"/" package.json
+          new="$base"
+          if git rev-parse -q --verify "refs/tags/v$base" >/dev/null; then
+            new="$maj.$min.$((pat + 1))"
+            sed -i -E "0,/(\"version\"[[:space:]]*:[[:space:]]*)\"[^\"]+\"/s//\1\"$new\"/" package.json
+            echo "bumped=true" >> "$GITHUB_OUTPUT"
+          fi
           echo "version=$new" >> "$GITHUB_OUTPUT"
           echo "tag=v$new" >> "$GITHUB_OUTPUT"
 
       - name: Commit and push bump
-        if: steps.skip.outputs.skip != 'true'
+        if: steps.bump.outputs.bumped == 'true'
         shell: bash
         run: |
           git config user.name "leanwrldd"
@@ -68,9 +74,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${{ steps.bump.outputs.tag }}"
-          prev=$(git describe --tags --abbrev=0 HEAD~1 2>/dev/null || true)
+          # The bump commit itself is left out of the notes.
+          last=HEAD
+          if [ "${{ steps.bump.outputs.bumped }}" = "true" ]; then last=HEAD~1; fi
+          prev=$(git describe --tags --abbrev=0 "$last" 2>/dev/null || true)
           if [ -n "$prev" ]; then
-            notes=$(git log "$prev"..HEAD~1 --pretty='- %s' --no-merges)
+            notes=$(git log "$prev".."$last" --pretty='- %s' --no-merges)
           fi
           gh release create "$tag" --target app --title "$tag" --notes "${notes:-Release $tag}"
 

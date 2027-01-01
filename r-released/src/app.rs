@@ -1,7 +1,7 @@
 mod overview;
 mod playback;
 use crate::{
-    audio,
+    NAME, audio,
     catalog::{self, Groups, Tracks},
     discord::Presence,
     http,
@@ -15,9 +15,10 @@ use std::{
     cell::{Cell, RefCell},
     collections::BTreeSet,
     fs,
-    io::{self, Write},
+    io::{self, Read, Write},
     mem::{size_of, zeroed},
     path::{Path, PathBuf},
+    process::{Command, Stdio},
     ptr::{null, null_mut},
     sync::{Arc, mpsc},
     thread,
@@ -72,6 +73,8 @@ const MOVE_DOWN: u16 = 136;
 const OPEN_SELECTED: u16 = 137;
 const QUIT: u16 = 138;
 const TRAY: u32 = WM_APP + 3;
+/// Another copy was started: come forward in its place.
+const ACTIVATE: u32 = WM_APP + 49;
 const TRAY_COMMAND: u16 = 139;
 const NEW_PLAYLIST: u16 = 140;
 const DOWNLOAD_SET: u16 = 141;
@@ -132,6 +135,7 @@ const SETTINGS_STATUS: u16 = 210;
 const SET_GRADIENT: u16 = 211;
 const SET_GLASS: u16 = 212;
 const SETTINGS_APPEARANCE: u16 = 213;
+const SWITCH_FULL: u16 = 214;
 const SET_GLASS_COVER: u16 = 215;
 const RADIO_PROPOSE: u16 = 220;
 const RADIO_YES: u16 = 221;
@@ -315,6 +319,7 @@ fn control_icon(id: u16, label: &str) -> Option<Icon> {
         BACK_TO_LISTS => Playlist,
         SIGN_IN | SIGN_OUT => Person,
         MENU_ACCOUNT | TRAY_COMMAND => Settings,
+        SWITCH_FULL => Exit,
         MINI => Expand,
         OPEN_QUEUE => List,
         REMOVE | OFFLINE_REMOVE => Remove,
@@ -573,6 +578,8 @@ struct App {
     tray: bool,
     account: Option<catalog::Account>,
     login_busy: bool,
+    /// The full app, when that is what started Lite.
+    unreleased: Option<PathBuf>,
     radio: Option<catalog::RadioState>,
     radio_busy: bool,
     radio_refresh: Instant,
@@ -595,23 +602,114 @@ thread_local! {
     static ACTIVE_TAB: Cell<u16> = const { Cell::new(TAB_SONGS) };
 }
 
-pub fn run() {
-    theme::initialize_dpi();
-    unsafe {
-        let com = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
-        if com < 0 {
-            alert(null_mut(), "Windows COM initialization failed");
-            return;
+/// How Unreleased starts Lite (`electron/liteVersion.js`).
+#[derive(Default)]
+pub struct Launch {
+    /// Only bring a running copy forward; exit code 1 when there is none.
+    pub activate: bool,
+    /// A sign-in code is waiting on stdin. Not an argument: every program of
+    /// this user can read those.
+    handoff: bool,
+    unreleased: Option<PathBuf>,
+}
+
+impl Launch {
+    pub fn from_args(args: impl Iterator<Item = std::ffi::OsString>) -> Self {
+        let mut launch = Self::default();
+        for arg in args {
+            match arg.to_str() {
+                Some("--activate") => launch.activate = true,
+                Some("--handoff") => launch.handoff = true,
+                Some(arg) => {
+                    if let Some(path) = arg.strip_prefix("--unreleased=") {
+                        launch.unreleased = Some(PathBuf::from(path)).filter(|path| path.is_file());
+                    }
+                }
+                None => {}
+            }
         }
-        let result = run_window();
-        if let Err(error) = result {
-            alert(null_mut(), &error.to_string());
-        }
-        CoUninitialize();
+        launch
     }
 }
 
-unsafe fn run_window() -> io::Result<()> {
+const WINDOW_CLASS: &str = "r-released.main";
+
+/// Brings the running copy forward, out of the tray too. False when there is none.
+pub fn activate() -> bool {
+    unsafe {
+        let window = FindWindowW(wide(WINDOW_CLASS).as_ptr(), null());
+        if window.is_null() {
+            return false;
+        }
+        let mut process = 0;
+        GetWindowThreadProcessId(window, &mut process);
+        AllowSetForegroundWindow(process);
+        PostMessageW(window, ACTIVATE, 0, 0) != 0
+    }
+}
+
+/// False when Lite could not run.
+pub fn run(launch: Launch) -> bool {
+    theme::initialize_dpi();
+    let unreleased = launch.unreleased.clone();
+    unsafe {
+        if unreleased.is_some() {
+            // The same taskbar button as the app that was pinned.
+            SetCurrentProcessExplicitAppUserModelID(wide("Unreleased").as_ptr());
+        }
+        let com = CoInitializeEx(null(), COINIT_APARTMENTTHREADED as u32);
+        let result = if com < 0 {
+            Err(io::Error::other("Windows COM initialization failed"))
+        } else {
+            run_window(launch)
+        };
+        if let Err(error) = &result {
+            let Some(unreleased) = unreleased else {
+                alert(null_mut(), &error.to_string());
+                return false;
+            };
+            // Unreleased opens Lite every time, so it must not end here.
+            alert(
+                null_mut(),
+                &format!("{NAME} could not start: {error}.\n\nUnreleased opens instead."),
+            );
+            if let Err(error) = open_unreleased(&unreleased) {
+                alert(null_mut(), &format!("Could not open Unreleased: {error}"));
+            }
+            return false;
+        }
+        CoUninitialize();
+    }
+    true
+}
+
+/// Opens the full app, which stops opening Lite from then on.
+fn open_unreleased(path: &Path) -> io::Result<()> {
+    Command::new(path)
+        .arg("--full-version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(drop)
+}
+
+/// The lock that keeps Lite to one copy. False when a running copy came forward.
+fn lock_instance(lock: &fs::File) -> io::Result<bool> {
+    // The other copy may be on its way out, or not have its window yet.
+    for _ in 0..50 {
+        if lock.try_lock().is_ok() {
+            return Ok(true);
+        }
+        if activate() {
+            return Ok(false);
+        }
+        thread::sleep(Duration::from_millis(100));
+    }
+    Err(io::Error::other(format!("{NAME} is already running")))
+}
+
+unsafe fn run_window(launch: Launch) -> io::Result<()> {
     unsafe {
         let dir = model::data_dir()?;
         let instance_lock = fs::OpenOptions::new()
@@ -620,9 +718,25 @@ unsafe fn run_window() -> io::Result<()> {
             .create(true)
             .truncate(false)
             .open(dir.join("instance.lock"))?;
-        instance_lock
-            .try_lock()
-            .map_err(|_| io::Error::other("r-released is already running"))?;
+        if !lock_instance(&instance_lock)? {
+            return Ok(());
+        }
+        // Left behind by a copy that never got to close. If that keeps
+        // happening, this is the way back to the full app.
+        let running = dir.join("running");
+        if running.exists()
+            && let Some(unreleased) = &launch.unreleased
+            && MessageBoxW(
+                null_mut(),
+                wide("Unreleased Lite did not close properly last time.\n\nOpen the full version instead?").as_ptr(),
+                wide(NAME).as_ptr(),
+                MB_YESNO | MB_DEFBUTTON2 | MB_ICONQUESTION | MB_SETFOREGROUND,
+            ) == IDYES
+        {
+            let _ = fs::remove_file(&running);
+            return open_unreleased(unreleased);
+        }
+        let _ = fs::write(&running, []);
         let state_path = dir.join("state.json");
         let (mut state, warning) = match model::read_json(&state_path) {
             Ok(state) => (state, None),
@@ -646,7 +760,7 @@ unsafe fn run_window() -> io::Result<()> {
         });
         TaskbarPreview::register_message();
         let instance = GetModuleHandleW(null());
-        let name = wide("r-released.main");
+        let name = wide(WINDOW_CLASS);
         let window_class = WNDCLASSW {
             style: CS_DBLCLKS | CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(window_proc),
@@ -663,7 +777,7 @@ unsafe fn run_window() -> io::Result<()> {
         let window = CreateWindowExW(
             WS_EX_COMPOSITED,
             name.as_ptr(),
-            wide("r-released").as_ptr(),
+            wide(NAME).as_ptr(),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,
@@ -799,6 +913,7 @@ unsafe fn run_window() -> io::Result<()> {
             tray: false,
             account: None,
             login_busy: false,
+            unreleased: launch.unreleased,
             radio: None,
             radio_busy: false,
             radio_refresh: Instant::now(),
@@ -816,7 +931,11 @@ unsafe fn run_window() -> io::Result<()> {
             app.state.volume.min(100) as isize,
         );
         app.restore_playback();
-        app.restore_account();
+        if launch.handoff {
+            app.accept_handoff();
+        } else {
+            app.restore_account();
+        }
         if let Some(warning) = warning {
             app.status(&warning);
         }
@@ -851,6 +970,7 @@ unsafe fn run_window() -> io::Result<()> {
         }
         APP.with(|slot| slot.replace(None));
         let _ = saver.join();
+        let _ = fs::remove_file(&running);
         Ok(())
     }
 }
@@ -1254,6 +1374,22 @@ unsafe extern "system" fn window_proc(window: HWND, msg: u32, w: WPARAM, l: LPAR
                     }
                 }
                 WM_CLOSE => app.quit(),
+                ACTIVATE => {
+                    if app.tray {
+                        app.toggle_tray();
+                    } else {
+                        if IsIconic(window) != 0 {
+                            ShowWindow(window, SW_RESTORE);
+                        }
+                        SetForegroundWindow(window);
+                    }
+                }
+                // Windows is shutting down, and no WM_CLOSE comes.
+                WM_ENDSESSION if w != 0 => {
+                    let _ = app.save_playback();
+                    app.save();
+                    let _ = fs::remove_file(app.data.join("running"));
+                }
                 _ => return None,
             }
         }
@@ -1499,14 +1635,7 @@ impl View {
                 theme::hook_text(hwnd);
                 hwnd
             };
-            let brand = child(
-                window,
-                "STATIC",
-                "r-released",
-                BRAND,
-                SS_CENTER | SS_NOPREFIX,
-                0,
-            );
+            let brand = child(window, "STATIC", NAME, BRAND, SS_CENTER | SS_NOPREFIX, 0);
             theme::apply_font(brand, Font::Brand);
             theme::hook_text(brand);
             let title = text(TITLE, "Discography", Font::Title, SS_LEFTNOWORDWRAP);
@@ -1597,6 +1726,7 @@ impl View {
                 (SIGN_IN, "Sign in"),
                 (SYNC, "Sync now"),
                 (SIGN_OUT, "Sign out"),
+                (SWITCH_FULL, "Switch to full version"),
                 (RADIO_PROPOSE, "Propose skip"),
                 (RADIO_YES, "Vote yes"),
                 (RADIO_NO, "Vote no"),
@@ -1829,7 +1959,7 @@ fn alert(window: HWND, message: &str) {
         MessageBoxW(
             window,
             wide(message).as_ptr(),
-            wide("r-released").as_ptr(),
+            wide(NAME).as_ptr(),
             MB_OK | MB_ICONINFORMATION,
         );
     }
@@ -2403,6 +2533,7 @@ impl App {
                     | SIGN_IN | SYNC | SIGN_OUT | SET_GRADIENT | SET_GLASS | SET_GLASS_COVER => {
                         show(hwnd, settings);
                     }
+                    SWITCH_FULL => show(hwnd, settings && self.unreleased.is_some()),
                     id if (THEME_FIRST..THEME_FIRST + theme::THEMES.len() as u16).contains(&id) => {
                         show(hwnd, settings);
                     }
@@ -2618,7 +2749,19 @@ impl App {
                 place(self.ui.settings_account, sx, account_y, 260, 20);
                 place(self.ui.settings_status, sx + 2, account_y + 24, sw, 20);
                 let mut button_x = sx;
-                for (id, width) in [(SIGN_IN, 160), (SYNC, 160), (SIGN_OUT, 120)] {
+                let buttons = [
+                    (SIGN_IN, 160),
+                    (SYNC, 160),
+                    (SIGN_OUT, 120),
+                    (SWITCH_FULL, 190),
+                ];
+                let wanted = buttons
+                    .iter()
+                    .map(|(_, width)| width + btn_gap)
+                    .sum::<i32>()
+                    - btn_gap;
+                for (id, width) in buttons {
+                    let width = width * sw.min(wanted) / wanted;
                     if let Some(hwnd) = self.ui.control(id) {
                         place(hwnd, button_x, account_buttons_y, width, 32);
                     }
@@ -3061,13 +3204,19 @@ impl App {
                 self.loaded.insert("community");
                 self.status("Loading community edits…");
                 self.start(move || {
-                    catalog::community().map(|tracks| Update::Tracks(Page::Community, tracks))
+                    catalog::community()
+                        .map(|tracks| Update::Tracks(Page::Community, tracks))
+                        .map_err(|error| io::Error::other(format!("Community: {error}")))
                 });
             }
             Page::Albums if force || !self.loaded.contains("albums") => {
                 self.loaded.insert("albums");
                 self.status("Loading albums…");
-                self.start(move || catalog::albums().map(Update::Albums));
+                self.start(move || {
+                    catalog::albums()
+                        .map(Update::Albums)
+                        .map_err(|error| io::Error::other(format!("Albums: {error}")))
+                });
             }
             Page::Files => {
                 let next = (self.folder.clone(), self.channel.clone());
@@ -3079,6 +3228,7 @@ impl App {
                 self.start(move || {
                     catalog::files(&next.0, &next.1)
                         .map(|tracks| Update::Files(next.0, next.1, tracks))
+                        .map_err(|error| io::Error::other(format!("Archive: {error}")))
                 });
             }
             _ => {}
@@ -3823,6 +3973,16 @@ impl App {
                 if message.starts_with("Discography refresh:") {
                     self.loaded.remove("catalog-loading");
                 }
+                // Forgotten, so opening the page again asks again.
+                if message.starts_with("Community:") {
+                    self.loaded.remove("community");
+                }
+                if message.starts_with("Albums:") {
+                    self.loaded.remove("albums");
+                }
+                if message.starts_with("Archive:") {
+                    self.requested_files = None;
+                }
                 if message.starts_with("Sign-in:") {
                     self.login_busy = false;
                 }
@@ -4180,6 +4340,7 @@ impl App {
             MOVE_DOWN => self.reorder(1),
             MINI => self.toggle_mini(),
             TRAY_COMMAND => self.toggle_tray(),
+            SWITCH_FULL => self.switch_to_full(),
             SIGN_IN => {
                 self.sign_in();
                 self.refresh_settings();
@@ -4863,11 +5024,16 @@ impl App {
         );
         self.ui
             .button(SET_GLASS, &format!("Glass: {}", on(self.state.glass)));
-        let signed_in = self.account.is_some();
+        // A session that couldn't be loaded (no connection) can still be tried
+        // again, or removed.
+        let saved = self.account.is_none() && self.data.join("account-session.json").is_file();
+        let signed_in = self.account.is_some() || saved;
         let status = if self.login_busy {
             "Contacting the account service...".to_owned()
         } else if let Some(account) = &self.account {
             format!("Signed in as {}", account.name)
+        } else if saved {
+            "Your account could not be loaded. Sync now tries again.".to_owned()
         } else {
             "Not signed in - cloud playlists and likes are unavailable.".to_owned()
         };
@@ -4895,6 +5061,7 @@ impl App {
                 SIGN_IN,
                 SYNC,
                 SIGN_OUT,
+                SWITCH_FULL,
             ] {
                 if let Some(hwnd) = self.ui.control(id) {
                     InvalidateRect(hwnd, null(), 1);
@@ -5605,16 +5772,39 @@ impl App {
         self.refresh_settings();
         let path = self.data.join("account-session.json");
         self.start(move || {
-            let account = catalog::login(open_url)
-                .map_err(|error| io::Error::other(format!("Sign-in: {error}")))?;
-            let warning = session::save(&path, &account.token).err().map(|error| {
-                format!(
-                    "Signed in as {} · Could not save the session ({error})",
-                    account.name
-                )
-            });
-            Ok(Update::Account(account, warning))
+            catalog::login(open_url)
+                .and_then(|token| open_session(&path, token))
+                .map_err(|error| io::Error::other(format!("Sign-in: {error}")))
         });
+    }
+
+    /// Signs in with the code Unreleased passed on when it started Lite. If that
+    /// doesn't work, with whatever session Lite still had.
+    fn accept_handoff(&mut self) {
+        self.login_busy = true;
+        self.status("Signing in…");
+        let path = self.data.join("account-session.json");
+        self.start(move || {
+            let code = io::read_to_string(io::stdin().take(4096))
+                .and_then(|text| serde_json::from_str(&text).map_err(io::Error::other));
+            code.and_then(|code| catalog::exchange(&code))
+                .and_then(|token| open_session(&path, token))
+                .or_else(|error| {
+                    let token = session::load(&path).map_err(|_| error)?;
+                    catalog::account(token).map(|account| Update::Account(account, None))
+                })
+                .map_err(|error| io::Error::other(format!("Sign-in: {error}")))
+        });
+    }
+
+    fn switch_to_full(&mut self) {
+        let Some(unreleased) = &self.unreleased else {
+            return;
+        };
+        match open_unreleased(unreleased) {
+            Ok(()) => self.quit(),
+            Err(error) => self.status(&format!("Could not open Unreleased ({error})")),
+        }
     }
 
     fn sign_out(&mut self) {
@@ -5622,16 +5812,18 @@ impl App {
             self.status("Wait for the current account request to finish");
             return;
         }
-        if let Err(error) = session::clear(&self.data.join("account-session.json")) {
+        let path = self.data.join("account-session.json");
+        let token = session::load(&path).ok();
+        if let Err(error) = session::clear(&path) {
             self.status(&format!("Could not remove the saved session ({error})"));
             return;
         }
-        self.account = None;
+        end_session(self.account.take().map(|account| account.token).or(token));
         if matches!(self.page, Page::Liked | Page::Playlists) {
             self.set_groups();
             self.show_rows();
         }
-        self.status("Signed out of r-released");
+        self.status("Signed out");
         self.refresh_settings();
     }
 
@@ -5648,7 +5840,14 @@ impl App {
         self.login_busy = true;
         self.start(move || {
             session::load(&path)
-                .and_then(catalog::account)
+                .and_then(|token| {
+                    catalog::account(token).inspect_err(|error| {
+                        // Signed out from somewhere else: the saved session is no use.
+                        if error.kind() == io::ErrorKind::PermissionDenied {
+                            let _ = session::clear(&path);
+                        }
+                    })
+                })
                 .map(|account| Update::Account(account, None))
                 .map_err(|error| {
                     io::Error::other(format!(
@@ -5940,7 +6139,7 @@ impl App {
                 icon.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
                 icon.uCallbackMessage = TRAY;
                 icon.hIcon = theme::app_icon(0);
-                let tip = wide("r-released");
+                let tip = wide(NAME);
                 icon.szTip[..tip.len()].copy_from_slice(&tip);
                 if Shell_NotifyIconW(NIM_ADD, &icon) != 0 {
                     self.tray = true;
@@ -5964,6 +6163,28 @@ impl App {
         unsafe {
             DestroyWindow(self.ui.window);
         }
+    }
+}
+
+/// Keeps a new session and loads its account. The session it takes the place of ends.
+fn open_session(path: &Path, token: String) -> io::Result<Update> {
+    let replaced = session::load(path).ok().filter(|old| *old != token);
+    let unsaved = session::save(path, &token).err();
+    end_session(replaced);
+    let account = catalog::account(token)?;
+    let warning = unsaved.map(|error| {
+        format!(
+            "Signed in as {} · Could not save the session ({error})",
+            account.name
+        )
+    });
+    Ok(Update::Account(account, warning))
+}
+
+/// Ends a session on the server, in the background: signing out works offline too.
+fn end_session(token: Option<String>) {
+    if let Some(token) = token {
+        thread::spawn(move || catalog::logout(&token));
     }
 }
 
@@ -6267,4 +6488,29 @@ fn stream_file(url: &str, target: &Path) -> io::Result<()> {
         let _ = fs::remove_file(partial);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_how_unreleased_starts_it() {
+        let exe = std::env::current_exe().unwrap();
+        let launch = |args: &[String]| Launch::from_args(args.iter().map(Into::into));
+        let started = launch(&[
+            format!("--unreleased={}", exe.display()),
+            "--handoff".into(),
+            "--something-newer".into(),
+        ]);
+        assert_eq!(started.unreleased.as_deref(), Some(exe.as_path()));
+        assert!(started.handoff && !started.activate);
+        assert!(launch(&["--activate".into()]).activate);
+        // No button for going back to an app that isn't there.
+        assert!(
+            launch(&["--unreleased=C:\\nowhere\\Unreleased.exe".into()])
+                .unreleased
+                .is_none()
+        );
+    }
 }
