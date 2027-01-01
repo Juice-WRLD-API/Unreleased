@@ -240,7 +240,8 @@ export default function WrldPartyWidget(): JSX.Element | null {
   })
 
   return (
-    <div ref={card.layerRef} className="absolute inset-0 z-10 overflow-hidden pointer-events-none" style={{ left: 'var(--wrld-left, 0px)', right: 'var(--wrld-right, 0px)' }}>
+    // z-[15]: over the layout (z-10, later in the page, so at z-10 it covered the card and took its clicks), under the side menu (z-20).
+    <div ref={card.layerRef} className="absolute inset-0 z-[15] overflow-hidden pointer-events-none" style={{ left: 'var(--wrld-left, 0px)', right: 'var(--wrld-right, 0px)' }}>
       {shown && card.ready && (
         <section
           aria-label="Listening party"

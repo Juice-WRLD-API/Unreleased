@@ -10,6 +10,8 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 
 ## [Unreleased]
 
+- **Fix** A shared playlist opens without an account. On a computer the link asked you to log in first; now a playlist that's private or deleted says so
+- **Fix** WRLD's listening party and comments cards take clicks again, the X included, in every layout
 - **Improve** If your network is blocked from the site, the banner and the Status page show your IP and the block's number, to copy and send when you ask to be let back in. On phones the banner's text no longer gets squeezed by its buttons
 - **Fix** Downloading a playlist as a ZIP or exporting it as M3U finds its session songs a few at a time and waits when the site asks it to. Asking for them all at once left songs out, and could get a network blocked
 - **Improve** Synced lyrics: adlibs you tap are timed along in the later repeats of the same line, even when the other adlibs there differ
