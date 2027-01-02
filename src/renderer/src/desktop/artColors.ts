@@ -3,23 +3,14 @@
 // CORS), so their colors come from the palettes baked for the visualizers.
 import { useEffect, useState } from 'react'
 import { ERA_PALETTES } from '../lib/eraPalettes'
-import { JWAPI_HOST, smallCoverUrl } from '../lib/juicewrldApi'
+import { smallCoverUrl } from '../lib/juicewrldApi'
+import { eraAssetPath } from '../lib/eraArt'
 import { paletteFromPixels, rgbToHsb, type AlbumColors, type HSB } from './light/engine'
 
 const SIDE = 32
 const cache = new Map<string, Promise<AlbumColors | null>>()
 /** The answers already in, readable without waiting a render for the promise. */
 const resolved = new Map<string, AlbumColors | null>()
-
-export function eraAssetPath(url: string): string | null {
-  try {
-    const { hostname, pathname } = new URL(url)
-    const apiHost = hostname === JWAPI_HOST || hostname.endsWith(`.${JWAPI_HOST}`)
-    return apiHost && pathname.startsWith('/assets/') ? pathname : null
-  } catch {
-    return null
-  }
-}
 
 /** A baked era palette as the light's two colors; null for a grey one. */
 function fromBaked(path: string): AlbumColors | null {

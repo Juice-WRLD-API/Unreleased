@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { ChevronRight, Clapperboard, Play } from 'lucide-react'
 import { useStore } from '../store/useStore'
-import { FallbackImg } from './ProgressiveCover'
+import VideoPoster from './VideoPoster'
+import { buildImageUrl, smallCoverUrl } from '../lib/juicewrldApi'
 import { formatSnippetDuration, getSnippets, snippetLabel, snippetPosterUrl, type Snippet } from '../lib/snippetsApi'
 import { openSnippet } from '../lib/snippetViewer'
 
@@ -55,7 +56,7 @@ export default function SnippetsHomeCard(): JSX.Element | null {
             className="group/snip min-w-0 text-left"
           >
             <div className="relative aspect-video rounded-lg overflow-hidden bg-[var(--fill)]">
-              <FallbackImg sources={[snippetPosterUrl(s)]} lazy className="absolute inset-0 w-full h-full object-cover" />
+              <VideoPoster src={snippetPosterUrl(s)} cover={smallCoverUrl(buildImageUrl(s.song?.image_url))} className="absolute inset-0 w-full h-full" />
               <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover/snip:opacity-100 transition-opacity duration-300 motion-reduce:transition-none">
                 <Play size={15} fill="currentColor" className="text-white" />
               </span>

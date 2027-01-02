@@ -18,9 +18,16 @@ export interface InterludeShow {
   animated: boolean
   /** When the break began, so the dots are as far on as it is. */
   began?: number | null
+  /** The dots count the singing back in, a second apart, rather than being spread over the break (a long one). */
+  count?: boolean
+  /** How long, in ms, the note waits to come up: the words are still on their way out. */
+  after?: number
   /** The song is paused, so is the note. */
   frozen?: boolean
 }
+
+/** The shortest break the dots count the end of, in seconds: in a shorter one they'd stand dark for most of it. */
+const COUNTED = 6
 
 export class InterludeMark {
   isUp = false
@@ -61,7 +68,7 @@ export class InterludeMark {
   }
 
   /** Comes up for a break. Not `animated`, it simply stands there, its dots as far on as the break is. */
-  show({ now, next, size, color, glow, animated, began = null, frozen = false }: InterludeShow): void {
+  show({ now, next, size, color, glow, animated, began = null, count = false, after = 0, frozen = false }: InterludeShow): void {
     this.draw(size, color, glow)
     this.isUp = true
     this.cancel()
@@ -73,9 +80,9 @@ export class InterludeMark {
       return animation
     }
     if (animated) {
-      run(this.el, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: 150, easing: 'ease-out', fill: 'backwards' })
+      run(this.el, [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: 150 + after, easing: 'ease-out', fill: 'backwards' })
       run(this.el, [{ transform: 'scale(0.7)' }, { transform: 'scale(1)' }],
-        { duration: 700, delay: 150, easing: 'cubic-bezier(0.2, 1.4, 0.4, 1)', fill: 'backwards' })
+        { duration: 700, delay: 150 + after, easing: 'cubic-bezier(0.2, 1.4, 0.4, 1)', fill: 'backwards' })
     }
     // The note breathes, slowly, and sways a little.
     run(this.note, [{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }],
@@ -88,7 +95,7 @@ export class InterludeMark {
       if (next != null && next > now) {
         const start = began ?? now
         const length = Math.max(next - start, 0.6)
-        const lit = start + (length * (index + 1)) / 3.6 - now
+        const lit = (count && length >= COUNTED ? next - this.dots.length + index : start + (length * (index + 1)) / 3.6) - now
         dot.style.opacity = '1'
         if (lit > 0) {
           run(dot, [{ opacity: 0.22 }, { opacity: 1 }], { duration: 350, delay: lit * 1000, easing: 'ease-out', fill: 'backwards' })

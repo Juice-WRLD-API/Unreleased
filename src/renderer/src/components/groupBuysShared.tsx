@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import ThemedCheckbox from './ThemedCheckbox'
+import ThemedDatePicker from './ThemedDatePicker'
 import { HandCoins, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
 import { ModalOverlay } from './Modal'
 import ThemedSelect from './ThemedSelect'
@@ -12,15 +14,16 @@ import {
   buyToInput, formatBuyDate, formatUsd, GROUP_BUY_OG, GROUP_BUY_OUTCOMES, groupBuysChanged, OG_LABEL, onGroupBuysChanged,
   OUTCOME_LABEL, proposeGroupBuy, songGroupBuys, type GroupBuy, type GroupBuyInput, type GroupBuyOg, type GroupBuyOutcome, type GroupBuyProposal,
 } from '../lib/groupBuysApi'
+import { askFirst } from '../lib/askFirst'
 
 // Pieces shared by the Group buys page and the song page's block. Money is
 // what fans listed, never verified: say "listed goal". No links are ever
 // rendered from a buy's text (the server strips them anyway).
 
 export const OUTCOME_TONE: Record<GroupBuyOutcome, string> = {
-  finished: 'bg-emerald-500/15 text-emerald-500',
+  finished: 'bg-emerald-500/15 text-emerald-400',
   not_finished: 'bg-red-500/15 text-red-400',
-  ongoing: 'bg-amber-500/15 text-amber-500',
+  ongoing: 'bg-amber-500/15 text-amber-400',
   unknown: 'bg-[var(--fill)] text-text-muted',
 }
 
@@ -53,7 +56,7 @@ function afterProposal(p: GroupBuyProposal, what: string): void {
 
 /** Proposes removing a buy, after asking. */
 export async function proposeRemoveGroupBuy(buy: GroupBuy): Promise<void> {
-  if (!window.confirm(`Remove the group buy "${buy.title}"? A manager has to approve it unless you are one.`)) return
+  if (!(await askFirst({ title: `Remove the group buy “${buy.title}”?`, text: 'A trusted account has to approve it, unless you are one.', action: 'Remove', danger: true }))) return
   try {
     afterProposal(await proposeGroupBuy('delete', {}, buy.id), 'Removal')
   } catch (e) {
@@ -209,7 +212,7 @@ function SongPicker({ value, onChange }: { value: PickedSong[]; onChange: (v: Pi
         />
       </div>
       {open && matches.length > 0 && (
-        <div className="absolute z-10 left-0 right-0 mt-1 rounded-xl bg-surface border border-[var(--border)] shadow-xl overflow-hidden">
+        <div className="absolute z-10 left-0 right-0 mt-1 menu-glass is-panel !rounded-xl overflow-hidden">
           {matches.map((s) => (
             <button
               key={s.id}
@@ -370,14 +373,14 @@ export function GroupBuyEditor({ buy = null, presetSongs = [], onClose }: {
                   <span className={LABEL}>Listed raised (USD)</span>
                   <input value={draft.raised} onChange={(e) => set('raised', e.target.value)} inputMode="decimal" placeholder="Unknown" className={FIELD} />
                 </label>
-                <label className="block">
+                <div>
                   <span className={LABEL}>Started</span>
-                  <input type="date" value={draft.started} onChange={(e) => set('started', e.target.value)} className={FIELD} />
-                </label>
-                <label className="block">
+                  <ThemedDatePicker value={draft.started} onChange={(v) => set('started', v)} title="Started" placeholder="Unknown" className={FIELD} />
+                </div>
+                <div>
                   <span className={LABEL}>Ended</span>
-                  <input type="date" value={draft.ended} onChange={(e) => set('ended', e.target.value)} className={FIELD} />
-                </label>
+                  <ThemedDatePicker value={draft.ended} onChange={(v) => set('ended', v)} title="Ended" placeholder="Unknown" className={FIELD} />
+                </div>
                 <div>
                   <span className={LABEL}>Outcome</span>
                   <ThemedSelect value={draft.outcome} onChange={(v) => set('outcome', v as GroupBuyOutcome)} options={outcomeOptions} className={FIELD} />
@@ -389,11 +392,11 @@ export function GroupBuyEditor({ buy = null, presetSongs = [], onClose }: {
               </div>
               <div className="flex flex-wrap gap-4 text-sm text-text-primary">
                 <label className="inline-flex items-center gap-2">
-                  <input type="checkbox" checked={draft.blind} onChange={(e) => set('blind', e.target.checked)} className="accent-[var(--accent)]" />
+                  <ThemedCheckbox checked={draft.blind} onChange={(v) => set('blind', v)} />
                   Blind buy (song not named beforehand)
                 </label>
                 <label className="inline-flex items-center gap-2">
-                  <input type="checkbox" checked={draft.fake} onChange={(e) => set('fake', e.target.checked)} className="accent-[var(--accent)]" />
+                  <ThemedCheckbox checked={draft.fake} onChange={(v) => set('fake', v)} />
                   Fake or scam
                 </label>
               </div>

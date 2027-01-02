@@ -8,7 +8,7 @@ export interface DesktopApi {
   setSettings: (settings: DesktopSettings) => void
   setState: (patch: Record<string, unknown>) => void
   /** What the meter hears, for the light and the player's glow. */
-  meter: (value: { decibels: number; punch: number }) => void
+  meter: (value: { decibels: number; punch: number; voice: number }) => void
   displays: () => Promise<DesktopDisplay[]>
   /** Clears the desk, or brings it all back: `on` undefined toggles. */
   clearDesk: (on?: boolean) => void

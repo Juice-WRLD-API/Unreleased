@@ -17,7 +17,8 @@ import { toServerFolders } from './playlistFolders'
 import type { PlaylistFolder } from './playlistFolders'
 import type { UserSettings } from './userApi'
 
-const ME_URL = routeUrl('/accounts/account/me/')
+// `brief`: nothing here reads the account back, so the server needn't send it.
+const ME_URL = routeUrl('/accounts/account/me/?brief=1')
 const PLAYS_URL = routeUrl('/accounts/account/me/listening-plays/')
 
 export interface ProfilePushPatch {

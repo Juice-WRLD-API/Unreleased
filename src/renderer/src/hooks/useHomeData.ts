@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { coverTiles } from '../lib/coverTiles'
 import { useStore, useStorePick } from '../store/useStore'
 import { loadRecentTracks } from '../lib/recentTracks'
 import { filterListeningPlaysByDays } from '../lib/listeningPlays'
@@ -231,13 +232,13 @@ export function useHomeData({ mobile = false } = {}) {
         // still cold) just falls back to the icon, same as before.
         const cached = peekPlaylistCover(p.id)
         const cover = cached?.cover_image_url ?? cached?.cover_image ?? playlistCoverUrl(p) ?? null
-        const mosaicUrls = cached?.trackImages?.slice(0, 4) ?? []
+        const mosaicUrls = coverTiles(cached?.trackImages ?? [])
         const useMosaic = !cover && mosaicUrls.length >= 4
         return {
           key: `p${p.id}`,
           name: p.name,
           subtitle: `${p.track_count} song${p.track_count === 1 ? '' : 's'}`,
-          cover: useMosaic ? null : cover,
+          cover: useMosaic ? null : cover ?? mosaicUrls[0] ?? null,
           mosaic: useMosaic ? mosaicUrls : null,
           open: () => { setPendingPlaylistId(p.id); setActiveView('playlists') },
           playlist: p,
@@ -252,13 +253,13 @@ export function useHomeData({ mobile = false } = {}) {
         open: () => { setPendingPlaylistId(p.id); setActiveView('playlists') },
       })),
       ...guestPlaylists.filter((p) => p.tracks.length > 0).map((p) => {
-        const mosaicUrls = p.tracks.slice(0, 4).map((t) => t.imageUrl).filter((u): u is string => !!u)
+        const mosaicUrls = coverTiles(p.tracks.map((t) => t.imageUrl))
         const useMosaic = mosaicUrls.length >= 4
         return {
           key: `g${p.id}`,
           name: p.name,
           subtitle: `${p.tracks.length} song${p.tracks.length === 1 ? '' : 's'}`,
-          cover: useMosaic ? null : (p.tracks[0]?.imageUrl ?? null),
+          cover: useMosaic ? null : mosaicUrls[0] ?? null,
           mosaic: useMosaic ? mosaicUrls : null,
           open: () => setActiveView('playlists'),
         }

@@ -15,6 +15,8 @@ import ThemedSelect from './ThemedSelect'
 import { SupportConversations, SupportPeople, SupportTickets } from './SupportBotRecords'
 import { SupportArticles, SupportFiles, SupportGaps } from './SupportBotKnowledge'
 import { EmptyPane, Loading, supportError } from './supportBotShared'
+import { askFirst } from '../lib/askFirst'
+import Slider from './Slider'
 
 // Admin tab for the Discord support bot (support-bot/): whether it answers, its settings, prompts, help
 // content, tickets, every stored conversation, the notes it keeps about people, and the threads it follows.
@@ -151,7 +153,7 @@ function Overview({ state, onState, onOpen }: {
   }
 
   const forget = async (t: SupportThread): Promise<void> => {
-    if (!state || !window.confirm(`Forget ${threadName(t)}? The bot stops following it and its conversation starts over.`)) return
+    if (!state || !(await askFirst({ title: `Forget ${threadName(t)}?`, text: 'The bot stops following it and its conversation starts over.', action: 'Forget', danger: true }))) return
     try {
       await forgetSupportThread(t.thread_id, true)
       onState({ ...state, threads: state.threads.filter((x) => x.thread_id !== t.thread_id) })
@@ -346,7 +348,7 @@ function SettingsSection({ settings, onSettings, guilds }: {
               onChange={(e) => set({ personality: e.target.value })} />
           </PaneField>
           <PaneField label={`Temperature · ${value('temperature').toFixed(2)} (0 sticks to the facts, 1 is loose)`}>
-            <input type="range" min={0} max={1} step={0.05} value={value('temperature')} className="w-full accent-[var(--accent)]"
+            <Slider min={0} max={1} step={0.05} value={value('temperature')} className="w-full"
               onChange={(e) => set({ temperature: Number(e.target.value) })} />
           </PaneField>
           <label className="flex items-center justify-between gap-3 text-xs text-text-primary">
@@ -406,7 +408,7 @@ function PromptsSection(): JSX.Element {
 
   const edit = (p: SupportPrompt): void => { setOpen(p.key); setText(p.text) }
   const save = async (p: SupportPrompt): Promise<void> => {
-    if (!text.trim() && !window.confirm(`Empty the ${p.label} prompt? The bot runs without it, and there is no default to go back to.`)) return
+    if (!text.trim() && !(await askFirst({ title: `Empty the ${p.label} prompt?`, text: 'The bot runs without it, and there is no default to go back to.', action: 'Empty it', danger: true }))) return
     setSaving(true)
     try {
       const saved = await updateSupportPrompt(p.key, text)

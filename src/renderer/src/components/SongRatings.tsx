@@ -15,6 +15,7 @@ import { PersonAvatar } from './PlaylistCollaborators'
 import { GlassSegmented } from './GlassSegmented'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 import { StarPicker } from './StarRating'
+import { askFirst } from '../lib/askFirst'
 
 // A song's ratings on the track page and in Song info: the average and
 // histogram, your stars (set at once, rolled back on failure), your review,
@@ -102,7 +103,7 @@ function TextBox({ initial, placeholder, max, saveLabel, onSave, onCancel }: {
 
 function Stars({ n, size = 11 }: { n: number; size?: number }): JSX.Element {
   return (
-    <span className="inline-flex items-center gap-px text-amber-400" aria-label={`${n} out of 5 stars`} title={`${n} out of 5`}>
+    <span className="inline-flex items-center gap-px text-[#fbbf24]" aria-label={`${n} out of 5 stars`} title={`${n} out of 5`}>
       {[1, 2, 3, 4, 5].map((i) => (
         <Star key={i} size={size} fill={i <= n ? 'currentColor' : 'none'} className={i <= n ? '' : 'text-text-muted/40'} strokeWidth={1.75} />
       ))}
@@ -136,7 +137,7 @@ function ReplyRow({ reply, onDelete, onOpenProfile }: {
 }): JSX.Element {
   return (
     <div className="group flex gap-2 py-1.5">
-      <button type="button" onClick={() => onOpenProfile?.(reply.author.id)} disabled={!onOpenProfile} className="shrink-0 rounded-full self-start">
+      <button aria-label={`Open ${reply.author.display_name}'s profile`} type="button" onClick={() => onOpenProfile?.(reply.author.id)} disabled={!onOpenProfile} className="shrink-0 rounded-full self-start">
         <PersonAvatar person={reply.author} size={20} />
       </button>
       <div className="flex-1 min-w-0">
@@ -402,7 +403,7 @@ export default function SongRatings({ songId, base, onLeave, className = '' }: {
   }
 
   const removeRating = async (): Promise<void> => {
-    if (myReview && !window.confirm('Remove your rating and review?')) return
+    if (myReview && !(await askFirst({ title: 'Remove your rating and review?', action: 'Remove', danger: true }))) return
     const saved = await unrateSong(songId)
     if (!saved) return
     setMyReview('')
@@ -425,7 +426,7 @@ export default function SongRatings({ songId, base, onLeave, className = '' }: {
 
   const removeReview = async (r: SongReview): Promise<void> => {
     if (r.is_mine) { await removeRating(); return }
-    if (!window.confirm(`Remove ${r.author.display_name}'s rating and review?`)) return
+    if (!(await askFirst({ title: `Remove ${r.author.display_name}’s rating and review?`, action: 'Remove', danger: true }))) return
     try {
       await deleteSongReview(r.id)
       setReviews((list) => list.filter((x) => x.id !== r.id))
@@ -449,7 +450,7 @@ export default function SongRatings({ songId, base, onLeave, className = '' }: {
   }
 
   const removeReply = async (r: SongReview, reply: RatingReply): Promise<void> => {
-    if (!window.confirm(reply.is_mine ? 'Delete your reply?' : `Remove ${reply.author.display_name}'s reply?`)) return
+    if (!(await askFirst({ title: reply.is_mine ? 'Delete your reply?' : `Remove ${reply.author.display_name}’s reply?`, action: reply.is_mine ? 'Delete' : 'Remove', danger: true }))) return
     try {
       await deleteReviewReply(reply.id)
       setReviews((list) => list.map((x) => (x.id === r.id

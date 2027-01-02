@@ -115,6 +115,32 @@ export default function AutoHideNav({ position, autoHide = true, pill = false, c
     }
   }, [pill, position, wrldFullscreen])
 
+  // A bottom pill floats above the player bar, over the end of every page.
+  // Publish its height so scrollers and bottom notices clear it too
+  // (--bottom-dock, index.css).
+  useEffect(() => {
+    const wrap = wrapRef.current
+    if (!pill || position !== 'bottom' || !wrap) return
+    const root = document.documentElement
+    const update = (): void => {
+      // The pill is gone on some pages (the terminal) and hidden below md:
+      // both read as 0. It comes back as a new element, so look it up here and
+      // watch the wrapper, which stays.
+      const h = (wrap.firstElementChild as HTMLElement | null)?.offsetHeight ?? 0
+      if (h) root.style.setProperty('--nav-pill-h', `${h}px`)
+      else root.style.removeProperty('--nav-pill-h')
+      root.toggleAttribute('data-bottom-pill', h > 0)
+    }
+    update()
+    const ro = new ResizeObserver(update)
+    ro.observe(wrap)
+    return () => {
+      ro.disconnect()
+      root.style.removeProperty('--nav-pill-h')
+      root.removeAttribute('data-bottom-pill')
+    }
+  }, [pill, position, wrldFullscreen])
+
   // A side pill floats over the page's left or right edge. Publish how far in
   // it reaches (--nav-side-left / --nav-side-right) so a view with a sidebar
   // pinned to that edge (Admin) can step clear of it.

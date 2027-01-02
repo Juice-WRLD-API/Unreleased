@@ -4,7 +4,6 @@ import {
   formatBuyDate, formatUsd, getGroupBuyProposals, groupBuysChanged, OG_LABEL, OUTCOME_LABEL, reviewGroupBuyProposal,
   type GroupBuyInput, type GroupBuyProposal, type GroupBuyProposalStatus,
 } from '../lib/groupBuysApi'
-import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import {
@@ -14,6 +13,7 @@ import {
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 
 // Group buy proposals from anyone signed in (docs/28-group-buys.md). Trusted
 // accounts (managers of the primary channel, administrators) approve or
@@ -77,11 +77,11 @@ function Changes({ p }: { p: GroupBuyProposal }): JSX.Element {
 
 export default function GroupBuyProposalsTab(): JSX.Element {
   const [status, setStatus] = useState<GroupBuyProposalStatus>('pending')
-  const [items, setItems] = useState<GroupBuyProposal[]>([])
+  const [loaded, setItems] = useState<GroupBuyProposal[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('group-buys', loaded, status === 'pending')
   const [openId, setOpenId] = useQueueOpen(items, (p) => p.id)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -104,18 +104,12 @@ export default function GroupBuyProposalsTab(): JSX.Element {
   }, [load])
 
   const review = async (p: GroupBuyProposal, action: 'approve' | 'reject'): Promise<void> => {
-    setBusy(p.id)
-    try {
+    await sendReview(p.id, async () => {
       await reviewGroupBuyProposal(p.id, action, notes[p.id] ?? '')
       refreshSubmitterStats(p.editor_id)
       if (action === 'approve') groupBuysChanged()
-      setItems((list) => list.filter((x) => x.id !== p.id))
-      showAppToast(action === 'approve' ? 'Group buy change applied' : 'Proposal rejected', { tone: 'info' })
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+      setItems((list) => list.filter((x) => x.id !== p.id || x.status !== 'pending'))
+    }, { failed: `Couldn't ${action} group buy proposal #${p.id}`, reopen: () => setOpenId(p.id) })
   }
 
   return (
@@ -133,7 +127,7 @@ export default function GroupBuyProposalsTab(): JSX.Element {
     >
       {error && <QueueError message={error} />}
       {items.length === 0 ? (
-        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'New group buy proposals show up here.' : undefined} />
+        <QueueEmpty loading={loading} failed={!!error} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'New group buy proposals show up here.' : undefined} />
       ) : (
         <QueueList loading={loading}>
           {items.map((p) => (
@@ -161,7 +155,7 @@ export default function GroupBuyProposalsTab(): JSX.Element {
                 <ReviewBar
                   note={notes[p.id] ?? ''}
                   onNote={(v) => setNotes((n) => ({ ...n, [p.id]: v }))}
-                  busy={busy === p.id}
+                  busy={isSending(p.id)}
                   onApprove={() => { void review(p, 'approve') }}
                   onReject={() => { void review(p, 'reject') }}
                 />

@@ -4,7 +4,7 @@
 import { getAnalysisTap, loadGraphWorklet, meterWorkletUrl } from '../lib/audioEffects'
 import type { Meter } from './light/engine'
 
-const SILENT: Meter = { decibels: -120, punch: 0 }
+const SILENT: Meter = { decibels: -120, punch: 0, voice: -120 }
 
 type Listener = (meter: Meter) => void
 
@@ -27,6 +27,13 @@ async function meterNode(ctx: BaseAudioContext, onValue: Listener): Promise<Audi
   return meter
 }
 
+/** A second-order low-pass or high-pass at `hz`, as in the worklet. */
+function corner(hz: number, high: boolean, sampleRate: number): number[] {
+  const w = (2 * Math.PI * hz) / sampleRate, cos = Math.cos(w), alpha = Math.sin(w) * Math.SQRT1_2, a0 = 1 + alpha
+  const b = (high ? 1 + cos : 1 - cos) / 2 / a0
+  return [b, high ? -2 * b : 2 * b, b, (-2 * cos) / a0, (1 - alpha) / a0]
+}
+
 /** The worklet's sums, for when the worklet can't be loaded: the same filters run on the page over what an
  *  analyser has heard since the last look. */
 export class MeterMath {
@@ -37,20 +44,35 @@ export class MeterMath {
   bassUsual = 0
   decibels = -120
   punch = 0
+  voice = -120
+  o1 = 0
+  o2 = 0
+  u1 = 0
+  u2 = 0
+  sung = 0
 
   feed(samples: Float32Array, from: number, frames: number, sampleRate: number): Meter {
-    if (frames <= 0) return { decibels: this.decibels, punch: this.punch }
+    if (frames <= 0) return { decibels: this.decibels, punch: this.punch, voice: this.voice }
+    const over = corner(900, true, sampleRate), under = corner(4000, false, sampleRate)
     const c = 1 - Math.exp((-2 * Math.PI * 150) / sampleRate)
-    let squares = 0, bassSquares = 0
+    let squares = 0, bassSquares = 0, voiceSquares = 0
     for (let i = from; i < from + frames; i++) {
       const v = samples[i]
       squares += v * v
       this.lp1 += c * (v - this.lp1)
       this.lp2 += c * (this.lp1 - this.lp2)
       bassSquares += this.lp2 * this.lp2
+      const o = over[0] * v + this.o1
+      this.o1 = over[1] * v - over[3] * o + this.o2
+      this.o2 = over[2] * v - over[4] * o
+      const u = under[0] * o + this.u1
+      this.u1 = under[1] * o - under[3] * u + this.u2
+      this.u2 = under[2] * o - under[4] * u
+      voiceSquares += u * u
     }
     const rms = Math.sqrt(squares / frames)
     const bass = Math.sqrt(bassSquares / frames)
+    const voice = Math.sqrt(voiceSquares / frames)
     const seconds = frames / sampleRate
     const step = (t: number): number => 1 - Math.exp(-seconds / t)
     this.envelope += (rms - this.envelope) * (rms > this.envelope ? step(0.005) : step(0.05))
@@ -58,7 +80,9 @@ export class MeterMath {
     this.bassUsual += (bass - this.bassUsual) * step(1.2)
     this.decibels = Math.max(20 * Math.log10(Math.max(this.envelope, 1e-6)), -120)
     this.punch = this.bassUsual > 0.0005 ? this.bassNow / this.bassUsual : 0
-    return { decibels: this.decibels, punch: this.punch }
+    this.sung += (voice - this.sung) * (voice > this.sung ? step(0.02) : step(0.09))
+    this.voice = Math.max(20 * Math.log10(Math.max(this.sung, 1e-6)), -120)
+    return { decibels: this.decibels, punch: this.punch, voice: this.voice }
   }
 }
 

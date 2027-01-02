@@ -9,6 +9,7 @@ import {
 import { toggleDevicesPanel } from '../store/devicesStore'
 import { useDevicesAvailable, useElsewhereName } from './DevicesBarButton'
 import { lazyOverlay } from '../lib/lazyView'
+import { clearQueueWithUndo } from '../lib/queueTools'
 import { useStore, useStorePick } from '../store/useStore'
 import { SungLineNote } from './LyricAnnotations'
 import { notesOnLine, useNoteColors, usePlacedAnnotations } from '../hooks/useSongAnnotations'
@@ -1118,7 +1119,7 @@ const MAX_HISTORY_SHOWN = 10
 const QUEUE_SHEET_EXIT_MS = 200
 
 function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }): JSX.Element {
-  const { queue, queueIndex, currentTrack, isPlaying, shuffle, repeat, toggleShuffle, toggleRepeat, radioMode, playHistory, playFromHistory, playTrack, jumpToTrack, removeFromQueue, clearQueue, reorderQueue, reshuffleQueue } = useStore(useShallow(s => ({
+  const { queue, queueIndex, currentTrack, isPlaying, shuffle, repeat, toggleShuffle, toggleRepeat, radioMode, playHistory, playFromHistory, playTrack, jumpToTrack, removeFromQueue, reorderQueue, reshuffleQueue } = useStore(useShallow(s => ({
     queue: s.queue,
     queueIndex: s.queueIndex,
     currentTrack: s.currentTrack,
@@ -1133,7 +1134,6 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }): 
     playHistory: s.playHistory,
     playFromHistory: s.playFromHistory,
     removeFromQueue: s.removeFromQueue,
-    clearQueue: s.clearQueue,
     reorderQueue: s.reorderQueue,
     reshuffleQueue: s.reshuffleQueue,
   })))
@@ -1254,7 +1254,7 @@ function QueueSheet({ open, onClose }: { open: boolean; onClose: () => void }): 
             )}
             {upcoming.length > 0 && (
               <button
-                onClick={clearQueue}
+                onClick={clearQueueWithUndo}
                 className="h-8 px-3 rounded-full text-footnote font-semibold bg-[var(--fill)] text-red-500 flex items-center gap-1.5 active:bg-[var(--fill-strong)] transition-colors"
               ><Trash2 size={13} /> Clear</button>
             )}

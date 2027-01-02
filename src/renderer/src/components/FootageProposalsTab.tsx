@@ -12,6 +12,7 @@ import ThemedCheckbox from './ThemedCheckbox'
 import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import {
   CardChip, CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage,
   RefreshButton, ReviewBar, ReviewedLine, useQueueOpen,
@@ -83,13 +84,13 @@ function ClipPreview({ path, clips, picked, onPick, canPick }: {
 
 export default function FootageProposalsTab({ onCountsChanged }: { onCountsChanged?: () => void }): JSX.Element {
   const [status, setStatus] = useState<FootageProposalStatus>('pending')
-  const [items, setItems] = useState<WrldFootageProposal[]>([])
+  const [loaded, setItems] = useState<WrldFootageProposal[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
   /** Per proposal, which clips go in on approve (all by default). */
   const [picked, setPicked] = useState<Record<number, boolean[]>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('footage-proposals', loaded, status === 'pending')
   const [openId, setOpenId] = useQueueOpen(items, (p) => p.id)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -117,18 +118,12 @@ export default function FootageProposalsTab({ onCountsChanged }: { onCountsChang
     const keep = pickedOf(p)
     const clips = p.clips.filter((_, i) => keep[i])
     if (action === 'approve' && !clips.length) { showAppToast('Tick at least one clip, or reject it', { tone: 'error' }); return }
-    setBusy(p.id)
-    try {
+    await sendReview(p.id, async () => {
       await reviewFootageProposal(p.id, action, { notes: notes[p.id] ?? '', clips: action === 'approve' && clips.length < p.clips.length ? clips : undefined })
       refreshSubmitterStats(p.user_id)
-      setItems((list) => list.filter((x) => x.id !== p.id))
+      setItems((list) => list.filter((x) => x.id !== p.id || x.status !== 'pending'))
       onCountsChanged?.()
-      showAppToast(action === 'approve' ? `${clips.length} clip${clips.length === 1 ? '' : 's'} added to WRLD footage` : 'Proposal rejected', { tone: 'info' })
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    }, { failed: `Couldn't ${action} footage clips #${p.id}`, reopen: () => setOpenId(p.id) })
   }
 
   return (
@@ -146,7 +141,7 @@ export default function FootageProposalsTab({ onCountsChanged }: { onCountsChang
     >
       {error && <QueueError message={error} />}
       {items.length === 0 ? (
-        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested footage clips show up here.' : undefined} />
+        <QueueEmpty loading={loading} failed={!!error} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested footage clips show up here.' : undefined} />
       ) : (
         <QueueList loading={loading}>
           {items.map((p) => {
@@ -194,7 +189,7 @@ export default function FootageProposalsTab({ onCountsChanged }: { onCountsChang
                   <ReviewBar
                     note={notes[p.id] ?? ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [p.id]: v }))}
-                    busy={busy === p.id}
+                    busy={isSending(p.id)}
                     blocked={waiting
                       ? (p.comp_proposal?.status === 'pending'
                         ? `The video isn't in Files yet: approve its upload (comp proposal #${p.comp_proposal.id}) first.`

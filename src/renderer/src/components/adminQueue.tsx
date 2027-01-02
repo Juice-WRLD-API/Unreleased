@@ -6,13 +6,16 @@
 // One card is open at a time (useQueueOpen). It opens on the first card,
 // moves to the next one when the open card is reviewed out of the list, and
 // stays shut once the reviewer closes it. j / k step through the cards.
-import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
+// Reviews go through useReviewQueue, so that happens on the click and not when
+// the server answers.
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { AlertCircle, CheckCircle, ChevronDown, Inbox, Loader2, RefreshCw, RotateCcw, Search, X as XIcon, XCircle } from 'lucide-react'
 import { GlassSegmented, SegCount } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassToolButton } from './glassControls'
 import { useListMotion } from '../hooks/useListMotion'
 import { STATUS_STYLE } from './adminShared'
 import { QueueMenusProvider, useQueueMenus, type UserMenuItems } from './queueMenus'
+import { SkeletonRows } from './Skeletons'
 
 // ── Open card ────────────────────────────────────────────────────────────────
 
@@ -101,7 +104,7 @@ export function QueuePage({ title, description, actions, toolbar, wide = false, 
 }): JSX.Element {
   return (
     <QueueMenusProvider userMenuItems={userMenuItems}>
-    <div ref={scrollRef} className="h-full overflow-y-auto">
+    <div ref={scrollRef} data-queue-page className="h-full overflow-y-auto">
       <div className={`mx-auto w-full ${wide ? 'max-w-4xl' : 'max-w-3xl'} px-5 md:px-8 pt-6 pb-12`}>
         <header className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -191,10 +194,13 @@ export function QueueList({ children, loading, listRef }: { children: ReactNode;
   )
 }
 
-export function QueueEmpty({ title, hint, loading }: { title: string; hint?: string; loading?: boolean }): JSX.Element {
-  if (loading) return (
-    <div className="flex justify-center py-16"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
-  )
+/** On while the console's own error is up: its queues can't tell "empty" from "didn't load". */
+export const QueueFailed = createContext(false)
+
+export function QueueEmpty({ title, hint, loading, failed }: { title: string; hint?: string; loading?: boolean; failed?: boolean }): JSX.Element | null {
+  const consoleFailed = useContext(QueueFailed)
+  if (loading !== undefined && !loading && (failed || consoleFailed)) return null
+  if (loading) return <SkeletonRows count={6} height={84} className="space-y-3" />
   return (
     <div className="glass-pane rounded-2xl flex flex-col items-center justify-center gap-2 py-14 px-6 text-center">
       <span className="w-11 h-11 rounded-full bg-[var(--fill)] flex items-center justify-center text-text-muted"><Inbox size={20} /></span>
@@ -273,7 +279,7 @@ export function QueueCard({ id, open, onToggle, status, showStatus, leading, eye
   const menus = useQueueMenus()
   const onMenu = onContextMenu ?? (menus && songId ? (e: ReactMouseEvent) => menus.openSong(songId, e) : undefined)
   return (
-    <article data-flip-key={id} data-queue-card={id}
+    <article data-flip-key={id} data-queue-card={id} data-open={open || undefined}
       className={`glass-pane rounded-2xl transition-opacity duration-300 ${muted && !open ? 'opacity-70 hover:opacity-100' : ''}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
         onContextMenu={onMenu ? e => { e.preventDefault(); onMenu(e) } : undefined}

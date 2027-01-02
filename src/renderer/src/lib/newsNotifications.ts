@@ -23,7 +23,8 @@ export { notificationsSupported, notificationPermission, ensureNotifyPermission 
 const SUBS_KEY = 'unreleased:newsSubscriptions'
 const ENABLED_KEY = 'unreleased:newsNotificationsEnabled'
 const LAST_SEEN_KEY = 'unreleased:newsLastSeenId'
-const ME_URL = routeUrl('/accounts/account/me/')
+// `brief`: the reply isn't read, so the server needn't send the whole account.
+const ME_URL = routeUrl('/accounts/account/me/?brief=1')
 
 // ─── Subscriptions ────────────────────────────────────────────────────────────
 

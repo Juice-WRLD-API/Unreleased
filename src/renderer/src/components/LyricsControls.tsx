@@ -1,6 +1,8 @@
 import { AlignLeft, AlignCenter } from 'lucide-react'
 import ThemedColorPicker from './ThemedColorPicker'
 import { useStore, useStorePick } from '../store/useStore'
+import Slider from './Slider'
+import { LENSES, WORD_EFFECTS } from '../desktop/lyrics/looks'
 
 // Lyric display controls (size, alignment, blur, colors). Shared by the WRLD
 // tab's Customize lyrics modal and the visualizer toolbar's settings popup.
@@ -55,6 +57,32 @@ function LyricColorRow({ label, presets, value, fallback, onChange }: {
   )
 }
 
+/** One of a few, in a row of buttons. */
+function Choice<T extends string>({ label, sub, value, choices, onChange }: { label: string; sub: string; value: T; choices: readonly (readonly [T, string])[]; onChange: (v: T) => void }): JSX.Element {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="text-text-secondary text-xs">{label}</p>
+      <p className="text-text-muted text-[11px] mb-2">{sub}</p>
+      <div className="flex items-center gap-2 flex-wrap">
+        {choices.map(([v, name]) => (
+          <button
+            key={v}
+            aria-pressed={v === value}
+            onClick={() => onChange(v)}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+              v === value
+                ? 'bg-accent/15 text-accent border-[var(--accent)]'
+                : 'text-text-muted border-[var(--border)] hover:text-text-primary hover:bg-[var(--surface-overlay)]'
+            }`}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function LyricsControls(): JSX.Element {
   const {
     lyricsScale, setLyricsScale,
@@ -71,6 +99,9 @@ export default function LyricsControls(): JSX.Element {
 
   const classic = useStore((s) => s.desktop.lyrics.look === 'classic')
   const fisheye = useStore((s) => s.desktop.lyrics.look === 'fisheye')
+  const lens = useStore((s) => s.desktop.lyrics.lens)
+  const effects = useStore((s) => s.desktop.lyrics.effects)
+  const setDesktop = useStore((s) => s.setDesktop)
 
   return (
     <div className="flex flex-col gap-5">
@@ -129,19 +160,21 @@ export default function LyricsControls(): JSX.Element {
           <div className="flex items-center justify-between mb-1">
             <p className="text-text-primary text-sm">Blur inactive lines</p>
             <button
+              role="switch" aria-checked={lyricsBlur} aria-label="Blur lyrics"
               onClick={() => setLyricsBlur(!lyricsBlur)}
-              className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${lyricsBlur ? 'bg-accent' : 'bg-[var(--surface-overlay)]'}`}
+              className={`relative w-10 h-5 rounded-full shrink-0 transition-colors appearance-none border-0 p-0 leading-none ${lyricsBlur ? 'bg-accent' : 'bg-[var(--fill-strong)]'}`}
             >
               <span className={`absolute inset-y-0 my-auto w-4 h-4 rounded-full bg-white transition-all ${lyricsBlur ? 'left-[22px]' : 'left-0.5'}`} />
             </button>
           </div>
           {lyricsBlur && (
             <div className="flex items-center gap-2 mt-2">
-              <input
-                type="range" min={0.25} max={4} step={0.25}
+              <Slider
+                min={0.25} max={4} step={0.25}
+                aria-label="How much to blur"
                 value={lyricsBlurAmount}
                 onChange={(e) => setLyricsBlurAmount(parseFloat(e.target.value))}
-                className="flex-1 accent-[var(--accent)]"
+                className="flex-1"
               />
               <span className="text-text-muted text-xs tabular-nums w-8 text-right">{lyricsBlurAmount}×</span>
             </div>
@@ -150,9 +183,13 @@ export default function LyricsControls(): JSX.Element {
           </>
         )}
 
-      {/* The fisheye is always in the cover's colors. */}
+      {/* JWA Lyrics (id fisheye) is always in the cover's colors. */}
       {fisheye ? (
-        <p className="text-text-muted text-xs">Fisheye takes its colors from the cover.</p>
+        <>
+          <Choice label="Lens" sub="Auto bulges where the song is loud and stays flat where it's quiet" value={lens} choices={LENSES} onChange={(v) => setDesktop({ lyrics: { lens: v } })} />
+          <Choice label="Word effects" sub="Words that act out what they say. Subtle shows fewer of them" value={effects} choices={WORD_EFFECTS} onChange={(v) => setDesktop({ lyrics: { effects: v } })} />
+          <p className="text-text-muted text-xs">JWA Lyrics takes its colors from the cover.</p>
+        </>
       ) : (
       <div className="flex flex-col gap-3">
         <p className="text-text-secondary text-xs -mb-1">Colors</p>

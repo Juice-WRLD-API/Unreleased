@@ -98,7 +98,7 @@ export async function runPlaylistEdit(sub: string, rest: string, ctx: TermCtx, p
       const pl = await playlistFromArg(text)
       if (ownsPlaylist(pl)) fail(`"${pl.name}" is yours: delete it instead (playlist delete ${pl.name})`)
       const myId = useStore.getState().account?.id ?? fail('sign in first')
-      if (!confirmAction(ctx, `Leave "${pl.name}"? You'll need a new invite to get back in.`, yes)) return
+      if (!(await confirmAction(ctx, `Leave "${pl.name}"? You'll need a new invite to get back in.`, yes))) return
       await leavePlaylist(pl.id, myId)
       await refresh()
       ctx.print(`left "${pl.name}"`, 'ok')

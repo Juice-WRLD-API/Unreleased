@@ -2,6 +2,7 @@
 // docs/37-lore-and-socials.md). Reading is public; administrators edit the
 // article and the chronology from the Lore page.
 import { routeUrl } from './apiServers'
+import { cacheGet } from './apiCache'
 import { apiRequest, authedRequest, defaultParseError } from './apiClient'
 import { getToken } from './userApi'
 
@@ -67,6 +68,11 @@ export function getLoreEvents(force = false): Promise<LoreEvent[]> {
     eventsCache.catch(() => { eventsCache = null })
   }
   return eventsCache
+}
+
+/** What the server said last time, from this device. */
+export function keptLore(): { page: LorePage | null; events: LoreEvent[] | null } {
+  return { page: cacheGet<LorePage>(LORE_URL) ?? null, events: cacheGet<{ results: LoreEvent[] }>(EVENTS_URL)?.results ?? null }
 }
 
 /** Administrators: save the article. The server refuses a body that cites a

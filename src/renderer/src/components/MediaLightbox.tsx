@@ -241,6 +241,7 @@ export default function MediaLightbox({ items, index, onClose, onNav, caption, z
                 touchAction: 'none'
               }}
               draggable={false}
+              data-own-hold
               onDoubleClick={handleDoubleClick}
               onPointerDown={handlePointerDown}
               onPointerMove={handlePointerMove}

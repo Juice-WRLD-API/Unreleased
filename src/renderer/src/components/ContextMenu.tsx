@@ -6,6 +6,7 @@ import { useIsMobile } from '../hooks/useIsMobile'
 import { useEscapeToClose } from '../hooks/useEscapeToClose'
 import { popOut, useExitGhost } from '../hooks/useExitGhost'
 import { placeFlyout } from '../lib/menuFlyout'
+import { touchedLately } from '../lib/touchMenu'
 import { ClampedMenu } from './ClampedMenu'
 import { Sheet, SheetItem, SheetDivider } from './mobile/Sheet'
 
@@ -382,6 +383,9 @@ function ItemList({ entries, containerRef, depth, cfg, onLeave, focusFirst }: {
   const restRef = useRef<Pt | null>(null)
   const armedRef = useRef(depth > 0)
   const onRowsMouseMove = (e: React.MouseEvent): void => {
+    // A tap sends a mousemove before its click. The click opens the flyout; were
+    // it open already, the same tap would also pick the row.
+    if (touchedLately()) return
     if (!armedRef.current) {
       const rest = restRef.current
       if (!rest) { restRef.current = { x: e.clientX, y: e.clientY }; return }
@@ -453,9 +457,14 @@ function ItemList({ entries, containerRef, depth, cfg, onLeave, focusFirst }: {
               column={column}
               open={openSub === i}
               refCb={(el) => { rowRefs.current[i] = el }}
-              onClick={() => (hasNext(it)
-                ? (it.onSelect && openSub === i ? cfg.select(it) : (setViaKey(false), setOpenSub(v => (v === i ? null : i))))
-                : cfg.select(it))}
+              onClick={(e) => {
+                if (!hasNext(it) || (it.onSelect && openSub === i)) { cfg.select(it); return }
+                // Hovering has usually opened it already, so a click leaves it open. Enter and Space (no
+                // click count) go in, as the right arrow does.
+                cancelPending()
+                setViaKey(e.detail === 0)
+                setOpenSub(i)
+              }}
             />
           ))}
       </div>
@@ -477,7 +486,9 @@ function ItemList({ entries, containerRef, depth, cfg, onLeave, focusFirst }: {
                 {kids.length === 0 && openItem.childrenEmpty && (
                   <p className="px-3 py-1.5 text-[11px] text-text-muted">{openItem.childrenEmpty}</p>
                 )}
+                {/* Keyed by its row: the next row's list mustn't start with this one's flyout open. */}
                 <ItemList
+                  key={openSub}
                   entries={kids}
                   containerRef={flyoutRef}
                   depth={depth + 1}
@@ -565,7 +576,7 @@ function Row({ it, depth, cfg, leftward, column, open, refCb, onClick }: {
   column: boolean
   open: boolean
   refCb?: (el: HTMLButtonElement | null) => void
-  onClick: () => void
+  onClick: (e: React.MouseEvent) => void
 }): JSX.Element {
   const next = hasNext(it)
   const Icon = it.loading ? Loader2 : it.icon

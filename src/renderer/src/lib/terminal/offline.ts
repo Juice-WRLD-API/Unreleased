@@ -96,7 +96,7 @@ export const OFFLINE_COMMANDS: TermCommand[] = [
           return
         }
         case 'clear':
-          if (!confirmAction(ctx, 'Remove every downloaded playlist from this device?', words.includes('-y'))) return
+          if (!await confirmAction(ctx, 'Remove every downloaded playlist from this device?', words.includes('-y'))) return
           await removeAllOffline()
           ctx.print('removed all downloads', 'ok')
           return

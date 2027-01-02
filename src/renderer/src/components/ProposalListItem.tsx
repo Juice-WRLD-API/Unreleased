@@ -3,6 +3,7 @@ import { Loader2, Pencil, RefreshCw, Trash2, ChevronDown, ChevronUp, MessageSqua
 import { getProposal, type SongEditProposal } from '../lib/userApi'
 import { STATUS_STYLES, formatDate, changeTypeLabel } from '../lib/proposalSearch'
 import { ProposalDiff } from './adminShared'
+import { useQueueMenus } from './queueMenus'
 import { clickable } from '../lib/a11y'
 
 // "My proposals" row - extracted from the filteredProposals.map(...) block
@@ -34,6 +35,9 @@ export default function ProposalListItem({
   expanded, onToggleExpand, onReview, reviewingId,
 }: ProposalListItemProps): JSX.Element {
   const isMobile = variant === 'mobile'
+  // Null for a proposed new song, which has no record to open a menu for.
+  const songId = p.song
+  const menus = useQueueMenus()
   const s = STATUS_STYLES[p.status]
   const reviewing = !!reviewingId?.has(p.id)
   const busy = resubmittingId === p.id || deletingId === p.id || reviewing
@@ -71,7 +75,10 @@ export default function ProposalListItem({
     : 'p-1.5 rounded-lg text-text-muted transition-all disabled:opacity-40'
 
   return (
-    <div className={`rounded-xl overflow-hidden bg-surface/60 border border-[var(--border)] transition-colors ${isMobile ? '' : 'hover:border-accent/30 group'}`}>
+    <div
+      onContextMenu={menus && songId ? (e) => menus.openSong(songId, e) : undefined}
+      className={`rounded-xl overflow-hidden bg-surface/60 border border-[var(--border)] transition-colors ${isMobile ? '' : 'hover:border-accent/30 group'}`}
+    >
       <div className="flex items-stretch gap-0">
         <div className={`w-1 shrink-0 ${s.bar}`} />
         <div

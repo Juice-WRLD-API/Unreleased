@@ -1,10 +1,14 @@
 // Shared data/logic for the comp (recording session) file-proposal review
 // queue. Desktop and mobile CompProposalsTab wrap this in their own layout.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import * as userApi from '../lib/userApi'
 import type { CompFileProposal, ProposalStatus } from '../lib/userApi'
 import { errorMessage } from '../lib/format'
 import { showAppToast } from '../lib/appToast'
+import { reviewSendsOf } from '../lib/reviewSends'
+import { useReviewQueue } from './useReviewQueue'
+
+const QUEUE = 'comp-files'
 
 /** Loads a comp-admin route's bytes into an object URL - the staging file
  *  isn't public like a live comp/ path, so it needs the same authed fetch
@@ -38,12 +42,6 @@ export function useAuthedBlobUrl(url: string | null): { src: string | null; load
 export function useCompProposalsQueue(
   activeChannel: string,
   onChanged: (() => void) | undefined,
-  // Desktop applies the review/reverse endpoint's returned row to the list
-  // immediately (so the acted-on row updates without waiting on reload()'s
-  // round-trip); mobile relies on reload() alone. Preserved as a param
-  // rather than forced to match, since that's this queue's one behavioral
-  // difference between the two views.
-  applyOptimistic: boolean,
 ): {
   status: ProposalStatus | ''
   setStatus: (s: ProposalStatus | '') => void
@@ -58,39 +56,54 @@ export function useCompProposalsQueue(
   setError: (v: string | null) => void
   loadError: string | null
   reload: () => void
-  doReview: (id: number, action: 'approve' | 'reject') => Promise<void>
+  doReview: (p: CompFileProposal, action: 'approve' | 'reject', reopen?: () => void) => Promise<void>
   doReverse: (id: number) => Promise<void>
   downloadStaging: (p: CompFileProposal) => void
-  bulkApproving: boolean
+  isSending: (id: number) => boolean
   doReviewAll: (ids: number[], action: 'approve' | 'reject') => Promise<void>
 } {
   const [status, setStatus] = useState<ProposalStatus | ''>('pending')
-  const [proposals, setProposals] = useState<CompFileProposal[]>([])
+  const [loaded, setProposals] = useState<CompFileProposal[]>([])
   const [selected, setSelected] = useState<CompFileProposal | null>(null)
   const [loading, setLoading] = useState(true)
   const [actionId, setActionId] = useState<number | null>(null)
-  const [reviewNotes, setReviewNotes] = useState('')
+  // Per proposal, so the text typed for one never rides along into the next,
+  // and is still there when a review comes back refused.
+  const [notes, setNotes] = useState<Record<number, string>>({})
   const [refreshKey, setRefreshKey] = useState(0)
   const [error, setError] = useState<string | null>(null)
   // Separate from `error` (review/reverse action failures, shown in the detail
   // pane) - this covers the list fetch itself and has to stay visible even
   // with nothing selected, since a channel-access failure clears the list.
   const [loadError, setLoadError] = useState<string | null>(null)
-  const [bulkApproving, setBulkApproving] = useState(false)
+  const { rows: proposals, isSending, review: sendReview } = useReviewQueue(QUEUE, loaded, status === 'pending')
+  // The filter showing now: an answer can come after the reviewer switched.
+  const statusRef = useRef(status)
+  statusRef.current = status
+  // The next load is only to bring the list up to date: no dimming over the
+  // card being read.
+  const quiet = useRef(false)
+
+  const selectedId = selected?.id
+  const reviewNotes = selectedId != null ? notes[selectedId] ?? '' : ''
+  const setReviewNotes = useCallback((v: string): void => {
+    if (selectedId != null) setNotes(n => ({ ...n, [selectedId]: v }))
+  }, [selectedId])
 
   useEffect(() => {
-    setLoading(true)
+    let stale = false
+    const wasQuiet = quiet.current
+    quiet.current = false
+    if (!wasQuiet) setLoading(true)
     setLoadError(null)
     userApi.adminListCompProposals(status || undefined, activeChannel)
       .then(rows => {
+        if (stale) return
         setProposals(rows)
-        // Reviewing a proposal reloads the list and moves the selection, so
-        // the notes box has to reset with it - otherwise the text typed for
-        // the proposal just approved rides along into the next Approve.
-        setSelected(rows[0] ?? null)
-        setReviewNotes('')
+        if (!wasQuiet) setSelected(rows[0] ?? null)
       })
       .catch((e) => {
+        if (stale || wasQuiet) return
         setLoadError(errorMessage(e, 'Could not load comp proposals'))
         // Don't leave the previous channel's list on screen underneath the
         // error - its approve/reject actions would still be live against the
@@ -98,7 +111,8 @@ export function useCompProposalsQueue(
         setProposals([])
         setSelected(null)
       })
-      .finally(() => setLoading(false))
+      .finally(() => { if (!stale) setLoading(false) })
+    return () => { stale = true }
   }, [status, refreshKey, activeChannel])
 
   const reload = useCallback((): void => {
@@ -106,68 +120,61 @@ export function useCompProposalsQueue(
     onChanged?.()
   }, [onChanged])
 
-  // The review/reverse endpoints hand back the updated row, so the list can
-  // reflect it immediately instead of waiting on the reload() round-trip
-  // below - that fetch still runs (for the row's neighbors and to reconcile
-  // final ordering), it just no longer gates how long the acted-on row keeps
-  // showing as pending. Dropped from view outright when it no longer matches
-  // the current status filter, same as the server-side list would show.
+  // For the reviewed rows' neighbors (a change can settle others), once
+  // nothing is on its way any more: in a run of reviews only the last asks.
+  const catchUp = useCallback((): void => {
+    if (reviewSendsOf(QUEUE).sending.size > 0) return
+    quiet.current = true
+    reload()
+  }, [reload])
+
+  // The review/reverse endpoints hand back the updated row. Dropped from view
+  // outright when it no longer matches the current status filter, same as the
+  // server-side list would show.
   const applyReviewResult = useCallback((updated: CompFileProposal): void => {
     setProposals(prev => {
       const next = prev.map(p => p.id === updated.id ? updated : p)
-      return status && updated.status !== status ? next.filter(p => p.id !== updated.id) : next
+      const now = statusRef.current
+      return now && updated.status !== now ? next.filter(p => p.id !== updated.id) : next
     })
-  }, [status])
+  }, [])
 
-  const doReview = useCallback(async (id: number, action: 'approve' | 'reject'): Promise<void> => {
-    setActionId(id)
-    setError(null)
-    try {
-      const updated = await userApi.adminReviewCompProposal(id, { action, review_notes: reviewNotes, channel: activeChannel })
-      if (applyOptimistic) applyReviewResult(updated)
-      reload()
-    } catch (e) {
-      setError(errorMessage(e, `Could not ${action} this proposal`))
-    } finally {
-      setActionId(null)
-    }
-  }, [reviewNotes, activeChannel, applyOptimistic, applyReviewResult, reload])
+  const doReview = useCallback(async (p: CompFileProposal, action: 'approve' | 'reject', reopen?: () => void): Promise<void> => {
+    const name = p.file_path.split('/').pop() || p.file_path
+    await sendReview(p.id, async () => {
+      applyReviewResult(await userApi.adminReviewCompProposal(p.id, { action, review_notes: notes[p.id] ?? '', channel: activeChannel }))
+    }, { failed: `Couldn't ${action} “${name}”`, reopen })
+    catchUp()
+  }, [notes, activeChannel, sendReview, applyReviewResult, catchUp])
 
   // The backend preserves proposal order for dependent file/folder changes.
   const doReviewAll = useCallback(async (ids: number[], action: 'approve' | 'reject'): Promise<void> => {
     if (ids.length === 0) return
-    setBulkApproving(true)
-    setError(null)
-    try {
+    await sendReview(ids, async () => {
       const result = await userApi.adminReviewCompProposalsBatch(ids, action, activeChannel)
-      if (applyOptimistic) {
-        for (const row of result.results) {
-          if (row.proposal) applyReviewResult(row.proposal)
-        }
+      for (const row of result.results) {
+        if (row.proposal) applyReviewResult(row.proposal)
       }
       const failed = result.results.filter(row => row.result === 'failed' || row.result === 'not_run')
       if (failed.length) showAppToast(`${failed.length} proposals weren't reviewed. ${failed[0].detail ?? 'Try again.'}`)
-    } catch (e) {
-      showAppToast(errorMessage(e, `Could not ${action} these proposals`))
-    } finally {
-      reload()
-      setBulkApproving(false)
-    }
-  }, [activeChannel, applyOptimistic, applyReviewResult, reload])
+      return failed.map(row => row.id)
+    }, { failed: `Couldn't ${action} these proposals` })
+    catchUp()
+  }, [activeChannel, sendReview, applyReviewResult, catchUp])
 
   const doReverse = useCallback(async (id: number): Promise<void> => {
     setActionId(id)
     setError(null)
     try {
       const updated = await userApi.adminReverseCompProposal(id, activeChannel)
-      if (applyOptimistic) applyReviewResult(updated)
+      applyReviewResult(updated)
       reload()
     } catch (e) {
       setError(errorMessage(e, 'Could not reverse this proposal'))
     } finally {
       setActionId(null)
     }
-  }, [activeChannel, applyOptimistic, applyReviewResult, reload])
+  }, [activeChannel, applyReviewResult, reload])
 
   const downloadStaging = useCallback((p: CompFileProposal): void => {
     userApi.adminFetchCompProposalStaging(p.id, activeChannel)
@@ -190,6 +197,6 @@ export function useCompProposalsQueue(
   return {
     status, setStatus, proposals, selected, setSelected, loading, actionId,
     reviewNotes, setReviewNotes, error, setError, loadError, reload,
-    doReview, doReverse, downloadStaging, bulkApproving, doReviewAll,
+    doReview, doReverse, downloadStaging, isSending, doReviewAll,
   }
 }

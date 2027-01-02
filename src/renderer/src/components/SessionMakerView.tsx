@@ -1,49 +1,66 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import {
-  Activity, ArrowDown, FolderOpen, ArrowLeft, ArrowUp, Check, Info, ClipboardCopy, ClipboardPaste, CopyPlus, Eraser, FolderInput, FolderMinus, FolderPlus, Headphones, Highlighter, ChevronDown, ChevronLeft, ChevronRight, Copy, Crosshair, Download, FileDown, FileUp, Flag, HardDrive, HardDriveDownload, Layers, Loader2, Magnet,
-  Minus, Pause, Play, Pencil, Plus, Power, Gauge, Redo2, RefreshCw, Repeat, Rewind, RotateCcw, RotateCw, Scissors, Search, SquareDashedMousePointer, Settings2, SkipBack, SlidersHorizontal, Trash2, Undo2, Volume2, VolumeX, Wand2, X,
-  Cloud, CloudUpload, MicVocal, Send, Sparkles,
-} from 'lucide-react'
-import { createPortal } from 'react-dom'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Sparkles, Grid3x3, CircleHelp, Activity, History, FileAudio2, ArrowDown, FolderOpen, ArrowLeft, ArrowUp, ClipboardCopy, ClipboardPaste, CopyPlus, Eraser, FolderInput, FolderMinus, FolderPlus, Headphones, ChevronDown, ChevronRight, Copy, Crosshair, Download, FileDown, FileUp, Flag, Layers, Loader2, Magnet, Pause, Play, Pencil, Plus, Gauge, Redo2, Repeat, Rewind, RotateCcw, Scissors, Search, SquareDashedMousePointer, Settings2, SkipBack, SlidersHorizontal, Trash2, Undo2, Volume2, VolumeX, Wand2, X, CloudUpload, MicVocal, Send, Timer, SlidersVertical, ZoomIn, ZoomOut, Maximize2, LocateFixed, Hand, Spline, UnfoldVertical, LayoutTemplate, Eye, EyeOff, Palette, AudioLines, Blend, Combine, Link2, Unlink2 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { onOpenSessionRequest, takePendingStudioRequest, type StudioRequest } from '../lib/sessionMakerOpen'
 import {
-  createStudioProject, deleteStudioProject, getRemasterMaterial, getSeparation, getStudioProject, listRemasterSongs, listStudioProjects,
-  requestSeparation, separationDone, sourceAudioUrl, stemUrl, updateStudioProject, type RemasterSong, type Separation, type StudioProjectSummary,
+  createStudioProject, getRemasterMaterial, getSeparation, getStudioProject, requestSeparation, separationDone, sourceAudioUrl, stemUrl, updateStudioProject, type Separation,
 } from '../lib/studioApi'
 import { showAppToast } from '../lib/appToast'
+import { askFirst } from '../lib/askFirst'
 import { ApiError, isRateLimited } from '../lib/apiClient'
 import { errorMessage } from '../lib/format'
-import { formatBytes } from '../lib/format'
-import { useVstPlugins, vstApi, vstPlugins, type VstScan } from '../lib/vstPlugins'
-import ContextMenu, { type ContextMenuItem } from './ContextMenu'
+import { useVstPlugins, vstApi } from '../lib/vstPlugins'
+import ContextMenu, { type ContextMenuEntry, type ContextMenuItem } from './ContextMenu'
+import ThemedSelect from './ThemedSelect'
 import SessionFileExplorer, { FS_DRAG, draggedFsFiles } from './SessionFileExplorer'
-import type { JWApiFileEntry } from '../lib/juicewrldApi'
-import {
-  PEAKS_PER_SEC, SessionEngine, alignReference, detectTempo, cancelDownload, chooseSessionFolder, downloadSession, downloadSessionByPath, hasSessionFolderSupport, sessionFolder, downloadsVersion, listDownloadedSessions, peekDownload, removeDownloadedSession, subscribeDownloads, alternatesOf, compTo, hasMutedClips, unmuteAll, defaultReference, deleteProject, duplicateProject, isBeatTrack, downloadBlob, encodeWav, formatTime, listSessionFolders, listSessionZips,
-  loadProjects, loadTake, newProject, parseProjectFile, peakOf, peekLoadProgress, placeAllTakes, projectEnd, renderProject, scaleBuffer,
-  saveProject, scanSession, blankSession, isBlankProject, newBlankProject, importAudioFiles, importedTakes, remoteTakes, describeRemoteTake, makeRemoteTake, newRemasterProject, applySeparation, takeSource, canEncodeMp3, encodeMp3, isAudioFile, removeImport, sweepImports, searchSessionZips, sessionTitle, silentSpans, swipeComp, audibleSpans, groupIntoFolder, lastFolder, normalizeFolders, timelineRows, ungroupFolder, subscribeLoadProgress, takeKey, uid,
-  CHAIN_KEYS, CHAIN_LABELS, DRIVE_MODES, DRIVE_MODE_LABELS, DEFAULT_ECHO_NOTE, DEFAULT_REVERB_SIZE, ECHO_NOTES, FX_KEYS, FX_LABELS, REVERB_SIZES, audioContext, chainActive, chainReadout, clipAudioState, clipSpeed, copyEffects, editTracksFx, hasEffects, laneFx, pasteEffects, pluginEditorKey, pluginRows, echoSeconds, retimeClip, reverseClip, reversedPeaks, stretchVersion, subscribeStretches, takeTime, MAX_PITCH, MAX_SPEED, MIN_SPEED,
-  type ChainKey, type DriveMode, type PendingSeparation, type RemoteTake, type FxCopy, type FxEdit, type LaneFx, type PluginRow, type SmPlugin, type EchoNote, type FxKey, type ReverbSize, type TrackChain, type TrackFx, type AB, type DownloadedSession, type LoadedTake, type LoopRange, type ScannedSession, type SessionFolder, type SmClip, type SmProject, type SmTrack, type Take, type TakeCategory, type TakeFolder, type TimelineRow,
-} from '../lib/sessionMaker'
+import { MAX_SPEED, MIN_SPEED, PEAKS_PER_SEC, reversedPeaks, SessionEngine, alignReference, detectTempo, alternatesOf, compTo, hasMutedClips, unmuteAll, defaultReference, duplicateProject, isBeatTrack, namedLikeBeat, downloadBlob, encodeWav, formatTime, loadProjects, loadTake, newProject, peakOf, placeAllTakes, projectEnd, renderProject, scaleBuffer, saveProject, scanSession, blankSession, isBlankProject, newBlankProject, importAudioFiles, importedTakes, remoteTakes, describeRemoteTake, makeRemoteTake, newRemasterProject, applySeparation, takeSource, canEncodeMp3, encodeMp3, isAudioFile, removeImport, sessionTitle, swipeComp, groupIntoFolder, lastFolder, normalizeFolders, timelineRows, ungroupFolder, uid, DEFAULT_ECHO_NOTE, DEFAULT_REVERB_SIZE, audioContext, clipSpeed, copyEffects, editTracksFx, hasEffects, laneFx, pasteEffects, pluginEditorKey, retimeClip, reverseClip, stretchVersion, subscribeStretches, takeTime, type PendingSeparation, type RemoteTake, type FxEdit, type SmPlugin, type AB, type LoadedTake, type LoopRange, type ScannedSession, type SmClip, type SmProject, type SmTrack, type Take, type TakeCategory } from '../lib/sessionMaker'
+import { Word, WIDE, RenameInput, HEADER_W, LANE_SIZES, RULER_H, MIN_PPS, MAX_PPS, btn, btnOn, input, clamp, leaveField, sameIds, useStableCallback, dbOf, type RetimePatch, type DragMode, type Tool, retimeLabel } from './studio/ui'
+import { AutomationLane } from './studio/AutomationLane'
+import { autoMenu, swatches } from './studio/menus'
+import { AUTO_H, LISTENS, MARKER_H, fxClipboard, laneColor } from './studio/shared'
+import { MarkerLane } from './studio/MarkerLane'
+import { MiniMap } from './studio/MiniMap'
+import { ToolPicker, TOOLS } from './studio/ToolbarParts'
+import { TakeFilter } from './studio/TakeFilter'
+import { useTakeFacts } from '../lib/studio/useTakeFacts'
+import { PLAIN_VIEW, arrangeTakes, filtersOf, type TakeView } from '../lib/studio/takeInfo'
+import { addThrow, bounceClips, type Throw } from '../lib/studio/throws'
+import { GuideDialog } from './studio/GuideDialog'
+import { SessionBrowser } from './studio/SessionBrowser'
+import { SessionDownloadButton } from './studio/SessionDownloadButton'
+import { SessionGone, isDeviceSession, matchTakes } from '../lib/studio/deviceSession'
+import { droppedTakeIds, CategoryDot, CategoryHeading, BinHeading, BinRow, PreviewDeck } from './studio/Bin'
+import { FolderHeader, CompLane, TrackHeader, LaneClips, GridLines, Ruler, Playhead, TimeReadout } from './studio/Timeline'
+import { Shown } from './studio/shown'
+import { type SharedFx, type FxTarget, FxPopover, type PluginHost } from './studio/LaneFx'
+import { RetimePanel, ClipInspector } from './studio/ClipPanel'
+import { PtxPicker } from './studio/PtxPicker'
+import { ExportDialog } from './studio/ExportDialog'
+import { HistoryPanel } from './studio/HistoryPanel'
+import { AutoMixDialog } from './studio/AutoMixDialog'
+import { MixFromDialog } from './studio/MixFromDialog'
+import { TypeValue } from './studio/controls'
+import { KeyPicker } from './studio/KeyPicker'
+import { findKey } from '../lib/studio/listen'
+import { NOTE_NAMES } from '../lib/studio/effects'
+import { VERSION_EVERY, keepVersion } from '../lib/studio/versions'
+import { engineerFiles } from '../lib/studio/engineer'
+import { describeChange, type Step } from '../lib/studio/history'
+import { beatOf, gridBeats, GRID_NAMES, Tapper, type GridDiv } from '../lib/studio/tempo'
+import { MASTER, autoOfHost, copyStrip, openAuto, setKey, withAuto, withoutFxAuto } from '../lib/studio/mix'
+import { StudioContext, type StudioApi, type StudioMenu } from './studio/context'
+import { EffectWindow } from './studio/EffectWindow'
+import { EffectPicker } from './studio/EffectPicker'
+import { Mixer } from './studio/Mixer'
+import { Rack } from './studio/Rack'
+import { findEffect } from '../lib/studio/mix'
+import { saveTemplate, savedTemplates, setupNamed, startFrom } from '../lib/studio/templates'
+import { fadeShape } from '../lib/studio/dsp/clips'
+import { OutputMeter, Sep, TempoField } from './studio/ToolbarParts'
+import { addMarker, carryAuto, barsNear, clipEnd, copyClips, crossfade, cutAt, groupClips, joinClips, mapClips, laneFor, lineUp, pasteClips, rippleDelete, sortMarkers, spanOf, stripSilence, trimClips, withGroups, type ClipCopy } from '../lib/studio/arrange'
 
-const HEADER_W = 208
-const LANE_H = 76
-const RULER_H = 30
-const MIN_PPS = 4
-const MAX_PPS = 600
-const TILE_W = 2048
-const TRACK_COLORS = ['#a78bfa', '#60a5fa', '#34d399', '#fbbf24', '#f472b6', '#22d3ee', '#fb923c', '#a3e635']
-
-type GridDiv = 'off' | 'bar' | 'beat' | 'half' | 'quarter'
-const GRID_BEATS: Record<GridDiv, number> = { off: 0, bar: 4, beat: 1, half: 0.5, quarter: 0.25 }
-
-const btn = 'inline-flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-40 disabled:pointer-events-none'
-const btnOn = 'bg-accent/15 text-accent hover:text-accent'
-const input = 'h-8 px-2 rounded-lg bg-[var(--surface-raised)] border border-[var(--border)] text-sm text-text-primary outline-none focus:border-accent/60'
-
-interface Opened { project: SmProject; session: ScannedSession }
+interface Opened { project: SmProject; session: ScannedSession; /** Audio dropped on the first page, to bring in. */ files?: File[] }
 
 // ─── Root ────────────────────────────────────────────────────────────────────
 
@@ -52,17 +69,18 @@ export default function SessionMakerView(): JSX.Element {
   const [opened, setOpened] = useState<Opened | null>(null)
   const [opening, setOpening] = useState<{ label: string; done: number; total: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [gone, setGone] = useState<{ zipPath: string; project?: SmProject } | null>(null)
   const abortRef = useRef<AbortController | null>(null)
 
-  const open = useCallback(async (zipPath: string, existing?: SmProject) => {
+  const open = useCallback(async (zipPath: string, existing?: SmProject, files?: File[]) => {
     abortRef.current?.abort()
     const ac = new AbortController()
     abortRef.current = ac
-    setError(null)
+    setError(null); setGone(null)
     // A project made without a session has nothing to scan.
     if (existing && isBlankProject(existing)) {
       saveProject(existing)
-      setOpened({ project: existing, session: blankSession() })
+      setOpened({ project: existing, session: blankSession(), files })
       return
     }
     const label = sessionTitle(zipPath.split('/').pop() ?? zipPath)
@@ -71,11 +89,12 @@ export default function SessionMakerView(): JSX.Element {
       const session = await scanSession(zipPath, (done, total) => { if (!ac.signal.aborted) setOpening({ label, done, total }) }, ac.signal)
       if (ac.signal.aborted) return
       if (!session.takes.length) throw new Error('No audio files found in this session')
-      const project = existing ?? newProject(session, label)
+      const project = existing ? (isDeviceSession(zipPath) ? matchTakes(existing, session.takes) : existing) : newProject(session, label)
       saveProject(project)
       setOpened({ project, session })
     } catch (err) {
-      if (!ac.signal.aborted) setError(err instanceof Error ? err.message : String(err))
+      if (!ac.signal.aborted && err instanceof SessionGone) setGone({ zipPath: err.zipPath, project: existing })
+      else if (!ac.signal.aborted) setError(err instanceof Error ? err.message : String(err))
     } finally {
       if (abortRef.current === ac) setOpening(null)
     }
@@ -130,11 +149,23 @@ export default function SessionMakerView(): JSX.Element {
     }
   }, [])
 
+  const openedRef = useRef(opened)
+  openedRef.current = opened
   const handle = useCallback((req: StudioRequest | null) => {
     if (!req) return
+    if (req.kind === 'project') {
+      const p = loadProjects().find((x) => x.id === req.id)
+      if (!p || openedRef.current?.project.id === p.id) return
+      setOpened(null)
+      void open(p.zipPath, p)
+      return
+    }
     setOpened(null)
     if (req.kind === 'session') void open(req.zipPath)
-    else void openRemaster(req.songId, req.songName)
+    else if (req.kind === 'new') {
+      const setup = req.template ? setupNamed(req.template) : null, blank = newBlankProject(), p = setup ? startFrom(blank, setup) : blank
+      void open('', req.name ? { ...p, name: req.name } : p)
+    } else void openRemaster(req.songId, req.songName)
   }, [open, openRemaster])
 
   // A project saved on the account: kept on this device too, then opened like any other.
@@ -174,458 +205,20 @@ export default function SessionMakerView(): JSX.Element {
   }
 
   if (opened) {
-    return <SessionEditor key={opened.project.id} initial={opened.project} session={opened.session} onClose={() => setOpened(null)} onOpenCopy={(project) => setOpened({ project, session: opened.session })} />
+    return <SessionEditor key={opened.project.id} initial={opened.project} session={opened.session} startFiles={opened.files} onClose={() => setOpened(null)} onOpenCopy={(project) => setOpened({ project, session: opened.session })} />
   }
 
   return (
     <SessionBrowser
-      opening={opening} error={error}
-      onOpenZip={(p) => void open(p)} onOpenProject={(p) => void open(p.zipPath, p)} onNewProject={() => void open('', newBlankProject())}
+      opening={opening} error={error} gone={gone}
+      onOpenZip={(p) => void open(p)} onOpenProject={(p) => void open(p.zipPath, p)} onNewProject={(files, setup) => void open('', setup ? startFrom(newBlankProject(), setup) : newBlankProject(), files)}
       onOpenCloud={(id) => void openCloud(id)} onRemaster={(s) => void openRemaster(s.id, s.name)}
     />
   )
 }
 
-const HELP_ROWS: [string, string][] = [
-  ['Drag takes onto a lane', 'Place a take'],
-  ['Double-click a take', 'Drop it where it was recorded'],
-  ['Drop audio files on the bin / a lane', 'Import your own takes'],
-  ['Ctrl/Shift+click', 'Select several takes or track headers'],
-  ['Enter', 'Place the selected takes'],
-  ['Drag headers / Alt+↑↓', 'Reorder tracks'],
-  ['F2', 'Rename a take'],
-  ['Space', 'Play / pause'],
-  ['L', 'Loop'],
-  ['[  ]', 'Cycle alternate takes'],
-  ['C', 'Comp'],
-  ['K', 'Swipe comp: drag across a take to hear it there'],
-  ['Folder chevron', 'Fold a take folder down to its comp lane'],
-  ['←→ / ↑↓', 'Move clips a grid step / a lane (Alt+←→ fine)'],
-  ['M', 'Mute clip'],
-  ['R', 'Original / your mix'],
-  ['S', 'Split'],
-  ['Ctrl+D', 'Duplicate'],
-  ['Del', 'Remove'],
-  ['Ctrl+Z / Ctrl+Shift+Z', 'Undo / redo'],
-  ['- / +  or  Ctrl+wheel', 'Zoom'],
-]
-
-/** Shortcut and gesture cheat sheet, opened from the toolbar. */
-function HelpMenu(): JSX.Element {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: PointerEvent): void => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    window.addEventListener('pointerdown', onDown)
-    return () => window.removeEventListener('pointerdown', onDown)
-  }, [open])
-  return (
-    <div ref={ref} className="relative">
-      <button className={`${btn} ${open ? btnOn : ''}`} title="Shortcuts and tips" onClick={() => setOpen(!open)}><Info size={15} /></button>
-      {open && (
-        <div className="absolute right-0 top-full mt-1 z-50 w-80 p-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl">
-          <div className="text-[11px] uppercase tracking-wider text-text-muted mb-2">Shortcuts &amp; tips</div>
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-xs">
-            {HELP_ROWS.map(([k, v]) => (
-              <React.Fragment key={k}>
-                <dt className="font-mono text-text-primary whitespace-nowrap">{k}</dt>
-                <dd className="text-text-muted">{v}</dd>
-              </React.Fragment>
-            ))}
-          </dl>
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Downloads the whole session zip, so takes load from the device instead of streaming. */
-function SessionDownloadButton({ session, full }: { session: ScannedSession; full?: boolean }): JSX.Element {
-  useSyncExternalStore(subscribeDownloads, downloadsVersion)
-  const d = peekDownload(session.zipPath)
-  const size = formatBytes(session.zip.size)
-  const cls = full ? `${btn} w-full justify-start` : btn
-  if (session.zip.local) {
-    return (
-      <button
-        className={`${cls} text-accent hover:text-red-400`}
-        title={`This session (${size}) is on your device - takes load instantly. Click to remove the download.`}
-        onClick={() => { if (confirm(`Remove the downloaded session (${size})? Takes will stream again.`)) void removeDownloadedSession(session.zipPath) }}
-      >
-        <Check size={15} /> Downloaded
-      </button>
-    )
-  }
-  if (d && !d.error) {
-    return (
-      <button className={`${cls} tabular-nums`} title="Downloading the whole session - click to cancel" onClick={() => cancelDownload(session.zipPath)}>
-        <Loader2 size={15} className="animate-spin" /> {Math.floor((d.received / (d.total || 1)) * 100)}%
-      </button>
-    )
-  }
-  return (
-    <button
-      className={`${cls} ${d?.error ? 'text-red-400' : ''}`}
-      title={d?.error ? `Download failed: ${d.error} - click to retry` : `Download the whole session (${size}) so previews and takes load instantly. It's kept for next time.`}
-      onClick={() => downloadSession(session)}
-    >
-      <HardDriveDownload size={15} /> {d?.error ? 'Retry' : size}
-    </button>
-  )
-}
-
-// ─── Browser ─────────────────────────────────────────────────────────────────
-
-function SessionBrowser({ opening, error, onOpenZip, onOpenProject, onNewProject, onOpenCloud, onRemaster }: {
-  opening: { label: string; done: number; total: number } | null
-  error: string | null
-  onOpenZip: (zipPath: string) => void
-  onOpenProject: (p: SmProject) => void
-  onNewProject: () => void
-  onOpenCloud: (id: string) => void
-  onRemaster: (song: RemasterSong) => void
-}): JSX.Element {
-  const signedIn = useStore((s) => !!s.account)
-  const [cloud, setCloud] = useState<StudioProjectSummary[] | null>(null)
-  useEffect(() => {
-    if (!signedIn) { setCloud(null); return }
-    let live = true
-    listStudioProjects().then((r) => { if (live) setCloud(r) }).catch(() => { if (live) setCloud([]) })
-    return () => { live = false }
-  }, [signedIn])
-  const [remasters, setRemasters] = useState<RemasterSong[] | null>(null)
-  const [remasterQuery, setRemasterQuery] = useState('')
-  useEffect(() => { listRemasterSongs().then(setRemasters).catch(() => setRemasters([])) }, [])
-  const shownRemasters = useMemo(() => {
-    const q = remasterQuery.trim().toLowerCase()
-    return (remasters ?? []).filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, q ? 50 : 12)
-  }, [remasters, remasterQuery])
-  // Deleting is quick to undo nowhere, so it asks first; the row goes at once and comes back if the server says no.
-  const deleteCloud = (p: StudioProjectSummary): void => {
-    if (!confirm(`Delete "${p.name}" from your account? Copies on your devices stay.`)) return
-    const before = cloud
-    setCloud((c) => c?.filter((x) => x.id !== p.id) ?? c)
-    deleteStudioProject(p.id).catch((err) => { setCloud(before); showAppToast(errorMessage(err, "Couldn't delete it"), { tone: 'error' }) })
-  }
-  const [folders, setFolders] = useState<SessionFolder[] | null>(null)
-  const [expanded, setExpanded] = useState<string | null>(null)
-  const [zips, setZips] = useState<Record<string, JWApiFileEntry[]>>({})
-  const [query, setQuery] = useState('')
-  const [results, setResults] = useState<JWApiFileEntry[] | null>(null)
-  const [projects, setProjects] = useState<SmProject[]>(() => loadProjects())
-  const [loadError, setLoadError] = useState<string | null>(null)
-  // Multi-select: ctrl/shift-click (or the boxes) pick sessions; plain clicks then toggle too.
-  const [picked, setPicked] = useState<Map<string, number>>(() => new Map())
-  const togglePicked = (z: JWApiFileEntry): void =>
-    setPicked((m) => { const n = new Map(m); if (n.has(z.path)) n.delete(z.path); else n.set(z.path, z.size ?? 0); return n })
-  const fileRef = useRef<HTMLInputElement>(null)
-  const dlVersion = useSyncExternalStore(subscribeDownloads, downloadsVersion)
-  const [downloaded, setDownloaded] = useState<DownloadedSession[]>([])
-  useEffect(() => { void listDownloadedSessions().then(setDownloaded) }, [dlVersion])
-  // No editor is open here, so imported files no saved project uses can go.
-  useEffect(() => { void sweepImports() }, [])
-  const downloadedPaths = useMemo(() => new Set(downloaded.map((d) => d.zipPath)), [downloaded])
-
-  const [listTurn, setListTurn] = useState(0)
-  const [listFailed, setListFailed] = useState(false)
-  useEffect(() => {
-    setListFailed(false)
-    listSessionFolders()
-      .then((f) => { setFolders(f); setLoadError(null) })
-      .catch(() => { setListFailed(true); setLoadError('Could not load the session list') })
-  }, [listTurn])
-
-  useEffect(() => {
-    if (!expanded || zips[expanded]) return
-    listSessionZips(expanded).then((z) => setZips((m) => ({ ...m, [expanded]: z }))).catch(() => setZips((m) => ({ ...m, [expanded]: [] })))
-  }, [expanded, zips])
-
-  useEffect(() => {
-    const q = query.trim()
-    if (q.length < 2) { setResults(null); return }
-    let live = true
-    const t = setTimeout(() => {
-      searchSessionZips(q).then((r) => { if (live) setResults(r) }).catch(() => { if (live) setResults([]) })
-    }, 300)
-    return () => { live = false; clearTimeout(t) }
-  }, [query])
-
-  const importFile = async (f: File): Promise<void> => {
-    try {
-      const p = parseProjectFile(await f.text())
-      saveProject(p)
-      setProjects(loadProjects())
-      onOpenProject(p)
-    } catch (err) {
-      setLoadError(err instanceof Error ? err.message : 'Could not read that file')
-    }
-  }
-
-  const zipRow = (z: JWApiFileEntry): JSX.Element => {
-    const on = picked.has(z.path)
-    return (
-      <button
-        key={z.path}
-        onClick={(e) => { if (e.shiftKey || e.ctrlKey || e.metaKey || picked.size > 0) togglePicked(z); else onOpenZip(z.path) }}
-        disabled={!!opening}
-        className={`group w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left hover:bg-surface-overlay transition-colors disabled:opacity-50 ${on ? 'bg-accent/10' : ''}`}
-      >
-        <span
-          role="checkbox"
-          aria-checked={on}
-          title={on ? 'Deselect' : 'Select'}
-          onClick={(e) => { e.stopPropagation(); togglePicked(z) }}
-          className={`shrink-0 w-[15px] h-[15px] rounded border flex items-center justify-center ${on ? 'bg-accent border-accent text-white' : 'border-[var(--border)] text-transparent'} ${on || picked.size > 0 ? '' : 'hidden group-hover:flex'}`}
-        >
-          <Check size={11} />
-        </span>
-        {!on && picked.size === 0 && <Layers size={15} className="text-text-muted shrink-0 group-hover:hidden" />}
-        <span className="flex-1 truncate text-sm text-text-primary">{sessionTitle(z.name)}</span>
-        {downloadedPaths.has(z.path) && <span title="Downloaded - opens and previews instantly"><HardDrive size={13} className="text-accent" /></span>}
-        <span className="text-xs text-text-muted tabular-nums">{z.size ? formatBytes(z.size) : ''}</span>
-      </button>
-    )
-  }
-
-  return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="max-w-5xl mx-auto px-8 pt-12 pb-16">
-        <div className="flex items-end justify-between gap-4 mb-8">
-          <div>
-            <h1 className="text-2xl font-bold text-text-primary">Studio</h1>
-            <p className="text-sm text-text-muted mt-1 max-w-xl">
-              Open a studio session, drag takes onto the timeline over the beat, and arrange your own version. Takes stream straight out of the session - nothing to download first, though downloading a whole session makes previews instant.
-            </p>
-          </div>
-        </div>
-
-        {opening && (
-          <div className="mb-6 p-4 rounded-xl border border-[var(--border)] bg-[var(--surface-raised)] flex items-center gap-3">
-            <Loader2 size={18} className="animate-spin text-accent" />
-            <div className="flex-1">
-              <div className="text-sm text-text-primary">Opening {opening.label}…</div>
-              <div className="text-xs text-text-muted">{opening.total ? `Reading takes ${opening.done}/${opening.total}` : 'Reading the session'}</div>
-            </div>
-          </div>
-        )}
-        {(error || loadError) && (
-          <div className="mb-6 p-3 rounded-xl border border-red-500/30 bg-red-500/10 text-sm text-red-400">{error || loadError}</div>
-        )}
-
-        <div className="grid grid-cols-[1fr_320px] gap-8">
-          <section>
-            {picked.size > 0 && (
-              <div className="mb-3 flex items-center gap-1 px-3 py-1.5 rounded-xl border border-accent/40 bg-accent/10 text-sm">
-                <span className="flex-1 text-text-primary tabular-nums">{picked.size} selected · {formatBytes([...picked.values()].reduce((n, v) => n + v, 0))}</span>
-                <button
-                  className={btn}
-                  title="Download the selected sessions"
-                  onClick={() => { for (const [path, size] of picked) if (!downloadedPaths.has(path)) downloadSessionByPath(path, size); setPicked(new Map()) }}
-                >
-                  <HardDriveDownload size={15} /> Download
-                </button>
-                {[...picked.keys()].some((p) => downloadedPaths.has(p)) && (
-                  <button
-                    className={`${btn} hover:text-red-400`}
-                    title="Remove the downloaded copies of the selected sessions"
-                    onClick={() => {
-                      const gone = [...picked.keys()].filter((p) => downloadedPaths.has(p))
-                      if (confirm(`Remove ${gone.length} downloaded session${gone.length === 1 ? '' : 's'}? Takes will stream again.`)) { for (const p of gone) void removeDownloadedSession(p); setPicked(new Map()) }
-                    }}
-                  >
-                    <Trash2 size={15} /> Remove
-                  </button>
-                )}
-                <button className={btn} onClick={() => setPicked(new Map())}>Clear</button>
-              </div>
-            )}
-            <div className="relative mb-3">
-              <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search sessions…" className={`${input} w-full pl-9 h-10`} />
-            </div>
-            {results ? (
-              <div className="space-y-0.5">
-                {results.length ? results.map(zipRow) : <div className="text-sm text-text-muted px-3 py-6">No sessions match "{query}".</div>}
-              </div>
-            ) : !folders && listFailed ? (
-              <div className="flex items-center gap-3 text-sm text-text-muted px-3 py-6">
-                Sessions couldn't be listed.
-                <button onClick={() => setListTurn((t) => t + 1)} className="text-accent font-semibold hover:underline">Try again</button>
-              </div>
-            ) : !folders ? (
-              <div className="flex items-center gap-2 text-sm text-text-muted px-3 py-6"><Loader2 size={15} className="animate-spin" /> Loading sessions…</div>
-            ) : (
-              <div className="space-y-1">
-                {folders.filter((f) => f.count > 0).map((f) => (
-                  <div key={f.path} className="rounded-xl border border-[var(--border)] overflow-hidden">
-                    <button
-                      onClick={() => setExpanded(expanded === f.path ? null : f.path)}
-                      className="w-full flex items-center gap-2 px-4 py-3 text-left hover:bg-surface-overlay transition-colors"
-                    >
-                      {expanded === f.path ? <ChevronDown size={16} className="text-text-muted" /> : <ChevronRight size={16} className="text-text-muted" />}
-                      <span className="flex-1 text-sm font-medium text-text-primary">{f.name.replace(/^\d+\.\s*/, '').replace(/\s*\(Sessions\)$/i, '')}</span>
-                      <span className="text-xs text-text-muted">{f.count}</span>
-                    </button>
-                    {expanded === f.path && (
-                      <div className="px-1.5 pb-1.5 border-t border-[var(--border)]">
-                        {zips[f.path] ? zips[f.path].map(zipRow) : <div className="flex items-center gap-2 text-sm text-text-muted px-3 py-3"><Loader2 size={14} className="animate-spin" /> Loading…</div>}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-
-          <aside>
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-text-primary">Your projects</h2>
-              <div className="flex items-center gap-1">
-                <button className={btn} onClick={onNewProject} disabled={!!opening} title="Start a project without a studio session - bring in your own audio">
-                  <Plus size={15} /> New
-                </button>
-                <button className={btn} onClick={() => fileRef.current?.click()} title="Open a project file">
-                  <FileUp size={15} /> Import
-                </button>
-              </div>
-              <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
-            </div>
-            {projects.length === 0 ? (
-              <div className="text-sm text-text-muted p-4 rounded-xl border border-dashed border-[var(--border)]">
-                Projects you make are saved here automatically. Open a session to start one, or start a blank one with New.
-              </div>
-            ) : (
-              <div className="space-y-1">
-                {projects.map((p) => (
-                  <div key={p.id} className="group flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-surface-overlay transition-colors">
-                    <button className="flex-1 min-w-0 text-left" disabled={!!opening} onClick={() => onOpenProject(p)}>
-                      <div className="text-sm text-text-primary truncate">{p.name}</div>
-                      <div className="text-xs text-text-muted truncate">
-                        {p.cloudId && <Cloud size={10} className="inline mr-1 -mt-0.5 text-accent" />}
-                        {p.studio?.kind === 'remaster' ? 'Fan remaster' : isBlankProject(p) ? 'Your own files' : sessionTitle(p.zipPath.split('/').pop() ?? '')} · {p.tracks.reduce((n, t) => n + t.clips.length, 0)} clips · {new Date(p.updatedAt).toLocaleDateString()}
-                      </div>
-                    </button>
-                    <button
-                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-text-muted hover:text-text-primary transition"
-                      title="Duplicate project"
-                      onClick={() => { duplicateProject(p); setProjects(loadProjects()) }}
-                    >
-                      <Copy size={14} />
-                    </button>
-                    <button
-                      className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-text-muted hover:text-red-400 transition"
-                      title="Delete project"
-                      onClick={() => { if (confirm(`Delete "${p.name}"?`)) { deleteProject(p.id); setProjects(loadProjects()) } }}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {signedIn && (
-              <>
-                <div className="flex items-center justify-between mt-8 mb-3">
-                  <h2 className="text-sm font-semibold text-text-primary">On your account</h2>
-                  {cloud && <span className="text-xs text-text-muted tabular-nums">{cloud.length}</span>}
-                </div>
-                {!cloud ? (
-                  <div className="flex items-center gap-2 text-xs text-text-muted px-3 py-2"><Loader2 size={13} className="animate-spin" /> Loading…</div>
-                ) : !cloud.length ? (
-                  <div className="text-xs text-text-muted px-3 py-2">Save a project to your account from its menu to open it on any device.</div>
-                ) : (
-                  <div className="space-y-1">
-                    {cloud.map((p) => (
-                      <div key={p.id} className="group flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-surface-overlay transition-colors">
-                        <button className="flex-1 min-w-0 flex items-center gap-2 text-left" disabled={!!opening} onClick={() => onOpenCloud(p.id)}>
-                          <Cloud size={14} className="text-accent shrink-0" />
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-sm text-text-primary truncate">{p.name}</span>
-                            <span className="block text-xs text-text-muted truncate">{p.kind === 'remaster' ? 'Fan remaster' : p.kind === 'blank' ? 'Your own files' : 'Studio session'} · {new Date(p.updated_at).toLocaleDateString()}</span>
-                          </span>
-                        </button>
-                        <button className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-text-muted hover:text-red-400 transition" title="Delete from your account" onClick={() => deleteCloud(p)}>
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-
-            <div className="flex items-center justify-between mt-8 mb-2">
-              <h2 className="text-sm font-semibold text-text-primary">Fan remasters</h2>
-              {remasters && <span className="text-xs text-text-muted tabular-nums">{remasters.length}</span>}
-            </div>
-            <p className="text-xs text-text-muted mb-2">Unsurfaced songs with an instrumental and snippets. Opens the instrumental on the beat lane and the snippets&apos; vocals in the bin.</p>
-            {remasters && remasters.length > 12 && (
-              <input value={remasterQuery} onChange={(e) => setRemasterQuery(e.target.value)} placeholder="Find a song…" className={`${input} w-full mb-2`} />
-            )}
-            {!remasters ? (
-              <div className="flex items-center gap-2 text-xs text-text-muted px-3 py-2"><Loader2 size={13} className="animate-spin" /> Loading…</div>
-            ) : !remasters.length ? (
-              <div className="text-xs text-text-muted px-3 py-2">None yet.</div>
-            ) : (
-              <div className="space-y-0.5">
-                {shownRemasters.map((s) => (
-                  <button key={s.id} disabled={!!opening} onClick={() => onRemaster(s)} className="w-full flex items-center gap-2 px-3 py-1.5 rounded-lg text-left hover:bg-surface-overlay transition-colors disabled:opacity-50">
-                    <Sparkles size={13} className="text-text-muted shrink-0" />
-                    <span className="flex-1 truncate text-sm text-text-primary">{s.name}</span>
-                    {s.era && <span className="text-[10px] text-text-muted shrink-0">{s.era}</span>}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {hasSessionFolderSupport() && (
-              <div className="flex items-center gap-2 mt-8 text-xs text-text-muted">
-                <HardDrive size={14} className="shrink-0" />
-                <span className="flex-1 min-w-0 truncate" title={sessionFolder() ?? undefined}>{sessionFolder() ?? 'Downloads ask for a folder'}</span>
-                <button className="text-accent hover:underline shrink-0" onClick={() => void chooseSessionFolder().then(() => listDownloadedSessions().then(setDownloaded))}>
-                  {sessionFolder() ? 'Change' : 'Choose'}
-                </button>
-              </div>
-            )}
-
-            {downloaded.length > 0 && (
-              <>
-                <div className="flex items-center justify-between mt-8 mb-3">
-                  <h2 className="text-sm font-semibold text-text-primary">Downloaded</h2>
-                  <span className="text-xs text-text-muted tabular-nums">{formatBytes(downloaded.reduce((n, d) => n + d.size, 0))}</span>
-                </div>
-                <div className="space-y-1">
-                  {downloaded.map((d) => (
-                    <div key={d.zipPath} className="group flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-surface-overlay transition-colors">
-                      <button className="flex-1 min-w-0 flex items-center gap-2 text-left" disabled={!!opening} onClick={() => onOpenZip(d.zipPath)}>
-                        <HardDrive size={14} className="text-accent shrink-0" />
-                        <span className="flex-1 truncate text-sm text-text-primary">{sessionTitle(d.zipPath.split('/').pop() ?? '')}</span>
-                        <span className="text-xs text-text-muted tabular-nums">{formatBytes(d.size)}</span>
-                      </button>
-                      <button
-                        className="opacity-0 group-hover:opacity-100 p-1.5 rounded-md text-text-muted hover:text-red-400 transition"
-                        title="Remove the download (projects are kept)"
-                        onClick={() => void removeDownloadedSession(d.zipPath)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </aside>
-        </div>
-      </div>
-    </div>
-  )
-}
-
 // ─── Editor ──────────────────────────────────────────────────────────────────
 
-type DragMode = 'move' | 'trimL' | 'trimR' | 'fadeIn' | 'fadeOut'
 interface DragState {
   mode: DragMode
   clipId: string
@@ -641,7 +234,12 @@ interface DragState {
   moved: boolean
   /** The last applied result, so pointer moves that snap to the same spot don't re-render. */
   last?: string
+  /** Where the timeline was scrolled to when the drag began. */
+  scroll0: number
 }
+
+/** Copied clips; kept across projects while the app is open. */
+let heldClips: ClipCopy | null = null
 
 function findClip(p: SmProject, clipId: string): { track: SmTrack; trackIdx: number; clip: SmClip } | null {
   for (let i = 0; i < p.tracks.length; i++) {
@@ -655,19 +253,7 @@ function mapClip(p: SmProject, clipId: string, fn: (c: SmClip) => SmClip): SmPro
   return { ...p, tracks: p.tracks.map((t) => (t.clips.some((c) => c.id === clipId) ? { ...t, clips: t.clips.map((c) => (c.id === clipId ? fn(c) : c)) } : t)) }
 }
 
-const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v))
-const sameIds = (a: string[], b: string[]): boolean => a.length === b.length && a.every((id, i) => id === b[i])
-
-/** A callback whose identity never changes but always runs the latest closure - keeps memoized rows from re-rendering. */
-function useStableCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
-  const ref = useRef(fn)
-  ref.current = fn
-  return useCallback((...args: A) => ref.current(...args), [])
-}
-const dbOf = (g: number): number => (g <= 0 ? -60 : 20 * Math.log10(g))
-const gainOf = (db: number): number => (db <= -60 ? 0 : Math.pow(10, db / 20))
-
-function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { initial: SmProject; session: ScannedSession; onClose: () => void; onOpenCopy: (p: SmProject) => void }): JSX.Element {
+function SessionEditor({ initial, session: zipSession, startFiles, onClose, onOpenCopy }: { initial: SmProject; session: ScannedSession; startFiles?: File[]; onClose: () => void; onOpenCopy: (p: SmProject) => void }): JSX.Element {
   // Projects saved before references existed get the default one.
   const [project, setProject] = useState<SmProject>(() => {
     if (initial.reference !== undefined) return initial
@@ -676,9 +262,11 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   })
   const projectRef = useRef(project)
   projectRef.current = project
-  const undoRef = useRef<SmProject[]>([])
-  const redoRef = useRef<SmProject[]>([])
+  const undoRef = useRef<Step[]>([])
+  const redoRef = useRef<Step[]>([])
   const [, bumpHistory] = useState(0)
+  const [historyAt, setHistoryAt] = useState<HTMLElement | null>(null)
+  const openedRef = useRef(Date.now()), keptRef = useRef(Date.now()), fullRef = useRef(false)
   // The zip's takes plus any files the user imported and any audio from the server, under their own names.
   const imports = project.imports
   const remotes = project.remotes
@@ -757,18 +345,33 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   const [exporting, setExporting] = useState<string | null>(null)
   const [projMenu, setProjMenu] = useState(false)
   const projMenuRef = useRef<HTMLDivElement>(null)
+  const [mixFromOpen, setMixFromOpen] = useState(false)
+  const [namingTemplate, setNamingTemplate] = useState(false)
+  const keepTemplate = (name: string): void => {
+    const there = savedTemplates().some((t) => t.name === name)
+    if (!saveTemplate(name, projectRef.current)) { showAppToast('There’s no room left on this device for it'); return }
+    showAppToast(there ? `Template “${name}” replaced` : `Saved. “${name}” is under New project now`, { tone: 'info' })
+  }
   useEffect(() => {
     if (!projMenu) return
-    const onDown = (e: PointerEvent): void => { if (!projMenuRef.current?.contains(e.target as Node)) setProjMenu(false) }
+    const onDown = (e: PointerEvent): void => { if (!projMenuRef.current?.contains(e.target as Node)) { setProjMenu(false); setNamingTemplate(false) } }
     window.addEventListener('pointerdown', onDown)
     return () => window.removeEventListener('pointerdown', onDown)
   }, [projMenu])
   const [binQuery, setBinQuery] = useState('')
+  // The order and groups are remembered; what's left out starts over with each project.
+  const [binView, setBinViewState] = useState<TakeView>(() => { try { return { ...PLAIN_VIEW, ...JSON.parse(localStorage.getItem('sm-bin-view') ?? '{}') } } catch { return PLAIN_VIEW } })
+  const setBinView = useCallback((v: TakeView) => { setBinViewState(v); try { localStorage.setItem('sm-bin-view', JSON.stringify({ sort: v.sort, group: v.group })) } catch { /* storage off */ } }, [])
+  const heard = useTakeFacts(session, loaded)
   // The bin shows the session's takes, or a file explorer for pulling in audio from this device.
   const [binTab, setBinTabState] = useState<'takes' | 'files'>(() => (localStorage.getItem('sm-bin-tab') === 'files' ? 'files' : 'takes'))
   const setBinTab = (t: 'takes' | 'files'): void => { setBinTabState(t); try { localStorage.setItem('sm-bin-tab', t) } catch { /* storage off */ } }
   const [showBounces, setShowBounces] = useState(false)
   const [ab, setAb] = useState<AB>('mix')
+
+  // The engineer's own Pro Tools files in the zip, if it has any.
+  const hasPtx = useMemo(() => engineerFiles(zipSession.zip.entries).length > 0, [zipSession])
+  const [ptxOpen, setPtxOpen] = useState(false)
 
   const engineRef = useRef<SessionEngine>()
   if (!engineRef.current) engineRef.current = new SessionEngine()
@@ -776,12 +379,24 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   const closePreview = useCallback(() => { engine.stopPreview(); setPreviewing(null); setPreviewPaused(false) }, [engine])
   const scrollRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
+  const shownRef = useRef<Shown>()
+  const shown = shownRef.current ??= new Shown(pps)
   const dragRef = useRef<DragState | null>(null)
 
   const takesById = useMemo(() => new Map(session.takes.map((t) => [t.id, t])), [session])
   const rows = useMemo(() => timelineRows(project, closedFolders), [project, closedFolders])
   const rowsLayoutRef = useRef(rows)
   rowsLayoutRef.current = rows
+  const [laneH, setLaneH] = useState(() => clamp(Number(localStorage.getItem('sm-lane-h')) || LANE_SIZES[1], 40, 200))
+  useEffect(() => { try { localStorage.setItem('sm-lane-h', String(laneH)) } catch { /* storage off */ } }, [laneH])
+  /** Where each row starts, and one more for the end; a track's row holds its automation too. */
+  const rowTops = useMemo(() => {
+    const tops = [0]
+    for (const r of rows) tops.push(tops[tops.length - 1] + laneH + (r.kind === 'track' ? (project.tracks[r.trackIdx].auto?.filter((a) => a.open).length ?? 0) * AUTO_H : 0))
+    return tops
+  }, [rows, project.tracks, laneH])
+  const rowTopsRef = useRef(rowTops)
+  rowTopsRef.current = rowTops
   const importedKeys = useMemo(() => new Set((project.imports ?? []).map((t) => `${t.name}|${t.size}`)), [project.imports])
   const scannedNames = useMemo(() => new Map(scanned.takes.map((t) => [t.id, t.name])), [scanned])
   const loadedRef = useRef(loaded)
@@ -789,59 +404,95 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   const bufferFor = useCallback((takeId: string) => loadedRef.current.get(takeId)?.buffer, [])
 
   // ── History ──
-  const pushUndo = (prev: SmProject): void => {
-    undoRef.current.push(prev)
+  const nameOfTake = useStableCallback((id: string) => takesById.get(id)?.name)
+  const pushUndo = (prev: SmProject, next: SmProject, what?: string): void => {
+    undoRef.current.push({ p: prev, what: what ?? describeChange(prev, next, nameOfTake), at: Date.now() })
     if (undoRef.current.length > 200) undoRef.current.shift()
     redoRef.current = []
   }
   // Live edits (typing, slider drags) apply as they happen; a burst of them
   // becomes one undo step, closed once input pauses or anything else touches history.
-  const liveRef = useRef<{ start: SmProject; latest: SmProject; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const liveRef = useRef<{ start: SmProject; latest: SmProject; what?: string; timer: ReturnType<typeof setTimeout> } | null>(null)
   const settleLive = useCallback(() => {
     const live = liveRef.current
     if (!live) return
     liveRef.current = null
     clearTimeout(live.timer)
-    if (live.latest !== live.start) { pushUndo(live.start); bumpHistory((n) => n + 1) }
+    if (live.latest !== live.start) { pushUndo(live.start, live.latest, live.what); bumpHistory((n) => n + 1) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const setLive = useCallback((next: SmProject) => {
+  const setLive = useCallback((next: SmProject, what?: string) => {
+    // Moving another control starts a step of its own.
+    if (liveRef.current && what !== liveRef.current.what) settleLive()
     const live = liveRef.current
     if (live) clearTimeout(live.timer)
-    liveRef.current = { start: live?.start ?? projectRef.current, latest: next, timer: setTimeout(settleLive, 800) }
+    liveRef.current = { start: live?.start ?? projectRef.current, latest: next, what, timer: setTimeout(settleLive, 800) }
+    projectRef.current = next
     setProject(next)
   }, [settleLive])
   useEffect(() => () => { if (liveRef.current) clearTimeout(liveRef.current.timer) }, [])
-  const commit = useCallback((next: SmProject, prev: SmProject = projectRef.current) => {
+  const commit = useCallback((next: SmProject, prev?: SmProject, what?: string) => {
     settleLive()
+    const before = prev ?? projectRef.current
     // Take folders' lanes stay together whatever moved them.
     next = normalizeFolders(next)
-    if (next === prev) return
-    pushUndo(prev)
+    if (next === before) return
+    pushUndo(before, next, what)
+    projectRef.current = next
     setProject(next)
     bumpHistory((n) => n + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settleLive])
-  const undo = useCallback(() => {
+  /** Goes back (negative) or forward by so many steps. */
+  const travel = useCallback((by: number) => {
     settleLive()
-    const prev = undoRef.current.pop()
-    if (!prev) return
-    redoRef.current.push(projectRef.current)
-    setProject(prev)
+    const from = by < 0 ? undoRef.current : redoRef.current, to = by < 0 ? redoRef.current : undoRef.current
+    let p = projectRef.current
+    for (let i = 0; i < Math.abs(by); i++) {
+      const step = from.pop()
+      if (!step) break
+      to.push({ ...step, p })
+      p = step.p
+    }
+    if (p === projectRef.current) return
+    projectRef.current = p
+    setProject(p)
     bumpHistory((n) => n + 1)
   }, [settleLive])
-  const redo = useCallback(() => {
-    settleLive()
-    const next = redoRef.current.pop()
-    if (!next) return
-    undoRef.current.push(projectRef.current)
-    setProject(next)
-    bumpHistory((n) => n + 1)
-  }, [settleLive])
+  const closeHistory = useCallback(() => setHistoryAt(null), [])
+  const undo = useCallback(() => travel(-1), [travel])
+  const redo = useCallback(() => travel(1), [travel])
 
   // ── Autosave ──
+  const savedRef = useRef(project)
   useEffect(() => {
-    const t = setTimeout(() => saveProject({ ...project, updatedAt: Date.now() }), 400)
+    const t = setTimeout(() => {
+      if (project === savedRef.current) return
+      savedRef.current = project
+      const saved = saveProject({ ...project, updatedAt: Date.now() })
+      if (!saved && !fullRef.current) showAppToast('No room left on this device to save this project. Save it as a file from the Project menu.', { tone: 'error' })
+      fullRef.current = !saved
+      if (!saved || Date.now() - keptRef.current > VERSION_EVERY) { keptRef.current = Date.now(); keepVersion(project).catch(() => { /* storage off */ }) }
+    }, 400)
     return () => clearTimeout(t)
   }, [project])
+  // An edit made just before the editor goes away: another session opened over it, the window closed.
+  useEffect(() => {
+    const flush = (): void => {
+      const p = projectRef.current
+      if (p === savedRef.current) return
+      savedRef.current = p
+      saveProject({ ...p, updatedAt: Date.now() })
+    }
+    window.addEventListener('pagehide', flush)
+    return () => { window.removeEventListener('pagehide', flush); flush() }
+  }, [])
+  // One as it was when it was opened, and one as it was left.
+  useEffect(() => {
+    const keep = (): void => { keepVersion(projectRef.current).catch(() => { /* storage off */ }) }
+    keep()
+    return keep
+  }, [])
 
   // ── Load every take that's on the timeline ──
   const usedTakeIds = useMemo(() => [...new Set(project.tracks.flatMap((t) => t.clips.map((c) => c.takeId)))], [project.tracks])
@@ -851,6 +502,11 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
       .catch(() => setFailed((s) => new Set(s).add(take.id)))
     return p
   }, [session])
+  /** Has another go at takes that didn't load. */
+  const reload = useStableCallback((ids: string[]) => {
+    setFailed((s) => new Set([...s].filter((id) => !ids.includes(id))))
+    for (const id of ids) { const take = takesById.get(id); if (take) void ensureLoaded(take).catch(() => {}) }
+  })
   useEffect(() => {
     for (const id of usedTakeIds) {
       const take = takesById.get(id)
@@ -872,7 +528,9 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     if (s.isPlaying) s.setIsPlaying(false)
     engine.stopPreview()
     setPreviewing(null)
-    engine.play(projectRef.current, engine.position(), bufferFor, playOpts())
+    // Played to the end: it starts over.
+    const p = projectRef.current, at = engine.position()
+    engine.play(p, !p.loop?.on && at >= projectEnd(p) - 0.02 ? 0 : at, bufferFor, playOpts())
     setPlaying(true)
   }, [engine, bufferFor, playOpts])
   const pause = useCallback(() => { engine.pause(); setPlaying(false) }, [engine])
@@ -882,6 +540,9 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     if (engine.playing) engine.play(projectRef.current, to, bufferFor, playOpts())
     else engine.seek(to)
   }, [engine, bufferFor, playOpts])
+  const playFrom = useStableCallback((t: number) => { seek(t); if (!engine.playing) play() })
+  /** Double-clicking a clip shows everything about it. */
+  const openClip = useCallback((id: string) => { setSelection((cur) => (cur.includes(id) ? cur : [id])); setDock('clip') }, [])
   // Dragging the playhead: playback holds while it moves and resumes from where it's dropped.
   const scrubResume = useRef(false)
   const scrub = useCallback((t: number, phase: 'start' | 'move' | 'end') => {
@@ -925,7 +586,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   }, [clipsKey, loadedKey, stretchKey, dropKey, engine, bufferFor, playOpts])
   useEffect(() => { engine.applyMix(project) }, [project, engine])
   useEffect(() => {
-    engine.onError = (message) => { setPlaying(false); alert(`Session playback stopped: ${message}`) }
+    engine.onError = (message) => { setPlaying(false); showAppToast(`Playback stopped: ${message}`) }
     return () => { engine.onError = null }
   }, [engine])
 
@@ -948,7 +609,8 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
 
   // ── Grid ──
   const beatLen = project.bpm ? 60 / project.bpm : 0
-  const snapStep = beatLen * GRID_BEATS[grid]
+  const perBar = project.beatsPerBar ?? 4
+  const snapStep = beatLen * gridBeats(grid, perBar)
   const snapAbs = useCallback((t: number, alt: boolean): number => {
     if (!snapStep || alt) return t
     const g = projectRef.current.gridOffset
@@ -1013,15 +675,27 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     setDetecting(true)
     try {
       const g = await detectTempo((await ensureLoaded(take)).buffer)
-      if (!g) { if (!quiet) alert("Couldn't find a steady tempo in the beat"); return }
+      if (!g) { if (!quiet) showAppToast('Couldn’t find a steady tempo in the beat'); return }
       commit({ ...projectRef.current, bpm: g.bpm * clipSpeed(clip), gridOffset: clip.start + (g.bar1 - clip.offset) / clipSpeed(clip) })
       setGrid((v) => (v === 'off' ? 'beat' : v))
     } catch (err) {
-      if (!quiet) alert(err instanceof Error ? err.message : String(err))
+      if (!quiet) showAppToast(errorMessage(err, 'The tempo couldn’t be worked out'))
     } finally {
       detectingRef.current = false
       setDetecting(false)
     }
+  })
+  /** The song's key, from the beat or else from whatever plays. */
+  const hearKey = useStableCallback(async (): Promise<void> => {
+    const p = projectRef.current, beats = p.tracks.filter((t) => isBeatTrack(t) && t.clips.length), from = beats.length ? beats : p.tracks.filter((t) => t.clips.length)
+    try {
+      if (!from.length) { showAppToast('Put the beat on the timeline first', { tone: 'info' }); return }
+      const only = { ...p, tracks: from.map((t) => ({ ...t, muted: false, solo: false, sends: undefined, rack: undefined })), buses: [], masterRack: [], masterAuto: [] }, buffers = await loadTimelineTakes(only, true)
+      const b = await renderProject(only, (id) => buffers.get(id), { sampleRate: 44100, tail: false, to: Math.min(projectEnd(only), 120) }), k = findKey({ sr: b.sampleRate, ch: [b.getChannelData(0), b.getChannelData(1)] })
+      if (!k) { showAppToast('No notes to hear in it', { tone: 'info' }); return }
+      commit(setKey(projectRef.current, { root: k.root, scale: k.minor ? 0 : 1 }), undefined, 'Set the key')
+      showAppToast(`${NOTE_NAMES[k.root]} ${k.minor ? 'minor' : 'major'}${k.sure < 0.25 ? ', but it’s a close call' : ''}`, { tone: 'info' })
+    } catch (err) { showAppToast(errorMessage(err, 'The key couldn’t be worked out')) }
   })
   // No tempo in the file name: work it out from the beat when the project opens.
   useEffect(() => { if (projectRef.current.bpm == null) void detectGrid(true) }, [detectGrid])
@@ -1161,6 +835,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     setSelection(picked)
   }, [commit])
 
+  const carryRef = useRef(true)
   /** Arrow keys: shifts the clips `dt` seconds (not before 0) and `dLane` lanes (only if they all fit). Held keys make one undo step. */
   const moveClips = useCallback((ids: string[], dt: number, dLane: number) => {
     const p = projectRef.current
@@ -1170,15 +845,108 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     const shift = Math.max(dt, -Math.min(...at.map((g) => g.c.start)))
     const lanes = Math.min(...at.map((g) => g.i)) + dLane >= 0 && Math.max(...at.map((g) => g.i)) + dLane < p.tracks.length ? dLane : 0
     if (!shift && !lanes) return
-    setLive({
+    const moved = {
       ...p,
       tracks: p.tracks.map((t, i) => {
         const incoming = at.filter((g) => g.i + lanes === i).map((g): SmClip => ({ ...g.c, start: g.c.start + shift }))
         const without = t.clips.filter((c) => !set.has(c.id))
         return incoming.length || without.length !== t.clips.length ? { ...t, clips: [...without, ...incoming] } : t
       }),
-    })
+    }
+    setLive(carryRef.current ? carryAuto(p, moved) : moved, `Move ${at.length > 1 ? `${at.length} clips` : 'a clip'}`)
   }, [setLive])
+
+  // ── More for clips: join, crossfade, group, silence, levels, copy and paste ──
+  const lengthOfTake = (id: string): number => takesById.get(id)?.duration ?? loadedRef.current.get(id)?.buffer.duration ?? 0
+  const joinSelected = useStableCallback((ids: string[]) => {
+    const r = joinClips(projectRef.current, ids)
+    if (!r.joined) { showAppToast('Only parts of one take that run on into each other can be joined', { tone: 'info' }); return }
+    commit(r.project, undefined, 'Join clips')
+    setSelection(r.ids)
+  })
+  const crossfadeSelected = useStableCallback((ids: string[]) => {
+    const r = crossfade(projectRef.current, ids, lengthOfTake)
+    if (r.made) commit(r.project, undefined, r.made > 1 ? `${r.made} crossfades` : 'Crossfade')
+    else showAppToast('Pick clips that touch or overlap on one track', { tone: 'info' })
+  })
+  const groupSelected = useStableCallback((ids: string[], on: boolean) => commit(groupClips(projectRef.current, ids, on), undefined, on ? 'Group clips' : 'Ungroup clips'))
+  // ── Sounds made from clips ──
+  const makingRef = useRef(false)
+  const made = async (what: string, make: () => Promise<{ project: SmProject; id: string } | null>, none: string): Promise<void> => {
+    if (makingRef.current) return
+    makingRef.current = true
+    try {
+      const out = await make()
+      if (!out) { showAppToast(none, { tone: 'info' }); return }
+      commit(out.project, undefined, what)
+      setSelection([out.id])
+    } catch (err) { showAppToast(errorMessage(err, `${what} didn’t work`)) } finally { makingRef.current = false }
+  }
+  const makeThrow = (clip: SmClip, what: Throw): void => {
+    const name = clip.name ?? takesById.get(clip.takeId)?.name ?? 'Clip'
+    void made(what.kind === 'swell' ? 'Swell into a clip' : 'Echo a word', () => addThrow(() => projectRef.current, clip.id, what, name, bufferFor), 'There’s nothing to hear in that clip')
+  }
+  const bounceSelected = (ids: string[], name: string): void => { void made('Bounce', () => bounceClips(() => projectRef.current, ids, name, bufferFor), 'There’s nothing to hear in there') }
+  const stripSelected = useStableCallback((ids: string[]) => {
+    const made: string[] = []
+    const next = mapClips(projectRef.current, ids, (c) => {
+      const lt = loadedRef.current.get(c.takeId)
+      const parts = lt ? stripSilence(c, c.reversed ? reversedPeaks(lt.peaks) : lt.peaks, PEAKS_PER_SEC) : [c]
+      made.push(...parts.map((x) => x.id))
+      return parts.length === 1 && parts[0] === c ? c : parts
+    })
+    if (next === projectRef.current) { showAppToast('No silence to take out', { tone: 'info' }); return }
+    commit(next, undefined, 'Take out silence')
+    setSelection(made)
+  })
+  /** Sets each clip's volume so its loudest moment sits at -1 dB; `even` matches how loud they sound instead. */
+  const levelSelected = useStableCallback((ids: string[], even: boolean) => {
+    const heard = (c: SmClip): { peak: number; rms: number } => {
+      const lt = loadedRef.current.get(c.takeId), pk = lt && (c.reversed ? reversedPeaks(lt.peaks) : lt.peaks)
+      if (!pk) return { peak: 0, rms: 0 }
+      const part = [...pk.subarray(Math.floor(c.offset * PEAKS_PER_SEC), Math.ceil(takeTime(c, clipEnd(c)) * PEAKS_PER_SEC))], peak = part.reduce((a, b) => Math.max(a, b), 0)
+      // Only what's sung counts: the gaps would drag a sparse take down.
+      const loud = part.filter((v) => v > peak * 0.1)
+      return { peak, rms: Math.sqrt(loud.reduce((a, v) => a + v * v, 0) / Math.max(1, loud.length)) }
+    }
+    const clips = projectRef.current.tracks.flatMap((t) => t.clips).filter((c) => ids.includes(c.id)), levels = new Map(clips.map((c) => [c.id, heard(c)]))
+    const known = clips.map((c) => levels.get(c.id)!.rms * c.gain).filter((v) => v > 0).sort((a, b) => a - b), mid = known[known.length >> 1]
+    commit(mapClips(projectRef.current, ids, (c) => { const l = levels.get(c.id)!; if (!l.peak) return c; return { ...c, gain: Math.min(4, even ? mid / l.rms : 0.891 / l.peak) } }), undefined, even ? 'Even out clips' : 'Normalize')
+  })
+  const nameSelected = useStableCallback((ids: string[], name: string) => commit(mapClips(projectRef.current, ids, ({ name: _, ...c }) => (name.trim() ? { ...c, name: name.trim() } : c)), undefined, 'Rename a clip'))
+  const colorSelected = useStableCallback((ids: string[], color: string | undefined) => commit(mapClips(projectRef.current, ids, ({ color: _, ...c }) => (color ? { ...c, color } : c)), undefined, 'Color clips'))
+  const copySelected = useStableCallback((ids: string[], cutThem = false) => {
+    const held = copyClips(projectRef.current, ids)
+    if (!held) return
+    heldClips = held
+    if (cutThem) deleteClips(ids)
+    showAppToast(`${held.clips.length === 1 ? 'Clip' : `${held.clips.length} clips`} ${cutThem ? 'cut' : 'copied'}. Paste at the playhead, in this project or another`, { tone: 'info' })
+  })
+  const pasteHeld = useStableCallback(() => {
+    if (!heldClips) return
+    const p = projectRef.current, first = p.tracks.findIndex((t) => trackSelRef.current.includes(t.id))
+    const r = pasteClips(p, heldClips, engine.position(), first >= 0 ? first : laneFor(p, heldClips), (id) => takesById.has(id))
+    if (r.left) showAppToast(r.ids.length ? `${r.left} of the clips stayed behind: their audio is in ${heldClips.from}'s session` : `Those clips play from ${heldClips.from}'s session, which this project doesn't have`)
+    if (r.ids.length) { commit(r.project, undefined, `Paste ${r.ids.length === 1 ? 'a clip' : `${r.ids.length} clips`}`); setSelection(r.ids) }
+  })
+  const stepHead = (dir: -1 | 1, bar: boolean, fine: boolean): void => {
+    const p = projectRef.current, beat = beatOf(p), step = fine ? 0.01 : bar ? beat * (p.beatsPerBar ?? 4) : snapStep || beat
+    const n = (engine.position() - (fine ? 0 : p.gridOffset)) / step
+    seek((fine ? 0 : p.gridOffset) + (dir > 0 ? Math.floor(n + 0.01) + 1 : Math.ceil(n - 0.01) - 1) * step)
+  }
+  /** Scrolls to the playhead when it isn't on screen. */
+  const showHead = (): void => {
+    const el = scrollRef.current
+    if (!el) return
+    const x = engine.position() * ppsRef.current, wide = el.clientWidth - HEADER_W
+    if (x < el.scrollLeft || x > el.scrollLeft + wide - 20) el.scrollLeft = Math.max(0, x - wide / 3)
+  }
+  const jumpMarker = useStableCallback((dir: -1 | 1) => {
+    const now = engine.position(), at = sortMarkers(projectRef.current.markers ?? []).map((m) => m.at)
+    const to = dir > 0 ? at.find((t) => t > now + 0.05) : [...at].reverse().find((t) => t < now - (engine.playing ? 0.6 : 0.05))
+    seek(to ?? (dir > 0 ? projectEnd(projectRef.current) : 0))
+    showHead()
+  })
 
   /** Copies the whole selection as one block, placed right after it. */
   const duplicateClips = useCallback((ids: string[]) => {
@@ -1213,6 +981,15 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     () => ({ bpm: project.bpm, echoNote: project.echoNote ?? DEFAULT_ECHO_NOTE, reverbSize: project.reverbSize ?? DEFAULT_REVERB_SIZE }),
     [project.bpm, project.echoNote, project.reverbSize],
   )
+  const openLaneAuto = useCallback((trackId: string, anchor: HTMLElement) => {
+    const r = anchor.getBoundingClientRect(), t = projectRef.current.tracks.find((x) => x.id === trackId), auto = t?.auto ?? [], shown = auto.some((a) => a.open)
+    setPopMenu({ x: r.left, y: r.bottom + 4, title: 'Automate', subtitle: t?.name, items: [
+      ...autoMenu(projectRef.current, trackId, (to) => api.automate(trackId, to)),
+      auto.length > 0 && 'divider',
+      auto.length > 0 && { icon: shown ? EyeOff : Eye, label: shown ? 'Hide the lanes' : 'Show the lanes', onSelect: () => commit(withAuto(projectRef.current, trackId, autoOfHost(projectRef.current, trackId).map((a) => ({ ...a, open: !shown }))), undefined, shown ? 'Hide automation' : 'Show automation') },
+    ] })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commit])
   const setSharedFx = useCallback((patch: Partial<Pick<SmProject, 'echoNote' | 'reverbSize'>>) => commit({ ...projectRef.current, ...patch }), [commit])
 
   // ── VST3 plug-ins (desktop app) ──
@@ -1227,7 +1004,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     void vstApi()?.vstEditOpen({
       key, lanes, path: pl.path, cid: pl.cid, state: pl.state ?? '',
       title: `${pl.name} - ${where}`, sampleRate: engine.nativePlayback ? 48000 : audioContext().sampleRate,
-    }).then((r) => { if (r.error) alert(r.error) })
+    }).then((r) => { if (r.error) showAppToast(r.error) })
   }, [])
   // The same plug-in as plain sliders, for any VST3 - by pluginEditorKey.
   const controlPlugin = useCallback((lanes: string[], pl: SmPlugin, where: string) => {
@@ -1236,7 +1013,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     void vstApi()?.vstEditOpen({
       key, generic: true, lanes, path: pl.path, cid: pl.cid, state: pl.state ?? '',
       title: `${pl.name} - ${where}`, sampleRate: engine.nativePlayback ? 48000 : audioContext().sampleRate,
-    }).then((r) => { if (r.error) alert(r.error) })
+    }).then((r) => { if (r.error) showAppToast(r.error) })
   }, [])
   const closePlugin = useCallback((trackId: string, pluginId: string) => { void vstApi()?.vstEditClose(pluginEditorKey(trackId, pluginId)) }, [])
   useEffect(() => {
@@ -1246,7 +1023,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     const off = api.onVstEditor((e) => {
       if (e.type === 'open') { open.add(e.key); setOpenEditors(new Set(open)) }
       else if (e.type === 'closed') { open.delete(e.key); editorLinks.current.delete(e.key); setOpenEditors(new Set(open)) }
-      else if (e.type === 'error') alert(e.error ?? 'The plug-in window failed')
+      else if (e.type === 'error') showAppToast(e.error ?? 'The plug-in window failed')
       else if (e.type === 'state' && e.state) {
         // Tweaks in the plug-in's window land on its lane's plug-in - or every linked lane's -
         // grouped for undo like a slider drag.
@@ -1269,6 +1046,53 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     () => (vst.available ? { scan: vst.list, scanning: vst.scanning, open: openEditors, edit: editPlugin, controls: controlPlugin, manage: () => openSettings() } : null),
     [vst.available, vst.list, vst.scanning, openEditors, editPlugin, controlPlugin, openSettings],
   )
+
+  // ── What the mixer, the racks and the effect windows share ──
+  const [dock, setDock] = useState<'clip' | 'mixer' | null>('clip')
+  const [dockWish, setDockH] = useState(() => clamp(Number(localStorage.getItem('sm-dock-h')) || 330, 250, 560))
+  // In a low window the mixer gives way, so a few tracks stay in sight above it.
+  const [columnH, setColumnH] = useState(0), dockH = columnH ? clamp(dockWish, 250, Math.max(250, columnH - 175)) : dockWish
+  const [fxOpen, setFxOpen] = useState<string[]>([])
+  const [picking, setPicking] = useState<{ host: string; at: DOMRect; index?: number } | null>(null)
+  const [popMenu, setPopMenu] = useState<StudioMenu | null>(null)
+  const pluginHostRef = useRef(pluginHost)
+  pluginHostRef.current = pluginHost
+  const frontFx = useCallback((id: string) => setFxOpen((cur) => (cur[cur.length - 1] === id ? cur : [...cur.filter((x) => x !== id), id])), [])
+  const api = useMemo<StudioApi>(() => ({
+    engine,
+    get: () => projectRef.current,
+    commit: (next, what) => commit(next, undefined, what),
+    live: setLive,
+    settle: settleLive,
+    menu: setPopMenu,
+    openFx: frontFx,
+    closeFx: (id) => setFxOpen((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur)),
+    pickFx: (host, at, index) => setPicking({ host, at, index }),
+    automate: (host, to) => commit(openAuto(projectRef.current, host, to), undefined, 'Show automation'),
+    plugins: () => pluginHostRef.current,
+    addPlugin: (lane, pl) => {
+      commit(editTracksFx(projectRef.current, [lane], { kind: 'addPlugin', plugin: pl }), undefined, `Add ${pl.name}`)
+      editPlugin([lane], pl, projectRef.current.tracks.find((t) => t.id === lane)?.name ?? 'Track')
+    },
+  }), [engine, commit, setLive, settleLive, frontFx, editPlugin])
+  const closePicker = useCallback(() => setPicking(null), [])
+  // Studio stays mounted behind other pages; its windows don't.
+  const inView = useStore((s) => s.activeView === 'studio')
+
+  // ── Metronome, tapped tempo, and the sound the open effect wants to see ──
+  const [click, setClick] = useState(false)
+  const tapper = useRef(new Tapper())
+  const [taps, setTaps] = useState(0)
+  const tapTempo = useStableCallback(() => {
+    const bpm = tapper.current.tap(performance.now() / 1000)
+    setTaps(tapper.current.count)
+    if (bpm) setLive({ ...projectRef.current, bpm }, 'Tap the tempo')
+  })
+  useEffect(() => { if (!taps) return; const t = setTimeout(() => setTaps(0), 2200); return () => clearTimeout(t) }, [taps])
+  const scopeId = inView ? [...fxOpen].reverse().find((id) => { const f = findEffect(project, id); return f && LISTENS.has(f.fx.type) }) ?? null : null
+  useEffect(() => {
+    engine.setExtras({ click: { on: click && !!project.bpm, offset: project.gridOffset, gain: 0.35, beats: perBar }, scope: scopeId })
+  }, [engine, click, project.bpm, project.gridOffset, perBar, scopeId])
 
   // ── The FX popover: one lane, the selected lanes, or a take folder's lanes ──
   const [fxPop, setFxPop] = useState<FxTarget | null>(null)
@@ -1300,15 +1124,15 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   const copyLaneFx = useCallback((trackId: string) => {
     const t = projectRef.current.tracks.find((x) => x.id === trackId)
     if (!t) return
-    fxClipboard = { fx: copyEffects(t), from: t.name }
+    fxClipboard.held = { fx: copyEffects(t), from: t.name }
     setFxClipVer((n) => n + 1)
   }, [])
   const pasteLaneFx = useCallback((ids: string[]) => {
-    if (!fxClipboard) return
+    if (!fxClipboard.held) return
     const p = projectRef.current
     // Their own plug-ins are replaced, so their windows go too.
     for (const t of p.tracks) if (ids.includes(t.id)) for (const pl of t.plugins ?? []) closePlugin(t.id, pl.id)
-    commit(pasteEffects(p, ids, fxClipboard.fx))
+    commit(pasteEffects(p, ids, fxClipboard.held.fx))
   }, [commit, closePlugin])
 
   const selectTrack = useCallback((trackId: string, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => {
@@ -1462,7 +1286,9 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
       }
       const box = rowsRef.current?.getBoundingClientRect()
       if (!box) return
-      const at = clamp(Math.round((ev.clientY - box.top) / LANE_H), 0, rowsLayoutRef.current.length)
+      // The gap nearest the pointer.
+      const y = ev.clientY - box.top, tops = rowTopsRef.current
+      const at = tops.reduce((best, t, i) => (Math.abs(t - y) < Math.abs(tops[best] - y) ? i : best), 0)
       if (at !== insertAt) { insertAt = at; setTrackDrag({ ids, insertAt: at }) }
       // Near the top/bottom edge of the timeline, scroll so far-away lanes are reachable.
       const sc = scrollRef.current
@@ -1529,7 +1355,10 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   const rowAt = (clientY: number): number => {
     const r = rowsRef.current?.getBoundingClientRect()
     if (!r) return 0
-    return Math.floor((clientY - r.top) / LANE_H)
+    const y = clientY - r.top, tops = rowTopsRef.current
+    if (y < 0) return -1
+    const i = tops.findIndex((t) => t > y)
+    return i < 0 ? tops.length - 1 : i - 1
   }
   /** Track under clientY: a folder's row counts as its first lane, below the last row is one past the end (a new lane). */
   const laneAt = (clientY: number): number => {
@@ -1546,9 +1375,9 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   }
 
   // ── Swipe comping: with the comp tool on, dragging across a vocal clip makes it the take heard there ──
-  const [compTool, setCompTool] = useState(false)
-  const compToolRef = useRef(compTool)
-  compToolRef.current = compTool
+  const [tool, setTool] = useState<Tool>('select')
+  const toolRef = useRef(tool)
+  toolRef.current = tool
   const [swipe, setSwipe] = useState<{ clipId: string; from: number; to: number } | null>(null)
   const startSwipe = useStableCallback((e: React.PointerEvent, clipId: string): boolean => {
     const f = findClip(projectRef.current, clipId)
@@ -1583,24 +1412,47 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     const f = findClip(p, clipId)
     if (!f) return
     const additive = e.shiftKey || e.ctrlKey || e.metaKey
-    const cur = selectionRef.current
-    if (mode === 'move' && !additive && compToolRef.current && startSwipe(e, clipId)) return
-    if (mode === 'move' && additive) {
-      // Shift/Ctrl-click toggles the clip in or out of the selection without dragging.
-      setSelection(cur.includes(clipId) ? cur.filter((id) => id !== clipId) : [...cur, clipId])
+    const cur = selectionRef.current, using = toolRef.current
+    if (mode === 'move' && using === 'cut') {
+      // Shift cuts every lane there, a selection is cut together.
+      const at = snapAbs(timeAt(e.clientX), e.altKey), ids = e.shiftKey ? null : cur.includes(clipId) ? cur : withGroups(p, [clipId])
+      commit(cutAt(p, ids, at))
       return
     }
-    // Grabbing one of several selected clips drags them all; a plain click narrows to it.
-    const groupDrag = mode === 'move' && cur.length > 1 && cur.includes(clipId)
+    if (mode === 'move' && (using === 'mute' || using === 'erase')) { paintClips(clipId, using); return }
+    if (mode === 'move' && using === 'slip') mode = 'slip'
+    if ((mode === 'trimL' || mode === 'trimR') && (e.ctrlKey || e.metaKey)) mode = mode === 'trimL' ? 'stretchL' : 'stretchR'
+    if (mode === 'move' && !additive && using === 'comp' && startSwipe(e, clipId)) return
+    if (mode === 'move' && additive) {
+      // Shift/Ctrl-click toggles the clip (and its group) in or out of the selection without dragging.
+      const own = withGroups(p, [clipId])
+      setSelection(cur.includes(clipId) ? cur.filter((id) => !own.includes(id)) : [...cur.filter((id) => !own.includes(id)), ...own])
+      return
+    }
+    // Grabbing one of several selected clips drags them all; a plain click narrows to it and its group.
+    const own = withGroups(p, [clipId]), groupDrag = mode !== 'stretchL' && mode !== 'stretchR' && mode !== 'bendIn' && mode !== 'bendOut' && cur.length > 1 && cur.includes(clipId)
     if (groupDrag) setSelection([...cur.filter((id) => id !== clipId), clipId])
+    else if (mode === 'move') setSelection(own)
     else setSelected(clipId)
-    const ids = groupDrag ? cur : [clipId]
+    const ids = groupDrag ? (mode === 'move' || mode === 'slip' ? withGroups(p, cur) : cur) : mode === 'move' ? own : [clipId]
     const group = ids.flatMap((id) => { const g = findClip(p, id); return g ? [{ orig: g.clip, trackIdx: g.trackIdx }] : [] })
-    dragRef.current = { mode, clipId, trackIdx: f.trackIdx, startX: e.clientX, startY: e.clientY, orig: f.clip, group, collapseTo: groupDrag ? clipId : undefined, snapshot: p, moved: false }
+    dragRef.current = { mode, clipId, trackIdx: f.trackIdx, startX: e.clientX, startY: e.clientY, orig: f.clip, group, collapseTo: groupDrag ? clipId : undefined, snapshot: p, moved: false, scroll0: scrollRef.current?.scrollLeft ?? 0 }
     // Window listeners, not pointer capture: moving a clip to another lane
     // remounts its element, which would drop the capture mid-drag.
-    const move = (ev: PointerEvent): void => dragMoveRef.current(ev)
+    let last: PointerEvent | null = null, raf = 0
+    const move = (ev: PointerEvent): void => { last = ev; dragMoveRef.current(ev) }
+    // Held near the window's left or right edge, the timeline scrolls along.
+    const roll = (): void => {
+      raf = requestAnimationFrame(roll)
+      const el = scrollRef.current
+      if (!el || !last || !dragRef.current?.moved) return
+      const box = el.getBoundingClientRect(), l = last.clientX - box.left - HEADER_W, rr = box.right - last.clientX
+      const by = l < 36 ? -Math.min(18, (36 - l) / 3) : rr < 36 ? Math.min(18, (36 - rr) / 3) : 0
+      if (by) { const was = el.scrollLeft; el.scrollLeft += by; if (el.scrollLeft !== was) dragMoveRef.current(last) }
+    }
+    raf = requestAnimationFrame(roll)
     const up = (): void => {
+      cancelAnimationFrame(raf)
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
@@ -1609,23 +1461,70 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
-  }, [setSelected, startSwipe])
+  }, [setSelected, startSwipe, snapAbs, commit])
+
+  /** On the grid that's set, or on the beat with snap off. */
+  const lineUpClips = (ids: string[]): void => {
+    const p = projectRef.current, step = snapStep || (p.bpm ? beatOf(p) : 0)
+    if (!step) { showAppToast('Set the tempo first, so there is a grid to line up with', { tone: 'info' }); return }
+    const next = lineUp(p, ids, (t) => p.gridOffset + Math.round((t - p.gridOffset) / step) * step)
+    if (next !== p) commit(carry ? carryAuto(p, next) : next, undefined, `Line up ${ids.length > 1 ? `${ids.length} clips` : 'a clip'} with the grid`)
+  }
+  const pickOthers = (): void => { setSelection(projectRef.current.tracks.flatMap((t) => t.clips.map((c) => c.id)).filter((id) => !selectionRef.current.includes(id))) }
+  /** Stretched or squeezed to a whole number of bars, at the same pitch. */
+  const fitToBars = (ids: string[]): void => { const p = projectRef.current, bar = beatOf(p) * (p.beatsPerBar ?? 4); retimeClips(ids, (c) => ({ speed: clipSpeed(c) * c.length / (barsNear(c.length, bar) * bar), keepPitch: true })) }
+
+  /** The mute and erase tools act on every clip the pointer is dragged across. */
+  const paintClips = (first: string, using: 'mute' | 'erase'): void => {
+    const start = projectRef.current, seen = new Set<string>(), quiet = !findClip(start, first)?.clip.muted
+    const hit = (id: string | undefined): void => {
+      if (!id || seen.has(id)) return
+      seen.add(id)
+      const p = projectRef.current
+      setLive(using === 'erase' ? mapClips(p, [id], () => null) : mapClips(p, [id], ({ muted: _, ...c }) => (quiet ? { ...c, muted: true } : c)), `${using === 'erase' ? 'Erase' : quiet ? 'Mute' : 'Unmute'} clips`)
+    }
+    hit(first)
+    const move = (ev: PointerEvent): void => hit(document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-clip]')?.dataset.clip)
+    const up = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); settleLive(); setSelection((cur) => cur.filter((id) => findClip(projectRef.current, id))) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+
+  const [magnet, setMagnet] = useState(true)
+  /** Times worth lining up with: other clips' edges, markers, the playhead, the loop. */
+  const magnets = useRef<{ p: SmProject; times: number[] } | null>(null)
+  const pull = (edges: number[], d: DragState): { by: number; at: number } | null => {
+    if (!magnet) return null
+    if (magnets.current?.p !== d.snapshot) {
+      const own = new Set(d.group.map((g) => g.orig.id)), p = d.snapshot
+      magnets.current = { p, times: [0, engine.position(), ...p.tracks.flatMap((t) => t.clips.filter((c) => !own.has(c.id)).flatMap((c) => [c.start, clipEnd(c)])), ...(p.markers ?? []).map((m) => m.at), ...(p.loop ? [p.loop.start, p.loop.end] : [])] }
+    }
+    let best: { by: number; at: number } | null = null
+    for (const e of edges) for (const t of magnets.current.times) { const by = t - e; if (Math.abs(by) * ppsRef.current < 7 && (!best || Math.abs(by) < Math.abs(best.by))) best = { by, at: t } }
+    return best
+  }
+  const guideRef = useRef<HTMLDivElement>(null)
+  const guide = (t: number | null): void => { const g = guideRef.current; if (g) { g.style.display = t == null ? 'none' : 'block'; if (t != null) g.style.left = `${HEADER_W + t * ppsRef.current}px` } }
 
   const onClipPointerMove = useCallback((e: PointerEvent) => {
     const d = dragRef.current
     if (!d) return
     if (!d.moved && Math.abs(e.clientX - d.startX) < 3 && Math.abs(e.clientY - d.startY) < 3) return
     d.moved = true
-    const dx = (e.clientX - d.startX) / ppsRef.current
+    const dx = (e.clientX - d.startX + (scrollRef.current?.scrollLeft ?? 0) - d.scroll0) / ppsRef.current
     const o = d.orig
-    const take = takesById.get(o.takeId)
-    const takeLen = take?.duration ?? loadedRef.current.get(o.takeId)?.buffer.duration ?? o.offset + o.length
+    const lengthOf = (c: SmClip): number => takesById.get(c.takeId)?.duration ?? loadedRef.current.get(c.takeId)?.buffer.duration ?? c.offset + c.length * clipSpeed(c)
+    const takeLen = lengthOf(o)
     const alt = e.altKey
     let next = d.snapshot
     const same = (key: string): boolean => { if (d.last === key) return true; d.last = key; return false }
     if (d.mode === 'move') {
       let shift = dx
       if (snapStep && !alt) shift = Math.round(dx / snapStep) * snapStep
+      const at = !alt && pull(d.group.flatMap((g) => [g.orig.start + dx, clipEnd(g.orig) + dx]), d)
+      if (at) shift = dx + at.by
+      guide(at ? at.at : null)
       shift = Math.max(shift, -Math.min(...d.group.map((g) => g.orig.start)))
       const n = d.snapshot.tracks.length
       const laneShift = clamp(
@@ -1644,39 +1543,80 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         }),
       }
     } else if (d.mode === 'trimL') {
-      let start = snapAbs(o.start + dx, alt)
+      const at = !alt && pull([o.start + dx], d)
+      let start = at ? at.at : snapAbs(o.start + dx, alt)
+      guide(at ? at.at : null)
       start = clamp(start, Math.max(0, o.start - o.offset / clipSpeed(o)), o.start + o.length - 0.05)
-      const delta = start - o.start
       if (same(`${start}`)) return
-      next = mapClip(d.snapshot, o.id, (c) => ({ ...c, start, offset: takeTime(o, start), length: o.length - delta, fadeIn: Math.min(c.fadeIn, o.length - delta) }))
+      next = trimClips(d.snapshot, d.group.map((g) => g.orig.id), 'start', start - o.start, lengthOf)
     } else if (d.mode === 'trimR') {
-      let end = snapAbs(o.start + o.length + dx, alt)
+      const at = !alt && pull([clipEnd(o) + dx], d)
+      let end = at ? at.at : snapAbs(clipEnd(o) + dx, alt)
+      guide(at ? at.at : null)
       end = clamp(end, o.start + 0.05, o.start + (takeLen - o.offset) / clipSpeed(o))
       if (same(`${end}`)) return
-      next = mapClip(d.snapshot, o.id, (c) => ({ ...c, length: end - o.start, fadeOut: Math.min(c.fadeOut, end - o.start) }))
+      next = trimClips(d.snapshot, d.group.map((g) => g.orig.id), 'end', end - clipEnd(o), lengthOf)
     } else if (d.mode === 'fadeIn') {
-      next = mapClip(d.snapshot, o.id, (c) => ({ ...c, fadeIn: clamp(o.fadeIn + dx, 0, o.length - o.fadeOut) }))
+      next = mapClips(d.snapshot, d.group.map((g) => g.orig.id), (c) => ({ ...c, fadeIn: clamp(o.fadeIn + dx, 0, c.length - c.fadeOut) }))
     } else if (d.mode === 'fadeOut') {
-      next = mapClip(d.snapshot, o.id, (c) => ({ ...c, fadeOut: clamp(o.fadeOut - dx, 0, o.length - o.fadeIn) }))
+      next = mapClips(d.snapshot, d.group.map((g) => g.orig.id), (c) => ({ ...c, fadeOut: clamp(o.fadeOut - dx, 0, c.length - c.fadeIn) }))
+    } else if (d.mode === 'bendIn' || d.mode === 'bendOut') {
+      const key = d.mode === 'bendIn' ? 'fadeInCurve' : 'fadeOutCurve', c0 = o[key] ?? 0
+      const y = clamp(fadeShape(0.5, c0) - (e.clientY - d.startY) / (laneH - 10), 0.0625, 0.84), curve = -Math.log(Math.log(y) / Math.log(0.5)) / Math.log(4)
+      next = mapClip(d.snapshot, o.id, (c) => ({ ...c, [key]: Math.abs(curve) < 0.05 ? undefined : clamp(curve, -1, 1) }))
+    } else if (d.mode === 'gain') {
+      const by = (d.startY - e.clientY) * (e.shiftKey ? 0.05 : 0.2)
+      next = mapClips(d.snapshot, d.group.map((g) => g.orig.id), (c) => { const db = clamp(Math.max(-40, dbOf(c.gain)) + by, -40, 12); return { ...c, gain: Math.abs(db) < 0.3 ? 1 : db <= -40 ? 0 : 10 ** (db / 20) } })
+    } else if (d.mode === 'slip') {
+      // The clip stays put, the take slides underneath it.
+      next = mapClips(d.snapshot, d.group.map((g) => g.orig.id), (c) => {
+        const len = lengthOf(c)
+        return { ...c, offset: clamp(c.offset - dx * clipSpeed(c), 0, Math.max(0, len - c.length * clipSpeed(c))) }
+      })
+    } else if (d.mode === 'stretchL' || d.mode === 'stretchR') {
+      // The same audio over a longer or shorter time, at the same pitch.
+      const edge = d.mode === 'stretchR' ? snapAbs(clipEnd(o) + dx, alt) : snapAbs(o.start + dx, alt)
+      const length = Math.max(0.05, d.mode === 'stretchR' ? edge - o.start : clipEnd(o) - edge), speed = clamp(clipSpeed(o) * o.length / length, MIN_SPEED, MAX_SPEED)
+      next = mapClip(d.snapshot, o.id, (c) => { const x = retimeClip(c, { speed, keepPitch: true }); return d.mode === 'stretchL' ? { ...x, start: clipEnd(o) - x.length } : x })
     }
     setProject(next)
-  }, [snapStep, snapAbs, takesById])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapStep, snapAbs, takesById, laneH, magnet])
 
+  /** Automation goes along when clips move. */
+  const [carry, setCarry] = useState(true)
   const onClipPointerUp = useCallback(() => {
     const d = dragRef.current
     dragRef.current = null
-    if (d?.moved) commit(projectRef.current, d.snapshot)
+    magnets.current = null
+    guide(null)
+    if (d?.moved) commit(carry ? carryAuto(d.snapshot, projectRef.current) : projectRef.current, d.snapshot)
     else if (d?.collapseTo) setSelected(d.collapseTo)
     if (dragRestart.current) bumpDrop((n) => n + 1)
-  }, [commit, setSelected])
+  }, [commit, setSelected, carry])
+  carryRef.current = carry
   const dragMoveRef = useRef(onClipPointerMove)
   dragMoveRef.current = onClipPointerMove
   const dragEndRef = useRef(onClipPointerUp)
   dragEndRef.current = onClipPointerUp
 
   // ── Marquee: drag on empty lane space to select the clips it touches ──
+  /** What the Draw tool puts down: the take or clip picked last. */
+  const brush = useRef<{ take: string } | { clip: SmClip } | null>(null)
+  useEffect(() => { if (binSel.length) brush.current = { take: binSel[binSel.length - 1] } }, [binSel])
+  useEffect(() => { const f = selected && findClip(projectRef.current, selected); if (f) brush.current = { clip: f.clip } }, [selected])
+  const drawAt = (e: React.PointerEvent): void => {
+    const b = brush.current, p = projectRef.current, trackIdx = laneAt(e.clientY), take = b && 'take' in b ? takesById.get(b.take) : undefined
+    if (take && take.kind !== 'bounce') { placeTakes([{ take, trackIdx, at: timeAt(e.clientX) }], e.altKey); return }
+    if (!b || !('clip' in b)) { showAppToast('Pick a take in the list or a clip first, then click where it goes', { tone: 'info' }); return }
+    if (trackIdx == null || !p.tracks[trackIdx]) return
+    const clip: SmClip = { ...(findClip(p, b.clip.id)?.clip ?? b.clip), id: uid(), group: undefined, start: Math.max(0, snapAbs(timeAt(e.clientX), e.altKey)) }
+    commit({ ...p, tracks: p.tracks.map((t, i) => (i === trackIdx ? { ...t, clips: [...t.clips, clip] } : t)) }, undefined, 'Draw a clip')
+    setSelection([clip.id])
+  }
   const onLanePointerDown = (e: React.PointerEvent): void => {
     if (e.button !== 0) return
+    if (toolRef.current === 'draw') { drawAt(e); return }
     const additive = e.shiftKey || e.ctrlKey || e.metaKey
     const base = additive ? selectionRef.current : []
     if (!additive) setTrackSel((cur) => (cur.length ? [] : cur))
@@ -1768,7 +1708,8 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     if (!files.length || importing != null) return
     setImporting(files.length)
     try {
-      const { imported, failed } = await importAudioFiles(files)
+      const { imported, failed, found } = await importAudioFiles(files, projectRef.current.imports)
+      if (found.length) { reload(found); showAppToast(found.length === 1 ? 'Found it: its clips play again' : `Found ${found.length} files: their clips play again`, { tone: 'info' }) }
       if (imported.length) {
         let next: SmProject = { ...projectRef.current, imports: [...(projectRef.current.imports ?? []), ...imported] }
         const ids: string[] = []
@@ -1783,85 +1724,185 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         if (ids.length) setSelection(ids)
         else setBinSel(imported.map((t) => t.id))
       }
-      if (failed.length) alert(`Couldn't import ${failed.length === 1 ? failed[0] : `${failed.length} files:\n${failed.join('\n')}`}. Only audio files (WAV, AIFF, MP3, M4A, FLAC, OGG) can be imported.`)
+      if (failed.length) showAppToast(`Couldn’t import ${failed.length === 1 ? failed[0] : `${failed.length} files (${failed.slice(0, 3).join(', ')}${failed.length > 3 ? '…' : ''})`}. Studio opens WAV, AIFF, MP3, M4A, FLAC and OGG.`)
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      showAppToast(errorMessage(err, 'The import didn’t work'))
     } finally {
       setImporting(null)
     }
   })
+  // Audio the project was started with: the beat goes on its track, the rest waits in the list.
+  useEffect(() => {
+    const files = startFiles?.splice(0) ?? [], beat = files.length === 1 ? files[0] : files.find((f) => namedLikeBeat(f.name))
+    if (files.length) void (async () => { if (beat) await importFiles([beat], { trackIdx: 0, time: 0, alt: false }); await importFiles(files.filter((f) => f !== beat)) })()
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const draggingFiles = (e: React.DragEvent): boolean => e.dataTransfer.types.includes('Files')
   const droppedAudio = (e: React.DragEvent): File[] => [...e.dataTransfer.files].filter(isAudioFile)
 
+  // ── Zoom ──
+  /** The time that stays put on screen through the next zoom, and where on screen it is. */
+  const zoomHold = useRef<{ t: number; x: number } | null>(null)
+  useLayoutEffect(() => {
+    const h = zoomHold.current, el = scrollRef.current
+    zoomHold.current = null
+    if (h && el) el.scrollLeft = h.t * pps - h.x
+    if (el) shown.look(el, pps)
+  }, [pps, shown])
+  /** Every zoom goes through here: `t` stays `x` pixels into the lanes. */
+  const setZoom = useCallback((next: number, t: number, x: number) => {
+    const el = scrollRef.current
+    if (!el) return
+    if (next === ppsRef.current) { el.scrollLeft = t * next - x; return }
+    zoomHold.current = { t, x }
+    shown.look(el, next, Math.max(0, t * next - x), true)
+    ppsRef.current = next
+    setPps(next)
+  }, [shown])
+  /** As close as it goes; less in a session of hours, as a page can only be so wide. */
+  const maxPps = useCallback((): number => Math.min(MAX_PPS, 3e7 / (projectEnd(projectRef.current) + 60)), [])
+  /** As far out as it goes: far enough to see all of a long one. */
+  const minPps = useCallback((): number => Math.min(MIN_PPS, ((scrollRef.current?.clientWidth ?? 1200) - HEADER_W - 24) / Math.max(4, projectEnd(projectRef.current))), [])
+  /** Zooms around `x` pixels into the lanes; the playhead when it's in view, else the middle. */
+  const zoomTo = useCallback((next: number, x?: number) => {
+    const el = scrollRef.current, to = clamp(next, minPps(), maxPps())
+    if (!el || to === ppsRef.current) return
+    const wide = el.clientWidth - HEADER_W, head = engine.position() * ppsRef.current - el.scrollLeft
+    const at = x ?? (head >= 0 && head <= wide ? head : wide / 2)
+    setZoom(to, (el.scrollLeft + at) / ppsRef.current, at)
+  }, [engine, minPps, maxPps, setZoom])
+  /** Fits a stretch of the timeline, or all of it, to the window. */
+  const zoomFit = useStableCallback((from?: number, until?: number) => {
+    from ??= 0
+    const to = until ?? Math.max(4, projectEnd(projectRef.current))
+    const el = scrollRef.current
+    if (!el) return
+    setZoom(clamp((el.clientWidth - HEADER_W - 24) / Math.max(0.05, to - from), minPps(), maxPps()), from, from > 0 ? 12 : 0)
+  })
+  /** Exactly this stretch, edge to edge. */
+  const zoomSpan = useStableCallback((from: number, to: number) => {
+    const el = scrollRef.current
+    if (!el) return
+    setZoom(clamp((el.clientWidth - HEADER_W) / Math.max(0.05, to - from), minPps(), maxPps()), from, 0)
+  })
+  /** The middle button drags the timeline itself. */
+  const startPan = (e: React.PointerEvent): void => {
+    const el = scrollRef.current
+    if (e.button !== 1 || !el) return
+    e.preventDefault()
+    const x0 = e.clientX + el.scrollLeft, y0 = e.clientY + el.scrollTop
+    document.body.style.cursor = 'grabbing'
+    const move = (ev: PointerEvent): void => { el.scrollLeft = x0 - ev.clientX; el.scrollTop = y0 - ev.clientY }
+    const up = (): void => { document.body.style.cursor = ''; window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+  }
+  const zoomSelection = useStableCallback(() => {
+    const clips = projectRef.current.tracks.flatMap((t) => t.clips).filter((c) => selectionRef.current.includes(c.id))
+    if (clips.length) zoomFit(Math.min(...clips.map((c) => c.start)), Math.max(...clips.map((c) => c.start + c.length)))
+    else zoomFit()
+  })
+
   // ── Keyboard ──
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      // The view stays mounted (hidden) while another tab is open; its shortcuts mustn't fire there.
-      if (useStore.getState().activeView !== 'studio') return
-      const tag = (e.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const mod = e.ctrlKey || e.metaKey
-      const k = e.key.toLowerCase()
-      // The file explorer has its own arrows, Enter, Space and friends; undo and the like still reach the editor.
-      if ((e.target as HTMLElement | null)?.closest?.('[data-fs-explorer]') && (!mod || k === 'a') && !['l', 'r', 'k', '[', ']', '=', '+', '-'].includes(k)) return
-      let handled = true
-      // With a take in the preview deck, Space drives the preview instead of the arrangement.
-      if (e.code === 'Space' && previewingRef.current) {
-        if (engine.previewPlaying) { engine.pausePreview(); setPreviewPaused(true) }
-        else if (engine.previewActive) { engine.resumePreview(); setPreviewPaused(false) }
-      }
-      else if (e.code === 'Space') toggle()
-      else if (mod && k === 'z' && !e.shiftKey) undo()
-      else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) redo()
-      else if (mod && k === 'a' && binListRef.current?.contains(document.activeElement)) setBinSel(binOrderRef.current)
-      else if (mod && k === 'a' && trackSelRef.current.length) setTrackSel(projectRef.current.tracks.map((t) => t.id))
-      else if (k === 'enter' && !mod && binSelRef.current.length && binListRef.current?.contains(document.activeElement)) { const t = takesById.get(binSelRef.current[binSelRef.current.length - 1]); if (t) placeFromBinRef.current(t) }
-      else if (mod && k === 'a') setSelection(projectRef.current.tracks.flatMap((t) => t.clips.map((c) => c.id)))
-      else if (mod && k === 'd' && selection.length) duplicateClips(selection)
-      else if ((k === 'delete' || k === 'backspace') && selection.length) deleteClips(selection)
-      else if ((k === 'delete' || k === 'backspace') && trackSelRef.current.length) removeTrack(trackSelRef.current[0])
-      else if (k === 's' && !mod && selection.length) splitClips(selection, engine.position())
-      else if (k === 'home') seek(0)
-      else if ((k === '=' || k === '+') && !mod) setPps((v) => clamp(v * 1.25, MIN_PPS, MAX_PPS))
-      else if (k === '-' && !mod) setPps((v) => clamp(v / 1.25, MIN_PPS, MAX_PPS))
-      else if (k === 'escape' && previewingRef.current && !selection.length && !trackSelRef.current.length && !binSelRef.current.length) closePreview()
-      else if (k === 'escape') { setSelection([]); setTrackSel([]); setBinSel([]) }
-      else if (k === 'l' && !mod) toggleLoop()
-      else if (k === 'r' && !mod) toggleAB()
-      else if (k === 'c' && !mod && selected) compClip(selected)
-      else if (k === 'k' && !mod) setCompTool((v) => !v)
-      else if (k === 'm' && !mod && selection.length) toggleClipMute(selection)
-      else if (e.altKey && k === 'arrowup' && trackSelRef.current.length) nudgeTracks(-1)
-      else if (e.altKey && k === 'arrowdown' && trackSelRef.current.length) nudgeTracks(1)
-      // Arrows move the selected clips: a grid step (or 0.1 s with snap off), Alt for a fine 10 ms; up/down a lane.
-      else if ((k === 'arrowleft' || k === 'arrowright') && !mod && selection.length) moveClips(selection, (k === 'arrowleft' ? -1 : 1) * (e.altKey ? 0.01 : snapStep || 0.1), 0)
-      else if ((k === 'arrowup' || k === 'arrowdown') && !mod && selection.length) moveClips(selection, 0, k === 'arrowup' ? -1 : 1)
-      else if (k === ']' && !mod) cycleAlternate(1)
-      else if (k === '[' && !mod) cycleAlternate(-1)
-      else handled = false
-      if (handled) { e.preventDefault(); e.stopPropagation() }
+  const onKey = useStableCallback((e: KeyboardEvent): void => {
+    // The view stays mounted (hidden) while another tab is open; its shortcuts mustn't fire there.
+    if (useStore.getState().activeView !== 'studio') return
+    const at = e.target as HTMLElement | null, tag = at?.tagName, kind = tag === 'INPUT' ? (at as HTMLInputElement).type : ''
+    // Fields keep every key; a slider or tick box that was just clicked only its own.
+    if (tag === 'TEXTAREA' || tag === 'SELECT' || (kind && !(kind === 'range' ? !/^(Arrow|Page|Home|End)/.test(e.key) : /^(checkbox|radio)$/.test(kind) && e.code !== 'Space'))) return
+    // An open menu or dialog has the keys to itself.
+    if (document.querySelector('[data-ctx-menu], [aria-modal="true"], [data-studio-dialog]') || (e.target as HTMLElement | null)?.closest?.('[data-modal-id]')) return
+    const mod = e.ctrlKey || e.metaKey
+    const k = e.key.toLowerCase()
+    // A focused knob, fader or automation lane keeps its own keys.
+    const lane = (e.target as HTMLElement | null)?.closest?.('[data-auto-body]')
+    if (lane && (/^(arrow|delete|backspace)/.test(k) || (mod && k === 'a') || (k === 'escape' && !fxOpen.length))) return
+    if ((e.target as HTMLElement | null)?.getAttribute?.('role') === 'slider' && /^(arrow|page|home|end|delete|backspace)/.test(k)) return
+    // The file explorer has its own arrows, Enter, Space and friends; undo and the like still reach the editor.
+    if ((e.target as HTMLElement | null)?.closest?.('[data-fs-explorer]') && (!mod || k === 'a') && !['l', 'r', 'k', '[', ']', '=', '+', '-'].includes(k)) return
+    let handled = true
+    // With a take in the preview deck, Space drives the preview instead of the arrangement.
+    if (e.code === 'Space' && previewingRef.current) {
+      if (engine.previewPlaying) { engine.pausePreview(); setPreviewPaused(true) }
+      else if (engine.previewActive) { engine.resumePreview(); setPreviewPaused(false) }
     }
+    else if (e.code === 'Space') toggle()
+    else if (mod && k === 'z' && !e.shiftKey) undo()
+    else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) redo()
+    else if (mod && k === 'a' && binListRef.current?.contains(document.activeElement)) setBinSel(binOrderRef.current)
+    else if (mod && k === 'a' && trackSelRef.current.length) setTrackSel(projectRef.current.tracks.map((t) => t.id))
+    else if (k === 'enter' && !mod && binSelRef.current.length && binListRef.current?.contains(document.activeElement)) { const t = takesById.get(binSelRef.current[binSelRef.current.length - 1]); if (t) placeFromBinRef.current(t) }
+    else if (mod && k === 'a') setSelection(projectRef.current.tracks.flatMap((t) => t.clips.map((c) => c.id)))
+    else if (mod && k === 'd' && selection.length) duplicateClips(selection)
+    else if ((k === 'delete' || k === 'backspace') && e.shiftKey && selection.length) { commit(rippleDelete(projectRef.current, selection), undefined, 'Delete and close the gap'); setSelection([]) }
+    else if ((k === 'delete' || k === 'backspace') && selection.length) deleteClips(selection)
+    else if (mod && (k === 'c' || k === 'x') && selection.length) copySelected(selection, k === 'x')
+    else if (mod && k === 'v') pasteHeld()
+    else if (mod && k === 'j' && selection.length) joinSelected(selection)
+    else if (mod && k === 'i') pickOthers()
+    else if (k === 'q' && !mod && selection.length) lineUpClips(selection)
+    else if (mod && k === 'g' && selection.length) groupSelected(selection, !e.shiftKey)
+    else if (mod && k === 'e') { if (projectEnd(projectRef.current) > 0) setExportOpen({}) }
+    else if (mod && k === 'l') { const at = spanOf(projectRef.current.tracks.flatMap((t) => t.clips.filter((c) => selection.includes(c.id)))); if (at) setLoop({ start: at.from, end: at.to }) }
+    else if (k === 's' && e.shiftKey && !mod) commit(cutAt(projectRef.current, null, engine.position()), undefined, 'Split every track')
+    else if (k === 'm' && e.shiftKey && !mod) commit(addMarker(projectRef.current, engine.position()).project, undefined, 'Add a marker')
+    else if (k === 'x' && e.shiftKey && !mod) crossfadeSelected(selection)
+    else if ((k === 'delete' || k === 'backspace') && trackSelRef.current.length) removeTrack(trackSelRef.current[0])
+    else if (k === 's' && !mod && selection.length) splitClips(selection, engine.position())
+    else if (k === 'home') { seek(0); showHead() }
+    else if ((k === '=' || k === '+') && !mod) zoomTo(ppsRef.current * 1.25)
+    else if (k === '-' && !mod) zoomTo(ppsRef.current / 1.25)
+    else if (k === 'escape' && fxOpen.length) api.closeFx(fxOpen[fxOpen.length - 1])
+    else if (k === 'escape' && previewingRef.current && !selection.length && !trackSelRef.current.length && !binSelRef.current.length) closePreview()
+    else if (k === 'escape') { setSelection([]); setTrackSel([]); setBinSel([]) }
+    else if (k === 'l' && !mod) toggleLoop()
+    else if (k === 'x' && !mod) setDock((d) => (d === 'mixer' ? null : 'mixer'))
+    else if (k === 'f' && !mod) { if (e.shiftKey) zoomSelection(); else zoomFit() }
+    else if (k === 'a' && e.shiftKey && !mod) { if (projectEnd(projectRef.current) > 0) setMixOpen(true) }
+    else if (k === '?') setHelp('keys')
+    else if (k === 'h' && !mod) document.querySelector<HTMLElement>('[data-history-button]')?.click()
+    else if (k === 't' && !mod) tapTempo()
+    else if (k === 'n' && !mod) setClick((v) => !v)
+    else if (k === 'r' && !mod) toggleAB()
+    else if (k === 'c' && !mod && selected) compClip(selected)
+    else if (k === 'k' && !mod) setTool((v) => (v === 'comp' ? 'select' : 'comp'))
+    else if (!mod && !e.altKey && /^Digit[1-7]$/.test(e.code)) setTool(TOOLS[Number(e.code.slice(5)) - 1].id)
+    else if (k === ',' && !mod) jumpMarker(-1)
+    else if (k === '.' && !mod) jumpMarker(1)
+    else if (k === 'end') { seek(projectEnd(projectRef.current)); showHead() }
+    else if (k === 'm' && !mod && selection.length) toggleClipMute(selection)
+    else if (e.altKey && k === 'arrowup' && trackSelRef.current.length) nudgeTracks(-1)
+    else if (e.altKey && k === 'arrowdown' && trackSelRef.current.length) nudgeTracks(1)
+    // Arrows move the selected clips, or the playhead with none selected: a grid step (0.1 s, or a beat for the
+    // playhead, with snap off), Shift for a bar, Ctrl+Shift for a fine 10 ms. Alt+Left/Right is the app's Back and Forward.
+    else if ((k === 'arrowleft' || k === 'arrowright') && !e.altKey && (!mod || e.shiftKey)) {
+      const dir = k === 'arrowleft' ? -1 : 1, p = projectRef.current
+      if (selection.length) moveClips(selection, dir * (mod ? 0.01 : e.shiftKey ? beatOf(p) * (p.beatsPerBar ?? 4) : snapStep || 0.1), 0)
+      else { stepHead(dir, e.shiftKey, mod); showHead() }
+    }
+    else if ((k === 'arrowup' || k === 'arrowdown') && !mod && selection.length) moveClips(selection, 0, k === 'arrowup' ? -1 : 1)
+    else if (k === ']' && !mod) cycleAlternate(1)
+    else if (k === '[' && !mod) cycleAlternate(-1)
+    else handled = false
+    if (handled) { e.preventDefault(); e.stopPropagation() }
+  })
+  useEffect(() => {
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [toggle, undo, redo, selected, selection, duplicateClips, deleteClips, splitClips, seek, engine, toggleLoop, toggleAB, compClip, toggleClipMute, cycleAlternate, closePreview, removeTrack, takesById, nudgeTracks, moveClips, snapStep])
+  }, [onKey])
 
-  // ── Zoom around the pointer ──
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
     const onWheel = (e: WheelEvent): void => {
+      if (e.altKey && !e.ctrlKey) { e.preventDefault(); setLaneH((h) => Math.round(clamp(h * Math.pow(1.0015, -(e.deltaY || e.deltaX)), 40, 200))); return }
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      const r = el.getBoundingClientRect()
-      const x = e.clientX - r.left - HEADER_W
-      const t = (el.scrollLeft + x) / ppsRef.current
-      const next = clamp(ppsRef.current * Math.pow(1.0015, -e.deltaY), MIN_PPS, MAX_PPS)
-      setPps(next)
-      requestAnimationFrame(() => { el.scrollLeft = t * next - x })
+      zoomTo(ppsRef.current * Math.pow(1.0015, -e.deltaY), Math.max(0, e.clientX - el.getBoundingClientRect().left - HEADER_W))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [])
+  }, [zoomTo])
 
   // ── Export ──
   /** Every take on the timeline, loaded. Read from what was awaited, not
@@ -1879,8 +1920,25 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     }
     return out
   }
-  type ExportAs = 'wav' | 'mp3' | 'post'
-  const exportMix = async (as: ExportAs, p: SmProject = projectRef.current, base = p.name || 'session'): Promise<void> => {
+  const [exportOpen, setExportOpen] = useState<{ only?: string[] } | null>(null)
+  const [mixOpen, setMixOpen] = useState(false)
+  const [help, setHelp] = useState<'basics' | 'keys' | null>(null)
+  /** The original to mix like: the one picked to compare against, else the session's own bounce, lined up. */
+  const mixReference = useMemo(() => {
+    const take = refTake ?? defaultReference(session)
+    return take && {
+      name: take.name,
+      load: async () => {
+        const p = projectRef.current, buffers = await loadTimelineTakes(p, true), { buffer } = await ensureLoaded(take), found = await alignReference(p, (id) => buffers.get(id), buffer)
+        const picked = p.reference?.takeId === take.id ? p.reference.offset : null, offset = found && (found.confident || picked == null) ? found.offset : picked ?? 0
+        return { offset, sound: { sr: buffer.sampleRate, ch: Array.from({ length: Math.min(2, buffer.numberOfChannels) }, (_, i) => buffer.getChannelData(i)) } }
+      },
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refTake, session])
+  /** Renders the mix and opens the form that sends it in. */
+  const postMix = async (): Promise<void> => {
+    const p = projectRef.current, base = p.name || 'session'
     if (exporting) return
     try {
       setExporting('Loading takes…')
@@ -1892,16 +1950,14 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         // Down to -0.3 dBFS, leaving a little room for the converter.
         const target = 10 ** (-0.3 / 20)
         const over = 20 * Math.log10(peak)
-        const fit = confirm(`This export peaks at +${over.toFixed(1)} dB and will clip.\n\nOK - turn it down ${(over + 0.3).toFixed(1)} dB so it fits\nCancel - export it as it is`)
+        const fit = await askFirst({ title: 'This mix is too loud and will clip', text: `It peaks ${over.toFixed(1)} dB over the top. Turned down ${(over + 0.3).toFixed(1)} dB, it fits.`, action: 'Turn it down', cancel: 'Send it as it is' })
         if (fit) scaleBuffer(buf, target / peak)
       }
-      if (as === 'wav') { downloadBlob(encodeWav(buf), `${base}.wav`); return }
       // Posts go up as MP3 where the app can encode one (smaller, and under the upload cap); WAV otherwise.
       const mp3 = canEncodeMp3()
       if (mp3) setExporting('Encoding MP3…')
-      const blob = mp3 ? await encodeMp3(buf, as === 'post' ? 256 : 320) : encodeWav(buf)
+      const blob = mp3 ? await encodeMp3(buf, 256) : encodeWav(buf)
       const file = new File([blob], `${base}.${mp3 ? 'mp3' : 'wav'}`, { type: blob.type })
-      if (as === 'mp3') { downloadBlob(blob, file.name); return }
       const remaster = p.studio?.kind === 'remaster'
       useStore.getState().openCommunityEditSubmit({
         file,
@@ -1910,13 +1966,11 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         song: remaster && p.studio ? { id: p.studio.songId, name: p.studio.songName } : null,
       })
     } catch (err) {
-      alert(err instanceof Error ? err.message : String(err))
+      showAppToast(errorMessage(err, 'The mix couldn’t be made'))
     } finally {
       setExporting(null)
     }
   }
-  const exportWav = (): Promise<void> => exportMix('wav')
-  const renderToWav = (p: SmProject, filename: string): Promise<void> => exportMix('wav', p, filename.replace(/\.wav$/i, ''))
 
   // ── The account copy ──
   const [cloudSaving, setCloudSaving] = useState(false)
@@ -2006,7 +2060,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
     }
   }
   const exportTake = (take: Take): void => {
-    void ensureLoaded(take).then((lt) => downloadBlob(encodeWav(lt.buffer), `${take.name}.wav`)).catch((err) => alert(err instanceof Error ? err.message : String(err)))
+    void ensureLoaded(take).then((lt) => downloadBlob(encodeWav(lt.buffer), `${take.name}.wav`)).catch((err) => showAppToast(errorMessage(err, 'That take didn’t load')))
   }
   const exportProject = (): void => {
     const p = projectRef.current
@@ -2117,13 +2171,13 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
           { icon: Plus, label: 'Add a take lane', onSelect: addLane },
           clips.length > 0 && { icon: SquareDashedMousePointer, label: `Select its clips (${clips.length})`, onSelect: () => setSelection(clips.map((c) => c.id)) },
           lanes.length > 0 && { icon: SlidersHorizontal, label: `Effects on all ${lanes.length} lane${lanes.length === 1 ? '' : 's'}…`, separatorBefore: true, onSelect: () => setFxPop({ ids: lanes.map((t) => t.id), folderId: folder.id, anchor: null, ...fxPlace(m.x, m.y) }) },
-          lanes.length > 0 && fxClipboard && { icon: ClipboardPaste, label: `Paste effects from ${fxClipboard.from} to all its lanes`, onSelect: () => pasteLaneFx(lanes.map((t) => t.id)) },
+          lanes.length > 0 && fxClipboard.held && { icon: ClipboardPaste, label: `Paste effects from ${fxClipboard.held.from} to all its lanes`, onSelect: () => pasteLaneFx(lanes.map((t) => t.id)) },
           lanes.some(hasEffects) && {
             icon: RotateCcw,
             label: 'Clear effects on all its lanes',
             onSelect: () => {
               for (const t of lanes) for (const pl of t.plugins ?? []) closePlugin(t.id, pl.id)
-              commit({ ...p, tracks: p.tracks.map((t) => (t.folder === folder.id ? { ...t, fx: undefined, chain: undefined, plugins: undefined } : t)) })
+              commit({ ...p, tracks: p.tracks.map((t) => (t.folder === folder.id ? { ...t, fx: undefined, chain: undefined, plugins: undefined, rack: undefined, auto: withoutFxAuto(t.auto) } : t)) })
             },
           },
           'divider',
@@ -2166,7 +2220,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
       const tracks = p.tracks.flatMap((t) => {
         if (!ids.has(t.id)) return [t]
         const { role: _role, ...rest } = t
-        const copy: SmTrack = { ...rest, id: uid(), name: `${t.name} copy`, solo: false, clips: t.clips.map((c) => ({ ...c, id: uid() })) }
+        const copy: SmTrack = { ...copyStrip(rest), name: `${t.name} copy`, solo: false, clips: t.clips.map((c) => ({ ...c, id: uid() })) }
         copies.push(copy.id)
         return [t, copy]
       })
@@ -2174,8 +2228,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
       setTrackSel(copies)
     }
     const exportTracks = (): void => {
-      const solo: SmProject = { ...p, reference: null, tracks: group.map((t) => ({ ...t, muted: false, solo: false })) }
-      void renderToWav(solo, `${p.name || 'session'} - ${many ? `${group.length} tracks` : track.name}.wav`)
+      setExportOpen({ only: group.map((t) => t.id) })
     }
     return (
       <ContextMenu
@@ -2188,10 +2241,11 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
           !many && { icon: Pencil, label: 'Rename', onSelect: () => setTimeout(() => { const el = document.querySelector<HTMLInputElement>(`[data-track-name="${track.id}"]`); el?.focus(); el?.select() }) },
           { icon: track.muted ? Volume2 : VolumeX, label: `${track.muted ? 'Unmute' : 'Mute'}${many ? ` ${what}` : ''}`, onSelect: () => updateTrack(track.id, { muted: !track.muted }) },
           { icon: Headphones, label: `${track.solo ? 'Unsolo' : 'Solo'}${many ? ` ${what}` : ''}`, active: track.solo, onSelect: () => updateTrack(track.id, { solo: !track.solo }) },
+          { icon: Palette, label: 'Color', children: swatches((c) => updateTrack(track.id, { color: c }), many ? undefined : track.color) },
           track.gain !== 1 && { icon: RotateCcw, label: `Reset volume${many ? 's' : ''} to 0 dB`, onSelect: () => updateTrack(track.id, { gain: 1 }) },
           { icon: SlidersHorizontal, label: many ? `Effects on ${what}…` : 'Effects…', separatorBefore: true, onSelect: () => setFxPop({ ids: group.map((t) => t.id), anchor: null, ...fxPlace(m.x, m.y) }) },
           !many && { icon: Copy, label: 'Copy effects', disabled: !hasEffects(track), onSelect: () => copyLaneFx(track.id) },
-          fxClipboard && { icon: ClipboardPaste, label: `Paste effects from ${fxClipboard.from}${many ? ` to ${what}` : ''}`, onSelect: () => pasteLaneFx(group.map((t) => t.id)) },
+          fxClipboard.held && { icon: ClipboardPaste, label: `Paste effects from ${fxClipboard.held.from}${many ? ` to ${what}` : ''}`, onSelect: () => pasteLaneFx(group.map((t) => t.id)) },
           group.some(hasEffects) && {
             icon: RotateCcw,
             label: `Clear effects${many ? ` on ${what}` : ''}`,
@@ -2199,7 +2253,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               for (const id of trackSelRef.current.includes(track.id) ? trackSelRef.current : [track.id]) {
                 for (const pl of projectRef.current.tracks.find((t) => t.id === id)?.plugins ?? []) closePlugin(id, pl.id)
               }
-              updateTrack(track.id, { fx: undefined, chain: undefined, plugins: undefined })
+              commit({ ...p, tracks: p.tracks.map((t) => (ids.has(t.id) ? { ...t, fx: undefined, chain: undefined, plugins: undefined, rack: undefined, auto: withoutFxAuto(t.auto) } : t)) }, undefined, `Clear effects on ${many ? what : track.name}`)
             },
           },
           'divider',
@@ -2212,7 +2266,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
           foldable.length > 0 && { icon: FolderPlus, label: `Put ${foldable.length > 1 ? `${foldable.length} tracks` : 'track'} in a take folder`, separatorBefore: true, onSelect: toFolder },
           inFolder.length > 0 && { icon: FolderMinus, label: `Take ${inFolder.length > 1 ? `${inFolder.length} tracks` : 'track'} out of the folder`, onSelect: outOfFolder },
           'divider',
-          clips.length > 0 && { icon: FileDown, label: `Export ${many ? `${group.length} tracks` : 'track'} as WAV`, disabled: !!exporting, onSelect: exportTracks },
+          clips.length > 0 && { icon: FileDown, label: many ? `Export ${group.length} tracks…` : 'Export the track…', disabled: !!exporting, onSelect: exportTracks },
           clips.length > 0 && { icon: Eraser, label: `Clear clips (${clips.length})`, danger: true, onSelect: () => commit({ ...p, tracks: p.tracks.map((t) => (ids.has(t.id) ? { ...t, clips: [] } : t)) }) },
           { icon: Trash2, label: `Delete ${what}`, kbd: ['Del'], danger: true, onSelect: () => removeTrack(track.id) },
         ]}
@@ -2316,6 +2370,44 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         />
       )
     }
+    const ofTake: ContextMenuEntry[] = [
+      { icon: sounding ? Pause : Play, label: sounding ? 'Pause preview' : previewing === take.id ? 'Resume preview' : 'Preview', onSelect: () => togglePreview(take) },
+      take.kind === 'bounce'
+        ? { icon: Layers, label: isRef ? 'Stop using as reference' : 'Use as reference', checked: isRef, onSelect: () => setReference(isRef ? null : take.id) }
+        : { icon: Wand2, label: take.position != null ? 'Place where it was recorded' : 'Place on the timeline', onSelect: () => placeTake(take, null, null) },
+      take.kind !== 'bounce' && { icon: Plus, label: 'Place at playhead', onSelect: () => placeTake(take, null, engine.position(), true) },
+      take.kind !== 'bounce' && { icon: Plus, label: 'Place on a new track', onSelect: () => placeTake(take, p.tracks.length, null) },
+      !clip && onTimeline.length > 0 && { icon: SquareDashedMousePointer, label: `Select on timeline (${onTimeline.length})`, onSelect: () => { setSelection(onTimeline.map((c) => c.id)); seek(Math.min(...onTimeline.map((c) => c.start))) } },
+      !clip && onTimeline.length > 0 && { icon: Trash2, label: `Remove from timeline (${onTimeline.length})`, danger: true, onSelect: () => deleteClips(onTimeline.map((c) => c.id)) },
+      'divider',
+      { icon: Pencil, label: 'Rename…', kbd: clip ? undefined : ['F2'], onSelect: () => setRenaming({ takeId: take.id, where: clip ? 'inspector' : 'bin' }) },
+      renamed && { icon: RotateCcw, label: 'Restore original name', onSelect: () => renameTake(take.id, '') },
+      sendToItem([take.id]),
+      { icon: ClipboardCopy, label: 'Copy name', onSelect: () => void navigator.clipboard.writeText(take.name).catch(() => {}) },
+      { icon: FileDown, label: 'Export as WAV', onSelect: () => exportTake(take) },
+      signedIn && !!takeSource(p, take) && take.kind !== 'beat' && (() => {
+        const waiting = (p.separations ?? []).some((s) => s.takeId === take.id)
+        return {
+          icon: MicVocal,
+          label: waiting ? 'Separating vocals…' : 'Separate vocals',
+          disabled: waiting,
+          trailing: waiting ? undefined : 'server',
+          onSelect: () => void separateTake(take),
+        }
+      })(),
+      take.imported && 'divider',
+      take.imported && {
+        icon: Trash2,
+        label: 'Remove from project',
+        danger: true,
+        onSelect: () => {
+          if (previewingRef.current === take.id) closePreview()
+          setBinSel((cur) => cur.filter((id) => id !== take.id))
+          commit(removeImport(projectRef.current, take.id))
+          if (onTimeline.length) showAppToast(`Removed ${take.name} and its ${onTimeline.length} clip${onTimeline.length === 1 ? '' : 's'}`, { tone: 'info', action: { label: 'Undo', onClick: undo } })
+        },
+      },
+    ]
     return (
       <ContextMenu
         x={m.x}
@@ -2335,6 +2427,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               { label: 'Sped up (125%)', checked: clipSpeed(clip) === 1.25 && !clip.keepPitch, onSelect: () => retimeClips(clipSel, { speed: 1.25, keepPitch: false }) },
               { label: 'Half speed, same pitch', checked: clipSpeed(clip) === 0.5 && !!clip.keepPitch, onSelect: () => retimeClips(clipSel, { speed: 0.5, keepPitch: true }) },
               { label: 'Double speed, same pitch', checked: clipSpeed(clip) === 2 && !!clip.keepPitch, onSelect: () => retimeClips(clipSel, { speed: 2, keepPitch: true }) },
+              { label: `Fit to ${((n) => (n < 1 ? (n === 0.5 ? 'half a bar' : 'a beat') : `${n} bar${n > 1 ? 's' : ''}`))(barsNear(clip.length, beatLen * (p.beatsPerBar ?? 4)))}, same pitch`, disabled: !beatLen, hint: beatLen ? undefined : 'Set the tempo first', onSelect: () => fitToBars(clipSel) },
               { label: 'Pitch up a semitone', separatorBefore: true, onSelect: () => retimeClips(clipSel, (c) => ({ pitch: (c.pitch ?? 0) + 1 })) },
               { label: 'Pitch down a semitone', onSelect: () => retimeClips(clipSel, (c) => ({ pitch: (c.pitch ?? 0) - 1 })) },
               {
@@ -2346,50 +2439,74 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               { icon: RotateCcw, label: 'Normal speed and pitch', disabled: !retimeLabel(clip), onSelect: () => retimeClips(clipSel, { speed: 1, pitch: 0, keepPitch: false }) },
             ],
           },
+          clip && {
+            icon: SlidersHorizontal,
+            label: 'Clip',
+            children: [
+              { icon: Pencil, label: 'Name this clip…', panel: ({ close }) => <div className="w-[200px] p-2"><RenameInput value={clip.name ?? take.name} onDone={(v) => { if (v != null) nameSelected(clipSel, v === take.name ? '' : v); close() }} /></div> },
+              { icon: AudioLines, label: 'Loudest moment to -1 dB', separatorBefore: true, onSelect: () => levelSelected(clipSel, false) },
+              { icon: AudioLines, label: 'Make them equally loud', disabled: clipSel.length < 2, onSelect: () => levelSelected(clipSel, true) },
+              { icon: Eraser, label: 'Take out the silence', onSelect: () => stripSelected(clipSel) },
+              { icon: Grid3x3, label: 'Line up with the grid', kbd: ['Q'], separatorBefore: true, disabled: !beatLen, hint: beatLen ? undefined : 'Set the tempo first', onSelect: () => lineUpClips(clipSel) },
+              { icon: Blend, label: 'Crossfade', kbd: ['Shift', 'X'], disabled: clipSel.length < 2, onSelect: () => crossfadeSelected(clipSel) },
+              { icon: Combine, label: 'Join', kbd: ['Ctrl', 'J'], disabled: clipSel.length < 2, onSelect: () => joinSelected(clipSel) },
+              clip.group
+                ? { icon: Unlink2, label: 'Ungroup', kbd: ['Ctrl', 'Shift', 'G'], onSelect: () => groupSelected(clipSel, false) }
+                : { icon: Link2, label: 'Group: move and select as one', kbd: ['Ctrl', 'G'], disabled: clipSel.length < 2, onSelect: () => groupSelected(clipSel, true) },
+              { icon: ClipboardCopy, label: 'Copy', kbd: ['Ctrl', 'C'], separatorBefore: true, onSelect: () => copySelected(clipSel) },
+              { icon: Trash2, label: 'Delete and close the gap', kbd: ['Shift', 'Del'], onSelect: () => { commit(rippleDelete(projectRef.current, clipSel), undefined, 'Delete and close the gap'); setSelection([]) } },
+            ],
+          },
+          clip && {
+            icon: Sparkles,
+            label: 'Make from it',
+            children: [
+              ...([['half a bar', 0.5], ['one bar', 1], ['two bars', 2]] as const).map(([n, bars]) => ({ label: `Swell into it, ${beatLen ? n : `${bars * 2} s`}`, disabled: clip.start <= 0, onSelect: () => makeThrow(clip, { kind: 'swell', seconds: beatLen ? bars * beatLen * (p.beatsPerBar ?? 4) : bars * 2 }) })),
+              ...([['every half beat', 0.5], ['every beat', 1], ['every 1½ beats', 1.5]] as const).map(([n, beats], i) => ({ label: `Echo its last word, ${beatLen ? n : `every ${beats * 0.5} s`}`, separatorBefore: !i, onSelect: () => makeThrow(clip, { kind: 'echo', seconds: beats * (beatLen || 0.5) }) })),
+              { icon: Combine, label: `Bounce${many} with effects`, separatorBefore: true, onSelect: () => bounceSelected(clipSel, clipSel.length > 1 ? 'Bounce' : `${clip.name ?? take.name} bounce`) },
+            ],
+          },
+          clip && { icon: Palette, label: 'Color', children: swatches((c) => colorSelected(clipSel, c), clip.color) },
           clip && { icon: Scissors, label: `Split${many} at playhead`, kbd: ['S'], onSelect: () => splitClips(clipSel, engine.position()) },
           clip && { icon: Copy, label: `Duplicate${many}`, kbd: ['Ctrl', 'D'], onSelect: () => duplicateClips(clipSel) },
+          clip && {
+            icon: SquareDashedMousePointer,
+            label: 'Pick more',
+            children: [
+              { label: `Every clip of this take (${onTimeline.length})`, disabled: onTimeline.length < 2, onSelect: () => setSelection(onTimeline.map((c) => c.id)) },
+              { label: 'All after it on this track', onSelect: () => setSelection(findClip(p, clip.id)!.track.clips.filter((c) => c.start >= clip.start - 1e-6).map((c) => c.id)) },
+              { label: 'All after it on every track', onSelect: () => setSelection(p.tracks.flatMap((t) => t.clips).filter((c) => c.start >= clip.start - 1e-6).map((c) => c.id)) },
+              { label: 'All the others instead', kbd: ['Ctrl', 'I'], separatorBefore: true, onSelect: pickOthers },
+            ],
+          },
           clip && { icon: Repeat, label: 'Loop this clip', onSelect: () => setLoop({ start: clip.start, end: clip.start + clip.length }) },
           clip && { icon: Trash2, label: `Delete${many}`, kbd: ['Del'], danger: true, onSelect: () => deleteClips(clipSel) },
-          clip && 'divider',
-          { icon: sounding ? Pause : Play, label: sounding ? 'Pause preview' : previewing === take.id ? 'Resume preview' : 'Preview', onSelect: () => togglePreview(take) },
-          take.kind === 'bounce'
-            ? { icon: Layers, label: isRef ? 'Stop using as reference' : 'Use as reference', checked: isRef, onSelect: () => setReference(isRef ? null : take.id) }
-            : { icon: Wand2, label: take.position != null ? 'Place where it was recorded' : 'Place on the timeline', onSelect: () => placeTake(take, null, null) },
-          take.kind !== 'bounce' && { icon: Plus, label: 'Place at playhead', onSelect: () => placeTake(take, null, engine.position(), true) },
-          take.kind !== 'bounce' && { icon: Plus, label: 'Place on a new track', onSelect: () => placeTake(take, p.tracks.length, null) },
-          !clip && onTimeline.length > 0 && { icon: SquareDashedMousePointer, label: `Select on timeline (${onTimeline.length})`, onSelect: () => { setSelection(onTimeline.map((c) => c.id)); seek(Math.min(...onTimeline.map((c) => c.start))) } },
-          !clip && onTimeline.length > 0 && { icon: Trash2, label: `Remove from timeline (${onTimeline.length})`, danger: true, onSelect: () => deleteClips(onTimeline.map((c) => c.id)) },
-          'divider',
-          { icon: Pencil, label: 'Rename…', kbd: clip ? undefined : ['F2'], onSelect: () => setRenaming({ takeId: take.id, where: clip ? 'inspector' : 'bin' }) },
-          renamed && { icon: RotateCcw, label: 'Restore original name', onSelect: () => renameTake(take.id, '') },
-          sendToItem([take.id]),
-          { icon: ClipboardCopy, label: 'Copy name', onSelect: () => void navigator.clipboard.writeText(take.name).catch(() => {}) },
-          { icon: FileDown, label: 'Export as WAV', onSelect: () => exportTake(take) },
-          signedIn && !!takeSource(p, take) && take.kind !== 'beat' && (() => {
-            const waiting = (p.separations ?? []).some((s) => s.takeId === take.id)
-            return {
-              icon: MicVocal,
-              label: waiting ? 'Separating vocals…' : 'Separate vocals',
-              disabled: waiting,
-              trailing: waiting ? undefined : 'server',
-              onSelect: () => void separateTake(take),
-            }
-          })(),
-          take.imported && 'divider',
-          take.imported && {
-            icon: Trash2,
-            label: 'Remove from project',
-            danger: true,
-            onSelect: () => {
-              if (onTimeline.length && !confirm(`Remove ${take.name}? Its ${onTimeline.length} clip${onTimeline.length === 1 ? '' : 's'} on the timeline go too.`)) return
-              if (previewingRef.current === take.id) closePreview()
-              setBinSel((cur) => cur.filter((id) => id !== take.id))
-              commit(removeImport(p, take.id))
-            },
-          },
+          ...(clip ? ['divider' as const, { icon: FileAudio2, label: 'Its take', children: ofTake }] : ofTake),
         ]}
       />
     )
+  }
+
+  const tempoItems = (): ContextMenuItem[] => {
+    const p = projectRef.current, bpm = (v: number, what: string): void => commit({ ...p, bpm: Math.round(v * 1000) / 1000 }, undefined, what)
+    return [
+      { icon: Hand, label: 'Tap it', kbd: ['T'], keepOpen: true, onSelect: tapTempo },
+      { icon: Activity, label: 'Detect it from the beat', disabled: !hasBeatClip || detecting, hint: hasBeatClip ? undefined : 'Put the beat on its lane first', onSelect: () => void detectGrid() },
+      { icon: Flag, label: 'Make the playhead bar 1', disabled: !p.bpm, onSelect: setBar1AtPlayhead },
+      { label: 'Half the tempo', disabled: !p.bpm || p.bpm < 60, separatorBefore: true, onSelect: () => bpm(p.bpm! / 2, 'Half the tempo') },
+      { label: 'Double the tempo', disabled: !p.bpm || p.bpm > 150, onSelect: () => bpm(p.bpm! * 2, 'Double the tempo') },
+      { label: 'Beats in a bar', trailing: String(p.beatsPerBar ?? 4), children: [2, 3, 4, 5, 6, 7].map((n) => ({ label: String(n), checked: (p.beatsPerBar ?? 4) === n, onSelect: () => commit({ ...p, beatsPerBar: n === 4 ? undefined : n }) })) },
+    ]
+  }
+  const startDockResize = (e: React.PointerEvent): void => {
+    if (e.button !== 0) return
+    e.preventDefault()
+    const y0 = e.clientY, h0 = dockH
+    let h = h0
+    const move = (ev: PointerEvent): void => { h = clamp(h0 + y0 - ev.clientY, 250, Math.max(250, window.innerHeight - 330)); setDockH(h) }
+    const up = (): void => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); try { localStorage.setItem('sm-dock-h', String(Math.round(h))) } catch { /* storage off */ } }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
   }
 
   // ── Layout ──
@@ -2398,10 +2515,13 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   useEffect(() => {
     const el = scrollRef.current
     if (!el) return
-    const ro = new ResizeObserver(() => setViewW(el.clientWidth))
+    const look = (): void => shown.look(el, ppsRef.current)
+    const ro = new ResizeObserver(() => { setViewW(el.clientWidth); setColumnH(el.parentElement!.clientHeight); look() })
     ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+    ro.observe(el.parentElement!)
+    el.addEventListener('scroll', look, { passive: true })
+    return () => { ro.disconnect(); el.removeEventListener('scroll', look) }
+  }, [shown])
   const contentW = Math.max(viewW - HEADER_W, (end + 60) * pps)
   const placedIds = useMemo(() => new Set(usedTakeIds), [usedTakeIds])
   const sel = selected ? findClip(project, selected) : null
@@ -2415,20 +2535,27 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
   const categories = project.takeCategories ?? []
   const catOf = (t: Take): string | null => { const c = project.takeCategory?.[t.id]; return c && categories.some((x) => x.id === c) ? c : null }
   // The beat keeps its own section; any other take in a category is listed there instead.
-  const vocals = binTakes.filter((t) => (t.kind === 'take' || t.kind === 'other') && !t.imported && !catOf(t))
-  const yours = binTakes.filter((t) => t.imported && !catOf(t))
-  const byCat = categories.map((c) => ({ cat: c, takes: binTakes.filter((t) => t.kind !== 'beat' && catOf(t) === c.id) }))
+  const arranged = (list: Take[], flat = true): { title: string | null; takes: Take[] }[] => arrangeTakes(list, flat ? { ...binView, group: 'none' } : binView, heard.facts, heard.notes, (id) => placedIds.has(id))
+  const listed = (list: Take[]): Take[] => arranged(list).flatMap((g) => g.takes)
+  const vocalGroups = arranged(binTakes.filter((t) => (t.kind === 'take' || t.kind === 'other') && !t.imported && !catOf(t)), false)
+  const vocals = vocalGroups.flatMap((g) => g.takes)
+  const yours = listed(binTakes.filter((t) => t.imported && !catOf(t)))
+  const byCat = categories.map((c) => ({ cat: c, takes: listed(binTakes.filter((t) => t.kind !== 'beat' && catOf(t) === c.id)) }))
   const bounces = binTakes.filter((t) => t.kind === 'bounce' && !catOf(t))
   binOrderRef.current = [...beats, ...byCat.flatMap((g) => (closedCats.has(g.cat.id) ? [] : g.takes)), ...vocals, ...yours, ...(showBounces ? bounces : [])].map((t) => t.id)
+  /** Some sessions (Logic's, mostly) don't say where in the song a take was recorded. */
+  const knowsPlaces = session.takes.some((t) => t.kind === 'take' && t.position != null)
   const unplacedWithPos = session.takes.some((t) => t.kind === 'take' && t.position != null && !placedIds.has(t.id))
 
-  const laneGrid = beatLen && grid !== 'off'
-    ? {
-        backgroundImage: `repeating-linear-gradient(to right, var(--border) 0 1px, transparent 1px ${beatLen * 4 * pps}px), repeating-linear-gradient(to right, color-mix(in srgb, var(--border) 45%, transparent) 0 1px, transparent 1px ${beatLen * pps}px)`,
-        backgroundPosition: `${project.gridOffset * pps}px 0`,
-      }
-    : undefined
+  /** Nothing but a beat so far: the timeline says how to begin. */
+  const bare = !project.tracks.some((t) => !isBeatTrack(t) && t.clips.length)
 
+  /** What the bin is sorted by, written on the rows. */
+  const sortedBy = (t: Take): string | undefined => {
+    const f = heard.facts[t.id]
+    if ((binView.sort === 'newest' || binView.sort === 'oldest') && t.recordedAt) return new Date(t.recordedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    return f && binView.sort === 'sung' ? `${formatTime(f.sung)} sung` : f && binView.sort === 'loud' ? `${f.peak.toFixed(1)} dB` : undefined
+  }
   const binRows = (list: Take[]): JSX.Element[] => list.map((t, i, a) => {
     const bounce = t.kind === 'bounce'
     return (
@@ -2439,11 +2566,13 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         placed={placedIds.has(t.id) || (bounce && project.reference?.takeId === t.id)} previewing={previewing === t.id} previewPaused={previewing === t.id && previewPaused}
         engine={engine} failed={failed.has(t.id)} onPreview={togglePreview} onPlace={bounce ? referenceFromBin : placeFromBin}
         placeHint={bounce ? 'Double-click to use it as the reference' : undefined}
+        shown={sortedBy(t)} facts={heard.facts[t.id]} notes={heard.notes.get(t.id)} copyOf={takesById.get(heard.notes.get(t.id)?.find((n) => n.of)?.of ?? '')?.name}
       />
     )
   })
 
   return (
+    <StudioContext.Provider value={api}>
     <div className="flex-1 flex flex-col overflow-hidden select-none">
       {renderTakeMenu()}
       {renderTrackMenu()}
@@ -2455,77 +2584,87 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
           folderName={fxPop.folderId ? (project.folders ?? []).find((f) => f.id === fxPop.folderId)?.name || 'Take folder' : undefined}
           shared={sharedFx}
           host={pluginHost}
-          clipboard={fxClipboard}
+          clipboard={fxClipboard.held}
           onEdit={editFx}
           onShared={setSharedFx}
           onCopy={copyLaneFx}
           onPaste={pasteLaneFx}
           onClose={() => setFxPop(null)}
+        >
+          {fxPop.ids.length === 1
+            ? <Rack host={fxPop.ids[0]} project={project} open={fxOpen} />
+            : <div className="text-[11px] leading-snug text-text-muted">Each lane has its own effects. Open one lane to change them, or give them a bus in the mixer and put the effects there once.</div>}
+        </FxPopover>
+      )}
+      {inView && fxOpen.map((id, i) => <EffectWindow key={id} fxId={id} project={project} index={i} front={i === fxOpen.length - 1} onFront={frontFx} />)}
+      {inView && picking && <EffectPicker host={picking.host} at={picking.at} index={picking.index} project={project} onClose={closePicker} />}
+      {popMenu && <ContextMenu {...popMenu} onClose={() => setPopMenu(null)} />}
+      {renderCatMenu()}
+      {inView && historyAt && (
+        <HistoryPanel
+          anchor={historyAt} project={project} undo={undoRef.current} redo={redoRef.current} opened={openedRef.current}
+          onTravel={travel} onClose={closeHistory} onRestore={(p, what) => { commit(p, undefined, what); setSelection([]) }}
         />
       )}
-      {renderCatMenu()}
+      {help && <GuideDialog first={help} onClose={() => setHelp(null)} />}
+      {mixFromOpen && <MixFromDialog project={project} onDone={(next, what) => { for (const t of projectRef.current.tracks) for (const pl of t.plugins ?? []) if (!next.tracks.some((x) => x.plugins?.some((y) => y.id === pl.id))) closePlugin(t.id, pl.id); commit(next, undefined, what) }} onClose={() => setMixFromOpen(false)} />}
+      {mixOpen && (
+        <AutoMixDialog
+          project={project} takeName={(id) => takesById.get(id)?.name} playing={playing} reference={mixReference ?? null} load={loadTimelineTakes}
+          onPlay={toggle} onMixed={(p, what) => commit(p, undefined, what)} onBefore={(b) => (b ? undo() : redo())} onClose={() => setMixOpen(false)}
+        />
+      )}
+      {exportOpen && <ExportDialog project={project} only={exportOpen.only} loop={loop ?? null} load={loadTimelineTakes} onClose={() => setExportOpen(null)} />}
+      {ptxOpen && (
+        <PtxPicker
+          session={session} project={project} onClose={() => setPtxOpen(false)}
+          onApply={(next, note) => { engine.pause(); setPlaying(false); commit(next); setPtxOpen(false); setSelection([]); engine.seek(0); showAppToast(note, { tone: 'info' }) }}
+        />
+      )}
       {/* Toolbar */}
-      <div className="shrink-0 flex items-center gap-1 px-3 pt-8 pb-2 border-b border-[var(--border)]">
+      <div className="shrink-0 flex items-center gap-0.5 px-3 pt-8 pb-1.5">
         <button className={btn} title="Back to sessions" onClick={() => { engine.dispose(); saveProject({ ...projectRef.current, updatedAt: Date.now() }); onClose() }}>
           <ArrowLeft size={16} />
         </button>
         <input
-          value={project.name}
-          onChange={(e) => setLive({ ...projectRef.current, name: e.target.value })}
-          className="h-8 px-2 w-56 rounded-lg bg-transparent hover:bg-[var(--surface-raised)] focus:bg-[var(--surface-raised)] text-sm font-semibold text-text-primary outline-none"
+          value={project.name} aria-label="Project name"
+          onChange={(e) => setLive({ ...projectRef.current, name: e.target.value })} onKeyDown={leaveField}
+          className="h-8 px-2 w-24 flex-1 max-w-[220px] rounded-lg bg-transparent hover:bg-[var(--surface-raised)] focus:bg-[var(--surface-raised)] text-sm font-semibold text-text-primary outline-none truncate"
         />
-        <div className="w-px h-5 bg-[var(--border)] mx-1" />
+        <button className={btn} title={undoRef.current.length ? `Undo: ${undoRef.current[undoRef.current.length - 1].what} (Ctrl+Z)` : 'Nothing to undo'} disabled={!undoRef.current.length} onClick={undo}><Undo2 size={15} /></button>
+        <button className={btn} title={redoRef.current.length ? `Redo: ${redoRef.current[redoRef.current.length - 1].what} (Ctrl+Shift+Z)` : 'Nothing to redo'} disabled={!redoRef.current.length} onClick={redo}><Redo2 size={15} /></button>
+        <button className={`${btn} ${historyAt ? btnOn : ''}`} title="History and versions (H)" aria-label="History and versions" aria-expanded={!!historyAt} data-history-button onClick={(e) => { const el = e.currentTarget; settleLive(); setHistoryAt((cur) => (cur ? null : el)) }}><History size={15} /></button>
+        <Sep />
         <button className={btn} title="Back to start (Home)" onClick={() => seek(0)}><SkipBack size={16} /></button>
-        <button className={`${btn} w-10 bg-accent/15 text-accent hover:text-accent`} title="Play / pause (Space)" onClick={toggle}>
+        <button className={`${btn} w-10 bg-accent/15 text-accent hover:text-accent`} title="Play / pause (Space)" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
           {playing ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
         </button>
-        <TimeReadout engine={engine} bpm={project.bpm} gridOffset={project.gridOffset} />
-        <div className="w-px h-5 bg-[var(--border)] mx-1" />
-        <label className="flex items-center gap-1.5 text-xs text-text-muted">
-          BPM
-          <input
-            type="number" min={40} max={240} step={0.01}
-            value={project.bpm ?? ''}
-            placeholder="—"
-            onChange={(e) => { const p = projectRef.current, v = Number(e.target.value); setLive({ ...p, bpm: e.target.value === '' ? null : v > 0 ? v : p.bpm }) }}
-            className={`${input} w-[72px] tabular-nums`}
-          />
-        </label>
-        <button className={btn} title={hasBeatClip ? 'Detect the tempo and bar 1 from the beat' : 'Put the beat on its lane to detect the tempo'} onClick={() => void detectGrid()} disabled={!hasBeatClip || detecting}>
-          {detecting ? <Loader2 size={15} className="animate-spin" /> : <Activity size={15} />}
-        </button>
-        <button className={btn} title="Make the playhead bar 1" onClick={setBar1AtPlayhead} disabled={!project.bpm}><Flag size={15} /></button>
-        <select value={grid} onChange={(e) => setGrid(e.target.value as GridDiv)} className={`${input} ml-1`} title="Snap to grid (hold Alt while dragging to ignore it)" disabled={!project.bpm}>
-          <option value="off">Snap off</option>
-          <option value="bar">Bar</option>
-          <option value="beat">Beat</option>
-          <option value="half">1/8</option>
-          <option value="quarter">1/16</option>
-        </select>
-        <button className={`${btn} ${follow ? btnOn : ''}`} title="Follow playhead" onClick={() => setFollow(!follow)}><Magnet size={15} /></button>
-        <button className={`${btn} ${loop?.on ? btnOn : ''}`} title="Loop (L) - drag across the ruler to set the range" onClick={toggleLoop}><Repeat size={15} /></button>
-        <button className={`${btn} ${compTool ? btnOn : ''}`} title="Swipe comp (K) - drag across a take to hear it there instead of the others" onClick={() => setCompTool(!compTool)}><Highlighter size={15} /></button>
-        {hasMutedClips(project) && (
-          <button className={btn} title="Unmute every muted clip" onClick={() => commit(unmuteAll(projectRef.current))}><Volume2 size={15} /> Unmute all</button>
-        )}
-        <div className="w-px h-5 bg-[var(--border)] mx-1" />
-        <button className={btn} title="Zoom out (-, Ctrl+wheel)" onClick={() => setPps((v) => clamp(v / 1.4, MIN_PPS, MAX_PPS))}><Minus size={15} /></button>
-        <button className={btn} title="Zoom in (+, Ctrl+wheel)" onClick={() => setPps((v) => clamp(v * 1.4, MIN_PPS, MAX_PPS))}><Plus size={15} /></button>
-        <button className={btn} title="Undo (Ctrl+Z)" disabled={!undoRef.current.length} onClick={undo}><Undo2 size={15} /></button>
-        <button className={btn} title="Redo (Ctrl+Shift+Z)" disabled={!redoRef.current.length} onClick={redo}><Redo2 size={15} /></button>
+        <button className={`${btn} ${loop?.on ? btnOn : ''}`} title="Loop (L) - drag across the ruler to set the range" aria-pressed={!!loop?.on} onClick={toggleLoop}><Repeat size={15} /></button>
+        <button className={`${btn} ${click ? btnOn : ''}`} title={project.bpm ? 'Metronome (N)' : 'Set the tempo for the metronome'} aria-pressed={click} disabled={!project.bpm} onClick={() => setClick(!click)}><Timer size={15} /></button>
+        <TimeReadout engine={engine} bpm={project.bpm} perBar={perBar} gridOffset={project.gridOffset} />
+        <div className="flex items-center rounded-lg bg-[var(--surface-raised)] border border-[var(--border)] h-8">
+          <TempoField value={project.bpm} onSet={(bpm) => setLive({ ...projectRef.current, bpm })} />
+          <button
+            className={`h-full px-1.5 flex items-center gap-1 text-xs rounded-r-lg transition-colors ${taps ? 'text-accent' : 'text-text-muted hover:text-text-primary'}`} title="Tempo: tap it, detect it, set bar 1"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setPopMenu({ x: r.left - 70, y: r.bottom + 6, items: tempoItems() }) }}
+          >{detecting ? <Loader2 size={13} className="animate-spin" /> : 'BPM'} <ChevronDown size={12} /></button>
+        </div>
         <div className="flex-1" />
-        <HelpMenu />
-        <label className="flex items-center gap-1.5 text-text-muted mr-1" title="Master volume">
-          <Volume2 size={15} />
-          <input type="range" min={0} max={1.5} step={0.01} value={project.masterGain} onChange={(e) => setLive({ ...projectRef.current, masterGain: Number(e.target.value) })} className="w-24 accent-[rgb(var(--accent-rgb))]" />
-        </label>
+        {project.reference && (
+          <button
+            className={`${btn} ${ab === 'ref' ? 'bg-amber-500/20 text-amber-400 hover:text-amber-400' : ''}`}
+            title="Switch between your arrangement and the original, in sync (R)" aria-pressed={ab === 'ref'} onClick={toggleAB}
+          >{refLoading ? <Loader2 size={14} className="animate-spin" /> : <Layers size={14} />} {ab === 'ref' ? 'Original' : 'Your mix'}</button>
+        )}
+        <OutputMeter engine={engine} gain={project.masterGain} onGain={(g) => setLive({ ...projectRef.current, masterGain: g }, 'Master volume')} onDone={settleLive} onOpen={() => setDock('mixer')} />
+        <Sep />
         <div ref={projMenuRef} className="relative">
           <button
-            className={`${btn} ${projMenu ? btnOn : ab === 'ref' ? 'bg-amber-500/20 text-amber-400 hover:text-amber-400' : ''}`}
+            className={`${btn} ${projMenu ? btnOn : ''}`}
             title="Reference, download, save and export"
             onClick={() => setProjMenu(!projMenu)}
           >
-            {exporting ? <Loader2 size={15} className="animate-spin" /> : <Settings2 size={15} />} {ab === 'ref' ? 'Original' : exporting || 'Project'}
+            {exporting ? <Loader2 size={15} className="animate-spin" /> : <Settings2 size={15} />} {exporting || 'Project'}
           </button>
           {projMenu && (
             <div className="absolute right-0 top-full mt-1 z-50 w-72 p-2 space-y-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-xl">
@@ -2548,7 +2687,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                       <input
                         type="number" step={0.01}
                         value={Number(project.reference.offset.toFixed(3))}
-                        onChange={(e) => { const p = projectRef.current; if (p.reference) setLive({ ...p, reference: { ...p.reference, offset: Number(e.target.value) || 0 } }) }}
+                        onChange={(e) => { const p = projectRef.current; if (p.reference) setLive({ ...p, reference: { ...p.reference, offset: Number(e.target.value) || 0 } }) }} onKeyDown={leaveField}
                         title="Where the original starts on the timeline, in seconds - nudge it until it lines up"
                         className={`${input} w-[80px] tabular-nums`}
                       />
@@ -2573,12 +2712,17 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                   {project.reference && alignNote && <div className="text-xs text-amber-400">{alignNote}</div>}
                 </div>
               )}
+              {hasPtx && (
+                <button className={`${btn} w-full !justify-start`} title="Load the arrangement from the Pro Tools file in this session" onClick={() => { setPtxOpen(true); setProjMenu(false) }}>
+                  <FileAudio2 size={15} /> The engineer’s session…
+                </button>
+              )}
               {session.zipPath && <SessionDownloadButton session={session} full />}
-              <button className={`${btn} w-full justify-start`} title="Save the project as a file (share it - it holds no audio)" onClick={() => { exportProject(); setProjMenu(false) }}>
+              <button className={`${btn} w-full !justify-start`} title="Save the project as a file (share it - it holds no audio)" onClick={() => { exportProject(); setProjMenu(false) }}>
                 <FileDown size={15} /> Save project file
               </button>
               <button
-                className={`${btn} w-full justify-start`}
+                className={`${btn} w-full !justify-start`}
                 title="Save a copy of this project and switch to it (this one stays as it is)"
                 onClick={() => {
                   const current = { ...projectRef.current, updatedAt: Date.now() }
@@ -2589,26 +2733,31 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               >
                 <Copy size={15} /> Duplicate project
               </button>
+              <button className={`${btn} w-full !justify-start`} title="Put the faders, effects and buses of another project on this song" onClick={() => { setProjMenu(false); setMixFromOpen(true) }}>
+                <SlidersVertical size={15} /> Use another mix…
+              </button>
+              {namingTemplate
+                ? <TypeValue text={project.name} className="w-full h-8 px-2.5 text-sm" onDone={(v) => { setNamingTemplate(false); const name = v === null ? '' : v.trim(); if (name) keepTemplate(name) }} />
+                : (
+                  <button className={`${btn} w-full !justify-start`} title="Start new projects with these tracks, effects and buses" onClick={() => setNamingTemplate(true)}>
+                    <LayoutTemplate size={15} /> Save as a template…
+                  </button>
+                )}
               {signedIn && (
-                <button className={`${btn} w-full justify-start`} title="Keep a copy on your account, to open on any device (it holds no audio)" onClick={() => void saveToAccount()} disabled={cloudSaving}>
+                <button className={`${btn} w-full !justify-start`} title="Keep a copy on your account, to open on any device (it holds no audio)" onClick={() => void saveToAccount()} disabled={cloudSaving}>
                   {cloudSaving ? <Loader2 size={15} className="animate-spin" /> : <CloudUpload size={15} />} {project.cloudId ? 'Update the copy on your account' : 'Save to your account'}
                 </button>
               )}
               <button
-                className={`${btn} w-full justify-start`}
+                className={`${btn} w-full !justify-start`}
                 title={project.studio?.kind === 'remaster' ? 'Render it and send it in as a fan remaster' : 'Render it and send it in as a community edit'}
-                onClick={() => { setProjMenu(false); void exportMix('post') }}
+                onClick={() => { setProjMenu(false); void postMix() }}
                 disabled={!!exporting || end <= 0}
               >
                 <Send size={15} /> Post to the community
               </button>
-              {canEncodeMp3() && (
-                <button className={`${btn} w-full justify-start`} title="Render the arrangement to an MP3 (320 kbps)" onClick={() => void exportMix('mp3')} disabled={!!exporting || end <= 0}>
-                  <Download size={15} /> Export MP3
-                </button>
-              )}
-              <button className={`${btn} w-full justify-start bg-accent text-white hover:bg-accent-hover hover:text-white`} title="Render the arrangement to a WAV file" onClick={() => void exportWav()} disabled={!!exporting || end <= 0}>
-                {exporting ? <><Loader2 size={15} className="animate-spin" /> {exporting}</> : <><Download size={15} /> Export WAV</>}
+              <button className={`${btn} w-full !justify-start bg-accent text-white hover:bg-accent-hover hover:text-white`} title="Save it as WAV, AIFF or MP3, whole or in parts (Ctrl+E)" onClick={() => { setProjMenu(false); setExportOpen({}) }} disabled={!!exporting || end <= 0}>
+                {exporting ? <><Loader2 size={15} className="animate-spin" /> {exporting}</> : <><Download size={15} /> Export…</>}
               </button>
             </div>
           )}
@@ -2644,6 +2793,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                 <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
                 <input value={binQuery} onChange={(e) => setBinQuery(e.target.value)} placeholder={`Filter ${session.takes.length} files…`} className={`${input} w-full pl-8`} />
               </div>
+              <TakeFilter view={binView} onChange={setBinView} takes={session.takes} known={heard.known} total={heard.total} working={heard.working} download={session.zipPath && !session.zip.local && !isDeviceSession(session.zipPath) ? <SessionDownloadButton session={session} full /> : undefined} />
               <button
                 className={`${btn} shrink-0 w-8 px-0`}
                 disabled={importing != null}
@@ -2662,9 +2812,9 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               />
             </div>
             {session.zipPath && <button
-              className={`${btn} w-full justify-start`}
+              className={`${btn} w-full !justify-start`}
               disabled={!unplacedWithPos}
-              title="Put every take back where it was recorded, on as many lanes as needed"
+              title={knowsPlaces ? 'Put every take back where it was recorded, on as many lanes as needed' : 'The files in this session don’t say where they were recorded'}
               onClick={() => commit(placeAllTakes(projectRef.current, session))}
             >
               <Wand2 size={15} /> Place all takes at original positions
@@ -2678,6 +2828,15 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               <button className="h-6 w-6 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--surface-raised)]" title="Clear selection (Esc)" onClick={() => setBinSel([])}><X size={13} /></button>
             </div>
           )}
+          {failed.size > 0 && (() => {
+            const own = [...failed].filter((id) => takesById.get(id)?.imported), n = own.length || failed.size, one = n === 1
+            return (
+              <div className="shrink-0 mx-2 mt-2 px-3 py-2 rounded-lg bg-red-500/10 text-xs text-text-secondary animate-fade-in" role="status">
+                {own.length ? `${one ? 'A file' : `${n} files`} you imported ${one ? 'isn’t' : 'aren’t'} on this device. Import ${one ? 'it' : 'them'} again and ${one ? 'its' : 'their'} clips come back.` : `${one ? 'A take' : `${n} takes`} didn’t load.`}
+                <button className="ml-1.5 text-accent hover:underline" onClick={() => (own.length ? importInputRef.current?.click() : reload([...failed]))}>{own.length ? 'Import' : 'Try again'}</button>
+              </div>
+            )
+          })()}
           <div ref={binListRef} className="flex-1 overflow-y-auto py-1">
             {beats.length > 0 && <BinHeading>Beat</BinHeading>}
             {binRows(beats)}
@@ -2716,7 +2875,13 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                 <FolderPlus size={13} /> Category
               </button>
             </div>
-            {binRows(vocals)}
+            {vocalGroups.map((g) => (
+              <React.Fragment key={g.title ?? ''}>
+                {g.title && <div className="mx-1 px-2 pt-2.5 pb-1 text-xs text-text-secondary">{g.title} <span className="tabular-nums text-text-muted">{g.takes.length}</span></div>}
+                {binRows(g.takes)}
+              </React.Fragment>
+            ))}
+            {filtersOf(binView) > 0 && !vocals.length && !yours.length && <div className="mx-3 my-2 px-3 py-4 rounded-lg border border-dashed border-[var(--border)] text-xs text-text-muted text-center">No take passes the filter.<button className="block mx-auto mt-1 text-accent" onClick={() => setBinView({ ...binView, parts: [], unused: false, tidy: false })}>Show all of them</button></div>}
             {(yours.length > 0 || importing != null) && (
               <div className="flex items-center mx-1">
                 <BinHeading>Your files · {yours.length}</BinHeading>
@@ -2764,20 +2929,56 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         </div>
 
         {/* Timeline */}
-        <div className="flex-1 flex flex-col overflow-hidden">
-          <div ref={scrollRef} className="timeline-scroll flex-1 overflow-auto relative" style={{ '--track-header-w': `${HEADER_W}px` } as React.CSSProperties}>
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+          <div className="shrink-0 h-10 flex items-center gap-0.5 px-2 border-b border-[var(--border)]" style={{ containerType: 'inline-size' }}>
+            <ToolPicker tool={tool} onPick={setTool} />
+            {hasMutedClips(project) && (
+              <button className={btn} title="Unmute every muted clip" onClick={() => commit(unmuteAll(projectRef.current))}><Volume2 size={15} /> <Word>Unmute all</Word></button>
+            )}
+            <div className="flex-1" />
+            <KeyPicker value={project.key} onFind={hearKey} onPick={(k) => commit(setKey(projectRef.current, k), undefined, k ? 'Set the key' : 'Clear the key')} />
+            <Word><span className="text-xs text-text-muted ml-1 mr-1.5">Snap</span></Word>
+            <ThemedSelect
+              value={project.bpm ? grid : 'off'} disabled={!project.bpm} title={project.bpm ? 'Snap to the grid (hold Alt while dragging to ignore it)' : 'Set the tempo to snap to its grid'}
+              onChange={(v) => setGrid(v as GridDiv)} options={(Object.keys(GRID_NAMES) as GridDiv[]).map((g) => ({ value: g, label: GRID_NAMES[g] }))}
+              className="h-7 w-[104px] px-2 rounded-lg bg-[var(--surface-raised)] text-xs text-text-primary"
+            />
+            <button className={`${btn} ${magnet ? btnOn : ''}`} title="Clips line up with each other, markers and the playhead (hold Alt to ignore it)" aria-pressed={magnet} onClick={() => setMagnet(!magnet)}><Magnet size={15} /></button>
+            <button className={`${btn} ${carry ? btnOn : ''}`} title="Automation moves along with the clips over it" aria-pressed={carry} onClick={() => setCarry(!carry)}><Spline size={15} /></button>
+            <button className={`${btn} ${follow ? btnOn : ''}`} title="Follow the playhead" aria-pressed={follow} onClick={() => setFollow(!follow)}><LocateFixed size={15} /></button>
+            <Sep />
+            <button className={`${btn} ${WIDE}`} title="Zoom out (-, Ctrl+wheel)" onClick={() => zoomTo(ppsRef.current / 1.4)}><ZoomOut size={15} /></button>
+            <button className={`${btn} ${WIDE}`} title="Zoom in (+, Ctrl+wheel)" onClick={() => zoomTo(ppsRef.current * 1.4)}><ZoomIn size={15} /></button>
+            <button className={btn} title="Fit it all (F) - Shift+F fits the selection" onClick={() => zoomFit()}><Maximize2 size={14} /></button>
+            <Sep />
+            <button className={`${btn} ${dock === 'mixer' ? btnOn : ''}`} title="Mixer (X)" aria-pressed={dock === 'mixer'} onClick={() => setDock(dock === 'mixer' ? null : 'mixer')}><SlidersVertical size={15} /> <Word>Mixer</Word></button>
+            <button className={btn} title="Auto mix: sets faders, effects and the master for you (Shift+A)" disabled={end <= 0} onClick={() => setMixOpen(true)}><Wand2 size={15} /> <Word>Auto mix</Word></button>
+            <button className={btn} title="How Studio works, every key and mouse move (?)" aria-label="Help" onClick={() => setHelp('basics')}><CircleHelp size={15} /></button>
+          </div>
+          <MiniMap engine={engine} project={project} rows={rows} end={projectEnd(project)} pps={pps} scrollRef={scrollRef} onZoom={zoomSpan} />
+          <div ref={scrollRef} onPointerDown={startPan} onAuxClick={(e) => { if (e.button === 1) e.preventDefault() }} className="timeline-scroll flex-1 overflow-auto relative [&::-webkit-scrollbar-corner]:bg-transparent" style={{ '--track-header-w': `${HEADER_W}px` } as React.CSSProperties}>
             <div style={{ width: HEADER_W + contentW, minHeight: '100%' }} className="relative flex flex-col">
               {/* Ruler */}
-              <div className="sticky top-0 z-20 flex shrink-0" style={{ height: RULER_H }}>
-                <div className="sticky left-0 z-10 shrink-0 bg-[var(--surface)] border-b border-r border-[var(--border)]" style={{ width: HEADER_W }} />
-                <Ruler width={contentW} pps={pps} bpm={project.bpm} gridOffset={project.gridOffset} loop={loop} snap={snapAbs} onSeek={seek} onLoop={(r) => setLoop(r)} />
+              <div className="sticky top-0 z-20 shrink-0" style={{ height: RULER_H + MARKER_H }}>
+              <div className="flex" style={{ height: RULER_H }}>
+                <div className="sticky left-0 z-10 shrink-0 flex items-center justify-between pl-3 pr-1.5 bg-[var(--surface)] border-b border-r border-[var(--border)] text-[11px] text-text-muted" style={{ width: HEADER_W }}>
+                  <span className="tabular-nums">{project.tracks.length} track{project.tracks.length === 1 ? '' : 's'}</span>
+                  <span className="flex">
+                    <button className="w-6 h-6 rounded flex items-center justify-center hover:text-text-primary hover:bg-[var(--fill)]" title="Track height: small, normal, tall (or Alt+wheel over the lanes)" onClick={() => setLaneH(LANE_SIZES.find((h) => h > laneH + 4) ?? LANE_SIZES[0])}><UnfoldVertical size={13} /></button>
+                    <button className="w-6 h-6 rounded flex items-center justify-center hover:text-text-primary hover:bg-[var(--fill)]" title="Add a track" onClick={addTrack}><Plus size={14} /></button>
+                  </span>
+                </div>
+                <Ruler shown={shown} width={contentW} pps={pps} bpm={project.bpm} perBar={perBar} gridOffset={project.gridOffset} loop={loop} snap={snapAbs} onSeek={seek} onPlay={playFrom} onLoop={(r) => setLoop(r)} />
+              </div>
+              <MarkerLane project={project} width={contentW} pps={pps} end={projectEnd(project)} snap={snapAbs} onSeek={seek} onLoop={setLoop} onPlay={playFrom} />
               </div>
 
               {/* Lanes */}
               <div ref={rowsRef} className="relative flex-1 flex flex-col" onDragOver={(e) => { if (e.dataTransfer.types.includes('text/x-session-take') || e.dataTransfer.types.includes(FS_DRAG) || draggingFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy' } }} onDrop={onDrop}>
+                {beatLen > 0 && grid !== 'off' && <GridLines shown={shown} pps={pps} beat={beatLen} perBar={perBar} step={snapStep} offset={project.gridOffset} />}
                 {trackDrag && (
                   // Where the dragged tracks will land; a line across the full width, stronger over the header column.
-                  <div className="absolute left-0 right-0 z-40 pointer-events-none" style={{ top: trackDrag.insertAt * LANE_H - 1 }}>
+                  <div className="absolute left-0 right-0 z-40 pointer-events-none" style={{ top: rowTops[Math.min(trackDrag.insertAt, rows.length)] - 1 }}>
                     <div className="h-0.5 bg-accent/60" />
                     <div className="sticky left-0 -mt-[5px] flex items-center" style={{ width: HEADER_W }}>
                       <div className="w-2.5 h-2.5 rounded-full bg-accent shadow-[0_0_10px_rgb(var(--accent-rgb)/0.8)]" />
@@ -2786,16 +2987,17 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                     </div>
                   </div>
                 )}
-                {rows.map((row) => {
+                {rows.map((row, ri) => {
                   if (row.kind === 'folder') {
                     const members = row.members.map((i) => project.tracks[i])
                     const ids = members.map((t) => t.id)
                     const anySolo = project.tracks.some((t) => t.solo)
                     return (
-                      <div key={`folder:${row.folder.id}`} className="flex shrink-0 border-b border-[var(--border)] transition-opacity" style={{ height: LANE_H, opacity: trackDrag && ids.every((id) => trackDrag.ids.includes(id)) ? 0.35 : 1 }}>
+                      <div key={`folder:${row.folder.id}`} className="flex shrink-0 border-b border-[var(--border)] transition-opacity" style={{ height: laneH, opacity: trackDrag && ids.every((id) => trackDrag.ids.includes(id)) ? 0.35 : 1 }}>
                         <FolderHeader
                           folder={row.folder}
                           members={members}
+                          height={laneH}
                           open={row.open}
                           selected={ids.length > 0 && ids.every((id) => trackSelSet.has(id))}
                           onToggle={toggleFolder}
@@ -2807,12 +3009,14 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                           onMenu={openFolderMenu}
                         />
                         <CompLane
-                          members={row.members.map((i) => ({ track: project.tracks[i], color: TRACK_COLORS[i % TRACK_COLORS.length], heard: !project.tracks[i].muted && (!anySolo || project.tracks[i].solo) }))}
+                          members={row.members.map((i) => ({ track: project.tracks[i], color: laneColor(project, i), heard: !project.tracks[i].muted && (!anySolo || project.tracks[i].solo) }))}
                           loaded={loaded}
                           takesById={takesById}
                           pps={pps}
+                          shown={shown}
+                          top={rowTops[ri]}
                           width={contentW}
-                          laneStyle={laneGrid}
+                          height={laneH}
                           selectedSet={selectedSet}
                           onClipDown={onCompClipDown}
                           onLanePointerDown={onLanePointerDown}
@@ -2823,71 +3027,107 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
                   }
                   const ti = row.trackIdx
                   const track = project.tracks[ti]
+                  const color = laneColor(project, ti)
                   return (
-                  <div key={track.id} className="flex shrink-0 border-b border-[var(--border)] transition-opacity" style={{ height: LANE_H, opacity: trackDrag?.ids.includes(track.id) ? 0.35 : 1 }}>
+                  <React.Fragment key={track.id}>
+                  <div className="flex shrink-0 border-b border-[var(--border)] transition-opacity" style={{ height: laneH, opacity: trackDrag?.ids.includes(track.id) ? 0.35 : 1 }}>
                     <TrackHeader
                       track={track}
+                      engine={engine}
+                      height={laneH}
                       nested={!!row.folder}
-                      color={TRACK_COLORS[ti % TRACK_COLORS.length]}
+                      color={color}
                       selected={trackSelSet.has(track.id)}
                       groupSize={trackSelSet.has(track.id) ? trackSel.length : 1}
                       onSelect={onTrackPointerDown}
                       onFx={openLaneFx}
+                      onAuto={openLaneAuto}
                       onChange={updateTrack}
+                      onSettle={settleLive}
                       onRemove={removeTrack}
                       onMenu={openTrackMenu}
                     />
                     <div
-                      className="relative shrink-0"
-                      style={{ width: contentW, ...laneGrid, opacity: track.muted ? 0.45 : 1 }}
+                      className="relative isolate shrink-0"
+                      style={{ width: contentW, opacity: track.muted ? 0.45 : 1, cursor: tool === 'draw' ? 'copy' : undefined }}
                       onPointerDown={onLanePointerDown}
                       onContextMenu={(e) => openTrackMenu(track.id, e)}
                     >
-                      {track.clips.map((c) => (
-                        <ClipView
-                          key={c.id}
-                          clip={c}
-                          take={takesById.get(c.takeId)}
-                          zipPath={session.zipPath}
-                          loaded={loaded.get(c.takeId)}
-                          failed={failed.has(c.takeId)}
-                          pps={pps}
-                          color={TRACK_COLORS[ti % TRACK_COLORS.length]}
-                          selected={selectedSet.has(c.id)}
-                          compTool={compTool && !isBeatTrack(track)}
-                          swipe={swipe?.clipId === c.id ? swipe : undefined}
-                          fx={laneFx(track, project.bpm)}
-                          onPointerDown={onClipPointerDown}
-                          onMenu={openTakeMenu}
-                        />
-                      ))}
+                      <LaneClips
+                        clips={track.clips}
+                        shown={shown}
+                        top={rowTops[ri]}
+                        takesById={takesById}
+                        zipPath={session.zipPath}
+                        loaded={loaded}
+                        failed={failed}
+                        pps={pps}
+                        height={laneH}
+                        color={color}
+                        selectedSet={selectedSet}
+                        tool={tool === 'draw' || (tool === 'comp' && isBeatTrack(track)) ? 'select' : tool}
+                        swipe={swipe}
+                        fx={laneFx(track, project.bpm)}
+                        onPointerDown={onClipPointerDown}
+                        onDoubleClick={openClip}
+                        onMenu={openTakeMenu}
+                      />
                     </div>
                   </div>
+                  {track.auto?.map((a) => a.open && <AutomationLane key={a.id} host={track.id} auto={a} project={project} width={contentW} pps={pps} snap={snapAbs} color={color} nested={!!row.folder} clips={track.clips} />)}
+                  </React.Fragment>
                   )
                 })}
+                {[...(project.buses ?? []).map((b) => b.id), MASTER].flatMap((h) => autoOfHost(project, h).filter((a) => a.open).map((a) => (
+                  <AutomationLane key={a.id} host={h} auto={a} project={project} width={contentW} pps={pps} snap={snapAbs} color={project.buses?.find((b) => b.id === h)?.color ?? 'rgb(var(--accent-rgb))'} />
+                )))}
                 {/* Drop below the last lane to start a new one */}
-                <div className="flex flex-1" style={{ minHeight: LANE_H }}>
+                <div className="flex flex-1" style={{ minHeight: 76 }}>
                   {/* Padding lines the icon up with the track names above (colour bar + header + input padding). */}
                   <div className="sticky left-0 z-10 shrink-0 flex items-start pt-2 pl-1.5 pr-2 bg-[var(--surface)] border-r border-[var(--border)]" style={{ width: HEADER_W }}>
-                    <button className={`${btn} w-full justify-start`} onClick={addTrack}><Plus size={15} /> Add track</button>
+                    <button className={`${btn} w-full !justify-start`} onClick={addTrack}><Plus size={15} /> Add track</button>
                   </div>
-                  <div style={{ width: contentW }} />
+                  <div style={{ width: contentW }}>
+                    {bare && (
+                      <div className="sticky w-max max-w-[min(560px,60vw)] mt-8 px-5 py-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)]" style={{ left: HEADER_W + 32 }}>
+                        <div className="text-sm font-medium text-text-primary">{hasPtx ? 'The engineer’s Pro Tools session is in here' : 'Start by placing some takes'}</div>
+                        <p className="mt-1 text-[13px] leading-relaxed text-text-secondary">
+                          {hasPtx ? 'Open it to begin from their arrangement: every clip where they left it.' : session.zipPath && knowsPlaces ? 'Double-click a take on the left to put it where it was recorded, or drag it onto a lane.' : session.zipPath ? 'The files in this session don’t say where they were recorded. Double-click a take on the left to put it at the playhead, or drag it onto a lane.' : 'Drop audio files on a lane, or import them on the left.'}
+                        </p>
+                        {session.zipPath && (hasPtx || knowsPlaces) && (
+                          <div className="mt-3 flex items-center gap-2">
+                            {hasPtx && <button className={`${btn} bg-accent text-white hover:bg-accent-hover hover:text-white`} onClick={() => setPtxOpen(true)}><FileAudio2 size={15} /> Open their session</button>}
+                            {knowsPlaces && <button className={`${btn} bg-[var(--fill)]`} disabled={!unplacedWithPos} title="Put every take back where it was recorded, on as many lanes as needed" onClick={() => commit(placeAllTakes(projectRef.current, session))}><Wand2 size={15} /> Place every take</button>}
+                          </div>
+                        )}
+                        <button className="mt-3 text-xs text-accent hover:underline" onClick={() => setHelp('basics')}>New to Studio? See the basics</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
               {loop?.on && (
                 <div
                   className="absolute bottom-0 z-[5] pointer-events-none bg-accent/[0.07] border-x border-accent/40"
-                  style={{ top: RULER_H, left: HEADER_W + loop.start * pps, width: (loop.end - loop.start) * pps }}
+                  style={{ top: RULER_H + MARKER_H, left: HEADER_W + loop.start * pps, width: (loop.end - loop.start) * pps }}
                 />
               )}
+              <div ref={guideRef} className="absolute bottom-0 w-px z-30 pointer-events-none bg-amber-300" style={{ display: 'none', top: RULER_H }} />
               <div ref={marqueeRef} className="fixed z-30 pointer-events-none border border-accent bg-accent/10" style={{ display: 'none' }} />
-              <Playhead engine={engine} pps={pps} follow={follow && playing} scrollRef={scrollRef} onScrub={scrub} />
+              <Playhead engine={engine} pps={pps} follow={follow && playing} scrollRef={scrollRef} onScrub={scrub} onPlay={() => playFrom(engine.position())} />
             </div>
           </div>
 
+          {/* Mixer */}
+          {dock === 'mixer' && (
+            <div className="relative shrink-0 flex flex-col border-t border-[var(--border)]" style={{ height: dockH }}>
+              <div className="absolute -top-1 left-0 right-0 h-2 z-40 cursor-ns-resize touch-none" title="Drag to resize the mixer" onPointerDown={startDockResize} />
+              <Mixer project={project} height={dockH} selected={trackSel} open={fxOpen} onSelect={selectTrack} />
+            </div>
+          )}
           {/* Inspector */}
-          {sel && (
+          {sel && dock !== 'mixer' && (
             <ClipInspector
               clip={sel.clip}
               take={takesById.get(sel.clip.takeId)}
@@ -2895,6 +3135,11 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               renaming={renaming?.where === 'inspector' && renaming.takeId === sel.clip.takeId}
               setRenaming={(on) => setRenaming(on ? { takeId: sel.clip.takeId, where: 'inspector' } : null)}
               onRename={renameTake}
+              color={laneColor(project, sel.trackIdx)}
+              onName={(name) => nameSelected(selection, name)}
+              onColor={(c) => colorSelected(selection, c)}
+              onDone={settleLive}
+              onMore={(e) => { const b = e.currentTarget.getBoundingClientRect(); setTakeMenu({ takeId: sel.clip.takeId, clipId: sel.clip.id, x: b.right, y: b.top - 8 }) }}
               onChange={(patch, history) => {
                 // Gain and fades apply to every selected clip.
                 let next = projectRef.current
@@ -2915,9 +3160,7 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
               onToggleMute={() => toggleClipMute(selection)}
               onReverse={() => reverseClips(selection)}
               onRetime={(patch) => retimeClips(selection, patch)}
-              onLoop={() => setLoop({ start: sel.clip.start, end: sel.clip.start + sel.clip.length })}
               onSplit={() => splitClips(selection, engine.position())}
-              onDuplicate={() => duplicateClips(selection)}
               onDelete={() => deleteClips(selection)}
               onLocate={() => seek(sel.clip.start)}
             />
@@ -2925,1329 +3168,6 @@ function SessionEditor({ initial, session: zipSession, onClose, onOpenCopy }: { 
         </div>
       </div>
     </div>
-  )
-}
-
-// ─── Pieces ──────────────────────────────────────────────────────────────────
-
-/** Ids carried by a take drag from the bin: the whole selection when one of it was grabbed. */
-function droppedTakeIds(e: React.DragEvent): string[] {
-  try {
-    const many = JSON.parse(e.dataTransfer.getData('text/x-session-takes') || 'null') as string[] | null
-    if (many?.length) return many
-  } catch {}
-  const one = e.dataTransfer.getData('text/x-session-take')
-  return one ? [one] : []
-}
-
-const catColor = (i: number): string => TRACK_COLORS[(i + 3) % TRACK_COLORS.length]
-/** A menu icon that's just the category's colour dot. */
-function CategoryDot(i: number): React.ElementType {
-  return function Dot({ size = 14 }: { size?: number }): JSX.Element {
-    return <span className="inline-flex items-center justify-center" style={{ width: size, height: size }}><span className="w-2 h-2 rounded-full" style={{ background: catColor(i) }} /></span>
-  }
-}
-
-function CategoryHeading({ cat, index, count, open, renaming, dropTarget, onToggle, onRename, onStartRename, onMenu, onDragTarget, onDropTakes }: {
-  cat: TakeCategory; index: number; count: number; open: boolean; renaming: boolean; dropTarget: boolean
-  onToggle: () => void; onRename: (name: string | null) => void; onStartRename: () => void
-  onMenu: (e: React.MouseEvent) => void; onDragTarget: (on: boolean) => void; onDropTakes: (ids: string[]) => void
-}): JSX.Element {
-  const color = catColor(index)
-  return (
-    <div
-      className={`group/cat flex items-center gap-1.5 mx-1 mt-2 px-2 h-7 rounded-md transition-colors ${dropTarget ? 'bg-accent/15 ring-1 ring-inset ring-accent/50' : 'hover:bg-surface-overlay'}`}
-      onContextMenu={onMenu}
-      onDragOver={(e) => { if (e.dataTransfer.types.includes('text/x-session-take')) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; onDragTarget(true) } }}
-      onDragLeave={() => onDragTarget(false)}
-      onDrop={(e) => { e.preventDefault(); onDropTakes(droppedTakeIds(e)) }}
-    >
-      <button className="flex items-center text-text-muted hover:text-text-primary" onClick={onToggle} title={open ? 'Collapse' : 'Expand'}>
-        {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-      </button>
-      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: color, boxShadow: `0 0 8px ${color}80` }} />
-      {renaming
-        ? <div className="flex-1 min-w-0"><RenameInput value={cat.name} onDone={onRename} className="!text-[12px]" /></div>
-        : <button
-            className="flex-1 min-w-0 text-left text-[11px] uppercase tracking-wider font-semibold truncate"
-            style={{ color }}
-            onClick={onToggle}
-            onDoubleClick={(e) => { e.stopPropagation(); onStartRename() }}
-            title="Click to fold · double-click to rename · right-click for more"
-          >
-            {cat.name} <span className="text-text-muted font-normal">· {count}</span>
-          </button>}
-      {!renaming && (
-        <button className="w-5 h-5 rounded flex items-center justify-center text-text-muted hover:text-text-primary opacity-0 group-hover/cat:opacity-100 transition" title="Rename category" onClick={onStartRename}>
-          <Pencil size={11} />
-        </button>
-      )}
-    </div>
-  )
-}
-
-function BinHeading({ children }: { children: React.ReactNode }): JSX.Element {
-  return <div className="px-3 pt-3 pb-1 text-[11px] uppercase tracking-wider text-text-muted">{children}</div>
-}
-
-function useLoadProgress(key: string): number | undefined {
-  return useSyncExternalStore(subscribeLoadProgress, () => peekLoadProgress(key))
-}
-
-const BinRow = memo(function BinRow({ take, selected, joinUp, joinDown, onSelect, dragIds, originalName, zipPath, placed, previewing, previewPaused, engine, failed, editing, onEditing, onMenu, onPreview, onPlace, onRename, placeHint = 'Double-click to place it where it was recorded' }: {
-  take: Take; selected: boolean; joinUp: boolean; joinDown: boolean; onSelect: (takeId: string, e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }) => void
-  dragIds: (takeId: string) => string[]
-  originalName: string; zipPath: string; placed: boolean; previewing: boolean; previewPaused: boolean; engine: SessionEngine; failed: boolean
-  editing: boolean; onEditing: (takeId: string | null) => void; onMenu: (takeId: string, e: React.MouseEvent) => void
-  onPreview: (t: Take) => void; onPlace: (t: Take) => void; onRename: (takeId: string, name: string) => void; placeHint?: string
-}): JSX.Element {
-  const progress = useLoadProgress(takeKey(zipPath, take.id))
-  const loading = previewing && progress !== undefined
-  const sounding = previewing && !previewPaused && !loading
-  const renamed = take.name !== originalName
-  const rowRef = useRef<HTMLDivElement>(null)
-  // Opened from the right-click menu while the row is scrolled away.
-  useEffect(() => { if (editing) rowRef.current?.scrollIntoView({ block: 'nearest' }) }, [editing])
-  return (
-    <div
-      ref={rowRef}
-      draggable={!editing}
-      tabIndex={0}
-      onContextMenu={(e) => onMenu(take.id, e)}
-      onDragStart={(e) => {
-        const ids = dragIds(take.id)
-        e.dataTransfer.setData('text/x-session-take', take.id)
-        if (ids.length > 1) {
-          e.dataTransfer.setData('text/x-session-takes', JSON.stringify(ids))
-          // A stacked badge instead of the browser's ghost of one row.
-          const ghost = document.createElement('div')
-          ghost.textContent = `${ids.length} takes`
-          ghost.style.cssText = 'position:fixed;top:-100px;left:0;padding:4px 10px;border-radius:999px;font:600 12px system-ui;color:#fff;background:rgb(var(--accent-rgb));box-shadow:3px 3px 0 rgb(var(--accent-rgb) / 0.4),6px 6px 0 rgb(var(--accent-rgb) / 0.2)'
-          document.body.appendChild(ghost)
-          e.dataTransfer.setDragImage(ghost, 12, 12)
-          setTimeout(() => ghost.remove())
-        }
-        e.dataTransfer.effectAllowed = 'copy'
-      }}
-      onClick={(e) => { if (!editing && !(e.target as HTMLElement).closest('button')) onSelect(take.id, e) }}
-      onDoubleClick={editing ? undefined : () => onPlace(take)}
-      onKeyDown={(e) => { if (e.key === 'F2' && !editing) { e.preventDefault(); onEditing(take.id) } }}
-      title={`${renamed ? `${originalName}\n` : ''}${take.id}\n${placeHint} · Ctrl/Shift+click to select several · right-click for more`}
-      className={`group relative overflow-hidden outline-none focus-visible:ring-1 focus-visible:ring-accent/50 flex items-center gap-2 mx-1 px-2 py-1.5 rounded-lg cursor-grab active:cursor-grabbing transition-colors ${selected && joinUp ? 'rounded-t-none' : ''} ${selected && joinDown ? 'rounded-b-none' : ''} ${selected ? 'bg-accent/[0.18]' : previewing ? 'bg-accent/10' : 'hover:bg-surface-overlay'} ${previewing ? 'ring-1 ring-inset ring-accent/40' : ''}`}
-    >
-      <button
-        onClick={() => onPreview(take)}
-        className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center transition-all ${previewing ? 'bg-accent text-white shadow-[0_0_14px_rgb(var(--accent-rgb)/0.55)]' : 'bg-[var(--surface-raised)] text-text-secondary hover:text-text-primary hover:scale-105'}`}
-        title={!previewing ? 'Preview' : previewPaused ? 'Resume preview' : 'Pause preview'}
-      >
-        {loading
-          ? <span className="text-[9px] tabular-nums">{Math.round(progress * 100)}</span>
-          : sounding
-            ? <>
-                <span className="group-hover:hidden"><LevelBars engine={engine} bars={3} className="h-3 gap-[2px]" barClass="w-[2px] bg-white" /></span>
-                <Pause size={12} fill="currentColor" className="hidden group-hover:block" />
-              </>
-            : <Play size={12} fill="currentColor" className="ml-0.5" />}
-      </button>
-      <div className="flex-1 min-w-0">
-        {editing
-          ? <RenameInput value={take.name} placeholder={originalName} onDone={(name) => { onEditing(null); if (name != null) onRename(take.id, name) }} />
-          : <div className={`text-[13px] truncate ${failed ? 'text-red-400' : previewing ? 'text-accent font-medium' : 'text-text-primary'}`}>
-              {take.name}
-            </div>}
-        <div className="text-[11px] text-text-muted tabular-nums flex gap-2">
-          <span>{take.duration != null ? formatTime(take.duration) : '—'}</span>
-          {take.position != null && <span>@ {formatTime(take.position)}</span>}
-          {take.channels >= 2 && <span>stereo</span>}
-          {renamed && <span className="truncate italic" title="Original file name">{originalName}</span>}
-        </div>
-      </div>
-      {!editing && (
-        <button
-          className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--surface-raised)] opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
-          title="Rename take (F2)"
-          onClick={() => onEditing(take.id)}
-          onDoubleClick={(e) => e.stopPropagation()}
-        >
-          <Pencil size={12} />
-        </button>
-      )}
-      {placed && <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0" title="On the timeline" />}
-      {previewing && !loading && <PreviewProgressBar engine={engine} />}
-    </div>
-  )
-})
-
-/** Inline text field: Enter or blur saves, Esc cancels (onDone(null)). Empty restores the original name. */
-function RenameInput({ value, placeholder, onDone, className = '' }: { value: string; placeholder?: string; onDone: (v: string | null) => void; className?: string }): JSX.Element {
-  const [v, setV] = useState(value)
-  const done = useRef(false)
-  const finish = (out: string | null): void => { if (done.current) return; done.current = true; onDone(out) }
-  return (
-    <input
-      autoFocus
-      value={v}
-      placeholder={placeholder}
-      onFocus={(e) => e.currentTarget.select()}
-      onChange={(e) => setV(e.target.value)}
-      onKeyDown={(e) => {
-        e.stopPropagation()
-        if (e.key === 'Enter') finish(v)
-        else if (e.key === 'Escape') finish(null)
-      }}
-      onBlur={() => finish(v)}
-      onPointerDown={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-      className={`w-full h-6 -my-0.5 px-1 -mx-1 rounded bg-[var(--surface-raised)] text-[13px] text-text-primary outline-none ring-1 ring-accent/60 ${className}`}
-    />
-  )
-}
-
-/** Runs `cb` every animation frame while mounted. */
-function useFrame(cb: () => void, deps: React.DependencyList): void {
-  const cbRef = useRef(cb)
-  cbRef.current = cb
-  useEffect(() => {
-    let raf = 0
-    const tick = (): void => { cbRef.current(); raf = requestAnimationFrame(tick) }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, deps)
-}
-
-function PreviewProgressBar({ engine }: { engine: SessionEngine }): JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useFrame(() => {
-    const d = engine.previewDuration
-    if (ref.current) ref.current.style.transform = `scaleX(${d ? engine.previewPosition() / d : 0})`
-  }, [engine])
-  return <div ref={ref} className="absolute left-0 bottom-0 h-[2px] w-full origin-left bg-accent pointer-events-none" style={{ transform: 'scaleX(0)' }} />
-}
-
-/** A little spectrum meter fed from the preview's analyser. */
-function LevelBars({ engine, bars, className = '', barClass = '' }: { engine: SessionEngine; bars: number; className?: string; barClass?: string }): JSX.Element {
-  const refs = useRef<(HTMLSpanElement | null)[]>([])
-  const data = useMemo(() => new Uint8Array(32), [])
-  useFrame(() => {
-    engine.previewLevels(data)
-    // Skip the lowest bin (DC/rumble) and spread the bars across the musical range.
-    const span = Math.max(1, Math.floor(18 / bars))
-    for (let i = 0; i < bars; i++) {
-      let m = 0
-      for (let j = 1 + i * span; j < 1 + (i + 1) * span; j++) if (data[j] > m) m = data[j]
-      const el = refs.current[i]
-      if (el) el.style.transform = `scaleY(${Math.max(0.15, Math.pow(m / 255, 1.6))})`
-    }
-  }, [engine, bars])
-  return (
-    <span className={`flex items-end ${className}`}>
-      {Array.from({ length: bars }, (_, i) => (
-        <span key={i} ref={(el) => { refs.current[i] = el }} className={`h-full origin-bottom rounded-full transition-transform duration-75 ${barClass}`} style={{ transform: 'scaleY(0.15)' }} />
-      ))}
-    </span>
-  )
-}
-
-const DECK_WAVE_H = 56
-
-/** The now-playing panel for the take being previewed from the bin. */
-function PreviewDeck({ take, zipPath, engine, loaded, paused, loop, volume, placed, onToggle, onClose, onLoop, onVolume, onPlace }: {
-  take: Take; zipPath: string; engine: SessionEngine; loaded: LoadedTake | undefined
-  paused: boolean; loop: boolean; volume: number; placed: boolean
-  onToggle: () => void; onClose: () => void; onLoop: () => void; onVolume: (v: number) => void; onPlace: () => void
-}): JSX.Element {
-  const progress = useLoadProgress(takeKey(zipPath, take.id))
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const timeRef = useRef<HTMLSpanElement>(null)
-  const [hoverX, setHoverX] = useState<number | null>(null)
-  const hoverRef = useRef(hoverX)
-  hoverRef.current = hoverX
-  const dur = loaded?.buffer.duration ?? take.duration ?? 0
-  const ready = !!loaded
-  const sounding = ready && !paused
-  const drawn = useRef({ key: '', frame: 0, accent: '', muted: '' })
-
-  useFrame(() => {
-    const c = canvasRef.current
-    if (!c) return
-    const memo = drawn.current
-    // Theme colours can change under us, but reading computed style every frame forces a style recalc.
-    if (memo.frame++ % 60 === 0) {
-      const css = getComputedStyle(c)
-      memo.accent = `rgb(${css.getPropertyValue('--accent-rgb').trim() || '255 255 255'})`
-      memo.muted = css.getPropertyValue('--text-muted').trim() || '#888'
-    }
-    const { accent, muted } = memo
-    const w = c.clientWidth, h = DECK_WAVE_H
-    const pos = ready && engine.previewActive ? engine.previewPosition() : 0
-    const hover = hoverRef.current
-    // Paused with the mouse still: the picture hasn't changed. (The loading shimmer animates, so always draws.)
-    const key = `${w}|${pos.toFixed(3)}|${hover}|${accent}|${muted}`
-    if (ready && key === memo.key) return
-    memo.key = key
-    const dpr = window.devicePixelRatio || 1
-    if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr) }
-    const g = c.getContext('2d')
-    if (!g || !w) return
-    g.setTransform(dpr, 0, 0, dpr, 0, 0)
-    g.clearRect(0, 0, w, h)
-    const frac = dur ? pos / dur : 0
-    const peaks = loaded?.peaks
-    const bar = 2, gap = 1, n = Math.floor(w / (bar + gap))
-    const mid = h / 2
-    for (let i = 0; i < n; i++) {
-      let m: number
-      if (peaks?.length) {
-        m = 0
-        const i0 = Math.floor((i / n) * peaks.length), i1 = Math.max(i0 + 1, Math.floor(((i + 1) / n) * peaks.length))
-        for (let j = i0; j < i1; j++) if (peaks[j] > m) m = peaks[j]
-      } else {
-        // Until the audio decodes: a soft travelling wave.
-        m = 0.05 + 0.04 * Math.sin(i * 0.35 - performance.now() / 160)
-      }
-      const y = Math.max(1, Math.min(1, Math.sqrt(m)) * (mid - 2))
-      const x = i * (bar + gap)
-      const isPlayed = (i + 0.5) / n <= frac
-      const inHover = hover != null && ready && x >= Math.min(hover, frac * w) && x <= Math.max(hover, frac * w)
-      g.fillStyle = isPlayed ? accent : muted
-      g.globalAlpha = isPlayed ? (inHover ? 0.6 : 1) : inHover ? 0.75 : 0.4
-      g.fillRect(x, mid - y, bar, y * 2)
-    }
-    g.globalAlpha = 1
-    if (ready && frac > 0) {
-      g.fillStyle = accent
-      g.shadowColor = accent
-      g.shadowBlur = 8
-      g.fillRect(frac * w - 1, 1, 2, h - 2)
-      g.shadowBlur = 0
-    }
-    const el = timeRef.current
-    if (el) {
-      const text = `${formatTime(pos)} / ${formatTime(dur)}`
-      if (el.textContent !== text) el.textContent = text
-    }
-  }, [engine, loaded, dur, ready])
-
-  const seekAt = (clientX: number): void => {
-    const c = canvasRef.current
-    if (!c || !ready) return
-    const r = c.getBoundingClientRect()
-    engine.seekPreview(clamp((clientX - r.left) / r.width, 0, 1) * dur)
-  }
-  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
-    if (!ready) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    seekAt(e.clientX)
-  }
-  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>): void => {
-    setHoverX(e.clientX - e.currentTarget.getBoundingClientRect().left)
-    if (e.currentTarget.hasPointerCapture(e.pointerId)) seekAt(e.clientX)
-  }
-  const nudge = (d: number): void => { if (ready) engine.seekPreview(engine.previewPosition() + d) }
-
-  const ctl = 'w-8 h-8 rounded-full flex items-center justify-center text-text-secondary hover:text-text-primary hover:bg-[var(--surface-raised)] transition-colors disabled:opacity-40 disabled:pointer-events-none'
-  const canvasW = canvasRef.current?.clientWidth || 1
-  return (
-    <div
-      className="relative shrink-0 border-t border-[var(--border)] px-3 pt-2.5 pb-3 animate-slide-up"
-      style={{ background: 'linear-gradient(180deg, rgb(var(--accent-rgb) / 0.16), rgb(var(--accent-rgb) / 0.04) 75%, transparent)' }}
-    >
-      <div className="flex items-center gap-2.5">
-        {sounding
-          ? <LevelBars engine={engine} bars={4} className="h-4 w-[18px] gap-[2px] shrink-0" barClass="w-[3px] bg-accent" />
-          : <span className="h-4 w-[18px] shrink-0 flex items-end gap-[2px]">{[0, 1, 2, 3].map((i) => <span key={i} className="w-[3px] h-[3px] rounded-full bg-accent/60" />)}</span>}
-        <div className="min-w-0 flex-1">
-          <div className="text-[10px] uppercase tracking-[0.14em] font-semibold text-accent">
-            {!loaded ? `Loading${progress !== undefined ? ` ${Math.round(progress * 100)}%` : '…'}` : sounding ? 'Now previewing' : 'Paused'}
-          </div>
-          <div className="text-[13px] font-semibold text-text-primary truncate" title={take.id}>{take.name}</div>
-        </div>
-        <button className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--surface-raised)]" title="Close preview (Esc)" onClick={onClose}>
-          <X size={14} />
-        </button>
-      </div>
-
-      <div className="relative mt-2.5">
-        <canvas
-          ref={canvasRef}
-          className={`block w-full ${ready ? 'cursor-pointer' : 'cursor-wait'}`}
-          style={{ height: DECK_WAVE_H }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerLeave={() => setHoverX(null)}
-        />
-        {hoverX != null && ready && (
-          <div
-            className="absolute top-0 -translate-x-1/2 -translate-y-[calc(100%+4px)] px-1.5 py-0.5 rounded bg-black/85 text-[10px] font-mono text-white pointer-events-none whitespace-nowrap"
-            style={{ left: clamp(hoverX, 16, canvasW - 16) }}
-          >
-            {formatTime(clamp(hoverX / canvasW, 0, 1) * dur)}
-          </div>
-        )}
-      </div>
-
-      <div className="mt-1 flex items-center justify-between text-[11px] font-mono tabular-nums text-text-muted">
-        <span ref={timeRef}>0:00 / {formatTime(dur)}</span>
-        {take.position != null && <span title="Where it was recorded in the session">@ {formatTime(take.position)}</span>}
-      </div>
-
-      <div className="mt-1.5 flex items-center gap-0.5">
-        <button className={ctl} title="Back to start" disabled={!ready} onClick={() => engine.seekPreview(0)}><SkipBack size={15} /></button>
-        <button className={ctl} title="Back 5 s" disabled={!ready} onClick={() => nudge(-5)}><RotateCcw size={15} /></button>
-        <button
-          className="w-10 h-10 mx-0.5 shrink-0 rounded-full flex items-center justify-center bg-accent text-white hover:bg-accent-hover hover:scale-105 active:scale-95 transition-all shadow-[0_4px_18px_rgb(var(--accent-rgb)/0.45)] disabled:opacity-60"
-          title={sounding ? 'Pause (Space)' : 'Play (Space)'}
-          disabled={!loaded}
-          onClick={onToggle}
-        >
-          {!loaded ? <Loader2 size={17} className="animate-spin" /> : sounding ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" className="ml-0.5" />}
-        </button>
-        <button className={ctl} title="Forward 5 s" disabled={!ready} onClick={() => nudge(5)}><RotateCw size={15} /></button>
-        <button className={`${ctl} ${loop ? '!text-accent bg-accent/15' : ''}`} title="Loop the preview" onClick={onLoop}><Repeat size={15} /></button>
-        <div className="flex-1" />
-        <button
-          className={`h-8 px-2.5 shrink-0 rounded-full flex items-center gap-1 text-xs font-medium transition-colors ${placed ? 'text-text-muted bg-[var(--surface-raised)]' : 'text-accent bg-accent/15 hover:bg-accent/25'}`}
-          title={take.kind === 'bounce' ? 'Use it as the reference' : 'Drop it on the timeline where it was recorded'}
-          onClick={onPlace}
-        >
-          {placed ? <Check size={13} /> : <Plus size={13} />} {take.kind === 'bounce' ? 'Reference' : placed ? 'Placed' : 'Place'}
-        </button>
-      </div>
-
-      <div className="mt-2 flex items-center gap-2 text-text-muted" title={`Preview volume ${Math.round(volume * 100)}%`}>
-        <button className="shrink-0 hover:text-text-primary" onClick={() => onVolume(volume > 0 ? 0 : 1)}>
-          {volume > 0 ? <Volume2 size={14} /> : <VolumeX size={14} />}
-        </button>
-        <input type="range" min={0} max={1.5} step={0.01} value={volume} onChange={(e) => onVolume(Number(e.target.value))} className="flex-1 h-1 accent-[rgb(var(--accent-rgb))]" />
-      </div>
-    </div>
-  )
-}
-
-/** A take folder's header: fold, name, M/S for every lane in it. */
-const FolderHeader = memo(function FolderHeader({ folder, members, open, selected, onToggle, onRename, onPointerDown, onMute, onSolo, onFx, onMenu }: {
-  folder: TakeFolder; members: SmTrack[]; open: boolean; selected: boolean
-  onToggle: (id: string) => void
-  onRename: (id: string, name: string) => void
-  onPointerDown: (id: string, e: React.PointerEvent) => void
-  onMute: (id: string) => void
-  onSolo: (id: string) => void
-  /** Opens the FX popover on every lane in the folder. */
-  onFx: (id: string, anchor: HTMLElement) => void
-  onMenu: (id: string, e: React.MouseEvent) => void
-}): JSX.Element {
-  const muted = members.length > 0 && members.every((t) => t.muted)
-  const solo = members.length > 0 && members.every((t) => t.solo)
-  const takes = members.reduce((n, t) => n + t.clips.length, 0)
-  const toggleCls = (on: boolean, onCls: string): string =>
-    `w-6 h-6 rounded-md text-[11px] font-bold transition-colors ${on ? onCls : 'bg-[var(--surface)] text-text-muted hover:text-text-primary'}`
-  return (
-    <div
-      className="group sticky left-0 z-10 shrink-0 flex bg-[var(--surface-raised)] border-r border-[var(--border)] cursor-grab"
-      style={{ width: HEADER_W }}
-      title="Take folder: the comp lane shows what plays from its lanes · click to select them · drag to move it · right-click for more"
-      onPointerDown={(e) => {
-        const el = e.target as HTMLElement
-        if (e.button !== 0 || el.closest('button') || (el instanceof HTMLInputElement && document.activeElement === el)) return
-        onPointerDown(folder.id, e)
-      }}
-      onContextMenu={(e) => onMenu(folder.id, e)}
-    >
-      {selected && <div className="absolute inset-0 pointer-events-none bg-accent/10 ring-1 ring-inset ring-accent/40" />}
-      <div className="flex-1 min-w-0 flex flex-col justify-center gap-1 px-1.5">
-        <div className="flex items-center gap-1">
-          <button
-            className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay"
-            title={open ? 'Fold to the comp lane' : 'Show the take lanes'}
-            onClick={() => onToggle(folder.id)}
-          >
-            {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-          </button>
-          <input
-            data-folder-name={folder.id}
-            value={folder.name}
-            placeholder="Take folder"
-            onChange={(e) => onRename(folder.id, e.target.value)}
-            className="flex-1 min-w-0 h-6 px-1 rounded bg-transparent hover:bg-[var(--surface)] focus:bg-[var(--surface)] text-[13px] font-semibold text-text-primary outline-none"
-          />
-          <button className={toggleCls(muted, 'bg-amber-500/80 text-black')} title="Mute every lane in the folder" onClick={() => onMute(folder.id)}>M</button>
-          <button className={toggleCls(solo, 'bg-emerald-500/80 text-black')} title="Solo every lane in the folder" onClick={() => onSolo(folder.id)}>S</button>
-          {members.length > 0 && <FxButton active={members.some(hasEffects)} title="Effects on every lane in the folder" onOpen={(el) => onFx(folder.id, el)} />}
-        </div>
-        <div className="pl-7 text-[11px] text-text-muted truncate">
-          {members.length} lane{members.length === 1 ? '' : 's'} · {takes} take{takes === 1 ? '' : 's'}
-        </div>
-      </div>
-    </div>
-  )
-})
-
-/** What a folder's lanes add up to: each heard stretch drawn in its lane's colour, with a
- *  warning band wherever two takes still play at once. */
-const CompLane = memo(function CompLane({ members, loaded, takesById, pps, width, laneStyle, selectedSet, onClipDown, onLanePointerDown, onMenu }: {
-  members: { track: SmTrack; color: string; heard: boolean }[]
-  loaded: Map<string, LoadedTake>; takesById: Map<string, Take>; pps: number; width: number; laneStyle?: React.CSSProperties; selectedSet: Set<string>
-  onClipDown: (e: React.PointerEvent, clipId: string) => void
-  onLanePointerDown: (e: React.PointerEvent) => void
-  onMenu: (takeId: string, e: React.MouseEvent, clipId?: string) => void
-}): JSX.Element {
-  const segs = members.flatMap((m) => (m.heard
-    ? m.track.clips.flatMap((c) => audibleSpans(c).map(([a, b]) => ({ key: `${c.id}:${a}`, clip: c, color: m.color, view: { ...c, start: c.start + a, offset: takeTime(c, c.start + a), length: b - a } })))
-    : []))
-  // Sweep for stretches with two or more takes heard; comp edges meet exactly, so skip slivers.
-  const edges = segs.flatMap((sg): [number, number][] => [[sg.view.start, 1], [sg.view.start + sg.view.length, -1]]).sort((x, y) => x[0] - y[0] || x[1] - y[1])
-  const clashes: { from: number; to: number; n: number }[] = []
-  let n = 0, from = 0, most = 0
-  for (const [t, d] of edges) {
-    const before = n
-    n += d
-    if (before < 2 && n >= 2) { from = t; most = n }
-    else if (n >= 2) most = Math.max(most, n)
-    else if (before >= 2 && t - from > 0.02) clashes.push({ from, to: t, n: most })
-  }
-  return (
-    <div className="relative shrink-0" style={{ width, ...laneStyle }} onPointerDown={onLanePointerDown}>
-      {!segs.length && (
-        <div className="sticky left-0 inline-block px-2 pt-2 text-[11px] text-text-muted pointer-events-none">Comp - what plays from the lanes in this folder</div>
-      )}
-      {segs.map((sg) => {
-        const w = Math.max(1, sg.view.length * pps)
-        const lt = loaded.get(sg.clip.takeId)
-        return (
-          <div
-            key={sg.key}
-            className="absolute top-1 bottom-1 overflow-hidden cursor-pointer"
-            style={{ left: sg.view.start * pps, width: w, background: `color-mix(in srgb, ${sg.color} 22%, transparent)`, borderTop: `2px solid ${sg.color}` }}
-            title={`${takesById.get(sg.clip.takeId)?.name ?? 'Missing take'} - click to select it`}
-            onPointerDown={(e) => onClipDown(e, sg.clip.id)}
-            onContextMenu={(e) => onMenu(sg.clip.takeId, e, sg.clip.id)}
-          >
-            {lt && Array.from({ length: Math.ceil(w / TILE_W) }, (_, i) => (
-              <WaveTile key={i} peaks={sg.clip.reversed ? reversedPeaks(lt.peaks) : lt.peaks} clip={sg.view} pps={pps} x={i * TILE_W} width={Math.min(TILE_W, w - i * TILE_W)} color={sg.color} />
-            ))}
-            {selectedSet.has(sg.clip.id) && <div className="absolute inset-0 ring-2 ring-inset ring-white/80 pointer-events-none" />}
-          </div>
-        )
-      })}
-      {clashes.filter((c) => c.to > 0).map((c) => (
-        <div
-          key={c.from}
-          className="absolute top-0 h-1.5 z-10 bg-amber-400/90"
-          // A take can start before time 0; keep the band inside the lane, off the header.
-          style={{ left: Math.max(0, c.from) * pps, width: (c.to - Math.max(0, c.from)) * pps }}
-          title={`${c.n} takes play at once here - swipe one (K) or comp it (C)`}
-        />
-      ))}
-    </div>
-  )
-})
-
-const panLabel = (pan: number): string => (pan === 0 ? 'centre' : `${Math.round(Math.abs(pan) * 100)}% ${pan < 0 ? 'left' : 'right'}`)
-
-/** Project-wide effect settings, shown in every lane's FX popover. */
-interface SharedFx { bpm: number | null; echoNote: EchoNote; reverbSize: ReverbSize }
-
-/** The lanes an open FX popover acts on, where it sits, and the button that opened it (if one did). */
-interface FxTarget { ids: string[]; folderId?: string; anchor: HTMLElement | null; left: number; top: number }
-
-/** Effects copied from a lane, for pasting onto others - kept across projects this session. */
-let fxClipboard: { fx: FxCopy; from: string } | null = null
-
-/** The FX button on a lane or folder header. */
-function FxButton({ active, title, onOpen }: { active: boolean; title: string; onOpen: (anchor: HTMLElement) => void }): JSX.Element {
-  return (
-    <button
-      className={`h-6 px-1.5 shrink-0 rounded-md text-[10px] font-bold transition-colors ${active ? 'bg-accent/80 text-white' : 'bg-[var(--surface-raised)] text-text-muted hover:text-text-primary'}`}
-      title={title}
-      onClick={(e) => onOpen(e.currentTarget)}
-    >FX</button>
-  )
-}
-
-/** The FX popover: the lanes' plug-ins and own chain, their sends, and the shared send
- *  settings. On several lanes each change goes to all of them; what's shown is the
- *  first lane's, with "mixed" where the others differ. */
-function FxPopover({ target, lanes, folderName, shared, host, clipboard, onEdit, onShared, onCopy, onPaste, onClose }: {
-  target: FxTarget; lanes: SmTrack[]; folderName?: string; shared: SharedFx; host: PluginHost | null
-  clipboard: { fx: FxCopy; from: string } | null
-  onEdit: (ids: string[], e: FxEdit, history: boolean) => void
-  onShared: (patch: Partial<Pick<SmProject, 'echoNote' | 'reverbSize'>>) => void
-  onCopy: (trackId: string) => void
-  onPaste: (ids: string[]) => void
-  onClose: () => void
-}): JSX.Element | null {
-  const popRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const close = (e: PointerEvent): void => {
-      const t = e.target as Node
-      if (popRef.current?.contains(t) || target.anchor?.contains(t)) return
-      onClose()
-    }
-    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('pointerdown', close, true)
-    window.addEventListener('keydown', esc)
-    return () => { window.removeEventListener('pointerdown', close, true); window.removeEventListener('keydown', esc) }
-  }, [target, onClose])
-  useEffect(() => { if (!lanes.length) onClose() }, [lanes.length, onClose])
-  const lead = lanes[0]
-  if (!lead) return null
-  const ids = lanes.map((t) => t.id)
-  const many = lanes.length > 1 ? ` (all ${lanes.length} lanes)` : ''
-  const where = folderName ?? (lanes.length > 1 ? `${lanes.length} lanes` : lead.name)
-  const edit = (e: FxEdit, history = true): void => onEdit(ids, e, history)
-  const slider = (label: string, value: number, readout: string, set: (v: number) => void, title: string): JSX.Element => (
-    <label className="flex items-center gap-2 text-xs text-text-secondary">
-      <span className="w-14 shrink-0">{label}</span>
-      <input
-        type="range" min={0} max={1} step={0.02} value={value}
-        onChange={(e) => set(Number(e.target.value))}
-        onDoubleClick={() => set(0)}
-        title={`${title}${many} - double-click to turn off`}
-        className="flex-1 min-w-0 h-1 accent-[rgb(var(--accent-rgb))]"
-      />
-      <span className="w-12 text-right tabular-nums text-text-muted">{readout}</span>
-    </label>
-  )
-  const seg = <T extends string>(options: readonly T[], value: T, set: (v: T) => void, label: (v: T) => string, disabled = false): JSX.Element => (
-    <div className={`flex flex-1 rounded-md overflow-hidden border border-[var(--border)] ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
-      {options.map((o) => (
-        <button
-          key={o}
-          className={`flex-1 h-6 text-[11px] transition-colors ${o === value ? 'bg-accent/80 text-white' : 'text-text-muted hover:text-text-primary hover:bg-[var(--surface-raised)]'}`}
-          onClick={() => set(o)}
-        >{label(o)}</button>
-      ))}
-    </div>
-  )
-  const heading = 'text-[10px] font-semibold uppercase tracking-wider text-text-muted'
-  const small = 'h-6 px-2 rounded-md text-[11px] flex items-center gap-1 bg-[var(--surface-raised)] text-text-secondary hover:text-text-primary disabled:opacity-40'
-  return createPortal(
-    // Portal events still bubble through React to the header, which would select the lane.
-    <div
-      ref={popRef}
-      className="fixed z-50 w-[260px] p-3 rounded-lg bg-[var(--surface)] border border-[var(--border)] shadow-xl space-y-2 overflow-y-auto"
-      style={{ left: target.left, top: target.top, maxHeight: `calc(100vh - ${target.top + 8}px)` }}
-      onPointerDown={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.stopPropagation()}
-    >
-      {(lanes.length > 1 || folderName) && (
-        <div className="-mt-0.5 pb-1 border-b border-[var(--border)]">
-          <div className="text-xs font-semibold text-text-primary truncate">{folderName ? `${folderName} - every lane` : `${lanes.length} lanes`}</div>
-          <div className="text-[10px] text-text-muted truncate" title={lanes.map((t) => t.name).join(', ')}>
-            {lanes.length > 1 ? `Each change goes to all ${lanes.length}: ${lanes.map((t) => t.name).join(', ')}` : lead.name}
-          </div>
-        </div>
-      )}
-      {host && <PluginList host={host} lanes={lanes} where={where} many={many} heading={heading} onEdit={edit} />}
-      <div className={`${heading} ${host ? 'pt-1' : ''}`}>Lane</div>
-      {CHAIN_KEYS.map((k: ChainKey) => {
-        const v = lead.chain?.[k] ?? 0
-        const mixed = lanes.some((t) => (t.chain?.[k] ?? 0) !== v)
-        const row = slider(CHAIN_LABELS[k], v, mixed ? 'mixed' : chainReadout(k, v), (x) => edit({ kind: 'chain', key: k, value: x }, false), CHAIN_TITLES[k])
-        if (k === 'drive' && v > 0) {
-          return (
-            <div key={k} className="space-y-1">
-              {row}
-              <div className="flex items-center gap-2 pl-16">
-                {seg(DRIVE_MODES, lead.chain?.driveMode ?? 'soft', (m: DriveMode) => edit({ kind: 'chainOption', driveMode: m }), (m) => DRIVE_MODE_LABELS[m])}
-              </div>
-            </div>
-          )
-        }
-        if (k === 'doubler' && v > 0) {
-          return (
-            <div key={k} className="space-y-1">
-              {row}
-              <div className="flex items-center gap-2 pl-16">
-                {seg(['2', '4'] as const, String(lead.chain?.doublerVoices ?? 2) as '2' | '4', (n) => edit({ kind: 'chainOption', doublerVoices: n === '4' ? 4 : 2 }), (n) => `${n} voices`)}
-              </div>
-            </div>
-          )
-        }
-        return <div key={k}>{row}</div>
-      })}
-      <div className={`${heading} pt-1`}>Sends</div>
-      {FX_KEYS.map((k: FxKey) => {
-        const v = lead.fx?.[k] ?? 0
-        const mixed = lanes.some((t) => (t.fx?.[k] ?? 0) !== v)
-        return <div key={k}>{slider(FX_LABELS[k], v, mixed ? 'mixed' : v > 0 ? `${Math.round(v * 100)}%` : 'off', (x) => edit({ kind: 'send', key: k, value: x }, false), `${FX_LABELS[k]} send`)}</div>
-      })}
-      <div className={`${heading} pt-1`}>Shared by every lane</div>
-      <div className="flex items-center gap-2 text-xs text-text-secondary" title={shared.bpm ? `Echo repeats at ${Math.round(echoSeconds(shared) * 1000)} ms - ${shared.echoNote} at ${shared.bpm.toFixed(1)} BPM` : 'Set the tempo to time the echo to the beat - it repeats every 375 ms until then'}>
-        <span className="w-14 shrink-0">Echo</span>
-        {seg(Object.keys(ECHO_NOTES) as EchoNote[], shared.echoNote, (v) => onShared({ echoNote: v }), (v) => v, !shared.bpm)}
-      </div>
-      <div className="flex items-center gap-2 text-xs text-text-secondary" title="Reverb size">
-        <span className="w-14 shrink-0">Reverb</span>
-        {seg(Object.keys(REVERB_SIZES) as ReverbSize[], shared.reverbSize, (v) => onShared({ reverbSize: v }), (v) => v[0].toUpperCase() + v.slice(1))}
-      </div>
-      <div className="flex items-center gap-1 pt-1 border-t border-[var(--border)]">
-        {lanes.length === 1 && (
-          <button className={small} disabled={!hasEffects(lead)} onClick={() => onCopy(lead.id)} title="Copy this lane's effects and plug-ins, to paste onto other lanes or a folder">
-            <Copy size={11} /> Copy
-          </button>
-        )}
-        {clipboard && (
-          <button className={small} onClick={() => onPaste(ids)} title={`Replace ${lanes.length > 1 ? 'these lanes\' effects' : 'this lane\'s effects'} with the ones copied from ${clipboard.from}`}>
-            <ClipboardPaste size={11} /> Paste from {clipboard.from}
-          </button>
-        )}
-      </div>
-    </div>,
-    document.body,
-  )
-}
-
-/** What the FX popover needs from the view to list, add and open VST3 plug-ins. */
-interface PluginHost {
-  scan: VstScan | null
-  scanning: boolean
-  /** Plug-in windows open now, by pluginEditorKey. */
-  open: ReadonlySet<string>
-  /** Opens a plug-in's window; `lanes` share it, the first one's settings show. */
-  edit: (lanes: string[], pl: SmPlugin, where: string) => void
-  /** Same, but as plain sliders for the plug-in's parameters rather than its own window. */
-  controls: (lanes: string[], pl: SmPlugin, where: string) => void
-  /** Settings → Plug-ins: folders, hidden plug-ins, the ones that failed. */
-  manage: () => void
-}
-
-/** The lanes' VST3 plug-ins, in order (linked ones as one row), and the picker for adding one. */
-function PluginList({ host, lanes, where, many, heading, onEdit }: {
-  host: PluginHost; lanes: SmTrack[]; where: string; many: string; heading: string
-  onEdit: (e: FxEdit) => void
-}): JSX.Element {
-  const [adding, setAdding] = useState(false)
-  const [query, setQuery] = useState('')
-  const { scan, scanning } = host
-  useEffect(() => { if (adding && !scan && !scanning) void vstPlugins.load() }, [adding, scan, scanning])
-  const rows: PluginRow[] = pluginRows(lanes)
-  const q = query.trim().toLowerCase()
-  const shown = (scan?.plugins ?? []).filter((info) => !info.hidden)
-  const found = shown.filter((info) => !q || `${info.name} ${info.vendor}`.toLowerCase().includes(q))
-  const hiddenCount = (scan?.plugins.length ?? 0) - shown.length
-  const icon = 'w-5 h-5 shrink-0 rounded flex items-center justify-center transition-colors'
-  const small = 'h-6 px-2 rounded-md text-[11px] flex items-center gap-1 bg-[var(--surface-raised)] text-text-secondary hover:text-text-primary disabled:opacity-40'
-  return (
-    <>
-      <div className="flex items-center justify-between">
-        <div className={heading}>Plug-ins</div>
-        <button className={small} onClick={() => setAdding((a) => !a)} title={`Add a VST3 plug-in${many}`}>
-          {adding ? <X size={12} /> : <Plus size={12} />} {adding ? 'Done' : 'Add'}
-        </button>
-      </div>
-      {!rows.length && !adding && (
-        <div className="text-[11px] leading-snug text-text-muted">
-          Your VST3 effects - Auto-Tune, EQs, anything installed. In the Windows app, changes are heard live during playback.
-        </div>
-      )}
-      {rows.map(({ plugin: pl, lanes: on }, i) => {
-        const open = on.some((id) => host.open.has(pluginEditorKey(id, pl.id)))
-        const partial = on.length < lanes.length
-        return (
-          <div key={pl.id} className="flex items-center gap-1 text-xs">
-            <button
-              className={`${icon} ${pl.bypass ? 'text-text-muted hover:text-text-primary' : 'text-accent'}`}
-              title={pl.bypass ? `Turn ${pl.name} back on${many}` : `Bypass ${pl.name}${many}`}
-              onClick={() => onEdit({ kind: 'bypassPlugin', id: pl.id, bypass: !pl.bypass })}
-            >
-              <Power size={12} />
-            </button>
-            <button
-              className={`flex-1 min-w-0 truncate text-left rounded px-1 h-6 hover:bg-[var(--surface-raised)] ${pl.bypass ? 'text-text-muted line-through' : 'text-text-primary'}`}
-              title={`${open ? 'Bring up' : 'Open'} ${pl.name}'s window${pl.vendor ? ` (${pl.vendor})` : ''}${on.length > 1 ? ` - its settings go to all ${on.length} lanes that have it` : ''}`}
-              onClick={() => host.edit(on, pl, on.length === lanes.length ? where : on.length > 1 ? `${on.length} lanes` : lanes.find((t) => t.id === on[0])?.name ?? where)}
-            >
-              {pl.name}{open && <span className="ml-1 text-accent">●</span>}
-            </button>
-            <button
-              className={`${icon} text-text-muted hover:text-text-primary`}
-              title={`Simple controls for ${pl.name} - plain sliders for every parameter`}
-              onClick={() => host.controls(on, pl, on.length === lanes.length ? where : on.length > 1 ? `${on.length} lanes` : lanes.find((t) => t.id === on[0])?.name ?? where)}
-            >
-              <SlidersHorizontal size={12} />
-            </button>
-            {partial && (
-              <button
-                className="h-5 px-1 shrink-0 rounded text-[10px] tabular-nums text-text-muted hover:text-accent hover:bg-[var(--surface-raised)]"
-                title={`On ${on.length} of ${lanes.length} lanes (${on.map((id) => lanes.find((t) => t.id === id)?.name).join(', ')}) - click to add it, with the same settings, to the rest`}
-                onClick={() => onEdit({ kind: 'spreadPlugin', id: pl.id })}
-              >
-                {on.length}/{lanes.length}
-              </button>
-            )}
-            {i > 0 && (
-              <button
-                className={`${icon} text-text-muted hover:text-text-primary`}
-                title="Move earlier in the chain"
-                onClick={() => onEdit({ kind: 'movePlugin', id: pl.id })}
-              >
-                <ArrowUp size={12} />
-              </button>
-            )}
-            <button
-              className={`${icon} text-text-muted hover:text-red-400`}
-              title={`Remove ${pl.name}${on.length > 1 ? ` from all ${on.length} lanes that have it` : ''}`}
-              onClick={() => onEdit({ kind: 'removePlugin', id: pl.id })}
-            >
-              <X size={12} />
-            </button>
-          </div>
-        )
-      })}
-      {adding && (
-        <div className="rounded-md border border-[var(--border)] p-1.5 space-y-1.5">
-          <input
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search plug-ins"
-            className="w-full h-6 px-2 rounded bg-[var(--surface-raised)] text-xs text-text-primary outline-none"
-          />
-          <div className="max-h-48 overflow-y-auto">
-            {!scan ? (
-              <div className="px-1 py-2 text-[11px] text-text-muted flex items-center gap-1.5"><Loader2 size={12} className="animate-spin" /> Looking for plug-ins…</div>
-            ) : !found.length ? (
-              <div className="px-1 py-2 text-[11px] text-text-muted">{shown.length ? 'No match' : hiddenCount ? 'Every plug-in is hidden - bring some back in Manage plug-ins.' : 'No VST3 effects found - install some, or add the folder they\'re in.'}</div>
-            ) : found.map((info) => (
-              <button
-                key={`${info.path}|${info.cid}`}
-                className="w-full flex items-baseline gap-1.5 px-1 py-1 rounded text-left text-xs hover:bg-[var(--surface-raised)]"
-                title={`${info.name}${info.version ? ` ${info.version}` : ''}${info.sub ? ` - ${info.sub.replace(/\|/g, ', ')}` : ''}\n${info.path}`}
-                onClick={() => {
-                  // One id on every lane links them.
-                  const pl: SmPlugin = { id: uid(), path: info.path, cid: info.cid, name: info.name, ...(info.vendor ? { vendor: info.vendor } : {}) }
-                  onEdit({ kind: 'addPlugin', plugin: pl })
-                  setAdding(false)
-                  setQuery('')
-                  host.edit(lanes.map((t) => t.id), pl, where)
-                }}
-              >
-                <span className="truncate text-text-primary">{info.name}</span>
-                <span className="truncate text-[10px] text-text-muted">{info.vendor}</span>
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-1">
-            <button className={small} disabled={scanning} onClick={() => void vstPlugins.rescan()} title="Look through the plug-in folders again">
-              <RefreshCw size={11} className={scanning ? 'animate-spin' : ''} /> Rescan
-            </button>
-            <button className={small} onClick={host.manage} title="Plug-in folders, hidden plug-ins and the ones that wouldn't load - in Settings">
-              <Settings2 size={11} /> Manage…
-            </button>
-          </div>
-          {(!!hiddenCount || !!scan?.failed.length) && (
-            <div className="text-[10px] text-text-muted">
-              {[hiddenCount ? `${hiddenCount} hidden` : '', scan?.failed.length ? `${scan.failed.length} couldn't be loaded` : ''].filter(Boolean).join(' · ')}
-            </div>
-          )}
-        </div>
-      )}
-    </>
-  )
-}
-
-const CHAIN_TITLES: Record<ChainKey, string> = {
-  lowCut: 'Low cut - clears rumble and mic thumps below the voice',
-  comp: 'Compressor - evens out loud and quiet words',
-  presence: 'Presence - brings the voice forward (3.5 kHz)',
-  air: 'Air - adds top-end sheen (10 kHz shelf)',
-  drive: 'Drive - saturation: soft, tube, tape or hard clipping',
-  doubler: 'Doubler - 2 or 4 detuned copies spread across the stereo field',
-  lofi: 'Lo-fi - telephone band-pass with grit',
-}
-
-const TrackHeader = memo(function TrackHeader({ track, nested = false, color, selected, groupSize, onSelect, onFx, onChange, onRemove, onMenu }: {
-  track: SmTrack; nested?: boolean; color: string; selected: boolean; groupSize: number
-  onSelect: (id: string, e: React.PointerEvent) => void
-  /** Opens the FX popover - on every selected lane when this one is among them. */
-  onFx: (id: string, anchor: HTMLElement) => void
-  onChange: (id: string, patch: Partial<SmTrack>, history?: boolean) => void
-  onRemove: (id: string) => void
-  onMenu: (id: string, e: React.MouseEvent) => void
-}): JSX.Element {
-  const toggleCls = (on: boolean, onCls: string): string =>
-    `w-6 h-6 rounded-md text-[11px] font-bold transition-colors ${on ? onCls : 'bg-[var(--surface-raised)] text-text-muted hover:text-text-primary'}`
-  const many = groupSize > 1 ? ` (all ${groupSize} selected tracks)` : ''
-  return (
-    <div
-      className="group sticky left-0 z-10 shrink-0 flex bg-[var(--surface)] border-r border-[var(--border)] cursor-grab"
-      style={{ width: HEADER_W }}
-      title="Click to select · Ctrl+click to add · Shift+click for a range · drag to reorder (Alt+↑/↓) · right-click for more"
-      onPointerDown={(e) => {
-        const el = e.target as HTMLElement
-        // Buttons and the volume slider act on their own; the name selects too, unless it's already being edited.
-        if (e.button !== 0 || el.closest('button') || (el instanceof HTMLInputElement && (el.type === 'range' || document.activeElement === el))) return
-        onSelect(track.id, e)
-      }}
-      onContextMenu={(e) => onMenu(track.id, e)}
-    >
-      {selected && <div className="absolute inset-0 pointer-events-none bg-accent/10 ring-1 ring-inset ring-accent/40" />}
-      {nested && <div className="w-3 shrink-0 bg-[var(--surface-raised)] border-r border-[var(--border)]" />}
-      <div className="w-1 shrink-0" style={{ background: color }} />
-      <div className="flex-1 min-w-0 flex flex-col justify-center gap-1.5 px-2">
-        <div className="flex items-center gap-1">
-          <input
-            data-track-name={track.id}
-            value={track.name}
-            onChange={(e) => onChange(track.id, { name: e.target.value }, false)}
-            className="flex-1 min-w-0 h-6 px-1 rounded bg-transparent hover:bg-[var(--surface-raised)] focus:bg-[var(--surface-raised)] text-[13px] font-medium text-text-primary outline-none"
-          />
-          <button className={toggleCls(track.muted, 'bg-amber-500/80 text-black')} title={`Mute${many}`} onClick={() => onChange(track.id, track.muted ? { muted: false } : { muted: true, solo: false })}>M</button>
-          <button className={toggleCls(track.solo, 'bg-emerald-500/80 text-black')} title={`Solo${many}`} onClick={() => onChange(track.id, track.solo ? { solo: false } : { solo: true, muted: false })}>S</button>
-          <FxButton active={chainActive(track.chain) || FX_KEYS.some((k) => (track.fx?.[k] ?? 0) > 0) || !!track.plugins?.some((pl) => !pl.bypass)} title={`Effects - plug-ins, low cut, compressor, EQ, lo-fi, reverb, echo, chorus${many}`} onOpen={(el) => onFx(track.id, el)} />
-          <button className="w-6 h-6 rounded-md flex items-center justify-center text-text-muted hover:text-red-400 opacity-0 group-hover:opacity-100 transition" title={groupSize > 1 ? `Delete ${groupSize} tracks` : 'Delete track'} onClick={() => onRemove(track.id)}>
-            <Trash2 size={13} />
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <input
-            type="range" min={0} max={1.5} step={0.01} value={track.gain}
-            onChange={(e) => onChange(track.id, { gain: Number(e.target.value) }, false)}
-            title={`Volume ${dbOf(track.gain).toFixed(1)} dB${many}`}
-            className="flex-1 min-w-0 h-1 accent-[rgb(var(--accent-rgb))]"
-          />
-          <input
-            type="range" min={-1} max={1} step={0.02} value={track.pan ?? 0}
-            onChange={(e) => { const v = Number(e.target.value); onChange(track.id, { pan: Math.abs(v) < 0.04 ? 0 : v }, false) }}
-            onDoubleClick={() => onChange(track.id, { pan: 0 })}
-            title={`Pan ${panLabel(track.pan ?? 0)}${many} - double-click to centre`}
-            className="w-12 h-1 accent-[rgb(var(--accent-rgb))]"
-          />
-        </div>
-      </div>
-    </div>
-  )
-})
-
-const ClipView = memo(function ClipView({ clip, take, zipPath, loaded, failed, pps, color, selected, compTool, swipe, fx, onPointerDown, onMenu }: {
-  clip: SmClip; take: Take | undefined; zipPath: string; loaded: LoadedTake | undefined; failed: boolean; pps: number; color: string; selected: boolean
-  compTool: boolean
-  /** The lane's plug-in chain, if it has one on. */
-  fx: LaneFx | null
-  /** The stretch being swiped across this clip right now, timeline seconds. */
-  swipe?: { from: number; to: number }
-  onPointerDown: (e: React.PointerEvent, clipId: string, mode: DragMode) => void
-  onMenu: (takeId: string, e: React.MouseEvent, clipId?: string) => void
-}): JSX.Element {
-  const progress = useLoadProgress(takeKey(zipPath, clip.takeId))
-  useSyncExternalStore(subscribeStretches, stretchVersion)
-  const audio = loaded && !clip.muted ? clipAudioState(clip, loaded.buffer, fx) : null
-  const audioNote = audio?.stage === 'stretching' ? ' · stretching…' : audio?.stage === 'plugins' ? ' · plug-ins…' : audio?.stage === 'failed' ? ` · plug-in failed (${audio.error}) - playing dry` : ''
-  const w = Math.max(2, clip.length * pps)
-  const left = clip.start * pps
-  const tiles = Math.ceil(w / TILE_W)
-  const handle = 'absolute top-0 bottom-0 w-2 cursor-ew-resize z-10'
-  const fadeHandle = 'absolute top-0 w-3 h-3 rounded-sm bg-white/90 border border-black/30 cursor-ew-resize z-20 opacity-0 group-hover:opacity-100'
-  const fadeInW = clip.fadeIn * pps, fadeOutW = clip.fadeOut * pps
-  const silences = clip.muted ? [] : silentSpans(clip)
-  return (
-    <div
-      className={`group absolute top-1 bottom-1 rounded-md overflow-hidden ${compTool ? 'cursor-text' : 'cursor-grab active:cursor-grabbing'}`}
-      style={{ left, width: w, opacity: clip.muted ? 0.35 : 1, background: `color-mix(in srgb, ${color} 22%, transparent)`, border: `1px solid color-mix(in srgb, ${color} 70%, transparent)` }}
-      onPointerDown={(e) => onPointerDown(e, clip.id, 'move')}
-      onContextMenu={(e) => onMenu(clip.takeId, e, clip.id)}
-    >
-      {loaded && Array.from({ length: tiles }, (_, i) => (
-        <WaveTile key={i} peaks={clip.reversed ? reversedPeaks(loaded.peaks) : loaded.peaks} clip={clip} pps={pps} x={i * TILE_W} width={Math.min(TILE_W, w - i * TILE_W)} color={color} />
-      ))}
-      {!loaded && (
-        <div className="absolute inset-0 flex items-center justify-center text-[11px] text-text-muted">
-          {failed ? 'Could not load' : progress !== undefined ? `Loading ${Math.round(progress * 100)}%` : 'Loading…'}
-        </div>
-      )}
-      {silences.map(([a, b]) => (
-        <div
-          key={a}
-          className="absolute top-0 bottom-0 pointer-events-none"
-          style={{ left: a * pps, width: (b - a) * pps, background: 'repeating-linear-gradient(135deg, rgba(0,0,0,0.55) 0 4px, rgba(0,0,0,0.4) 4px 8px)' }}
-        />
-      ))}
-      {swipe && swipe.to > swipe.from && (
-        <div
-          className="absolute top-0 bottom-0 pointer-events-none border-x-2"
-          style={{ left: (swipe.from - clip.start) * pps, width: (swipe.to - swipe.from) * pps, background: 'rgba(255,255,255,0.18)', borderColor: color }}
-        />
-      )}
-      {fadeInW > 0 && <svg className="absolute left-0 top-0 h-full pointer-events-none" width={fadeInW} preserveAspectRatio="none" viewBox="0 0 100 100"><path d="M0 100 L100 0 L0 0 Z" fill="rgba(0,0,0,0.35)" /></svg>}
-      {fadeOutW > 0 && <svg className="absolute right-0 top-0 h-full pointer-events-none" width={fadeOutW} preserveAspectRatio="none" viewBox="0 0 100 100"><path d="M0 0 L100 100 L100 0 Z" fill="rgba(0,0,0,0.35)" /></svg>}
-      <div className="absolute left-1.5 top-0.5 right-1.5 text-[11px] font-medium truncate pointer-events-none" style={{ color, textShadow: '0 1px 2px rgba(0,0,0,0.6)' }}>
-        {clip.muted ? '(muted) ' : ''}{take?.name ?? 'Missing take'}{clip.reversed ? ' · reversed' : ''}{retimeLabel(clip) ? ` · ${retimeLabel(clip)}` : ''}{audioNote}{clip.gain !== 1 ? ` · ${dbOf(clip.gain).toFixed(1)} dB` : ''}
-      </div>
-      {selected && <div className="absolute inset-0 rounded-[5px] ring-2 ring-inset ring-white/80 pointer-events-none z-10" />}
-      <div className={`${handle} left-0`} onPointerDown={(e) => onPointerDown(e, clip.id, 'trimL')} />
-      <div className={`${handle} right-0`} onPointerDown={(e) => onPointerDown(e, clip.id, 'trimR')} />
-      <div className={fadeHandle} style={{ left: Math.max(2, fadeInW - 6) }} title="Fade in" onPointerDown={(e) => onPointerDown(e, clip.id, 'fadeIn')} />
-      <div className={fadeHandle} style={{ right: Math.max(2, fadeOutW - 6) }} title="Fade out" onPointerDown={(e) => onPointerDown(e, clip.id, 'fadeOut')} />
-    </div>
-  )
-})
-
-const WaveTile = memo(function WaveTile({ peaks, clip, pps, x, width, color }: {
-  peaks: Float32Array; clip: SmClip; pps: number; x: number; width: number; color: string
-}): JSX.Element {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const h = LANE_H - 10
-  const speed = clipSpeed(clip)
-  useEffect(() => {
-    const c = ref.current
-    if (!c) return
-    const dpr = window.devicePixelRatio || 1
-    c.width = Math.max(1, Math.round(width * dpr))
-    c.height = Math.round(h * dpr)
-    const g = c.getContext('2d')
-    if (!g) return
-    g.scale(dpr, dpr)
-    g.clearRect(0, 0, width, h)
-    g.fillStyle = color
-    const mid = h / 2 + 6
-    const amp = h / 2 - 8
-    for (let px = 0; px < width; px++) {
-      const t0 = clip.offset + ((x + px) / pps) * speed
-      const i0 = Math.floor(t0 * PEAKS_PER_SEC)
-      const i1 = Math.max(i0 + 1, Math.floor((t0 + speed / pps) * PEAKS_PER_SEC))
-      let m = 0
-      for (let i = i0; i < i1 && i < peaks.length; i++) if (peaks[i] > m) m = peaks[i]
-      const y = Math.max(0.5, Math.min(1, m) * amp)
-      g.fillRect(px, mid - y, 1, y * 2)
-    }
-  }, [peaks, clip.offset, speed, pps, x, width, color, h])
-  return <canvas ref={ref} className="absolute top-0 pointer-events-none" style={{ left: x, width, height: h, opacity: 0.85 }} />
-})
-
-function Ruler({ width, pps, bpm, gridOffset, loop, snap, onSeek, onLoop }: {
-  width: number; pps: number; bpm: number | null; gridOffset: number
-  loop: { start: number; end: number; on: boolean } | null
-  snap: (t: number, alt: boolean) => number
-  onSeek: (t: number) => void
-  onLoop: (r: LoopRange) => void
-}): JSX.Element {
-  // A click seeks; a drag sets the loop range (snapped, Alt to ignore the grid).
-  const [draft, setDraft] = useState<LoopRange | null>(null)
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0) return
-    const left = e.currentTarget.getBoundingClientRect().left
-    const x0 = e.clientX
-    const t0 = (x0 - left) / pps
-    let range: LoopRange | null = null
-    const move = (ev: PointerEvent): void => {
-      if (!range && Math.abs(ev.clientX - x0) < 8) return
-      const a = snap(t0, ev.altKey), b = snap(Math.max(0, (ev.clientX - left) / pps), ev.altKey)
-      range = { start: Math.max(0, Math.min(a, b)), end: Math.max(a, b) }
-      setDraft(range)
-    }
-    const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      setDraft(null)
-      // A drag that snaps to (almost) nothing is still a click.
-      if (range && range.end - range.start > 0.05) onLoop(range)
-      else onSeek(t0)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-  const band = draft ?? loop
-  const marks: JSX.Element[] = []
-  if (bpm) {
-    const bar = (60 / bpm) * 4
-    const stride = Math.max(1, Math.pow(2, Math.ceil(Math.log2(56 / (bar * pps)))))
-    const first = Math.ceil(-gridOffset / bar)
-    for (let n = first; ; n += stride) {
-      const t = gridOffset + n * bar
-      const x = t * pps
-      if (x > width) break
-      if (x < 0) continue
-      marks.push(
-        <div key={n} className="absolute top-0 bottom-0 border-l border-[var(--border)]" style={{ left: x }}>
-          <span className="absolute left-1 top-1 text-[10px] text-text-muted tabular-nums">{n + 1}</span>
-        </div>,
-      )
-    }
-  } else {
-    const steps = [1, 2, 5, 10, 15, 30, 60]
-    const step = steps.find((s) => s * pps >= 70) ?? 120
-    for (let t = 0; t * pps <= width; t += step) {
-      marks.push(
-        <div key={t} className="absolute top-0 bottom-0 border-l border-[var(--border)]" style={{ left: t * pps }}>
-          <span className="absolute left-1 top-1 text-[10px] text-text-muted tabular-nums">{formatTime(t).replace(/\.\d$/, '')}</span>
-        </div>,
-      )
-    }
-  }
-  return (
-    <div
-      className="relative shrink-0 bg-[var(--surface)] border-b border-[var(--border)] cursor-text overflow-hidden"
-      style={{ width }}
-      onPointerDown={onPointerDown}
-      title="Click to move the playhead, drag to set the loop"
-    >
-      {band && (
-        <div
-          className={`absolute bottom-0 h-2 rounded-sm ${draft || loop?.on ? 'bg-accent/70' : 'bg-text-muted/30'}`}
-          style={{ left: band.start * pps, width: (band.end - band.start) * pps }}
-        />
-      )}
-      {marks}
-    </div>
-  )
-}
-
-/** Moves on its own rAF loop so the editor doesn't re-render 60 times a second. */
-function Playhead({ engine, pps, follow, scrollRef, onScrub }: {
-  engine: SessionEngine; pps: number; follow: boolean; scrollRef: React.RefObject<HTMLDivElement>
-  onScrub: (t: number, phase: 'start' | 'move' | 'end') => void
-}): JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  // Grab the head or the line and drag it to move the playhead.
-  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>): void => {
-    if (e.button !== 0) return
-    e.preventDefault()
-    e.stopPropagation()
-    const host = ref.current?.parentElement
-    if (!host) return
-    const at = (clientX: number): number => Math.max(0, (clientX - host.getBoundingClientRect().left - HEADER_W) / pps)
-    onScrub(at(e.clientX), 'start')
-    const move = (ev: PointerEvent): void => onScrub(at(ev.clientX), 'move')
-    const up = (ev: PointerEvent): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      document.body.style.cursor = ''
-      onScrub(at(ev.clientX), 'end')
-    }
-    document.body.style.cursor = 'ew-resize'
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-  }
-  useEffect(() => {
-    let raf = 0
-    // Manual scrolling (scrollbar drag, wheel) suspends follow until the playhead is back in view.
-    let manual = false
-    const el0 = scrollRef.current
-    // Any scroll we didn't cause ourselves (scrollbar drag, wheel, trackpad) is manual; the scrollbar
-    // doesn't reliably fire pointer events, so compare against the position we last set.
-    let lastSet = el0?.scrollLeft ?? 0
-    const onScroll = (): void => { if (el0 && Math.abs(el0.scrollLeft - lastSet) > 1) manual = true }
-    el0?.addEventListener('scroll', onScroll, { passive: true })
-    let lastX = NaN, lastCut = NaN
-    const tick = (): void => {
-      const x = HEADER_W + engine.position() * pps
-      const el = scrollRef.current
-      if (ref.current) {
-        // Slide under the sticky track-header column instead of drawing over it.
-        const cut = Math.max((el?.scrollLeft ?? 0) + HEADER_W - x, -20)
-        if (x !== lastX) { ref.current.style.transform = `translateX(${x}px)`; lastX = x }
-        if (cut !== lastCut) { ref.current.style.clipPath = `inset(0 -20px 0 ${cut}px)`; lastCut = cut }
-      }
-      if (follow && el && engine.playing) {
-        const visL = el.scrollLeft + HEADER_W, visR = el.scrollLeft + el.clientWidth - 40
-        const inView = x <= visR && x >= visL
-        if (inView) manual = false
-        else if (!manual) { el.scrollLeft = x - HEADER_W - 40; lastSet = el.scrollLeft }
-      }
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => {
-      cancelAnimationFrame(raf)
-      el0?.removeEventListener('scroll', onScroll)
-    }
-  }, [engine, pps, follow, scrollRef])
-  return (
-    <div ref={ref} className="absolute top-0 bottom-0 left-0 w-px bg-accent z-30 pointer-events-none">
-      {/* Hit areas: the whole ruler height around the head, and a thin strip along the line. */}
-      <div className="absolute -left-[7px] top-0 w-[15px] pointer-events-auto cursor-ew-resize" style={{ height: RULER_H }} onPointerDown={onPointerDown} title="Drag to move the playhead" />
-      <div className="absolute -left-[2px] bottom-0 w-[5px] pointer-events-auto cursor-ew-resize" style={{ top: RULER_H }} onPointerDown={onPointerDown} />
-      <div className="absolute -left-[5px] top-0 w-[11px] h-[11px] bg-accent pointer-events-none" style={{ clipPath: 'polygon(0 0, 100% 0, 50% 100%)' }} />
-    </div>
-  )
-}
-
-function TimeReadout({ engine, bpm, gridOffset }: { engine: SessionEngine; bpm: number | null; gridOffset: number }): JSX.Element {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let raf = 0
-    const tick = (): void => {
-      const t = engine.position()
-      let text = formatTime(t)
-      if (bpm) {
-        const beats = (t - gridOffset) / (60 / bpm)
-        if (beats >= 0) text = `${Math.floor(beats / 4) + 1}.${Math.floor(beats % 4) + 1}  ·  ${text}`
-      }
-      if (ref.current && ref.current.textContent !== text) ref.current.textContent = text
-      raf = requestAnimationFrame(tick)
-    }
-    raf = requestAnimationFrame(tick)
-    return () => cancelAnimationFrame(raf)
-  }, [engine, bpm, gridOffset])
-  return <div ref={ref} className="min-w-[128px] px-2 text-sm font-mono tabular-nums text-text-primary whitespace-pre" />
-}
-
-type RetimePatch = { speed?: number; pitch?: number; keepPitch?: boolean }
-
-/** "80% · +2 st" for a clip at another speed or pitch; empty when it plays as recorded. */
-function retimeLabel(c: SmClip): string {
-  const parts: string[] = []
-  if (clipSpeed(c) !== 1) parts.push(`${Math.round(clipSpeed(c) * 1000) / 10}%${c.keepPitch ? ' (pitch held)' : ''}`)
-  if (c.pitch) parts.push(`${c.pitch > 0 ? '+' : ''}${Math.round(c.pitch * 100) / 100} st`)
-  return parts.join(' · ')
-}
-
-/** Exact speed and pitch for the clip menu: type the numbers, Enter or Apply. */
-function RetimePanel({ clip, onApply }: { clip: SmClip; onApply: (patch: RetimePatch) => void }): JSX.Element {
-  const [speed, setSpeed] = useState(String(Math.round(clipSpeed(clip) * 1000) / 10))
-  const [pitch, setPitch] = useState(String(clip.pitch ?? 0))
-  const [hold, setHold] = useState(!!clip.keepPitch)
-  const sp = Number(speed), pt = Number(pitch)
-  const valid = speed.trim() !== '' && pitch.trim() !== '' && Number.isFinite(sp) && Number.isFinite(pt)
-    && sp >= MIN_SPEED * 100 && sp <= MAX_SPEED * 100 && Math.abs(pt) <= MAX_PITCH
-  const apply = (): void => { if (valid) onApply({ speed: sp / 100, pitch: pt, keepPitch: hold }) }
-  const onKey = (e: React.KeyboardEvent): void => { if (e.key === 'Enter') { e.preventDefault(); apply() } }
-  return (
-    <div className="w-[220px] p-3 space-y-2.5">
-      <label className="flex items-center gap-2 text-xs text-text-secondary">
-        <span className="w-12 shrink-0">Speed</span>
-        <input autoFocus type="number" step="any" min={MIN_SPEED * 100} max={MAX_SPEED * 100} value={speed} onChange={(e) => setSpeed(e.target.value)} onKeyDown={onKey} className={`${input} h-7 flex-1 min-w-0 tabular-nums`} />
-        <span className="w-5 text-text-muted">%</span>
-      </label>
-      <label className="flex items-center gap-2 text-xs text-text-secondary">
-        <span className="w-12 shrink-0">Pitch</span>
-        <input type="number" step="any" min={-MAX_PITCH} max={MAX_PITCH} value={pitch} onChange={(e) => setPitch(e.target.value)} onKeyDown={onKey} className={`${input} h-7 flex-1 min-w-0 tabular-nums`} />
-        <span className="w-5 text-text-muted">st</span>
-      </label>
-      <label className="flex items-center gap-2 text-xs text-text-secondary cursor-pointer" title="Off: pitch follows the speed, like tape (sped up / slowed). On: the speed changes, the pitch doesn't.">
-        <input type="checkbox" checked={hold} onChange={(e) => setHold(e.target.checked)} className="accent-[rgb(var(--accent-rgb))]" />
-        Hold pitch when the speed changes
-      </label>
-      <div className="flex items-center gap-2">
-        <span className="flex-1 text-[11px] text-text-muted">{valid ? '' : `Speed ${MIN_SPEED * 100}-${MAX_SPEED * 100}%, pitch ±${MAX_PITCH}`}</span>
-        <button className={`${btn} h-7 ${btnOn}`} disabled={!valid} onClick={apply}>Apply</button>
-      </div>
-    </div>
-  )
-}
-
-/** A number field that applies once typing or the arrows pause (or on Enter / leaving it).
- *  Each new speed or pitch can mean re-stretching a whole take, so not every keystroke. */
-function CommitNumber({ value, min, max, step, onCommit, className }: {
-  value: number; min: number; max: number; step: number | 'any'; onCommit: (v: number) => void; className: string
-}): JSX.Element {
-  const [text, setText] = useState(String(value))
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => { setText(String(value)) }, [value])
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current) }, [])
-  const apply = (t: string): void => {
-    if (timer.current) { clearTimeout(timer.current); timer.current = null }
-    const v = Number(t)
-    if (t.trim() === '' || !Number.isFinite(v)) { setText(String(value)); return }
-    const c = clamp(v, min, max)
-    if (c !== value) onCommit(c)
-    else setText(String(value))
-  }
-  return (
-    <input
-      type="number" min={min} max={max} step={step} value={text}
-      onChange={(e) => {
-        const t = e.target.value
-        setText(t)
-        if (timer.current) clearTimeout(timer.current)
-        timer.current = setTimeout(() => apply(t), 600)
-      }}
-      onBlur={(e) => apply(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') apply((e.target as HTMLInputElement).value)
-        else if (e.key === 'Escape') { if (timer.current) clearTimeout(timer.current); setText(String(value)) }
-      }}
-      className={className}
-    />
-  )
-}
-
-function ClipInspector({ count, clip, take, originalName, renaming, setRenaming, alternates, alternateIndex, onCycle, onComp, onToggleMute, onReverse, onRetime, onLoop, onChange, onRename, onSplit, onDuplicate, onDelete, onLocate }: {
-  clip: SmClip; take: Take | undefined; originalName: string | undefined
-  renaming: boolean; setRenaming: (on: boolean) => void
-  onRename: (takeId: string, name: string) => void
-  alternates: number; alternateIndex: number
-  onCycle: (dir: 1 | -1) => void; onComp: () => void; onToggleMute: () => void; onReverse: () => void; onRetime: (patch: RetimePatch) => void; onLoop: () => void
-  count: number
-  onChange: (patch: Partial<SmClip>, history: boolean) => void
-  onSplit: () => void; onDuplicate: () => void; onDelete: () => void; onLocate: () => void
-}): JSX.Element {
-  const num = (label: string, value: number, key: 'fadeIn' | 'fadeOut', max: number): JSX.Element => (
-    <label className="flex items-center gap-1.5 text-xs text-text-muted">
-      {label}
-      <input
-        type="number" min={0} max={max} step={0.05} value={Number(value.toFixed(2))}
-        onChange={(e) => onChange({ [key]: clamp(Number(e.target.value) || 0, 0, max) }, false)}
-        className={`${input} w-20 h-7 tabular-nums`}
-      />
-    </label>
-  )
-  return (
-    <div className="shrink-0 flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 border-t border-[var(--border)] bg-[var(--surface-raised)]">
-      <div className="group/name min-w-0 flex items-center gap-1">
-        {renaming && take
-          ? <div className="w-[240px]"><RenameInput value={take.name} placeholder={originalName} onDone={(name) => { setRenaming(false); if (name != null) onRename(take.id, name) }} /></div>
-          : <button className="min-w-0 text-left" onClick={onLocate} title={`Jump to clip${take && originalName && take.name !== originalName ? `
-File: ${originalName}` : ''}`}>
-              <div className="text-sm text-text-primary truncate max-w-[240px]">{take?.name ?? 'Missing take'}{count > 1 ? ` + ${count - 1} more` : ''}</div>
-              <div className="text-[11px] text-text-muted tabular-nums">{formatTime(clip.start)} → {formatTime(clip.start + clip.length)} · {clip.length.toFixed(2)}s</div>
-            </button>}
-        {take && !renaming && (
-          <button className="w-6 h-6 shrink-0 rounded-md flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-surface-overlay opacity-0 group-hover/name:opacity-100 transition" title="Rename take" onClick={() => setRenaming(true)}>
-            <Pencil size={12} />
-          </button>
-        )}
-      </div>
-      <label className="flex items-center gap-2 text-xs text-text-muted">
-        Gain
-        <input
-          type="range" min={-24} max={12} step={0.5} value={Math.max(-24, dbOf(clip.gain))}
-          onChange={(e) => onChange({ gain: gainOf(Number(e.target.value)) }, false)}
-          className="w-32 accent-[rgb(var(--accent-rgb))]"
-        />
-        <span className="w-14 tabular-nums text-text-secondary">{dbOf(clip.gain).toFixed(1)} dB</span>
-      </label>
-      {alternates > 1 && (
-        <div className="flex items-center gap-1 text-xs text-text-muted" title="Other takes over the same stretch: [ and ] switch, and the one you land on is the one heard">
-          <button className={`${btn} h-7 px-1.5`} onClick={() => onCycle(-1)}><ChevronLeft size={15} /></button>
-          <span className="tabular-nums text-text-secondary">Take {alternateIndex + 1}/{alternates}</span>
-          <button className={`${btn} h-7 px-1.5`} onClick={() => onCycle(1)}><ChevronRight size={15} /></button>
-          <button className={`${btn} h-7`} onClick={onComp} title={`Hear only this take here - mutes the other ${alternates - 1} (C)`}>Comp</button>
-        </div>
-      )}
-      <button className={`${btn} h-7 ${clip.muted ? btnOn : ''}`} onClick={onToggleMute} title="Mute this clip (M)">
-        <VolumeX size={14} /> {clip.muted ? 'Muted' : 'Mute'}
-      </button>
-      <button className={`${btn} h-7 ${clip.reversed ? btnOn : ''}`} onClick={onReverse} title={clip.reversed ? 'Playing backwards - click to play forwards' : 'Play this clip backwards'}>
-        <Rewind size={14} /> {clip.reversed ? 'Reversed' : 'Reverse'}
-      </button>
-      <label className="flex items-center gap-1.5 text-xs text-text-muted" title="Playback speed - the clip grows or shrinks on the timeline">
-        Speed
-        <CommitNumber value={Math.round(clipSpeed(clip) * 1000) / 10} min={MIN_SPEED * 100} max={MAX_SPEED * 100} step="any" onCommit={(v) => onRetime({ speed: v / 100 })} className={`${input} w-[72px] h-7 tabular-nums`} />
-        %
-      </label>
-      <button
-        className={`${btn} h-7 ${clip.keepPitch ? btnOn : ''}`}
-        disabled={clipSpeed(clip) === 1}
-        onClick={() => onRetime({ keepPitch: !clip.keepPitch })}
-        title={clip.keepPitch ? 'Pitch held while the speed changes - click to let it follow, like tape' : 'Pitch follows the speed, like tape (sped up / slowed) - click to hold it'}
-      >
-        {clip.keepPitch ? 'Pitch held' : 'Hold pitch'}
-      </button>
-      <label className="flex items-center gap-1.5 text-xs text-text-muted" title="Pitch shift in semitones, without changing the speed">
-        Pitch
-        <CommitNumber value={clip.pitch ?? 0} min={-MAX_PITCH} max={MAX_PITCH} step="any" onCommit={(v) => onRetime({ pitch: v })} className={`${input} w-16 h-7 tabular-nums`} />
-        st
-      </label>
-      {num('Fade in', clip.fadeIn, 'fadeIn', clip.length - clip.fadeOut)}
-      {num('Fade out', clip.fadeOut, 'fadeOut', clip.length - clip.fadeIn)}
-      <div className="flex-1" />
-      <button className={btn} onClick={onLoop} title="Loop this clip"><Repeat size={15} /> Loop</button>
-      <button className={btn} onClick={onSplit} title="Split at playhead (S)"><Scissors size={15} /> Split</button>
-      <button className={btn} onClick={onDuplicate} title="Duplicate (Ctrl+D)"><Copy size={15} /> Duplicate</button>
-      <button className={`${btn} hover:text-red-400`} onClick={onDelete} title="Delete (Del)"><Trash2 size={15} /> Delete</button>
-    </div>
+    </StudioContext.Provider>
   )
 }

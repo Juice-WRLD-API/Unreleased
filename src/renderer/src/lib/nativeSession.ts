@@ -1,12 +1,15 @@
 // Control/asset bridge only. The native host owns its audio clock and renders to
 // WASAPI; no audio blocks pass through Electron IPC while playing.
+import type { Meters } from './studio/dsp/mixer'
+import type { Scope } from './studio/meters'
+
 interface NativeApi {
   platform: string
   sessionNativeOpen(id: string): Promise<{ error?: string }>
   sessionNativeCommand(id: string, command: object, channels?: Float32Array[]): Promise<{ error?: string }>
   sessionNativeClose(id: string): Promise<void>
   sessionNativeRender(req: object): Promise<{ channels?: Float32Array<ArrayBuffer>[]; error?: string }>
-  onSessionNativeEvent(cb: (e: { id: string; type: string; position?: number; error?: string }) => void): () => void
+  onSessionNativeEvent(cb: (e: { id: string; type: string; position?: number; error?: string; meters?: Meters; scope?: { id: string; in: string; out: string } }) => void): () => void
 }
 
 function api(): NativeApi | null {
@@ -27,6 +30,13 @@ export async function renderNativeSession(project: object, assets: NativeAsset[]
   return buffer
 }
 
+/** 16-bit samples out of base64. */
+function samples(text: string): Float32Array {
+  const raw = atob(text), out = new Float32Array(raw.length >> 1)
+  for (let i = 0; i < out.length; i++) { const v = raw.charCodeAt(i * 2) | (raw.charCodeAt(i * 2 + 1) << 8); out[i] = (v > 32767 ? v - 65536 : v) / 32767 }
+  return out
+}
+
 export class NativeSessionTransport {
   private bridge = api()!
   private id = crypto.randomUUID()
@@ -42,6 +52,8 @@ export class NativeSessionTransport {
   private latestMix: object | null = null
   private mixQueued = false
   private failed = false
+  /** Levels with each position report. */
+  onMeters: ((m: Meters, scope: Scope | null) => void) | null = null
 
   constructor(private onError: (error: string) => void) {}
 
@@ -57,7 +69,10 @@ export class NativeSessionTransport {
       this.off = this.bridge.onSessionNativeEvent((e) => {
         if (e.id !== this.id || this.disposed) return
         if (e.type === 'error') this.fail(e.error ?? 'Native playback failed')
-        if (e.type === 'position' && this.advancing) { this.pos = e.position ?? this.pos; this.stamp = performance.now() }
+        if (e.type === 'position' && this.advancing) {
+          this.pos = e.position ?? this.pos; this.stamp = performance.now()
+          if (e.meters) this.onMeters?.(e.meters, e.scope ? { id: e.scope.id, in: samples(e.scope.in), out: samples(e.scope.out) } : null)
+        }
       })
       this.ready = this.bridge.sessionNativeOpen(this.id).then((r) => { if (r.error) throw new Error(r.error) })
     }

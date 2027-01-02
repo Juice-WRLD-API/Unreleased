@@ -37,6 +37,9 @@ export type VizCoreCall =
   | "setSize"
   | "feedAudio"
   | "hit"
+  | "surge"
+  | "dim"
+  | "pace"
   | "tint"
   | "start"
   | "stop"
@@ -56,6 +59,9 @@ export const VIZ_CORE_CALLS: readonly VizCoreCall[] = [
   "setSize",
   "feedAudio",
   "hit",
+  "surge",
+  "dim",
+  "pace",
   "tint",
   "start",
   "stop",
@@ -141,6 +147,17 @@ export class VizCore {
   /** A hit from outside the music, falling away as a beat does, and the ripple it is still to drop. */
   private struck = 0;
   private struckDrop = 0;
+  /** 1 as the song drops, falling to 0: how much brighter, whiter and faster the scene is. */
+  private flash = 0;
+  /** How far the lights are down (0 to 1), and until when. */
+  private gloom = 0;
+  private gloomUntil = 0;
+  /** Real seconds, for what's timed; `time` runs faster and slower with the scene's pace. */
+  private clock = 0;
+  /** How fast the scene goes (1: as usual), what it's easing to, and until when. */
+  private speed = 1;
+  private speedTo = 1;
+  private speedUntil = 0;
   private tintPal: RGB[] | null = null;
   private tintUntil = 0;
 
@@ -223,11 +240,36 @@ export class VizCore {
     this.struckDrop = this.struck;
   }
 
+  /** The song dropping, from quiet to loud at once: the scene flashes, surges on, and three ripples fall together. */
+  surge() {
+    if (!this.running || this.hidden || this.mode === "none") return;
+    this.struck = 1;
+    this.flash = 1;
+    for (let i = 0; i < 3; i++) {
+      this.drops.push({ born: this.time + i * 0.09, angle: Math.random() * Math.PI * 2, dist: 0.3 + 0.5 * i, strength: 1.3 });
+    }
+    while (this.drops.length > RIPPLE_SLOTS) this.drops.shift();
+  }
+
+  /** Takes the lights down for `seconds`, then lets them come back up; 0 lets them now. */
+  dim(seconds: number) {
+    if (!this.running || this.hidden || this.mode === "none") return;
+    this.gloomUntil = seconds > 0 ? this.clock + seconds : 0;
+  }
+
+  /** Has the scene go `rate` times as fast for `seconds`, then as it usually does. It still hears the music as it is, but
+   *  for a rate of 0, which stops it dead: what's drawn stays up. */
+  pace(rate: number, seconds: number) {
+    if (!this.running || this.hidden || this.mode === "none") return;
+    this.speedTo = rate;
+    this.speedUntil = this.clock + seconds;
+  }
+
   /** Turns the scene these colours for `seconds`, then lets it melt back to its own. */
   tint(pal: RGB[], seconds: number) {
     if (!this.running || this.hidden || this.mode === "none") return;
     this.tintPal = pal;
-    this.tintUntil = this.time + seconds;
+    this.tintUntil = this.clock + seconds;
   }
 
   setGlCanvas(canvas: AnyCanvas) {
@@ -266,7 +308,7 @@ export class VizCore {
 
   /** Cross-fade toward the target palette so track changes melt, not snap. */
   private stepPalette(dt: number) {
-    if (this.time >= this.tintUntil) this.tintPal = null;
+    if (this.clock >= this.tintUntil) this.tintPal = null;
     const target = this.tintPal ?? (this.usePalette && this.artPal ? this.artPal : this.accentPal);
     const k = 1 - Math.exp(-dt * (this.tintPal ? 6 : 2.5));
     for (let i = 0; i < this.pal.length; i++) {
@@ -289,17 +331,27 @@ export class VizCore {
     if (this.hidden || this.mode === "none") return;
 
     const dt = Math.min(0.05, elapsed / 1000); // clamp after stalls
-    this.time += dt;
+    this.clock += dt;
+    this.speed += ((this.clock < this.speedUntil ? this.speedTo : 1) - this.speed) * (1 - Math.exp(-dt / (this.speedTo ? 0.16 : 0.02)));
+    const step = dt * this.speed;
+    this.time += step;
     const frame = this.audio.analyze(dt, this.playing);
     frame.beat = Math.max(frame.beat, this.struck);
     this.struck = Math.max(0, this.struck - dt * 3.6);
-    this.flow += dt * (0.4 + frame.energy * 1.1 + frame.beat * 0.8);
+    this.flash = Math.max(0, this.flash - dt * 1.4);
+    this.gloom += ((this.clock < this.gloomUntil ? 1 : 0) - this.gloom) * (1 - Math.exp(-dt / 0.3));
+    this.flow += step * (0.4 + frame.energy * 1.1 + frame.beat * 0.8 + this.flash * 2.5);
     this.trackRipples(frame);
     this.stepPalette(dt);
 
     const box = this.box;
     if (!box) return;
+    if (!this.speedTo && this.clock < this.speedUntil && this.speed < 0.05) return;
     this.easeLayout(box, dt);
+
+    const lit = this.flash * this.flash;
+    const pal = lit ? this.pal.map((c) => ({ r: c.r + (255 - c.r) * 0.45 * lit, g: c.g + (255 - c.g) * 0.45 * lit, b: c.b + (255 - c.b) * 0.45 * lit })) : this.pal;
+    const intensity = this.eased!.intensity * (1 + 0.6 * lit) * (1 - 0.75 * this.gloom);
 
     const q = QUALITY[this.quality];
     const opt = VISUALIZERS.find((v) => v.id === this.mode)!;
@@ -326,7 +378,7 @@ export class VizCore {
       this.gl.render({
         mode: this.mode,
         frame,
-        pal: this.pal,
+        pal,
         time: this.time,
         flow: this.flow,
         focus: { x: focus.x, y: H - focus.y, r: focus.r }, // GL origin is bottom-left
@@ -335,7 +387,7 @@ export class VizCore {
           strength: r.strength,
         })),
         feather: 110 * scale,
-        intensity: this.eased!.intensity,
+        intensity,
         octaves: q.octaves,
         ripples: this.ripples,
       });
@@ -347,14 +399,14 @@ export class VizCore {
         // A shader mode whose program failed falls back to something that works.
         mode: opt.engine === "gl" ? "aurora" : this.mode,
         frame,
-        pal: this.pal,
+        pal,
         focus: this.focusPx(box, scale),
         protect: this.rectsPx(box, scale),
         feather: 90 * scale,
-        intensity: this.eased!.intensity,
+        intensity,
         q,
         time: this.time,
-        dt,
+        dt: step,
         px: scale,
       });
     }
@@ -385,7 +437,7 @@ export class VizCore {
     this.prevBeat = frame.beat;
     while (this.drops.length && this.time - this.drops[0].born > RIPPLE_LIFE) this.drops.shift();
     this.ripples.fill(0); // unused slots have zero strength
-    this.drops.forEach((d, i) => this.ripples.set([d.angle, d.dist, this.time - d.born, d.strength], i * 4));
+    this.drops.forEach((d, i) => this.ripples.set([d.angle, d.dist, Math.max(0, this.time - d.born), d.strength], i * 4));
   }
 
   /**

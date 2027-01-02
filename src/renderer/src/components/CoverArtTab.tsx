@@ -15,6 +15,8 @@ import {
 } from './adminQueue'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
+import { askFirst } from '../lib/askFirst'
 
 const PAGE = 50
 const FILTERS: { id: CoverArtStatus | ''; label: string }[] = [
@@ -33,7 +35,7 @@ const FILTERS: { id: CoverArtStatus | ''; label: string }[] = [
 // the nav badge after a review.
 export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () => void }): JSX.Element {
   const [status, setStatus] = useState<CoverArtStatus | ''>('pending')
-  const [rows, setRows] = useState<CoverArtSubmission[]>([])
+  const [loaded, setRows] = useState<CoverArtSubmission[]>([])
   const [count, setCount] = useState(0)
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -42,6 +44,12 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [actionId, setActionId] = useState<number | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
+  const { rows, isSending, review: sendReview } = useReviewQueue('cover-art', loaded, status === 'pending')
+  // Without the ones just decided, which the server may still count.
+  const left = count - (loaded.length - rows.length)
+  // The filter showing now: an answer can come after the reviewer switched.
+  const statusRef = useRef(status)
+  statusRef.current = status
 
   // Bumped by every first-page load, so a slow answer for the filter you just
   // left (or a "Show more" started before the switch) can't land on this one.
@@ -74,8 +82,10 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
     try {
       const page = await adminListCoverArt({ status: status || undefined, limit: PAGE, offset: rows.length })
       if (seq !== loadSeq.current) return
-      const have = new Set(rows.map((r) => r.id))
-      setRows([...rows, ...page.results.filter((r) => !have.has(r.id))])
+      setRows((prev) => {
+        const have = new Set(prev.map((r) => r.id))
+        return [...prev, ...page.results.filter((r) => !have.has(r.id))]
+      })
       setCount(page.count)
     } catch (e) {
       showAppToast(errorMessage(e, 'Could not load more'))
@@ -92,26 +102,22 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
   useQueueKeys(useMemo(() => visible.map((r) => r.id), [visible]), openId, setOpen, pageRef)
 
   const applyUpdate = (updated: CoverArtSubmission): void => {
-    const leaves = status !== '' && updated.status !== status
+    const now = statusRef.current
+    const leaves = now !== '' && updated.status !== now
     setRows((prev) => leaves ? prev.filter((r) => r.id !== updated.id) : prev.map((r) => (r.id === updated.id ? updated : r)))
-    if (leaves) setCount((c) => Math.max(0, c - 1))
+    if (leaves && now === status) setCount((c) => Math.max(0, c - 1))
     onCountsChanged()
   }
 
   const review = async (sub: CoverArtSubmission, action: 'approve' | 'reject'): Promise<void> => {
-    setActionId(sub.id)
-    try {
+    await sendReview(sub.id, async () => {
       applyUpdate(await adminReviewCoverArt(sub.id, action, notes[sub.id]))
       refreshSubmitterStats(sub.submitter_id)
-    } catch (e) {
-      showAppToast(errorMessage(e, `Couldn't ${action} the cover art`))
-    } finally {
-      setActionId(null)
-    }
+    }, { failed: `Couldn't ${action} the cover for “${sub.song_name || 'a deleted song'}”`, reopen: () => setOpen(sub.id) })
   }
 
   const reverse = async (sub: CoverArtSubmission): Promise<void> => {
-    if (!confirm('Take back this approval? The cover is taken out of Files (Cover Arts/Community-Made).')) return
+    if (!(await askFirst({ title: 'Take back this approval?', text: 'The cover is taken out of Files (Cover Arts/Community-Made).', action: 'Take back', danger: true }))) return
     setActionId(sub.id)
     try {
       applyUpdate(await adminReverseCoverArt(sub.id))
@@ -131,7 +137,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
       description="Covers people made for songs. Approving files the image in the Community channel under Cover Arts/Community-Made; the song's own cover stays as it is."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
-        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
+        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? left : undefined }))} value={status} onChange={setStatus} />
         <QueueSearchField value={query} onChange={setQuery} placeholder="Search song, submitter, #id"
           matches={visible.length} total={rows.length} />
       </>}
@@ -205,7 +211,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
                 <ReviewBar
                   note={notes[s.id] || ''}
                   onNote={(v) => setNotes((n) => ({ ...n, [s.id]: v }))}
-                  busy={actionId === s.id}
+                  busy={isSending(s.id)}
                   onReject={() => void review(s, 'reject')}
                   onApprove={() => void review(s, 'approve')}
                   approveTitle="Adds it to the Community channel in Files, under Cover Arts/Community-Made. The song's cover stays as it is."
@@ -221,7 +227,7 @@ export default function CoverArtTab({ onCountsChanged }: { onCountsChanged: () =
         })}
       </QueueList>
 
-      <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+      <LoadMore left={left - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
     </QueuePage>
   )
 }

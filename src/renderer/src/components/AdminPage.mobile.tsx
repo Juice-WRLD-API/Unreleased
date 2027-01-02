@@ -60,6 +60,7 @@ import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PRO
 import RoleBadges from './RoleBadges'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import { showAppToast } from '../lib/appToast'
 import ThemedSelect from './ThemedSelect'
 import ThemedCheckbox from './ThemedCheckbox'
@@ -138,6 +139,12 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     managerNavIds: ['cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'cover-fixes', 'footage-proposals', 'comp-proposals'],
     canReviewCoverArt,
   })
+
+  // The filters showing now: a review's answer can come after they were switched.
+  const propStatusRef = useRef(propStatus)
+  propStatusRef.current = propStatus
+  const reportStatusRef = useRef(reportStatus)
+  reportStatusRef.current = reportStatus
 
   // No more overview grid - every section already has its own deep link
   // (see ADMIN_TAB_PATHS) and its own entry point on the profile page's
@@ -246,8 +253,9 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
               setStatus={setPropStatus}
               onChanged={() => refresh()}
               onReviewed={(updated) => setProposals(prev => {
+                const now = propStatusRef.current
                 const next = prev.map(p => p.id === updated.id ? updated : p)
-                return propStatus && updated.status !== propStatus ? next.filter(p => p.id !== updated.id) : next
+                return now && updated.status !== now ? next.filter(p => p.id !== updated.id) : next
               })}
               channel={activeChannel}
             />
@@ -288,7 +296,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         )}
         {visited.has('reports') && (
           <div className={tab === 'reports' ? 'h-full' : 'hidden'}>
-            <ReportsTab reports={reports} status={reportStatus} setStatus={setReportStatus} onChanged={() => refresh()} />
+            <ReportsTab reports={reports} status={reportStatus} setStatus={setReportStatus} onChanged={() => refresh()}
+              onReviewed={(id, next) => setReports(prev => {
+                const now = reportStatusRef.current
+                return now && next.status !== now ? prev.filter(r => r.id !== id) : prev.map(r => r.id === id ? { ...r, ...next } : r)
+              })} />
           </div>
         )}
         {visited.has('feedback') && (
@@ -529,13 +541,12 @@ function RevisePanel({ proposal, onClose, onDone, channel }: {
 // the search box re-rendered every row that survived the filter. `onSelect`
 // is setSelected straight from useState, so its identity is stable and the
 // memo actually holds.
-const ProposalRow = memo(function ProposalRow({ item, showUserHeader, pendingCount, accepting, onSelect, onAcceptAll, onRejectAll }: {
+const ProposalRow = memo(function ProposalRow({ item, showUserHeader, pendingCount, onSelect, onAcceptAll, onRejectAll }: {
   item: SongEditProposal
   showUserHeader: boolean
   /** Pending proposals by this user, across the whole list - drives whether
    *  the group header offers "Accept all". */
   pendingCount: number
-  accepting: boolean
   onSelect: (p: SongEditProposal) => void
   onAcceptAll: (editorId: number) => void
   onRejectAll: (editorId: number) => void
@@ -550,13 +561,13 @@ const ProposalRow = memo(function ProposalRow({ item, showUserHeader, pendingCou
           </span>
           {pendingCount > 1 && (
             <>
-            <button onClick={(e) => { e.stopPropagation(); onAcceptAll(item.editor_id) }} disabled={accepting}
-              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/20 transition-colors disabled:opacity-40">
-              {accepting ? <Loader2 size={10} className="animate-spin" /> : <CheckCircle size={10} />}
+            <button onClick={(e) => { e.stopPropagation(); onAcceptAll(item.editor_id) }}
+              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-emerald-400 bg-emerald-500/10 active:bg-emerald-500/20 transition-colors">
+              <CheckCircle size={10} />
               Accept all ({pendingCount})
             </button>
-            <button onClick={(e) => { e.stopPropagation(); onRejectAll(item.editor_id) }} disabled={accepting}
-              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-red-400 bg-red-500/10 active:bg-red-500/20 transition-colors disabled:opacity-40">
+            <button onClick={(e) => { e.stopPropagation(); onRejectAll(item.editor_id) }}
+              className="shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold text-red-400 bg-red-500/10 active:bg-red-500/20 transition-colors">
               <XCircle size={10} />
               Deny all ({pendingCount})
             </button>
@@ -589,7 +600,7 @@ const ProposalRow = memo(function ProposalRow({ item, showUserHeader, pendingCou
   )
 })
 
-function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, channel }: {
+function ProposalsTab({ proposals: loaded, status, setStatus, onChanged, onReviewed, channel }: {
   proposals: SongEditProposal[]
   status: ProposalStatus | ''
   setStatus: (s: ProposalStatus | '') => void
@@ -601,7 +612,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
   const [notes,       setNotes]       = useState<Record<number, string>>({})
   const [selected,    setSelected]    = useState<SongEditProposal | null>(null)
   const [revising,    setRevising]    = useState(false)
-  const [acceptingAllUser, setAcceptingAllUser] = useState<number | null>(null)
+  const { rows: proposals, isSending, review: sendReview } = useReviewQueue('song-edits', loaded, status === 'pending')
   const { playTrack } = useStorePick('playTrack')
 
   const {
@@ -611,18 +622,17 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     history, pastCount, loadingSongId, setLoadingSongId, playError, setPlayError,
   } = useProposalsTabData(proposals, channel, selected)
 
-  const doReview = async (id: number, action: 'approve' | 'reject') => {
-    setActionId(id)
-    try {
-      const updated = await userApi.adminReviewProposal(id, { action, review_notes: notes[id] || '', channel })
-      dropCache(id); setArchive(null)
+  const doReview = (p: SongEditProposal, action: 'approve' | 'reject'): void => {
+    void sendReview(p.id, async () => {
+      const updated = await userApi.adminReviewProposal(p.id, { action, review_notes: notes[p.id] || '', channel })
+      dropCache(p.id); setArchive(null)
       refreshSubmitterStats(updated.editor_id)
       // The endpoint hands back the updated row, so apply it in place instead
       // of refetching the whole queue (which also covered the list with the
       // loading overlay and collapsed "Show more").
-      onReviewed(updated); setSelected(null)
-    }
-    catch (e) { showAppToast(errorMessage(e, `Couldn't ${action} the proposal`)) } finally { setActionId(null) }
+      onReviewed(updated)
+    }, { failed: `Couldn't ${action} “${p.title || `Proposal #${p.id}`}”`, reopen: () => setSelected(p) })
+    setSelected(null)
   }
 
   const doReverse = async (id: number) => {
@@ -652,9 +662,10 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     const pending = proposals.filter(x => x.editor_id === editorId && x.status === 'pending')
     if (pending.length === 0) return
     if (!confirm(`${action === 'approve' ? 'Approve' : 'Deny'} all ${pending.length} pending proposal${pending.length !== 1 ? 's' : ''} from ${pending[0].editor_username} (#${editorId})?`)) return
-    setAcceptingAllUser(editorId)
-    try {
+    await sendReview(pending.map(p => p.id), async () => {
       const result = await userApi.adminReviewProposalsBatch(pending.map(p => p.id), action, channel)
+        // Some may have gone through before it failed.
+        .catch((e: unknown) => { onChanged(); throw e })
       for (const row of result.results) {
         const original = pending.find(p => p.id === row.id)
         if (!row.proposal || !original) continue
@@ -664,13 +675,10 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
       refreshSubmitterStats(editorId)
       const failed = result.results.filter(row => row.result === 'failed' || row.result === 'not_run')
       if (failed.length) showAppToast(`${failed.length} proposals weren't reviewed. ${failed[0].detail ?? 'Try again.'}`)
-      onChanged()
-    } catch (e) {
-      showAppToast(errorMessage(e, `Couldn't ${action} the proposals`))
-      onChanged()
-    } finally {
-      setAcceptingAllUser(null)
-    }
+      // A row the answer left out (someone else got to it first) needs a fresh list.
+      if (result.results.some(row => !row.proposal)) onChanged()
+      return failed.map(row => row.id)
+    }, { failed: `Couldn't ${action} ${pending[0].editor_username}'s proposals` })
   }
 
   // Plays the song a proposal targets, so a reviewer can hear what they're
@@ -699,8 +707,9 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
 
   // A refetch replaces the rows wholesale, so a half-written revision no
   // longer lines up with what's on screen. Typing in the search box must not
-  // trip this - that's why it keys off the raw list, not the filtered one.
-  useEffect(() => { setRevising(false) }, [proposals])
+  // trip this, nor an earlier review's answer coming in, so it keys off the
+  // open proposal itself.
+  useEffect(() => { setRevising(false) }, [selected])
 
   useBackToClose(() => (revising ? setRevising(false) : historyOpen ? setHistoryOpen(false) : setSelected(null)), p != null)
 
@@ -853,7 +862,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
 
       {/* Actions */}
       <div className="shrink-0 p-3 border-t border-[var(--separator)] flex items-center gap-2">
-        {actionId !== null || acceptingAllUser !== null ? (
+        {actionId !== null || isSending(p.id) ? (
           <div className="flex-1 flex justify-center py-2.5"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
         ) : p.status === 'pending' ? (
           <>
@@ -861,17 +870,17 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
               className="h-11 px-4 rounded-full bg-[var(--fill)] active:bg-[var(--fill-strong)] text-text-primary text-headline transition-colors flex items-center gap-1.5">
               <Pencil size={14} /> Revise
             </button>
-            <button onClick={() => doReview(p.id, 'reject')}
+            <button onClick={() => doReview(p, 'reject')}
               className="flex-1 h-11 rounded-full bg-red-500/10 active:bg-red-500/20 text-red-500 text-headline transition-colors flex items-center justify-center gap-1.5">
               <XCircle size={15} /> Reject
             </button>
-            <button onClick={() => doReview(p.id, 'approve')}
+            <button onClick={() => doReview(p, 'approve')}
               className="flex-1 h-11 rounded-full bg-emerald-500/15 active:bg-emerald-500/25 text-emerald-500 text-headline transition-colors flex items-center justify-center gap-1.5">
               <CheckCircle size={15} /> Approve
             </button>
           </>
         ) : p.status === 'approved' ? (
-          <button onClick={() => doReverse(p.id)} disabled={actionId !== null || acceptingAllUser !== null}
+          <button onClick={() => doReverse(p.id)} disabled={actionId !== null}
             className="w-full h-11 rounded-full bg-[var(--fill)] text-headline text-amber-500 active:bg-[var(--fill-strong)] transition-colors flex items-center justify-center gap-1.5 disabled:opacity-40">
             <RotateCcw size={15} /> Reverse
           </button>
@@ -918,7 +927,6 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
             item={item}
             showUserHeader={sortBy === 'user' && (idx === 0 || pageOf[idx - 1].editor_id !== item.editor_id)}
             pendingCount={pendingByUser.get(item.editor_id) ?? 0}
-            accepting={acceptingAllUser !== null || actionId !== null}
             onSelect={setSelected}
             onAcceptAll={(id) => doReviewAllForUser(id, 'approve')}
             onRejectAll={(id) => doReviewAllForUser(id, 'reject')}
@@ -937,22 +945,23 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
 
 // ── Applications (master-detail) ──────────────────────────────────────────────
 
-function ApplicationsTab({ applications, onReviewed }: { applications: EditorApplication[]; onReviewed: (updated: EditorApplication) => void }): JSX.Element {
-  const [actionId, setActionId] = useState<number | null>(null)
+function ApplicationsTab({ applications: loaded, onReviewed }: { applications: EditorApplication[]; onReviewed: (updated: EditorApplication) => void }): JSX.Element {
+  // One list for both groups: a decided one leaves Pending at once and shows
+  // under Reviewed when the answer is in.
+  const { rows: applications, isSending, review: sendReview } = useReviewQueue('applications', loaded, true)
   const [notes,    setNotes]    = useState<Record<number, string>>({})
   // Artist applications: the folder to give, when not the one they asked for.
   const [folders,  setFolders]  = useState<Record<number, string>>({})
   const [selected, setSelected] = useState<EditorApplication | null>(null)
 
-  const doReview = async (id: number, action: 'approve' | 'reject') => {
-    setActionId(id)
-    try {
-      const artist_folder = action === 'approve' ? folders[id]?.trim() || undefined : undefined
-      const updated = await userApi.adminReviewApplication(id, { action, review_notes: notes[id] || '', artist_folder })
+  const doReview = (a: EditorApplication, action: 'approve' | 'reject'): void => {
+    void sendReview(a.id, async () => {
+      const artist_folder = action === 'approve' ? folders[a.id]?.trim() || undefined : undefined
+      const updated = await userApi.adminReviewApplication(a.id, { action, review_notes: notes[a.id] || '', artist_folder })
       // Applied in place, same as ProposalsTab's doReview - no full refetch.
-      onReviewed(updated); setSelected(null)
-    }
-    catch (e) { showAppToast(errorMessage(e, `Couldn't ${action} the application`)) } finally { setActionId(null) }
+      onReviewed(updated)
+    }, { failed: `Couldn't ${action} ${displayName(a)}'s application`, reopen: () => setSelected(a) })
+    setSelected(null)
   }
 
   const pending  = applications.filter(a => a.status === 'pending')
@@ -1020,15 +1029,15 @@ function ApplicationsTab({ applications, onReviewed }: { applications: EditorApp
 
       {a.status === 'pending' && (
         <div className="shrink-0 p-3 border-t border-[var(--separator)] flex items-center gap-2">
-          {actionId === a.id ? (
+          {isSending(a.id) ? (
             <div className="flex-1 flex justify-center py-2.5"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
           ) : (
             <>
-              <button onClick={() => doReview(a.id, 'reject')}
+              <button onClick={() => doReview(a, 'reject')}
                 className="flex-1 h-11 rounded-full bg-red-500/10 active:bg-red-500/20 text-red-500 text-headline transition-colors flex items-center justify-center gap-1.5">
                 <XCircle size={15} /> Reject
               </button>
-              <button onClick={() => doReview(a.id, 'approve')}
+              <button onClick={() => doReview(a, 'approve')}
                 className="flex-1 h-11 rounded-full bg-emerald-500/15 active:bg-emerald-500/25 text-emerald-500 text-headline transition-colors flex items-center justify-center gap-1.5">
                 <CheckCircle size={15} /> Approve
               </button>

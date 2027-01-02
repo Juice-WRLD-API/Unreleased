@@ -20,10 +20,14 @@ function joinRuns(parts: DiffPart[]): DiffPart[] {
   return out
 }
 
+// Punctuation round a word is a piece of its own: "Mira" to "Mira, DT" adds
+// ", DT" and leaves "Mira" alone.
+const words = (s: string): string[] => s.split(/(\s+|[,;:.!?()[\]"“”])/).filter(Boolean)
+
 export function diffWords(before: string, after: string): DiffPart[] {
   if (before === after) return [{ kind: 'same', text: before }]
-  const a = before.split(/(\s+)/)
-  const b = after.split(/(\s+)/)
+  const a = words(before)
+  const b = words(after)
   // Trim the shared lead and end first: most edits touch a few words.
   let lead = 0
   while (lead < a.length && lead < b.length && a[lead] === b[lead]) lead++

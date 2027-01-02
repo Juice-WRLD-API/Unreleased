@@ -18,8 +18,11 @@ export default function RadioVotePopup(): JSX.Element | null {
   if (activeView === 'wrld' && wrldShowsVote) return null
   return (
     <RadioVoteCard
-      className="fixed z-[60] bottom-24 right-4 w-[calc(100vw-2rem)] max-w-xs"
-      style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))' }}
+      className="fixed z-[60] right-4 w-[calc(100vw-2rem)] max-w-xs"
+      style={{
+        bottom: 'max(6rem, var(--player-dock, 0px))',
+        paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 0px))',
+      }}
     />
   )
 }
@@ -92,12 +95,10 @@ export function RadioVoteCard({ className = '', style }: { className?: string; s
 
   return (
     <div
-      className={`${className} bg-black/85 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl
-        p-4 flex flex-col gap-3 animate-[voteIn_0.25s_ease-out]`}
+      className={`on-dark ${className} bg-black/85 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl
+        p-4 flex flex-col gap-3 animate-vote-in`}
       style={style}
     >
-      <style>{`@keyframes voteIn{from{opacity:0;transform:translateY(12px) scale(0.96)}to{opacity:1;transform:none}}`}</style>
-
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <span className="w-6 h-6 rounded-full bg-red-600/25 flex items-center justify-center shrink-0">

@@ -76,7 +76,7 @@ export function FolderJumpBox({ channel, current = '', onJump, onClose }: {
       {edited && query.trim() && !loading && (
         <PopLayer
           ref={listRef}
-          className="absolute left-0 right-0 top-full mt-1 z-40 max-h-72 overflow-y-auto bg-surface border border-[var(--border)] rounded-lg shadow-2xl py-1 animate-menu-pop"
+          className="absolute left-0 right-0 top-full mt-1 z-40 max-h-72 overflow-y-auto menu-glass is-panel !py-1 animate-menu-pop"
         >
           {results.length === 0 ? (
             <p className="px-3 py-2 text-xs text-text-muted">No folders match</p>

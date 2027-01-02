@@ -4,6 +4,7 @@
 // back to /plays/stats/'s all-time top_songs then.
 import { apiFetch, type JWApiSong } from './juicewrldApi'
 
+
 export type ChartRange = '7d' | '30d' | 'all'
 export type ChartSort = 'plays' | 'likes'
 
@@ -173,9 +174,11 @@ export const EXTERNAL_SOURCE_LABELS: Record<ExternalSource, string> = {
   lastfm: 'Last.fm',
 }
 
+const compactNumber = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
+
 /** 1234567 -> "1.2M". */
 export function compactCount(n: number): string {
-  return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(n)
+  return compactNumber.format(n)
 }
 
 /** How a chart's range reads in a sentence ("in the last 7 days"). */

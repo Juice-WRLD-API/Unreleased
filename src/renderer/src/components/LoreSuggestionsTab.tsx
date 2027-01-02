@@ -15,6 +15,7 @@ import {
 import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 
 // Admin → Lore suggestions (backend docs/37-lore-and-socials.md,
 // "Suggestions"): changes listeners suggested to Juice Lore's story and
@@ -209,7 +210,7 @@ function Lines({ items, tone }: { items: string[]; tone: 'warn' | 'muted' }): JS
 
 export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChanged: () => void }): JSX.Element {
   const [status, setStatus] = useState<LoreSuggestionStatus | ''>('pending')
-  const [rows, setRows] = useState<LoreSuggestion[]>([])
+  const [loaded, setRows] = useState<LoreSuggestion[]>([])
   const [count, setCount] = useState(0)
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -217,8 +218,13 @@ export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChange
   const [query, setQuery] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
   const [conflicts, setConflicts] = useState<Record<number, string[]>>({})
-  const [actionId, setActionId] = useState<number | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
+  const { rows, isSending, review: sendReview } = useReviewQueue('lore-suggestions', loaded, status === 'pending')
+  // Without the ones just decided, which the server may still count.
+  const left = count - (loaded.length - rows.length)
+  // The filter showing now: an answer can come after the reviewer switched.
+  const statusRef = useRef(status)
+  statusRef.current = status
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true)
@@ -257,21 +263,19 @@ export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChange
   useQueueKeys(useMemo(() => visible.map((r) => r.id), [visible]), openId, setOpen, pageRef)
 
   const review = async (s: LoreSuggestion, action: 'approve' | 'reject', skip = false): Promise<void> => {
-    setActionId(s.id)
-    try {
-      const updated = await reviewLoreSuggestion(s.id, action, (notes[s.id] || '').trim(), skip)
+    await sendReview(s.id, async () => {
+      const updated = await reviewLoreSuggestion(s.id, action, (notes[s.id] || '').trim(), skip).catch((e: unknown) => {
+        // The card comes back saying which parts, and offers to approve the rest.
+        if (e instanceof LoreConflictError) setConflicts((c) => ({ ...c, [s.id]: e.conflicts }))
+        throw e
+      })
       refreshSubmitterStats(s.user_id)
-      const leaves = status !== '' && updated.status !== status
+      const now = statusRef.current
+      const leaves = now !== '' && updated.status !== now
       setRows((prev) => (leaves ? prev.filter((r) => r.id !== s.id) : prev.map((r) => (r.id === s.id ? updated : r))))
-      if (leaves) setCount((c) => Math.max(0, c - 1))
+      if (leaves && now === status) setCount((c) => Math.max(0, c - 1))
       onCountsChanged()
-      showAppToast(action === 'approve' ? 'Approved; Juice Lore is updated' : 'Rejected')
-    } catch (e) {
-      if (e instanceof LoreConflictError) setConflicts((c) => ({ ...c, [s.id]: e.conflicts }))
-      else showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setActionId(null)
-    }
+    }, { failed: `Couldn't ${action} suggestion #${s.id}`, reopen: () => setOpen(s.id) })
   }
 
   return (
@@ -281,7 +285,7 @@ export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChange
       description="Changes listeners suggested to Juice Lore. Approving applies only the parts they changed, so edits made since stay."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
-        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
+        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? left : undefined }))} value={status} onChange={setStatus} />
         <QueueSearchField value={query} onChange={setQuery} placeholder="Search name, note, #id" matches={visible.length} total={rows.length} />
       </>}
     >
@@ -334,7 +338,7 @@ export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChange
                     note={notes[s.id] || ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [s.id]: v }))}
                     notePlaceholder="Note for the listener (optional)"
-                    busy={actionId === s.id}
+                    busy={isSending(s.id)}
                     blocked={blocked ?? (nothingLeft ? 'Nothing in this suggestion still applies.' : null)}
                     onReject={() => void review(s, 'reject')}
                     onApprove={blocked || nothingLeft ? undefined : () => void review(s, 'approve', known.length > 0)}
@@ -353,7 +357,7 @@ export default function LoreSuggestionsTab({ onCountsChanged }: { onCountsChange
           )
         })}
       </QueueList>
-      <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+      <LoadMore left={left - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
     </QueuePage>
   )
 }

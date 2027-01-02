@@ -1,5 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, Suspense } from 'react'
-import { useStore, useStorePick } from './store/useStore'
+import { startNavHere, useStore, useStorePick } from './store/useStore'
+import { nav } from './lib/navHistory'
+import { pressBack } from './lib/pressBack'
 import { wrldBehindPages } from './lib/skins'
 import { effectsReduced } from './lib/reduceEffects'
 import { useRadioChatStore } from './store/radioChatStore'
@@ -51,7 +53,7 @@ const BROWSE_SWAP_VIEWS: ViewType[] = ['api-tracker', 'api-files', 'playlists']
 // Home and the staff dashboards are on it so their scrollers reach the window
 // bottom: ending at the bar's top edge clipped the tiles' drop shadows into a
 // hard line beside the bar.
-const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage', 'covers']
+const SCROLL_UNDER: ViewType[] = ['home', 'editor-profile', 'contributor-profile', 'playlists', 'albums', 'liked', 'api-tracker', 'api-files', 'news', 'stats', 'docs', 'shared-playlist', 'public-profile', 'track', 'status', 'grails', 'lore', 'socials', 'community', 'groupbuys', 'people', 'collabs', 'community-works', 'catalogue-stats', 'statistics', 'charts', 'snippets', 'footage', 'covers', 'games', 'heardle', 'wordle', 'hilo', 'leakedfirst', 'beatcredit', 'buyin', 'tierlist', 'thanks']
 
 function getViewFromPath(pathname: string): ViewType {
   if (pathname === '/library') return 'library'
@@ -136,6 +138,8 @@ import CoverViewerHost from './components/CoverViewerHost'
 import LyricLineMenuHost from './components/LyricLineMenuHost'
 import BroadcastNotifier from './components/BroadcastNotifier'
 import AppToastHost from './components/AppToastHost'
+import AskFirstHost from './components/AskFirst'
+import TrackDropDock from './components/TrackDropDock'
 import DevicesPanel from './components/DevicesPanel'
 import ServiceDownBanner from './components/ServiceDownBanner'
 import RatePrompt from './components/RatePrompt'
@@ -173,11 +177,14 @@ import { startLyricsJobWatch } from './lib/lyricsJobWatch'
 import { startOutageMonitor } from './lib/serviceStatus'
 import { watchGoneCovers } from './lib/goneCovers'
 import { startPartySocket } from './lib/partySocket'
+import { useQuickOpen } from './store/quickOpenStore'
+import { useShortcutsSheet } from './store/shortcutsStore'
 import { startPartySync } from './lib/partySync'
 import { startDeviceSync } from './lib/deviceSync'
 import { partyCodeFrom, takePartyInvite } from './lib/partyApi'
 import { closePartyDialog, openPartyDialog, usePartyStore } from './store/partyStore'
 import { takePlaylistInvite } from './lib/playlistInvitePending'
+import { startAutoplay } from './lib/autoplay'
 
 // Overlays that only mount while open - fetched on first open rather than
 // shipped to every visitor in the startup bundle.
@@ -200,6 +207,8 @@ const UploadManager = lazyOverlay(() => import('./components/UploadManager'))
 const NotificationCenter = lazyOverlay(() => import('./components/NotificationCenter'))
 const FmChatPopup = lazyOverlay(() => import('./components/FmChatPopup'))
 const GlobalSongInfoHost = lazyOverlay(async () => ({ default: (await import('./components/SongInfoModal')).GlobalSongInfoHost }))
+const QuickOpen = lazyOverlay(() => import('./components/QuickOpen'))
+const ShortcutsSheet = lazyOverlay(() => import('./components/ShortcutsSheet'))
 // The WRLD skin's visualizer behind every page - fetched once that skin is on.
 const WrldSkinBackdrop = lazyOverlay(() => import('./components/WrldSkinBackdrop'))
 
@@ -230,6 +239,8 @@ export default function App(): JSX.Element {
   }, [libraryAutoRefresh, libraryFolders, loadLibrary, scanLibrary])
   const showRecognition = useStore((s) => s.showRecognition)
   const fmChatOpen = useRadioChatStore((s) => s.popupOpen)
+  const quickOpen = useQuickOpen((s) => s.open)
+  const shortcutsOpen = useShortcutsSheet((s) => s.open)
   const { showNowPlaying, showQueue, showSettings, setShowSettings, showDiagnostics, setShowDiagnostics, showUploadManager, setShowUploadManager, showNotifications, setShowNotifications, activeView, previousView, sidebarPosition, navStyle, autoHideNav, loadAccount, completeDiscordLogin, showUserAuth, setShowUserAuth, prefetchApiData, refreshPlaylists, heroBleedTop, navOrder, navVisibility, activeChannel, bulkEdit, infoSongId, flatNav } = useStorePick(
     'showNowPlaying', 'showQueue', 'showSettings', 'setShowSettings', 'showDiagnostics', 'setShowDiagnostics', 'showUploadManager', 'setShowUploadManager', 'showNotifications', 'setShowNotifications', 'activeView', 'previousView', 'sidebarPosition', 'navStyle', 'autoHideNav', 'loadAccount', 'completeDiscordLogin', 'showUserAuth', 'setShowUserAuth', 'prefetchApiData', 'refreshPlaylists', 'heroBleedTop', 'navOrder', 'navVisibility', 'activeChannel', 'bulkEdit', 'infoSongId', 'flatNav')
   // What renders behind WRLD - WRLD is a full-screen overlay on top of
@@ -325,6 +336,7 @@ export default function App(): JSX.Element {
       // The song page reads its id from the store (see openSongPage).
       const show = (): void => {
         if (view === 'track') useStore.setState({ activeView: view, songPageId: Number(path.split('/')[2]) })
+        else if (view === 'public-profile') useStore.setState({ activeView: view, publicProfileId: Number(path.split('/')[2]) || null })
         else useStore.setState({ activeView: view })
       }
       // The browser's Back out of a WRLD opened from the player bar slides it
@@ -349,9 +361,15 @@ export default function App(): JSX.Element {
       }
     }
     syncFromPath()
+    startNavHere()
+    // First, so whatever the pages change on it counts as that step.
+    window.addEventListener('popstate', nav.browserStep, true)
     const onPopState = (e: PopStateEvent): void => syncFromPath(e.state)
     window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
+    return () => {
+      window.removeEventListener('popstate', nav.browserStep, true)
+      window.removeEventListener('popstate', onPopState)
+    }
   }, [])
 
   // Mouse back/forward buttons (3 and 4) step through the views visited.
@@ -359,7 +377,8 @@ export default function App(): JSX.Element {
     const onMouseUp = (e: MouseEvent): void => {
       if (e.button !== 3 && e.button !== 4) return
       e.preventDefault()
-      useStore.getState().navigateHistory(e.button === 3 ? 'back' : 'forward')
+      if (e.button === 3) pressBack()
+      else useStore.getState().navigateHistory('forward')
     }
     // Stop the browser's own history jump (web) from firing on top of ours.
     const onDown = (e: MouseEvent): void => {
@@ -376,6 +395,8 @@ export default function App(): JSX.Element {
   // Give each route its own title/description/canonical. Web only - no-op in
   // the desktop app, including electron:dev (see lib/seo.ts).
   useEffect(() => { applySeo(activeView) }, [activeView])
+
+  // For Settings -> App -> Start on -> Where you left off.
 
   // Lyrics jobs the user started notify them here when they finish.
   useEffect(() => startLyricsJobWatch(), [])
@@ -407,6 +428,7 @@ export default function App(): JSX.Element {
 
   // Show and control what the account's other devices play, and the other way round.
   useEffect(() => startDeviceSync(), [])
+  useEffect(() => startAutoplay(), [])
 
   // Complete Discord OAuth redirect, then load the public account
   useEffect(() => {
@@ -605,7 +627,7 @@ export default function App(): JSX.Element {
             <div
               ref={viewBoxRef}
               className={`flex-1 min-w-0 flex relative overflow-hidden ${scrollUnder ? 'scroll-under' : ''}`}
-              style={isMobile || scrollUnder ? undefined : { paddingBottom: 'var(--player-dock, 0px)' }}
+              style={isMobile || scrollUnder ? undefined : { paddingBottom: 'var(--bottom-dock)' }}
             >
             <ErrorBoundary>
             <Suspense fallback={<ViewSkeleton />}>
@@ -744,6 +766,8 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><LyricLineMenuHost /></ErrorBoundary>
       <ErrorBoundary fallback={null}><BroadcastNotifier /></ErrorBoundary>
       <ErrorBoundary fallback={null}><AppToastHost /></ErrorBoundary>
+      <AskFirstHost />
+      <ErrorBoundary fallback={null}><TrackDropDock /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DevicesPanel /></ErrorBoundary>
       <ErrorBoundary fallback={null}><ServiceDownBanner /></ErrorBoundary>
       <ErrorBoundary fallback={null}><RunnerGame /></ErrorBoundary>
@@ -819,6 +843,16 @@ export default function App(): JSX.Element {
       <ErrorBoundary fallback={null}><CookieNotice /></ErrorBoundary>
       <ErrorBoundary fallback={null}><DonationNotice /></ErrorBoundary>
       {infoSongId != null && <ErrorBoundary variant="overlay"><GlobalSongInfoHost /></ErrorBoundary>}
+      {quickOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useQuickOpen.getState().hide()}>
+          <QuickOpen />
+        </ErrorBoundary>
+      )}
+      {shortcutsOpen && (
+        <ErrorBoundary variant="overlay" onDismiss={() => useShortcutsSheet.getState().hide()}>
+          <ShortcutsSheet />
+        </ErrorBoundary>
+      )}
       <ErrorBoundary fallback={null}><SandboxNotch /></ErrorBoundary>
     </div>
     </UserCardHost>

@@ -3,6 +3,7 @@ import { ModalOverlay, LockToggle } from './Modal'
 import { X, Download, Copy, Trash2, Moon, Sun, Check, RotateCcw } from 'lucide-react'
 import ThemedColorPicker from './ThemedColorPicker'
 import { useStorePick } from '../store/useStore'
+import { showAppToast } from '../lib/appToast'
 import {
   SKIN_VAR_META, SKIN_OPTIONAL_VAR_META, createCustomSkin, skinToFileText, skinFileName,
   type Skin, type SkinVars,
@@ -69,8 +70,13 @@ export default function SkinEditorModal({
   }
 
   const handleDelete = (): void => {
+    const wasOn = theme === skin.id
     deleteCustomSkin(skin.id)
     onClose()
+    showAppToast(`Deleted the skin “${skin.name}”`, {
+      tone: 'info',
+      action: { label: 'Undo', onClick: () => { saveCustomSkin(skin); if (wasOn) setTheme(skin.id) } },
+    })
   }
   const handleDuplicate = (): void => {
     const copy = createCustomSkin(skin, `${skin.name} copy`)

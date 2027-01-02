@@ -59,8 +59,11 @@ export interface NotificationInput {
 const KEY = 'unreleased:notificationHistory'
 const MAX_ENTRIES = 150
 const MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
-// How close together the same toast has to come to fold into one entry.
+// How close together the same notice has to come to fold into one entry. A toast
+// of the app's own (the site is back, a song was added) folds for hours: nothing
+// came in between, so five of them in a row say no more than one with a count.
 const REPEAT_MS = 15_000
+const APP_REPEAT_MS = 12 * 60 * 60 * 1000
 
 type Listener = (entries: NotificationEntry[]) => void
 
@@ -116,7 +119,8 @@ export function recordNotification(input: NotificationInput): void {
   const now = Date.now()
   update((cur) => {
     const top = cur[0]
-    if (!input.id && top && top.kind === input.kind && top.title === input.title && top.body === body && now - top.at < REPEAT_MS) {
+    if (!input.id && top && top.kind === input.kind && top.title === input.title && top.body === body
+      && now - top.at < (input.kind === 'app' ? APP_REPEAT_MS : REPEAT_MS)) {
       return [{ ...top, at: now, count: (top.count ?? 1) + 1, read: top.read && (input.read ?? false) }, ...cur.slice(1)]
     }
     const id = input.id ?? `${input.kind}-${now.toString(36)}-${(seq++).toString(36)}`

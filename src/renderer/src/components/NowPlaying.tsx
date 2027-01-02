@@ -78,6 +78,7 @@ export default function NowPlaying(): JSX.Element {
               </button>
             )}
             <button
+              aria-label="Close"
               onClick={() => setShowNowPlaying(false)}
               className="text-text-muted hover:text-text-primary transition-colors"
             >

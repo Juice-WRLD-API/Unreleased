@@ -8,7 +8,7 @@ import { FRAME_MARK, isOurs, type FromFrame, type ToFrame } from '../desktop/fra
 import { DEFAULT_PLACES, fitOf, playerMetrics, playlistMetrics } from '../desktop/metrics'
 import { listenToMeter } from '../desktop/meter'
 import { onHoverMove } from '../desktop/hoverMove'
-import { sendLyricCue } from '../lib/wrldCues'
+import { onSceneGlow, sceneGlow, sendLyricCue } from '../lib/wrldCues'
 import { SHARE_LYRICS_EVENT, answerDesktopRequest, lyricLineNow, lyricLineWords, runDesktopCommand, watchDesktopState, widgetMenuOf } from '../lib/desktopBridge'
 import { WIDGET_TITLES, type WidgetMenuEntry, type WidgetPart } from '../desktop/widgetMenu'
 import { setEqAnchor } from '../lib/eqAnchor'
@@ -28,6 +28,8 @@ type Which = 'player' | 'playlist' | 'clock'
 const WIDGETS: Which[] = ['clock', 'playlist', 'player']
 /** At most this often is the meter passed on. */
 const METER_MS = 16
+/** Clear room more round the player, for what its lyrics throw out past them (its page keeps to the middle, player.css). */
+const PLAYER_ROOM = 280
 /** The clock's size until it has measured itself. */
 const CLOCK_SIZE = { width: 400, height: 420 }
 
@@ -163,7 +165,10 @@ export default function WrldWidgets(): JSX.Element {
 
   const fit = area.width && area.height ? fitOf(area.width, area.height) : 1
   const sizeOf = (which: Which): { width: number; height: number; edge: number } => {
-    if (which === 'player') return playerMetrics(desktop.player.size, fit)
+    if (which === 'player') {
+      const m = playerMetrics(desktop.player.size, fit), room = Math.round(PLAYER_ROOM * fit)
+      return { width: m.width + 2 * room, height: m.height + 2 * room, edge: m.edge + room }
+    }
     if (which === 'playlist') return playlistMetrics(desktop.playlist, fit)
     return { ...clockSize, edge: 24 }
   }
@@ -233,6 +238,14 @@ export default function WrldWidgets(): JSX.Element {
       state = { ...state, ...patch }
       tell('desktop:state', patch)
     })
+    // The visualizer's colors, for the words to glow in.
+    const tellGlow = (): void => {
+      const patch = { sceneGlow: sceneGlow() }
+      state = { ...state, ...patch }
+      tell('desktop:state', patch, 'player')
+    }
+    tellGlow()
+    const stopGlow = onSceneGlow(tellGlow)
     // The player's glow hears the music.
     let meterAt = 0
     const stopMeter = listenToMeter((meter) => {
@@ -260,6 +273,24 @@ export default function WrldWidgets(): JSX.Element {
       tell('desktop:pointer', inside ? { x: event.clientX - r.left, y: event.clientY - r.top } : null, 'player')
     }
     const stopPointer = onHoverMove(window, onPointer, { passive: true })
+
+    // ---- the player's search ----
+    // The search hotkey (Ctrl+F) opens it, and a press anywhere outside it closes it: here, or in another widget's
+    // frame ('press' below). The player's page looks after presses of its own.
+    const onSearchKey = (event: Event): void => {
+      const frame = kept.player
+      if (!frame || useStore.getState().activeView !== 'wrld') return
+      event.preventDefault()
+      // The keys go to the frame, or its field couldn't be typed in.
+      frame.focus()
+      tell('desktop:open-search', null, 'player')
+    }
+    const onPress = (event: PointerEvent): void => {
+      const r = kept.player?.getBoundingClientRect()
+      if (r) tell('desktop:press-outside', { x: event.clientX - r.left, y: event.clientY - r.top }, 'player')
+    }
+    window.addEventListener('app:focus-search', onSearchKey)
+    window.addEventListener('pointerdown', onPress, true)
 
     // ---- dragged ----
     let drag: { which: Which; base: { x: number; y: number }; from: { x: number; y: number } | null; at: { x: number; y: number } } | null = null
@@ -351,6 +382,9 @@ export default function WrldWidgets(): JSX.Element {
           setSongMenu(song)
           break
         }
+        case 'press':
+          if (which !== 'player') tell('desktop:press-outside', null, 'player')
+          break
         case 'key': {
           // As if pressed in the app: its hotkeys (and WRLD's own keys) hear it.
           const { key, code, ctrlKey, shiftKey, altKey, metaKey } = message
@@ -363,8 +397,11 @@ export default function WrldWidgets(): JSX.Element {
 
     return () => {
       stopState()
+      stopGlow()
       stopMeter()
       stopPointer()
+      window.removeEventListener('app:focus-search', onSearchKey)
+      window.removeEventListener('pointerdown', onPress, true)
       window.removeEventListener('message', onMessage)
     }
   }, [])

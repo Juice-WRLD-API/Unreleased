@@ -30,6 +30,8 @@ export function frameBridge(): Bridge {
     post({ type: 'key', key, code, ctrlKey, shiftKey, altKey, metaKey })
   })
 
+  document.addEventListener('pointerdown', () => post({ type: 'press' }), true)
+
   const ask = <T>(message: { type: 'hello' } | { type: 'request'; kind: string; arg?: unknown }): Promise<T | null> => new Promise((resolve) => {
     const id = ++asked
     const timer = window.setTimeout(() => { waiting.delete(id); resolve(null) }, ASK_MS)

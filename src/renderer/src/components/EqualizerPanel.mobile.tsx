@@ -8,6 +8,7 @@ import {
 import { GlassSegmented } from './GlassSegmented'
 import { formatDuration } from '../lib/format'
 import { IS_IOS } from '../lib/platform'
+import { outputChoices, outputInUse } from '../lib/audioOutputs'
 import { bandLabel, useEqualizerPanelData } from '../hooks/useEqualizerPanelData'
 
 /** iOS switch, same as Settings' - the knob slides on transform. */
@@ -263,7 +264,7 @@ export default function EqualizerPanel(): JSX.Element {
     sleepTimerEnd, setSleepTimer,
     audioOutput, setAudioOutput,
     radioFmActive, currentTrack,
-    balanceLabel, sleepMinutes, setSleepMinutes, outputDevices,
+    balanceLabel, sleepMinutes, setSleepMinutes, audioOutputs,
     instrumentalsSong, instrumentals, playInstrumental,
   } = useEqualizerPanelData()
 
@@ -701,16 +702,13 @@ export default function EqualizerPanel(): JSX.Element {
       </div>
 
       {/* Output device */}
-      {outputDevices.length > 0 && (
+      {audioOutputs.length > 0 && (
         <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-0.5">
           <p className="text-xs text-text-secondary shrink-0">Output</p>
           <InlineSelect
-            value={audioOutput}
+            value={outputInUse(audioOutput)}
             onChange={setAudioOutput}
-            options={[
-              { value: '', label: 'Default' },
-              ...outputDevices.map((d) => ({ value: d.deviceId, label: d.label || `Output ${d.deviceId.slice(0, 8)}` })),
-            ]}
+            options={outputChoices(audioOutputs, audioOutput)}
           />
         </div>
       )}

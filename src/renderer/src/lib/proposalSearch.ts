@@ -6,6 +6,7 @@
 // (different shape, different consumers) - that consolidation is a later
 // polish-pass task per the approved rewrite plan.
 import type { ProposalStatus, SongEditProposal } from './userApi'
+import { dayText } from './dateText'
 
 export const STATUS_STYLES: Record<ProposalStatus, { label: string; bar: string; badge: string }> = {
   pending:  { label: 'Pending',  bar: 'bg-yellow-400',  badge: 'bg-yellow-500/15 text-yellow-400' },
@@ -23,7 +24,7 @@ export const RANK_STYLES: Record<number, { num: string; badge: string }> = {
 export type ProposalFilterTab = 'all' | ProposalStatus
 
 export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return dayText(iso, 'en-US')
 }
 
 export function changeTypeLabel(type: string): string {

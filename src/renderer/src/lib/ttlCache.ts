@@ -8,12 +8,25 @@ export interface TtlCache<T> {
   peek(): Promise<T> | null
 }
 
-export function createTtlCache<T>(ttlMs: number, fetcher: () => Promise<T>): TtlCache<T> {
+/** For a loader that gave a stand-in (an old copy) for the real answer. */
+export interface Held<T> {
+  /** The real one is in after all: hand this out from now on. */
+  replace(data: T): void
+  /** Ask again this soon, not after the whole TTL. */
+  retryIn(ms: number): void
+}
+
+export function createTtlCache<T>(ttlMs: number, fetcher: (held: Held<T>) => Promise<T>): TtlCache<T> {
   let cache: { promise: Promise<T>; ts: number } | null = null
   const fresh = (): boolean => cache != null && Date.now() - cache.ts <= ttlMs
   const load = function load(): Promise<T> {
     if (!fresh()) {
-      cache = { promise: fetcher(), ts: Date.now() }
+      const mine = { ts: Date.now() } as { promise: Promise<T>; ts: number }
+      mine.promise = fetcher({
+        replace: (data) => { mine.promise = Promise.resolve(data); mine.ts = Date.now() },
+        retryIn: (ms) => { mine.ts = Date.now() - ttlMs + ms },
+      })
+      cache = mine
     }
     const entry = cache!
     entry.promise.catch(() => { if (cache === entry) cache = null })

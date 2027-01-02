@@ -165,7 +165,7 @@ export function PeoplePicker({ selected, onChange, exclude, max }: {
           <span key={p.id} className="chat-pop inline-flex items-center gap-1.5 rounded-full bg-accent/15 pl-0.5 pr-1.5 py-0.5 text-xs text-text-primary">
             <ChatAvatar user={p} size={18} />
             {displayName(p)}
-            <button onClick={() => toggle(p)} className="text-text-muted hover:text-text-primary"><X size={11} /></button>
+            <button aria-label="Remove" onClick={() => toggle(p)} className="text-text-muted hover:text-text-primary"><X size={11} /></button>
           </span>
         ))}
         <input
@@ -706,7 +706,7 @@ function RoleRow({ serverId, role, canManage }: { serverId: number; role: Server
             {!role.is_default ? (
               <input value={name} onChange={(e) => setName(e.target.value)} className={`${inputCls} flex-1`} />
             ) : (
-              <span className="flex-1 text-sm text-text-muted italic">@everyone — implicit for every member</span>
+              <span className="flex-1 text-sm text-text-muted italic">@everyone, which every member has</span>
             )}
           </div>
           {!role.is_default && (
@@ -836,7 +836,7 @@ export function MemberRolesModal({ serverId, member, onClose }: { serverId: numb
       footer={<><GhostButton onClick={onClose}>Cancel</GhostButton><PrimaryButton onClick={save} busy={busy}>Save</PrimaryButton></>}
     >
       {!roles && <div className="flex justify-center py-6"><Loader2 size={18} className="animate-spin text-text-muted" /></div>}
-      {roles && assignable.length === 0 && <p className="text-xs text-text-muted py-4 text-center">No assignable roles yet — create one from Server settings → Roles first.</p>}
+      {roles && assignable.length === 0 && <p className="text-xs text-text-muted py-4 text-center">No assignable roles yet. Create one from Server settings → Roles first.</p>}
       {assignable.map((role) => {
         const on = selected.has(role.id)
         return (
@@ -1069,7 +1069,7 @@ function ChannelPermissionsSection({ channelId, serverId }: { channelId: number;
                       </button>
                     )
                   })}
-                  {sortedRoles.every((r) => r.is_default) && <p className="text-xs text-text-muted">No roles yet — create one from Server settings → Roles.</p>}
+                  {sortedRoles.every((r) => r.is_default) && <p className="text-xs text-text-muted">No roles yet. Create one from Server settings → Roles.</p>}
                 </div>
                 <p className="text-[11px] text-text-muted mt-2">
                   {whitelist.length === 0 ? 'Nobody but owners and admins can see it until you pick a role.' : 'Owners, admins and roles with Administrator can always see it.'}
@@ -1085,7 +1085,7 @@ function ChannelPermissionsSection({ channelId, serverId }: { channelId: number;
               <p className="text-sm font-semibold text-text-primary">Overrides</p>
               <p className="text-xs text-text-muted">Allow or deny specific things for a role or member in this channel only.</p>
             </div>
-            {rows.length === 0 && <p className="px-3 pb-3 text-xs text-text-muted">None — everyone follows their server-wide role permissions.</p>}
+            {rows.length === 0 && <p className="px-3 pb-3 text-xs text-text-muted">None. Everyone follows their server-wide role permissions.</p>}
             {rows.map((o) => {
               const key = api.overrideKey(o)
               const open = expanded === key

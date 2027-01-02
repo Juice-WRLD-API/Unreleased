@@ -76,7 +76,7 @@ export function UsernameField({ value, onChange, status, disabled, autoFocus, pl
         />
         <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none">
           {status?.state === 'checking' && <Loader2 size={14} className="animate-spin text-text-muted" />}
-          {status?.state === 'ok' && <Check size={14} className="text-emerald-500" />}
+          {status?.state === 'ok' && <Check size={14} className="text-emerald-400" />}
           {status?.state === 'bad' && <X size={14} className="text-red-400" />}
         </span>
       </div>

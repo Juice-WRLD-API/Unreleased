@@ -113,7 +113,7 @@ const ROUTES: Record<ViewType, SeoEntry> = {
   },
   statistics: {
     path: '/statistics',
-    title: 'Catalog statistics',
+    title: 'Catalogue statistics',
     description:
       'How big the Juice WRLD catalog is: total songs, the split across released, unreleased, unsurfaced and recording sessions, and a per-era breakdown.',
   },
@@ -211,7 +211,7 @@ const ROUTES: Record<ViewType, SeoEntry> = {
     description: 'The most played Juice WRLD songs this week, this month and all time, with top albums, producers, best rated and Last.fm counts.',
   },
   settings: { path: '/settings', title: 'Settings', description: 'App settings and preferences.', noindex: true },
-  editor: { path: '/editor', title: 'Editor', description: 'Catalog editing tools.', noindex: true },
+  editor: { path: '/editor', title: 'Editor', description: 'Catalogue editing tools.', noindex: true },
   contributor: { path: '/contributor', title: 'Contributor', description: 'Contributor tools.', noindex: true },
   admin: { path: '/admin', title: 'Admin', description: 'Administration.', noindex: true },
   groupbuys: {

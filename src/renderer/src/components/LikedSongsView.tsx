@@ -9,20 +9,22 @@ import * as userApi from '../lib/userApi'
 import { useCanEdit } from '../hooks/useChannelRoles'
 import { Track, LibraryTrack } from '../types'
 import { libraryTrackToTrack } from '../lib/fileTypes'
+import { startTrackDrag, useDragSelection } from '../lib/trackDrag'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { apiFileIdToRef, apiFileRefToTrack } from '../lib/juicewrldApi'
 import SongContextMenu, { SongContextMenuState } from './SongContextMenu'
 import { formatDuration } from '../lib/format'
 import { clickable } from '../lib/a11y'
+import { useKept } from '../hooks/useKept'
 
 // Selection bar buttons, as in PlaylistsView: plain fills on the glass bar.
 const BAR_BTN = 'flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--fill)] hover:bg-[var(--fill-strong)] text-text-primary text-xs font-medium disabled:opacity-50 transition-colors'
 const BAR_LINK = 'text-xs text-text-secondary hover:text-text-primary px-2 h-8 rounded-full disabled:opacity-50 transition-colors'
 
-/** `onBack` replaces the back button's default (the previous view) - for a
- *  host that shows this inside one of its own screens, like mobile Library. */
-export default function LikedSongsView({ onBack }: { onBack?: () => void } = {}): JSX.Element {
-  const { account, playTrack, playCollection, toggleLike, setShowUserAuth, setActiveView, previousView, setPendingEditorSongId, libraryTracks, likedTrackIds } = useStorePick('account', 'playTrack', 'playCollection', 'toggleLike', 'setShowUserAuth', 'setActiveView', 'previousView','setPendingEditorSongId', 'libraryTracks', 'likedTrackIds')
+/** `ownBack` is off inside Playlists, which has its own way back above this. `onBack` replaces what the back button
+ *  does, for a host that shows this inside one of its own screens, like mobile Library. */
+export default function LikedSongsView({ ownBack = true, onBack }: { ownBack?: boolean; onBack?: () => void } = {}): JSX.Element {
+  const { account, playTrack, playCollection, toggleLike, setShowUserAuth, goBack, libraryTracks, likedTrackIds } = useStorePick('account', 'playTrack', 'playCollection', 'toggleLike', 'setShowUserAuth', 'goBack', 'libraryTracks', 'likedTrackIds')
   const canEdit = useCanEdit()
   const [apiTracks, setApiTracks] = useState<Track[]>([])
   const [loading, setLoading] = useState(true)
@@ -81,7 +83,7 @@ export default function LikedSongsView({ onBack }: { onBack?: () => void } = {})
   const cascade = useCascade(!loading && visible.length > 0)
 
   // Every word has to appear somewhere in the title, artist or album.
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useKept('liked.search', '')
   const shown = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean)
     if (!words.length) return visible
@@ -96,6 +98,7 @@ export default function LikedSongsView({ onBack }: { onBack?: () => void } = {})
   const [selectMode, setSelectMode] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const selectedTracks = useMemo(() => visible.filter((t) => selected.has(t.id)), [visible, selected])
+  useDragSelection(() => selectedTracks)
   const downloadable = selectedTracks.filter(isServerFileTrack)
   const allShownSelected = shown.length > 0 && shown.every((t) => selected.has(t.id))
   const { zipState, handleZipDownload } = usePlaylistZipDownload()
@@ -147,14 +150,14 @@ export default function LikedSongsView({ onBack }: { onBack?: () => void } = {})
     <>
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto pb-dock pb-player">
       <div className="px-5 pt-5 pb-8">
-        <button
-          onClick={onBack ?? (() => setActiveView(previousView && previousView !== 'liked' ? previousView : 'wrld'))}
+        {ownBack && <button
+          onClick={onBack ?? (() => goBack())}
           title="Back"
           aria-label="Back"
           className="p-1 -ml-1 mb-3 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
         >
           <ChevronLeft size={18} />
-        </button>
+        </button>}
         <div className="flex items-center gap-4 mb-5">
           <div className="w-20 h-20 rounded-2xl bg-gradient-to-br from-accent/40 to-accent/10 flex items-center justify-center shrink-0">
             <Heart size={32} className="text-accent" fill="currentColor" />
@@ -240,6 +243,7 @@ export default function LikedSongsView({ onBack }: { onBack?: () => void } = {})
                   key={track.id}
                   className={`group flex items-center gap-3 px-2 py-2 rounded-lg transition-colors select-none ${isSelected ? 'bg-accent/10' : 'hover:bg-[var(--fill)]'} ${selectMode ? 'cursor-pointer' : ''}`}
                   onContextMenu={e => { e.preventDefault(); setCtxMenu({ track, songId, x: e.clientX, y: e.clientY }) }}
+                  draggable data-track-drag onDragStart={(e) => startTrackDrag(e, track)}
                   onClickCapture={e => {
                     // In select mode (or with Ctrl/Cmd held) a click anywhere
                     // on the row picks it instead of playing it.

@@ -137,7 +137,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 <Check size={13} /> <span>Reported - thanks</span>
               </p>
             ) : this.state.reportStatus === 'queued' ? (
-              <p className="flex items-center gap-1.5 text-xs text-amber-500 mt-1">
+              <p className="flex items-center gap-1.5 text-xs text-amber-400 mt-1">
                 <CloudOff size={13} /> <span>Saved - will send once back online</span>
               </p>
             ) : (

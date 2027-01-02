@@ -172,8 +172,8 @@ export default function ProposalPropagationModal({ proposalId, onClose }: {
       {() => (
         <>
           <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-[var(--border)]">
-            <h2 className="text-base font-bold text-text-primary">Propagation Details</h2>
-            <button onClick={onClose} className="p-1 rounded text-text-muted hover:text-text-primary transition-colors">
+            <h2 className="text-base font-bold text-text-primary">Propagation details</h2>
+            <button aria-label="Close" onClick={onClose} className="p-1 rounded text-text-muted hover:text-text-primary transition-colors">
               <X size={18} />
             </button>
           </div>
@@ -192,7 +192,7 @@ export default function ProposalPropagationModal({ proposalId, onClose }: {
                     <Globe size={18} className="text-accent shrink-0" />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-semibold text-text-primary">{data.server.host}</p>
-                      <p className="text-xs text-text-muted">Origin Server</p>
+                      <p className="text-xs text-text-muted">Origin server</p>
                     </div>
                     <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400">
                       <Wifi size={12} /> Online

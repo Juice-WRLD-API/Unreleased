@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ChevronDown, ChevronLeft, HandCoins, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { SkeletonRows } from './Skeletons'
+import { lastThenFresh } from '../lib/apiClient'
+import { ChevronDown, HandCoins, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
@@ -8,11 +10,13 @@ import {
   buyYear, fetchAllGroupBuys, fetchGroupBuyStats, formatBuyDate, formatUsd, OG_LABEL, onGroupBuysChanged,
   type GroupBuy, type GroupBuyOutcome, type GroupBuyStats,
 } from '../lib/groupBuysApi'
+import { PageHeader } from './PageHeader'
 import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import ThemedSelect from './ThemedSelect'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 import { FakeBadge, GroupBuyEditor, OutcomeBadge, proposeRemoveGroupBuy, useGroupBuyRoles } from './groupBuysShared'
+import { useKept, useOnChange } from '../hooks/useKept'
 
 // The group buy history: headline numbers from /groupbuys/stats/, buys per
 // year, and every buy in a filterable table (cards on phones). The list is
@@ -20,6 +24,8 @@ import { FakeBadge, GroupBuyEditor, OutcomeBadge, proposeRemoveGroupBuy, useGrou
 
 type OutcomeFilter = 'all' | GroupBuyOutcome
 const STEP = 100
+/** The table's columns. The start date waits for a wide window; opening a row shows it. */
+const COLUMNS = 'grid gap-2 xl:gap-3 grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_84px_100px_100px_78px_16px] xl:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_110px_128px_112px_120px_90px_28px]'
 
 const OUTCOME_OPTIONS: { value: OutcomeFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -105,6 +111,7 @@ function BuyDetails({ buy, canPropose, onEdit }: { buy: GroupBuy; canPropose: bo
         ))}
       </div>
       <p className="text-text-muted">
+        {buy.started_on ? <span className="xl:hidden">Started {formatBuyDate(buy.started_on)}. </span> : null}
         {buy.blind ? 'Blind buy. ' : ''}
         {buy.raised_usd != null ? `Listed raised ${formatUsd(buy.raised_usd)}. ` : ''}
         {buy.host ? `Host: ${buy.host}.` : ''}
@@ -125,24 +132,23 @@ function BuyDetails({ buy, canPropose, onEdit }: { buy: GroupBuy; canPropose: bo
 }
 
 export default function GroupBuysView(): JSX.Element {
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
+  const { goBack } = useStorePick('goBack')
   const isMobile = useIsMobile()
   // Phones group content in glass cards; the desktop shell's panes are a veil.
   const pane = isMobile ? 'glass-card relative' : 'glass-pane'
-  const backView = previousView && previousView !== 'groupbuys' ? previousView : 'home'
   const { canPropose } = useGroupBuyRoles()
   const [buys, setBuys] = useState<GroupBuy[] | null>(null)
   const [stats, setStats] = useState<GroupBuyStats | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [turn, setTurn] = useState(0)
-  const [q, setQ] = useState('')
-  const [outcome, setOutcome] = useState<OutcomeFilter>('all')
-  const [era, setEra] = useState('')
-  const [year, setYear] = useState<number | null>(null)
-  const [fakes, setFakes] = useState(false)
-  const [open, setOpen] = useState<number | null>(null)
-  const [shown, setShown] = useState(STEP)
+  const [q, setQ] = useKept('groupbuys.q', '')
+  const [outcome, setOutcome] = useKept<OutcomeFilter>('groupbuys.outcome', 'all')
+  const [era, setEra] = useKept('groupbuys.era', '')
+  const [year, setYear] = useKept<number | null>('groupbuys.year', null)
+  const [fakes, setFakes] = useKept('groupbuys.fakes', false)
+  const [open, setOpen] = useKept<number | null>('groupbuys.open', null)
+  const [shown, setShown] = useKept('groupbuys.shown', STEP)
   const [editing, setEditing] = useState<GroupBuy | 'new' | null>(null)
 
   useEffect(() => onGroupBuysChanged(() => setTurn((t) => t + 1)), [])
@@ -150,8 +156,7 @@ export default function GroupBuysView(): JSX.Element {
   useEffect(() => {
     const ctrl = new AbortController()
     setLoading(true)
-    fetchAllGroupBuys({ fakes: true }, ctrl.signal)
-      .then((b) => { setBuys(b); setError('') })
+    lastThenFresh((signal) => fetchAllGroupBuys({ fakes: true }, signal), ctrl.signal, (b) => { setBuys(b); setError('') })
       .catch((e) => { if (!ctrl.signal.aborted) setError(errorMessage(e, "Couldn't load group buys")) })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
@@ -159,7 +164,7 @@ export default function GroupBuysView(): JSX.Element {
 
   useEffect(() => {
     const ctrl = new AbortController()
-    fetchGroupBuyStats(fakes, ctrl.signal).then(setStats, (e) => {
+    lastThenFresh((signal) => fetchGroupBuyStats(fakes, signal), ctrl.signal, setStats).catch((e) => {
       if (!ctrl.signal.aborted) showAppToast(errorMessage(e, "Couldn't load group buy numbers"), { tone: 'error' })
     })
     return () => ctrl.abort()
@@ -192,7 +197,7 @@ export default function GroupBuysView(): JSX.Element {
     })
   }, [buys, q, outcome, era, year, fakes])
 
-  useEffect(() => { setShown(STEP) }, [q, outcome, era, year, fakes])
+  useOnChange(() => setShown(STEP), [q, outcome, era, year, fakes])
 
   const reload = useCallback(() => setTurn((t) => t + 1), [])
   const filtered = !!(q.trim() || outcome !== 'all' || era || year)
@@ -201,34 +206,28 @@ export default function GroupBuysView(): JSX.Element {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div className="w-full max-w-6xl mx-auto px-4 md:px-6 pt-6 pb-12">
-        <div className="flex items-center gap-3 mb-1">
-          <button
-            onClick={() => setActiveView(backView)}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <h1 className="text-text-primary text-xl font-bold">Group buys</h1>
-          <div className="ml-auto flex items-center gap-2">
-            {canPropose && (
-              <button onClick={() => setEditing('new')} className={glassPillButton(false)}>
-                <Plus size={14} /> Add
+        <PageHeader
+          view="groupbuys"
+          title="Group buys"
+          subtitle="Times fans pooled money to buy unreleased songs, and how each ended. Amounts are what fans listed, not verified."
+          onBack={() => goBack()}
+          actions={(
+            <>
+              {canPropose && (
+                <button onClick={() => setEditing('new')} className={glassPillButton(false)}>
+                  <Plus size={14} /> Add
+                </button>
+              )}
+              <button onClick={reload} disabled={loading} className={glassPillButton(false)} title="Reload" aria-label="Reload">
+                <RefreshCw size={14} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
               </button>
-            )}
-            <button onClick={reload} disabled={loading} className={glassPillButton(false)} title="Reload" aria-label="Reload">
-              <RefreshCw size={14} className={loading ? 'animate-spin motion-reduce:animate-none' : ''} />
-            </button>
-          </div>
-        </div>
-        <p className="text-text-muted text-sm mb-5 md:ml-8">
-          Times fans pooled money to buy unreleased songs, and how each ended. Amounts are what fans listed, not verified.
-        </p>
+            </>
+          )}
+        />
 
         {stats && (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3">
               <Stat label="Group buys" value={String(stats.total)} sub={`${stats.songs} songs`} pane={pane} />
               <Stat label="Finished" value={String(stats.finished)} sub={stats.total ? `${Math.round((stats.finished / stats.total) * 100)}%` : undefined} pane={pane} />
               <Stat label="Not finished" value={String(stats.not_finished)} sub={stats.ongoing ? `${stats.ongoing} ongoing` : undefined} pane={pane} />
@@ -273,7 +272,7 @@ export default function GroupBuysView(): JSX.Element {
             <button onClick={reload} className={glassPillButton(false)}>Try again</button>
           </div>
         ) : !buys ? (
-          <p className="text-text-muted text-sm text-center py-16">Loading…</p>
+          <SkeletonRows count={7} height={84} />
         ) : visible.length === 0 ? (
           <div className="text-center py-16">
             <HandCoins size={32} className="mx-auto text-text-muted mb-3" />
@@ -302,8 +301,8 @@ export default function GroupBuysView(): JSX.Element {
           </div>
         ) : (
           <div className="glass-pane rounded-2xl overflow-hidden">
-            <div className="grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_110px_120px_120px_120px_90px_28px] gap-3 px-4 py-2.5 border-b border-[var(--border)] text-[11px] font-medium text-text-muted">
-              <span>Song</span><span>Era</span><span className="text-right">Listed goal</span><span>Started</span><span>Ended</span><span>Outcome</span><span>OG surfaced</span><span />
+            <div className={`${COLUMNS} px-4 py-2.5 border-b border-[var(--border)] text-[11px] font-medium text-text-muted`}>
+              <span>Song</span><span>Era</span><span className="text-right">Listed goal</span><span className="hidden xl:block pl-4">Started</span><span className="pl-2 xl:pl-0">Ended</span><span>Outcome</span><span>OG surfaced</span><span />
             </div>
             {rows.map((b) => {
               const isOpen = open === b.id
@@ -312,7 +311,7 @@ export default function GroupBuysView(): JSX.Element {
                   <button
                     onClick={() => setOpen(isOpen ? null : b.id)}
                     aria-expanded={isOpen}
-                    className="w-full grid grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_110px_120px_120px_120px_90px_28px] gap-3 items-center px-4 py-2.5 text-left text-sm hover:bg-[var(--fill)] transition-colors"
+                    className={`w-full ${COLUMNS} items-center px-4 py-2.5 text-left text-sm hover:bg-[var(--fill)] transition-colors`}
                   >
                     <span className="min-w-0 flex items-center gap-2">
                       <span className="truncate text-text-primary" title={songLine(b)}>{songLine(b)}</span>
@@ -321,10 +320,10 @@ export default function GroupBuysView(): JSX.Element {
                     </span>
                     <span className="truncate text-text-secondary text-xs">{eraLine(b)}</span>
                     <span className="text-right tabular-nums text-text-primary">{formatUsd(b.goal_usd)}</span>
-                    <span className="text-xs text-text-secondary">{formatBuyDate(b.started_on)}</span>
-                    <span className="text-xs text-text-secondary">{formatBuyDate(b.ended_on)}</span>
+                    <span className="hidden xl:block text-xs text-text-secondary pl-4">{formatBuyDate(b.started_on)}</span>
+                    <span className="text-xs text-text-secondary pl-2 xl:pl-0">{formatBuyDate(b.ended_on)}</span>
                     <span><OutcomeBadge outcome={b.outcome} /></span>
-                    <span className={`text-xs ${b.og_surfaced === 'yes' ? 'text-emerald-500 font-medium' : 'text-text-secondary'}`}>{OG_LABEL[b.og_surfaced]}</span>
+                    <span className={`text-xs ${b.og_surfaced === 'yes' ? 'text-emerald-400 font-medium' : 'text-text-secondary'}`}>{OG_LABEL[b.og_surfaced]}</span>
                     <ChevronDown size={14} className={`text-text-muted transition-transform duration-200 motion-reduce:transition-none ${isOpen ? 'rotate-180' : ''}`} />
                   </button>
                   {isOpen && <BuyDetails buy={b} canPropose={canPropose} onEdit={() => setEditing(b)} />}

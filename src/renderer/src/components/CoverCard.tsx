@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { memo, useCallback, useEffect, useState, type MouseEvent as ReactMouseEvent } from 'react'
 import { Check, Download, FileMusic, Image as ImageIcon, Link2, Loader2, MoreHorizontal, Search, Unlink, X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { canPropose, isChannelManager } from '../lib/userApi'
@@ -225,11 +225,11 @@ export function useCoverMenu(zIndex?: number): {
   const prefs = useStore((s) => s.songPrefs)
   const [menu, setMenu] = useState<{ x: number; y: number; c: GalleryCover; onView?: () => void; inSong?: boolean } | null>(null)
   const [picking, setPicking] = useState<GalleryCover | null>(null)
-  const open = (e: ReactMouseEvent, c: GalleryCover, onView?: () => void, inSong?: boolean): void => {
+  const open = useCallback((e: ReactMouseEvent, c: GalleryCover, onView?: () => void, inSong?: boolean): void => {
     e.preventDefault()
     e.stopPropagation()
     setMenu({ x: e.clientX, y: e.clientY, c, onView, inSong })
-  }
+  }, [])
   const element = (
     <>
       {menu && (
@@ -264,9 +264,9 @@ export function useCoverMenu(zIndex?: number): {
   return { open, element: menu || picking ? element : null }
 }
 
-export default function CoverCard({ cover: c, onView, onMenu, inSong = false }: {
+export default memo(function CoverCard({ cover: c, onView, onMenu, inSong = false }: {
   cover: GalleryCover
-  onView: () => void
+  onView: (c: GalleryCover) => void
   onMenu: (e: ReactMouseEvent, c: GalleryCover, onView?: () => void, inSong?: boolean) => void
   /** On a song's own page: the song is known, so the card names the artist. */
   inSong?: boolean
@@ -276,9 +276,9 @@ export default function CoverCard({ cover: c, onView, onMenu, inSong = false }: 
   const title = inSong ? coverArtistLabel(c.artist) : coverLabel(c)
   const sub = inSong ? (c.variant || coverSizeText(c)) : [`by ${coverArtistLabel(c.artist)}`, c.variant].filter(Boolean).join(' · ')
   return (
-    <div className="group relative min-w-0" onContextMenu={(e) => onMenu(e, c, onView, inSong)}>
+    <div className="group relative min-w-0" onContextMenu={(e) => onMenu(e, c, () => onView(c), inSong)}>
       <button
-        onClick={onView}
+        onClick={() => onView(c)}
         title={`${coverLabel(c)} by ${coverArtistLabel(c.artist)}`}
         className="relative block w-full aspect-square rounded-xl overflow-hidden bg-[var(--fill)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
       >
@@ -313,7 +313,7 @@ export default function CoverCard({ cover: c, onView, onMenu, inSong = false }: 
           <p className="text-text-muted text-[11px] truncate">{sub}</p>
         </div>
         <button
-          onClick={(e) => onMenu(e, c, onView, inSong)}
+          onClick={(e) => onMenu(e, c, () => onView(c), inSong)}
           title="More"
           aria-label="More"
           className="shrink-0 p-1 -mr-1 rounded-full text-text-muted hover:text-text-primary hover:bg-[var(--fill)] opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
@@ -323,4 +323,4 @@ export default function CoverCard({ cover: c, onView, onMenu, inSong = false }: 
       </div>
     </div>
   )
-}
+})

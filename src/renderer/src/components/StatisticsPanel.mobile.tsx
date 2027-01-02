@@ -12,7 +12,7 @@ function SectionLabel({ children }: { children: React.ReactNode }): JSX.Element 
   return <h2 className="text-title3 text-text-primary px-4 mb-2">{children}</h2>
 }
 
-export default function StatisticsPanelMobile({ onOpenEra }: { onOpenEra: (eraName: string) => void }): JSX.Element {
+export default function StatisticsPanelMobile({ onOpenEra }: { header?: unknown; onOpenEra: (eraName: string) => void }): JSX.Element {
   const {
     canEdit, playTrack, playNext,
     stats, playStats, songMap, playById, ctxMenu, setCtxMenu, openContextMenu,
@@ -38,7 +38,7 @@ export default function StatisticsPanelMobile({ onOpenEra }: { onOpenEra: (eraNa
               <BarChart3 size={22} className="text-accent shrink-0" />
               <div className="min-w-0 flex-1">
                 <p className="text-title2 text-text-primary tabular-nums truncate">{(stats?.total_songs ?? 0).toLocaleString()}</p>
-                <p className="text-footnote text-text-secondary truncate">Songs in catalog</p>
+                <p className="text-footnote text-text-secondary truncate">Songs in the catalogue</p>
               </div>
               {playStats && (
                 <>

@@ -6,11 +6,12 @@ import type { ChatServer, ChatUserBrief } from '../../lib/chatApi'
 import { displayName, useChatStore } from '../../store/chatStore'
 import { useEscapeToClose } from '../../hooks/useEscapeToClose'
 import { anchorOf, clickable } from '../../lib/a11y'
+import { dateText } from '../../lib/dateText'
 
 // ─── Time ────────────────────────────────────────────────────────────────────
 
 export function clockTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  return dateText(iso, { hour: 'numeric', minute: '2-digit' })
 }
 
 export function dayKey(iso: string): string {

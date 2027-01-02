@@ -71,7 +71,7 @@ export function StarPicker({ value, onChange, size = 22, disabled = false, label
             onFocus={() => setHover(null)}
             onKeyDown={(e) => move(e, n)}
             onClick={(e) => { e.stopPropagation(); if (n !== value) onChange(n) }}
-            className={`p-0.5 rounded transition-transform duration-150 hover:scale-110 disabled:hover:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${on ? 'text-amber-400' : 'text-text-muted/50'}`}
+            className={`p-0.5 rounded transition-transform duration-150 hover:scale-110 disabled:hover:scale-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent ${on ? 'text-[#fbbf24]' : 'text-text-muted/50'}`}
           >
             <Star size={size} fill={on ? 'currentColor' : 'none'} strokeWidth={1.75} />
           </button>
@@ -96,7 +96,7 @@ export function StarAverage({ avg, count, size = 11, showCount = true, className
       title={`Rated ${formatStars(avg)} out of 5 by ${count} ${count === 1 ? 'person' : 'people'}`}
       aria-label={`Rated ${formatStars(avg)} out of 5 by ${count} ${count === 1 ? 'person' : 'people'}`}
     >
-      <Star size={size} fill="currentColor" className="text-amber-400 shrink-0" />
+      <Star size={size} fill="currentColor" className="text-[#fbbf24] shrink-0" />
       {formatStars(avg)}
       {showCount && <span className="text-text-muted/70">({count})</span>}
     </span>

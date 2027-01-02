@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { SkeletonCards } from './Skeletons'
+import { lastThenFresh } from '../lib/apiClient'
 import { Handshake, Play, RefreshCw, Search, X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
@@ -10,6 +12,7 @@ import { GlassSegmented } from './GlassSegmented'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
 import { compact, DiscoveryPage, EmptyNote, PersonAvatar, playSongIds, plural } from './discoveryShared'
+import { useKept, useOnChange } from '../hooks/useKept'
 
 // Every artist billed with Juice (the songs' credited_artists), ranked by songs
 // together, from /collaborations/ (docs/36-discovery.md). Each opens the
@@ -26,7 +29,7 @@ const STEP = 60
 
 function TopSongs({ c }: { c: Collaboration }): JSX.Element {
   return (
-    <span className="min-w-0 flex flex-wrap gap-x-2 gap-y-0.5 text-xs">
+    <span className="min-w-0 flex flex-wrap gap-x-2 gap-y-0.5 text-xs pl-4">
       {c.top_songs.map((s, i) => (
         <span key={s.id} className="min-w-0 inline-flex">
           <span
@@ -51,16 +54,15 @@ export default function CollaborationsView(): JSX.Element {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [turn, setTurn] = useState(0)
-  const [q, setQ] = useState('')
-  const [sort, setSort] = useState<Sort>('songs')
-  const [shown, setShown] = useState(STEP)
   const mobile = useIsMobile()
+  const [q, setQ] = useKept('collabs.q', '')
+  const [sort, setSort] = useKept<Sort>('collabs.sort', 'songs')
+  const [shown, setShown] = useKept('collabs.shown', STEP)
 
   useEffect(() => {
     const ctrl = new AbortController()
     setLoading(true)
-    getCollaborations(ctrl.signal)
-      .then((d) => { setRows(d.results); setError('') })
+    lastThenFresh(getCollaborations, ctrl.signal, (d) => { setRows(d.results); setError('') })
       .catch((e) => { if (!ctrl.signal.aborted) setError(errorMessage(e, "Couldn't load collaborations")) })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
@@ -73,7 +75,7 @@ export default function CollaborationsView(): JSX.Element {
     return [...list].sort((a, b) => (sort === 'released' ? b.released - a.released : b.plays - a.plays) || b.songs - a.songs || a.name.localeCompare(b.name))
   }, [rows, q, sort])
 
-  useEffect(() => { setShown(STEP) }, [q, sort])
+  useOnChange(() => setShown(STEP), [q, sort])
   const max = Math.max(1, ...(rows ?? []).map((c) => c.songs))
   const list = visible.slice(0, shown)
 
@@ -109,7 +111,7 @@ export default function CollaborationsView(): JSX.Element {
           <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)}>Try again</button>
         </div>
       ) : !rows ? (
-        <p className="text-text-muted text-sm text-center py-16">Loading…</p>
+        <SkeletonCards min="17rem" height={132} />
       ) : visible.length === 0 ? (
         <EmptyNote icon={<Handshake size={32} />}>{q ? 'No artist matches.' : 'Nothing here yet. The people index builds every hour.'}</EmptyNote>
       ) : mobile ? (
@@ -129,7 +131,7 @@ export default function CollaborationsView(): JSX.Element {
       ) : (
         <div className="glass-pane rounded-2xl overflow-hidden">
           <div className="grid grid-cols-[36px_minmax(0,1.6fr)_minmax(0,1.2fr)_80px_90px_minmax(0,2fr)_36px] gap-3 px-4 py-2.5 border-b border-[var(--border)] text-[11px] font-medium text-text-muted">
-            <span className="text-right">#</span><span>Artist</span><span>Songs together</span><span className="text-right">Released</span><span className="text-right">Plays</span><span>Best known</span><span />
+            <span className="text-right">#</span><span>Artist</span><span>Songs together</span><span className="text-right">Released</span><span className="text-right">Plays</span><span className="pl-4">Best known</span><span />
           </div>
           {list.map((c) => (
             <div

@@ -8,6 +8,7 @@ import { apiRequest, authedRequest } from './apiClient'
 import { routeUrl } from './apiServers'
 import { getToken } from './userApi'
 import { setGroupBuySongIds } from './searchLookups'
+import { dayText } from './dateText'
 
 const BASE = routeUrl('/groupbuys/')
 const PROPOSALS = `${BASE}proposals/`
@@ -121,18 +122,17 @@ function filterQuery(f: GroupBuyFilters): URLSearchParams {
 /** One page of buys, newest first. */
 export function fetchGroupBuys(filters: GroupBuyFilters = {}, signal?: AbortSignal): Promise<GroupBuysPage> {
   const q = filterQuery(filters).toString()
-  return apiRequest<GroupBuysPage>(`${BASE}${q ? `?${q}` : ''}`, { signal })
+  const url = `${BASE}${q ? `?${q}` : ''}`
+  return apiRequest<GroupBuysPage>(url, { signal, cacheKey: url })
 }
 
 /** Every buy matching the filters, walking the pages by number (at most 200 a page). */
 export async function fetchAllGroupBuys(filters: GroupBuyFilters = {}, signal?: AbortSignal): Promise<GroupBuy[]> {
-  const out: GroupBuy[] = []
-  for (let page = 1; page <= 50; page++) {
-    const res = await fetchGroupBuys({ ...filters, page, pageSize: 200 }, signal)
-    out.push(...res.results)
-    if (page >= res.num_pages) break
-  }
-  return out
+  const fetchPage = (page: number): Promise<GroupBuysPage> => fetchGroupBuys({ ...filters, page, pageSize: 200 }, signal)
+  const first = await fetchPage(1)
+  // The rest together: there are only a few, and each can take the server seconds.
+  const rest = await Promise.all(Array.from({ length: Math.min(50, first.num_pages) - 1 }, (_, i) => fetchPage(i + 2)))
+  return [first, ...rest].flatMap((page) => page.results)
 }
 
 export function getGroupBuy(id: number, signal?: AbortSignal): Promise<GroupBuy> {
@@ -140,7 +140,8 @@ export function getGroupBuy(id: number, signal?: AbortSignal): Promise<GroupBuy>
 }
 
 export function fetchGroupBuyStats(fakes = false, signal?: AbortSignal): Promise<GroupBuyStats> {
-  return apiRequest<GroupBuyStats>(`${BASE}stats/${fakes ? '?fakes=1' : ''}`, { signal })
+  const url = `${BASE}stats/${fakes ? '?fakes=1' : ''}`
+  return apiRequest<GroupBuyStats>(url, { signal, cacheKey: url })
 }
 
 // ─── Proposals ───────────────────────────────────────────────────────────────
@@ -278,7 +279,7 @@ export function formatBuyDate(iso: string | null | undefined): string {
   if (!iso) return 'Unknown'
   const [y, m, d] = iso.split('-').map(Number)
   if (!y || !m || !d) return iso
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  return dayText(new Date(y, m - 1, d))
 }
 
 /** The year a buy is filed under: its start, or its end when the start is unknown. */

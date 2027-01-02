@@ -9,8 +9,14 @@ import { installNativeDownloads } from './lib/fileSave'
 import { installDebugRecorder } from './lib/debugRecorder'
 import { installHoverScrollTruncated } from './lib/hoverScrollTruncated'
 import { installImageFade } from './lib/imageFade'
+import { installBrokenImages } from './lib/brokenImages'
 import { installSmoothWheel } from './lib/smoothWheel'
+import { installVolumeWheel } from './lib/volumeWheel'
+import { installRowKeys } from './lib/rowKeys'
+import { installTabbing } from './lib/tabbing'
 import { installReduceEffects } from './lib/reduceEffects'
+import { installTouchMenu } from './lib/touchMenu'
+import { isMobileViewport } from './hooks/useIsMobile'
 
 installDebugRecorder()
 installReduceEffects()
@@ -19,7 +25,12 @@ installTranslateDomGuard()
 installNativeDownloads()
 installHoverScrollTruncated()
 installImageFade()
+installBrokenImages()
 installSmoothWheel()
+installTouchMenu(isMobileViewport)
+installVolumeWheel()
+installRowKeys()
+installTabbing()
 
 // iOS home-screen apps have shipped several WebKit versions that size the
 // viewport as if Safari's bottom toolbar could still appear - chrome that

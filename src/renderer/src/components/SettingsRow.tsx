@@ -1,4 +1,4 @@
-import type { ElementType, ReactNode } from 'react'
+import { createContext, useContext, useId, type ElementType, type ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 
 // ── Flat row primitive — no card/box, just an icon + label on the left and
@@ -73,47 +73,55 @@ export function SettingsTitle({ children, action }: { children: ReactNode; actio
   )
 }
 
+/** The id a row's switch takes. The row's text is a <label> for it, so a click
+ *  on the words flips the switch and a screen reader says which one it is. */
+export const RowSwitchId = createContext<string | undefined>(undefined)
+
 export function Row({ icon: Icon, iconColor, label, sub, labelExtra, children }: {
   icon: ElementType
   iconColor: string
   label: string
   sub?: string
-  // Rendered immediately after the label, on the left — for controls that
-  // are conceptually part of the label (e.g. an on/off toggle right next
-  // to "Crossfade"), as opposed to `children`, which sits at the row's
-  // right edge (e.g. the crossfade duration slider).
+  /** The row's own on/off switch, when `children` is something it controls
+   *  (Crossfade's length). Last in the row, so every page's switches line up. */
   labelExtra?: ReactNode
   children?: ReactNode
 }): JSX.Element {
+  const id = useId()
   return (
+    <RowSwitchId.Provider value={id}>
     <div className="flex items-center justify-between gap-3 py-3 border-b border-[var(--border)] last:border-b-0">
       <div className="flex items-center gap-2.5 min-w-0">
         <div className="w-6 h-6 rounded-md flex items-center justify-center shrink-0" style={{ backgroundColor: iconColor }}>
           <Icon size={13} className="text-white" strokeWidth={2.25} />
         </div>
-        <div className="min-w-0">
-          <p className="text-text-primary text-sm truncate">{label}</p>
-          {sub && <p className="text-text-muted text-[11px] truncate">{sub}</p>}
-        </div>
-        {labelExtra}
+        <label htmlFor={id} className="min-w-0">
+          <span className="block text-text-primary text-sm truncate">{label}</span>
+          {sub && <span className="block text-text-muted text-[11px] leading-snug mt-0.5 text-pretty">{sub}</span>}
+        </label>
       </div>
-      {children}
+      {labelExtra
+        ? <div className="flex items-center gap-3 shrink-0">{children}{labelExtra}</div>
+        : children}
     </div>
+    </RowSwitchId.Provider>
   )
 }
 
 export function Toggle({ on, onClick, locked, lockedReason = 'Locked off while the Pill navigation style is selected' }: {
   on: boolean; onClick: () => void; locked?: boolean; lockedReason?: string
 }): JSX.Element {
+  const id = useContext(RowSwitchId)
   return (
     <button
+      id={id}
       type="button"
       role="switch"
       aria-checked={on}
       onClick={onClick}
       disabled={locked}
       title={locked ? lockedReason : undefined}
-      className={`relative w-10 h-5 rounded-full shrink-0 appearance-none border-0 p-0 leading-none bg-[var(--surface-overlay)] ${locked ? 'opacity-50 cursor-not-allowed' : ''}`}
+      className={`relative w-10 h-5 rounded-full shrink-0 appearance-none border-0 p-0 leading-none bg-[var(--fill-strong)] ${locked ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <span aria-hidden="true" className={`absolute inset-0 rounded-full bg-accent control-motion ${on ? 'opacity-100' : 'opacity-0'}`} />
       {/* Vertically centered with inset-y-0 + my-auto (an auto-margin flex/
