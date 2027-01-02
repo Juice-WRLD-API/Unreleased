@@ -5,7 +5,7 @@ import { getAnalysisTap } from '../lib/audioEffects'
 import { acquireWrldEngine, ownsWrldEngine, releaseWrldEngine } from '../lib/wrldSkinEngine'
 import { smallCoverUrl } from '../lib/juicewrldApi'
 import { ERA_PALETTES } from '../lib/eraPalettes'
-import { eraAssetPath } from '../desktop/artColors'
+import { eraAssetPath } from '../lib/eraArt'
 import { useStore } from '../store/useStore'
 import { useVizStore } from '../store/vizStore'
 

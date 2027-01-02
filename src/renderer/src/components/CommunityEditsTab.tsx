@@ -15,7 +15,9 @@ import {
 import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import CommunityEditEditDialog from './CommunityEditEditDialog'
+import { askFirst } from '../lib/askFirst'
 
 const PAGE = 50
 const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
@@ -34,7 +36,7 @@ const FILTERS: { id: CommunityEditStatus | ''; label: string }[] = [
 // away on submit. `onCountsChanged` refreshes the nav badge after a review.
 export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged: () => void }): JSX.Element {
   const [status, setStatus] = useState<CommunityEditStatus | ''>('pending')
-  const [rows, setRows] = useState<CommunityEdit[]>([])
+  const [loaded, setRows] = useState<CommunityEdit[]>([])
   const [count, setCount] = useState(0)
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -44,6 +46,12 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   const [actionId, setActionId] = useState<number | null>(null)
   const [editing, setEditing] = useState<CommunityEdit | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
+  const { rows, isSending, review: sendReview } = useReviewQueue('community-edits', loaded, status === 'pending')
+  // Without the ones just decided, which the server may still count.
+  const left = count - (loaded.length - rows.length)
+  // The filter showing now: an answer can come after the reviewer switched.
+  const statusRef = useRef(status)
+  statusRef.current = status
 
   // Bumped by every first-page load, so a slow answer for a filter you just
   // left can't land on this one.
@@ -76,8 +84,10 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
     try {
       const page = await adminListCommunityEdits({ status: status || undefined, limit: PAGE, offset: rows.length })
       if (seq !== loadSeq.current) return
-      const have = new Set(rows.map((r) => r.id))
-      setRows([...rows, ...page.results.filter((r) => !have.has(r.id))])
+      setRows((prev) => {
+        const have = new Set(prev.map((r) => r.id))
+        return [...prev, ...page.results.filter((r) => !have.has(r.id))]
+      })
       setCount(page.count)
     } catch (e) {
       showAppToast(errorMessage(e, 'Could not load more'))
@@ -94,26 +104,22 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
   useQueueKeys(useMemo(() => visible.map((r) => r.id), [visible]), openId, setOpen, pageRef)
 
   const applyUpdate = (updated: CommunityEdit): void => {
-    const leaves = status !== '' && updated.status !== status
+    const now = statusRef.current
+    const leaves = now !== '' && updated.status !== now
     setRows((prev) => leaves ? prev.filter((r) => r.id !== updated.id) : prev.map((r) => (r.id === updated.id ? updated : r)))
-    if (leaves) setCount((c) => Math.max(0, c - 1))
+    if (leaves && now === status) setCount((c) => Math.max(0, c - 1))
     onCountsChanged()
   }
 
   const review = async (edit: CommunityEdit, action: 'approve' | 'reject'): Promise<void> => {
-    setActionId(edit.id)
-    try {
+    await sendReview(edit.id, async () => {
       applyUpdate(await adminReviewCommunityEdit(edit.id, action, notes[edit.id]))
       refreshSubmitterStats(edit.submitter_id)
-    } catch (e) {
-      showAppToast(errorMessage(e, `Couldn't ${action} the edit`))
-    } finally {
-      setActionId(null)
-    }
+    }, { failed: `Couldn't ${action} “${edit.title}”`, reopen: () => setOpen(edit.id) })
   }
 
   const reverse = async (edit: CommunityEdit): Promise<void> => {
-    if (!confirm('Take back this approval? The file is taken out of Files (Community channel).')) return
+    if (!(await askFirst({ title: 'Take back this approval?', text: 'The file is taken out of Files (Community channel).', action: 'Take back', danger: true }))) return
     setActionId(edit.id)
     try {
       applyUpdate(await adminReverseCommunityEdit(edit.id))
@@ -132,7 +138,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
       description="Remixes, stems and edits people sent in. Approving files them in the Community channel by type and era, as “title by name”."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
-        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
+        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? left : undefined }))} value={status} onChange={setStatus} />
         <QueueSearchField value={query} onChange={setQuery} placeholder="Search title, song, submitter, #id"
           matches={visible.length} total={rows.length} />
       </>}
@@ -203,7 +209,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
                 <ReviewBar
                   note={notes[s.id] || ''}
                   onNote={(v) => setNotes((n) => ({ ...n, [s.id]: v }))}
-                  busy={actionId === s.id}
+                  busy={isSending(s.id)}
                   onReject={() => void review(s, 'reject')}
                   onApprove={() => void review(s, 'approve')}
                   approveTitle="Adds it to the Community channel in Files, under its type and era."
@@ -219,7 +225,7 @@ export default function CommunityEditsTab({ onCountsChanged }: { onCountsChanged
         })}
       </QueueList>
 
-      <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+      <LoadMore left={left - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
       {editing && (
         <CommunityEditEditDialog
           edit={editing}

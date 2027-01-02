@@ -21,8 +21,8 @@ const EQ_STORE_KEYS = [
   'communityEdits', 'playCommunityEdit',
   'abLoopStart', 'abLoopEnd', 'setAbLoopPoint', 'clearAbLoop',
   'preferOgVersion', 'setPreferOgVersion',
-  'sleepTimerEnd', 'setSleepTimer',
-  'audioOutput', 'setAudioOutput',
+  'sleepTimerEnd', 'setSleepTimer', 'sleepAfterSong', 'setSleepAfterSong',
+  'audioOutput', 'setAudioOutput', 'audioOutputs',
   'radioFmActive', 'currentTrack',
 ] as const
 
@@ -30,7 +30,6 @@ export function useEqualizerPanelData(): Pick<AppStore, typeof EQ_STORE_KEYS[num
   balanceLabel: string
   sleepMinutes: number
   setSleepMinutes: (v: number) => void
-  outputDevices: MediaDeviceInfo[]
   /** The song the instrumentals below are for, or null with nothing playing. */
   instrumentalsSong: string | null
   /** Null while loading. */
@@ -91,24 +90,8 @@ export function useEqualizerPanelData(): Pick<AppStore, typeof EQ_STORE_KEYS[num
     return () => clearInterval(id)
   }, [sleepTimerEnd])
 
-  // Output devices - same enumeration the player bar's picker uses.
-  const [outputDevices, setOutputDevices] = useState<MediaDeviceInfo[]>([])
-  useEffect(() => {
-    // Absent in some iOS Safari contexts - see Player.tsx's equivalent effect.
-    if (!navigator.mediaDevices) return
-    const enumerate = async (): Promise<void> => {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices()
-        setOutputDevices(devices.filter((d) => d.kind === 'audiooutput'))
-      } catch { /* ignore */ }
-    }
-    enumerate()
-    navigator.mediaDevices.addEventListener('devicechange', enumerate)
-    return () => navigator.mediaDevices.removeEventListener('devicechange', enumerate)
-  }, [])
-
   return {
-    ...store, balanceLabel, sleepMinutes, setSleepMinutes, outputDevices,
+    ...store, balanceLabel, sleepMinutes, setSleepMinutes,
     instrumentalsSong,
     instrumentals: key && instrumentals?.key === key ? instrumentals.list : null,
     playInstrumental,

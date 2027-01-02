@@ -1,4 +1,5 @@
 import { MotionOverlay } from '../MotionOverlay'
+import { AskDialog } from '../AskFirst'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
@@ -226,14 +227,14 @@ function InlineEditor({ initial, people, meId, onSave, onCancel }: {
   return (
     <div className="mt-1 relative">
       {mention && candidates.length > 0 && (
-        <div className="chat-pop absolute left-0 right-0 bottom-full mb-2 z-20 rounded-xl border border-[var(--border)] bg-surface shadow-2xl overflow-hidden">
+        <div className="chat-pop absolute left-0 right-0 bottom-full mb-2 z-20 menu-glass is-panel overflow-hidden">
           <p className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-text-muted">Members</p>
           {candidates.map((p, i) => (
             <button
               key={p.id}
               onMouseDown={(e) => { e.preventDefault(); applyMention(p) }}
               onMouseEnter={() => setMention({ ...mention, index: i })}
-              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === mention.index ? 'bg-surface-overlay' : ''}`}
+              className={`w-full flex items-center gap-2.5 px-3 py-1.5 text-left ${i === mention.index ? 'bg-[var(--fill-strong)]' : ''}`}
             >
               <ChatAvatar user={p} size={24} presence />
               <span className="text-sm text-text-primary truncate">{displayName(p)}</span>
@@ -510,6 +511,7 @@ function MessageItem({
   return (
     <div
       data-message-id={message.id}
+      data-own-hold
       onTouchStart={onTouchStart}
       onTouchEnd={cancelPress}
       onTouchMove={cancelPress}
@@ -650,7 +652,7 @@ function MessageItem({
       </div>
 
       {!pending && !deleted && !editing && !isMobile && (
-        <div className="absolute -top-3 right-4 z-10 hidden group-hover:flex items-center gap-0.5 rounded-xl border border-[var(--border)] bg-surface shadow-lg p-0.5">
+        <div className="absolute -top-3 right-4 z-10 hidden group-hover:flex items-center gap-0.5 menu-glass is-panel !rounded-xl !p-0.5">
           {quickReactions(3).map((name) => (
             <button key={name} onClick={() => react(name)} title={`:${name}:`} className="w-9 h-9 rounded-lg flex items-center justify-center hover:bg-surface-overlay hover:scale-110 transition">
               <EmojiImg name={name} className="h-6 w-6" />
@@ -705,7 +707,7 @@ function MessageItem({
         <ActionSheet onClose={() => setSheet(false)}>
           <div className="flex justify-between px-1 pb-2">
             {QUICK_REACTIONS.map((name) => (
-              <button key={name} onClick={() => { react(name); setSheet(false) }} className="w-14 h-14 rounded-full bg-surface-raised flex items-center justify-center active:scale-95 transition">
+              <button aria-label={`React with ${name}`} key={name} onClick={() => { react(name); setSheet(false) }} className="w-14 h-14 rounded-full bg-surface-raised flex items-center justify-center active:scale-95 transition">
                 <EmojiImg name={name} className="h-8 w-8" />
               </button>
             ))}
@@ -764,34 +766,7 @@ export function ConfirmDialog({ title, body, confirmLabel, onConfirm, onCancel, 
   onCancel: () => void
   danger?: boolean
 }): JSX.Element {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onCancel()
-      if (e.key === 'Enter') onConfirm()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onCancel, onConfirm])
-  return createPortal(
-    <MotionOverlay className="fixed inset-0 z-[160] flex items-center justify-center p-4" onClick={onCancel}>
-      <div className="absolute inset-0 glass-scrim" />
-      <div onClick={(e) => e.stopPropagation()} className="relative modal-glass w-full max-w-sm rounded-2xl border border-[var(--border)] bg-surface shadow-2xl p-5">
-        <h3 className="text-base font-bold text-text-primary">{title}</h3>
-        <div className="mt-1.5 text-sm text-text-secondary leading-relaxed">{body}</div>
-        <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onCancel} className="px-4 py-2 rounded-xl text-sm font-semibold text-text-secondary hover:bg-surface-overlay transition-colors">Cancel</button>
-          <button
-            autoFocus
-            onClick={onConfirm}
-            className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors ${danger ? 'bg-red-500 text-white hover:bg-red-600' : 'bg-accent text-white hover:brightness-110'}`}
-          >
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </MotionOverlay>,
-    document.body,
-  )
+  return <AskDialog title={title} body={body} action={confirmLabel} danger={danger} onAnswer={(yes) => (yes ? onConfirm() : onCancel())} />
 }
 
 export default memo(MessageItem)

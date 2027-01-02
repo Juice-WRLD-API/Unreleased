@@ -1,3 +1,4 @@
+import { SelectionBarRoom } from './SelectionBar'
 import { usePlaylistZipDownload } from '../hooks/usePlaylistZipDownload'
 import { usePlaylistDetailData, usePlaylistCoverEditing } from '../hooks/usePlaylistDetailData'
 import { usePlaylistSharing } from '../hooks/usePlaylistSharing'
@@ -14,13 +15,14 @@ import {
   X, Check, Heart, Shuffle, Music2, Clock, GripVertical, Rss,
   ListPlus, Download, Archive, Info, FolderInput, MoreHorizontal,
   Search, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, ImageOff, Globe, Lock, Link, ListEnd, HardDrive, CircleArrowDown, Layers,
-  CheckSquare2, Square, LayoutGrid, Rows3, UserPlus, LogOut, Users,
+  CheckSquare2, Square, LayoutGrid, Rows3, UserPlus, LogIn, LogOut, Users,
 } from 'lucide-react'
 import { PlaylistCollaboratorsModal, PlaylistJoinModal, PeopleStack } from './PlaylistCollaborators'
 import { rememberPlaylistInvite, takePlaylistInvite } from '../lib/playlistInvitePending'
 import { useStore, useStorePick } from '../store/useStore'
 import { useLibraryTools } from '../store/libraryToolsStore'
 import * as userApi from '../lib/userApi'
+import { deleteDevicePlaylists, deleteFolderWithUndo, noteRemoved, removeEntries, sureToDelete, sureToLeave } from '../lib/deletePlaylists'
 import { addTracksInBackground, addEntriesInBackground, addPlaylistInBackground, setPlaylistPublic, PRIVATE_PLAYLIST_REASON } from '../lib/optimisticPlaylist'
 import { playlistItemsToTracks, playlistSongIds, playlistItemToEntry, isServerFileTrack } from '../lib/playlistItems'
 import type { PlaylistEntryInput } from '../lib/userApi'
@@ -33,9 +35,10 @@ import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import { ProgressiveCover } from './ProgressiveCover'
 import { buildImageUrl, buildStreamUrl, getSongsByIds, playlistCoverUrl, smallCoverUrl, CATEGORY_LABELS, CATEGORY_COLORS, apiFileIdToRef, apiFileRefToTrack, resolveSessionEditSource } from '../lib/juicewrldApi'
 import { toFileUrl, libraryTrackToTrack as libTrackToTrack } from '../lib/fileTypes'
-import { formatDuration, formatTotalDuration } from '../lib/format'
+import { accountDisplayName, formatDuration, formatTotalDuration } from '../lib/format'
 import LikedSongsView from './LikedSongsView'
-import { AlbumArtThumb } from './LibraryTab'
+import { coverTiles } from '../lib/coverTiles'
+import LocalPlaylistSongs from './LocalPlaylistSongs'
 import SongContextMenu, { SongContextMenuState } from './SongContextMenu'
 import { useExpandedGroups } from './CompactGroupRow'
 import CompactVersionRows from './CompactVersionRows'
@@ -47,18 +50,20 @@ import { shareOrigin } from '../lib/platform'
 import { useVirtualWindowEl, useVariableVirtualWindow } from '../hooks/useVirtualWindow'
 import PlaylistCard from './PlaylistCard'
 import { allFolderedKeys, folderOfPlaylist, parsePlaylistKey } from '../lib/playlistFolders'
+import { startTrackDrag, useDragSelection } from '../lib/trackDrag'
+import { PageHeader } from './PageHeader'
 import ContextMenu, { AnchoredContextMenu, type ContextMenuEntry } from './ContextMenu'
 import type { PlaylistFolder } from '../lib/playlistFolders'
 import { Folder, FolderPlus, FolderOpen, FolderMinus, Trophy } from 'lucide-react'
 import { useGrailsStore } from '../store/grailsStore'
 import { useMultiSelect } from '../hooks/useMultiSelect'
 import { useLongPress } from '../hooks/useLongPress'
-import { ClampedMenu } from './ClampedMenu'
 import { loadEraFullNames, eraLabel } from '../lib/eras'
 import { getSkin } from '../lib/skins'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
 import { clickable } from '../lib/a11y'
 import { resolveTrackFile } from '../lib/sessionEditsApi'
+import { lookupInBulk } from '../lib/bulkLookups'
 import { fetchImageBlob } from '../lib/coverImage'
 import { SearchHelpButton } from './SearchHelpPopover'
 import { GlassSegmented } from './GlassSegmented'
@@ -95,7 +100,7 @@ function writePlaylistLayout(key: string, mode: PlaylistLayout): void {
 // ── PlaylistMosaic ────────────────────────────────────────────────────────────
 
 function PlaylistMosaic({ tracks, className = '' }: { tracks: Track[]; className?: string }): JSX.Element {
-  const artUrls = tracks.slice(0, 4).map(t => t.imageUrl).filter(Boolean) as string[]
+  const artUrls = useMemo(() => coverTiles(tracks.map(t => t.imageUrl)), [tracks])
   if (artUrls.length === 0) {
     return (
       <div className={`bg-gradient-to-br from-accent/40 to-accent/10 flex items-center justify-center ${className}`}>
@@ -329,10 +334,7 @@ function LocalPlaylistMosaic({ trackIds, className = '' }: {
   // Covers live in the store's libraryArt map (keyed by track id), populated as
   // tracks are viewed in the Library tab - read them straight from there.
   const libraryArt = useStore(s => s.libraryArt)
-  const covers = trackIds
-    .map(id => libraryArt[id])
-    .filter((a): a is string => !!a)
-    .slice(0, 4)
+  const covers = coverTiles(trackIds.map(id => libraryArt[id]))
   if (covers.length === 0) {
     return (
       <div className={`bg-gradient-to-br from-accent/40 to-accent/10 flex items-center justify-center ${className}`}>
@@ -628,18 +630,18 @@ export default function PlaylistsView(): JSX.Element {
   const grailCount = useGrailsStore((s) => s.mine.length)
   useEffect(() => { void useGrailsStore.getState().loadMine() }, [])
   const { account, playlists, refreshPlaylists, playTrack, shufflePlay, playNext, playCollection, addToQueue, setShowUserAuth, likedTrackIds, toggleLike, setActiveView, setPendingEditorSongId,
-    localPlaylists, libraryTracks, libraryArt, loadLibrary, deleteLocalPlaylist, renameLocalPlaylist, updateLocalPlaylist, addToLocalPlaylist,
+    localPlaylists, libraryTracks, libraryArt, loadLibrary, renameLocalPlaylist, updateLocalPlaylist, addToLocalPlaylist,
     pendingPlaylistId, setPendingPlaylistId,
     playlistsSelectedId: selectedId, setPlaylistsSelectedId: setSelectedId,
     playlistsSelectedLocalId: localSelectedId, setPlaylistsSelectedLocalId: setLocalSelectedId,
     playlistsSort: sortRaw, setPlaylistsSort: setSortRaw,
     playlistsOpenFolderId, setPlaylistsOpenFolderId,
     followedPlaylists, followPlaylist, unfollowPlaylist, updateFollowedPlaylistMeta,
-    playlistFolders, createFolder, renameFolder, deleteFolder, movePlaylistsToFolder, appTextScale,
+    playlistFolders, createFolder, renameFolder, movePlaylistsToFolder, appTextScale,
     // Subscribed purely so the track memo below re-derives when a custom
     // name/cover changes - liteSongToTrack bakes the override in at conversion
     // time, so without this the rows keep the old name until a refetch.
-    songPrefs, openBulkEditor, fullEraNames, theme, playlistHeroEnabledDark, playlistHeroEnabledLight } = useStorePick('account', 'playlists', 'refreshPlaylists', 'playTrack', 'shufflePlay', 'playNext', 'playCollection', 'addToQueue', 'setShowUserAuth', 'likedTrackIds', 'toggleLike', 'setActiveView', 'setPendingEditorSongId', 'localPlaylists', 'libraryTracks', 'libraryArt', 'loadLibrary', 'deleteLocalPlaylist', 'renameLocalPlaylist', 'updateLocalPlaylist', 'addToLocalPlaylist', 'pendingPlaylistId', 'setPendingPlaylistId', 'playlistsSelectedId', 'setPlaylistsSelectedId', 'playlistsSelectedLocalId', 'setPlaylistsSelectedLocalId', 'playlistsSort', 'setPlaylistsSort', 'playlistsOpenFolderId', 'setPlaylistsOpenFolderId', 'followedPlaylists', 'followPlaylist', 'unfollowPlaylist', 'updateFollowedPlaylistMeta', 'playlistFolders', 'createFolder', 'renameFolder', 'deleteFolder', 'movePlaylistsToFolder', 'appTextScale', 'songPrefs', 'openBulkEditor', 'fullEraNames', 'theme', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight')
+    songPrefs, openBulkEditor, fullEraNames, theme, playlistHeroEnabledDark, playlistHeroEnabledLight } = useStorePick('account', 'playlists', 'refreshPlaylists', 'playTrack', 'shufflePlay', 'playNext', 'playCollection', 'addToQueue', 'setShowUserAuth', 'likedTrackIds', 'toggleLike', 'setActiveView', 'setPendingEditorSongId', 'localPlaylists', 'libraryTracks', 'libraryArt', 'loadLibrary', 'renameLocalPlaylist', 'updateLocalPlaylist', 'addToLocalPlaylist', 'pendingPlaylistId', 'setPendingPlaylistId', 'playlistsSelectedId', 'setPlaylistsSelectedId', 'playlistsSelectedLocalId', 'setPlaylistsSelectedLocalId', 'playlistsSort', 'setPlaylistsSort', 'playlistsOpenFolderId', 'setPlaylistsOpenFolderId', 'followedPlaylists', 'followPlaylist', 'unfollowPlaylist', 'updateFollowedPlaylistMeta', 'playlistFolders', 'createFolder', 'renameFolder', 'movePlaylistsToFolder', 'appTextScale', 'songPrefs', 'openBulkEditor', 'fullEraNames', 'theme', 'playlistHeroEnabledDark', 'playlistHeroEnabledLight')
   useEffect(() => { loadEraFullNames().catch(() => {}) }, [])
   // Cast back to the component's own SortField union - the store keeps the
   // field as a plain string so it doesn't have to import this component's type.
@@ -1221,16 +1223,37 @@ export default function PlaylistsView(): JSX.Element {
 
   const createPlaylist = async () => {
     const name = newName.trim(); if (!name) return
-    try { await userApi.createPlaylist(name); setNewName(''); setCreating(false); await refreshPlaylists() } catch {}
+    try { await userApi.createPlaylist(name); setNewName(''); setCreating(false); await refreshPlaylists() } catch { showAppToast("Couldn't create the playlist") }
   }
+
+  const createRow = creating && (
+    <div className="flex items-center gap-2 mb-6 max-w-md">
+      <input
+        value={newName}
+        onChange={e => setNewName(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') void createPlaylist()
+          else if (e.key === 'Escape') { e.stopPropagation(); setCreating(false); setNewName('') }
+        }}
+        placeholder="Playlist name"
+        autoFocus
+        className={CREATE_FIELD}
+      />
+      <button onClick={() => { void createPlaylist() }} disabled={!newName.trim()} className={`${CREATE_BTN} disabled:opacity-40`}>Create</button>
+      <button onClick={() => { setCreating(false); setNewName('') }} title="Cancel" className={CREATE_CANCEL}><X size={16} /></button>
+    </div>
+  )
 
   const deleteSelected = async () => {
     if (selectedId == null) return
-    try { await userApi.deletePlaylist(selectedId); setSelectedId(null); await refreshPlaylists() } catch {}
+    const pl = playlists.find(p => p.id === selectedId)
+    if (!(await sureToDelete(pl?.name ?? 'this playlist', pl?.track_count ?? 1))) return
+    try { await userApi.deletePlaylist(selectedId); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't delete the playlist") }
   }
 
   const leaveSelected = async () => {
     if (selectedId == null || !account) return
+    if (!(await sureToLeave(playlists.find(p => p.id === selectedId)?.name ?? 'this playlist'))) return
     try { await userApi.leavePlaylist(selectedId, account.id); setSelectedId(null); await refreshPlaylists() } catch { showAppToast("Couldn't leave the playlist") }
   }
 
@@ -1245,15 +1268,27 @@ export default function PlaylistsView(): JSX.Element {
     } catch {}
   }
 
+  // After an Undo: the open page only follows if it is still that playlist's.
+  const openPlaylist = useRef(selectedId)
+  openPlaylist.current = selectedId
+  const putBackInto = useCallback((id: number) => () => {
+    membershipCache.current.delete(id)
+    void refreshPlaylists()
+    if (openPlaylist.current === id) void loadDetail(id)
+  }, [refreshPlaylists, loadDetail])
+
   // Optimistic remove — no loading flash. By entry id, so files go too.
   const removeTrack = useCallback(async (track: Track) => {
     const item = itemByTrackId.get(track.id)
     if (selectedId == null || !item) return
     setDetail(prev => prev ? { ...prev, items: prev.items.filter(i => i.id !== item.id) } : null)
     if (item.song) membershipCache.current.get(selectedId)?.delete(item.song.id)
-    try { await userApi.removePlaylistEntry(selectedId, item.id); await refreshPlaylists() }
-    catch { showAppToast("Couldn't remove the track"); await loadDetail(selectedId) }
-  }, [selectedId, itemByTrackId, loadDetail, refreshPlaylists])
+    try {
+      await userApi.removePlaylistEntry(selectedId, item.id)
+      if (detail) noteRemoved(selectedId, detail.name, detail.items, [item], putBackInto(selectedId))
+      await refreshPlaylists()
+    } catch { showAppToast("Couldn't remove the track"); await loadDetail(selectedId) }
+  }, [selectedId, detail, itemByTrackId, loadDetail, refreshPlaylists, putBackInto])
 
   // ── Multi-select bulk actions ─────────────────────────────────────────────
   const {
@@ -1269,6 +1304,7 @@ export default function PlaylistsView(): JSX.Element {
   const trackRowLongPress = useLongPress()
 
   const selectedTrackList = useMemo(() => [...selectedTracks.values()], [selectedTracks])
+  useDragSelection(() => selectedTrackList)
 
   const bulkAddToQueue = useCallback(() => {
     selectedTrackList.filter(t => t.path).forEach(t => addToQueue(t))
@@ -1325,12 +1361,13 @@ export default function PlaylistsView(): JSX.Element {
     setDetail(prev => prev ? { ...prev, items: prev.items.filter(i => !idSet.has(i.id)) } : null)
     items.forEach(it => { if (it.song) membershipCache.current.get(selectedId)?.delete(it.song.id) })
     try {
-      await Promise.all(items.map(it => userApi.removePlaylistEntry(selectedId, it.id)))
+      await removeEntries(selectedId, items)
+      if (detail) noteRemoved(selectedId, detail.name, detail.items, items, putBackInto(selectedId))
       await refreshPlaylists()
     } catch { showAppToast("Couldn't remove every track"); await loadDetail(selectedId) }
     setBulkRemoving(false)
     exitSelectMode()
-  }, [selectedId, selectedTrackList, itemByTrackId, refreshPlaylists, loadDetail, exitSelectMode])
+  }, [selectedId, detail, selectedTrackList, itemByTrackId, refreshPlaylists, loadDetail, exitSelectMode, putBackInto])
 
   // ── Multi-select of playlists (library grid) ──────────────────────────────
   // "Select all" here varies per tab (local-only vs. local+api combined), so
@@ -1345,7 +1382,7 @@ export default function PlaylistsView(): JSX.Element {
   const keyMap = (keys: string[]): Map<string, string> => new Map(keys.map(k => [k, k]))
 
   const { busy: bulkDeletingPlaylists, run: runBulkDeletePlaylists } = usePlaylistBulkDeletePlaylists(
-    refreshPlaylists, deleteLocalPlaylist, selectedId, setSelectedId, localSelectedId, setLocalSelectedId, exitPlaylistSelectMode,
+    refreshPlaylists, selectedId, setSelectedId, localSelectedId, setLocalSelectedId, exitPlaylistSelectMode,
   )
   const bulkDeletePlaylists = useCallback(() => runBulkDeletePlaylists([...selectedPlaylistKeys.keys()]), [runBulkDeletePlaylists, selectedPlaylistKeys])
 
@@ -1423,7 +1460,7 @@ export default function PlaylistsView(): JSX.Element {
     const name = detail.name ?? summary?.name ?? 'playlist'
     // A session not yet looked up only has its marker, which no player can open.
     const resolved = await Promise.all(tracks.filter(isServerFileTrack).map(t =>
-      resolveTrackFile(t).then((f): Track => ({ ...t, path: f.path, streamUrl: f.url }), () => null)))
+      lookupInBulk(() => resolveTrackFile(t)).then((f): Track => ({ ...t, path: f.path, streamUrl: f.url }), () => null)))
     downloadBlob(playlistM3uContent(resolved.filter((t): t is Track => t != null)), 'audio/x-mpegurl', `${name}.m3u`)
   }, [detail, summary, tracks])
 
@@ -1592,7 +1629,7 @@ export default function PlaylistsView(): JSX.Element {
           label: 'Delete playlist',
           danger: true,
           onSelect: () => {
-            deleteLocalPlaylist(localPl.id)
+            deleteDevicePlaylists([localPl.id])
             if (localSelectedId === localPl.id) setLocalSelectedId(null)
           },
         },
@@ -1668,7 +1705,8 @@ export default function PlaylistsView(): JSX.Element {
           danger: true,
           onSelect: async () => {
             const id = apiPl.id
-            await userApi.deletePlaylist(id)
+            if (!(await sureToDelete(apiPl.name, apiPl.track_count))) return
+            try { await userApi.deletePlaylist(id) } catch { showAppToast("Couldn't delete the playlist"); return }
             if (selectedId === id) setSelectedId(null)
             await refreshPlaylists()
           },
@@ -1678,7 +1716,7 @@ export default function PlaylistsView(): JSX.Element {
           danger: true,
           onSelect: async () => {
             const id = apiPl.id
-            if (!account) return
+            if (!account || !(await sureToLeave(apiPl.name))) return
             try { await userApi.leavePlaylist(id, account.id) } catch { showAppToast("Couldn't leave the playlist"); return }
             if (selectedId === id) setSelectedId(null)
             await refreshPlaylists()
@@ -1708,7 +1746,7 @@ export default function PlaylistsView(): JSX.Element {
     covers[p.id] === undefined ? <div className="w-full h-full bg-surface-raised animate-pulse" />
       : covers[p.id] ? <img src={covers[p.id]!} alt={p.name} className="w-full h-full object-cover" onError={() => setCovers(prev => ({ ...prev, [p.id]: null }))} />
         : (() => {
-          const imgs = mosaicImages[p.id] ?? []
+          const imgs = coverTiles(mosaicImages[p.id] ?? [])
           if (imgs.length >= 4) return (
             <div className="w-full h-full grid grid-cols-2" style={{ overflow: 'hidden', transform: 'translateZ(0)' }}>
               {imgs.map((url, i) => <img key={i} src={smallCoverUrl(url)} alt="" className="w-full h-full object-cover" style={{ aspectRatio: '1' }} />)}
@@ -2133,7 +2171,7 @@ export default function PlaylistsView(): JSX.Element {
           'divider',
           // Deleting a folder only ungroups its playlists — they return to
           // the sections above, nothing is removed.
-          { icon: Trash2, label: 'Delete folder', danger: true, onSelect: () => deleteFolder(folderMenu.folder.id) },
+          { icon: Trash2, label: 'Delete folder', danger: true, onSelect: () => deleteFolderWithUndo(folderMenu.folder.id) },
         ]}
       />
     )
@@ -2149,93 +2187,143 @@ export default function PlaylistsView(): JSX.Element {
             <ArrowLeft size={15} /> Playlists
           </button>
         </div>
-        <LikedSongsView />
+        <LikedSongsView ownBack={false} />
+      </div>
+    )
+  }
+
+  // Playlists on this device are the same page signed in or out.
+  // ── Local playlist detail ─────────────────────────────────────────────────
+
+  if (localSelectedId !== null) {
+    const localPl = localPlaylists.find(p => p.id === localSelectedId)
+    if (!localPl) { setLocalSelectedId(null); return <div /> }
+    const libById = new Map(libraryTracks.map(t => [t.id, t]))
+    const localTracks = localPl.trackIds.map(id => libById.get(id)).filter((t): t is LibraryTrack => !!t)
+    const localQTracks: Track[] = localTracks.map(libTrackToTrack)
+    const localDurLabel = totalDurationLabel(localQTracks)
+    const heroLight = isDarkSkin && playlistHeroEnabled && !!(localPl.coverImage ?? localTracks.map(t => libraryArt[t.id]).find(a => !!a))
+
+    return (
+      <div className={DETAIL_PAGE} onClick={() => setShowHeroMenu(false)}>
+        {/* Hero */}
+        <div className="relative overflow-hidden px-6 pb-6 shrink-0">
+          {playlistHeroEnabled && <HeroBackdrop src={localPl.coverImage ?? localTracks.map(t => libraryArt[t.id]).find(a => !!a) ?? null} isDarkSkin={isDarkSkin} />}
+          <div className="relative z-10 pt-5">
+            <button onClick={() => setLocalSelectedId(null)} className={`flex items-center gap-1.5 text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}>
+              <ArrowLeft size={15} /> Playlists
+            </button>
+          </div>
+          <div className="relative z-10 flex gap-6 items-end pt-6">
+            <div
+              className="shrink-0 rounded-2xl shadow-2xl overflow-hidden"
+              style={{ width: 180, height: 180 }}
+            >
+              {localPl.coverImage
+                ? <img src={localPl.coverImage} alt="" className="w-full h-full object-cover" />
+                : <LocalPlaylistMosaic trackIds={localPl.trackIds} className="w-full h-full" />
+              }
+            </div>
+            <div className="min-w-0 flex-1 pb-1">
+              <p className={`text-xs uppercase tracking-widest font-semibold mb-2 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>Playlist</p>
+              {localRenaming ? (
+                <div className="flex items-center gap-2 mb-3">
+                  <input value={localRenameVal} onChange={e => setLocalRenameVal(e.target.value)}
+                    onKeyDown={e => { if (e.key === 'Enter') { renameLocalPlaylist(localPl.id, localRenameVal.trim() || localPl.name); setLocalRenaming(false) } }}
+                    autoFocus className={`border rounded-lg px-3 py-2 text-2xl font-black focus:outline-none focus:border-accent/50 w-full ${heroLight ? 'bg-black/30 border-white/20 text-white' : 'glass-field border-transparent text-text-primary'}`} />
+                  <button title="Save name" onClick={() => { renameLocalPlaylist(localPl.id, localRenameVal.trim() || localPl.name); setLocalRenaming(false) }} className="p-2 rounded-lg bg-accent/15 text-accent shrink-0"><Check size={16} /></button>
+                  <button title="Cancel" onClick={() => setLocalRenaming(false)} className={`p-2 rounded-lg shrink-0 ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={16} /></button>
+                </div>
+              ) : (
+                <h1 className={`text-3xl md:text-4xl font-black truncate mb-2 ${heroLight ? 'text-white' : 'text-text-primary'}`}>{localPl.name}</h1>
+              )}
+              <div className={`flex items-center gap-1.5 text-sm mb-4 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>
+                <HardDrive size={12} className="shrink-0" />
+                <span>On this device</span>
+                <span>·</span>
+                <span>{localTracks.length} {localTracks.length === 1 ? 'song' : 'songs'}</span>
+                {localDurLabel && <><span>·</span><span className="flex items-center gap-1"><Clock size={12} />{localDurLabel}</span></>}
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
+                {localQTracks.length > 1 && (
+                  <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
+                )}
+                {/* Rename, export, cover and delete sit behind one "⋯" menu,
+                    like a synced playlist's. */}
+                <button
+                  ref={heroBtnRef}
+                  onClick={e => { e.stopPropagation(); setShowHeroMenu(v => !v) }}
+                  title="More"
+                  className={`${HERO_ROUND} ${showHeroMenu ? 'is-on' : ''}`}
+                >
+                  <MoreHorizontal size={18} />
+                </button>
+                {showHeroMenu && (() => {
+                  const r = heroBtnRef.current?.getBoundingClientRect()
+                  return (
+                    <ContextMenu
+                      x={r?.left ?? 0}
+                      y={(r?.bottom ?? 0) + 6}
+                      anchor={r ? { top: r.top, bottom: r.bottom } : undefined}
+                      ignoreRef={heroBtnRef}
+                      zIndex={61}
+                      className="w-[210px]"
+                      onClose={() => setShowHeroMenu(false)}
+                      items={[
+                        !localRenaming && { icon: Pencil, label: 'Rename', onSelect: () => { setLocalRenameVal(localPl.name); setLocalRenaming(true) } },
+                        !!localPl.coverImage && { icon: ImageOff, label: 'Remove custom cover', onSelect: () => updateLocalPlaylist(localPl.id, { coverImage: null }) },
+                        'divider',
+                        { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: () => { deleteDevicePlaylists([localPl.id]); setLocalSelectedId(null) } },
+                      ]}
+                    />
+                  )
+                })()}
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <LocalPlaylistSongs playlist={localPl} tracks={localTracks} />
       </div>
     )
   }
 
   // ── Auth guard ─────────────────────────────────────────────────────────────────────────
 
-  if (!account) {
-    // show local playlists + login prompt even when not logged in
-    if (localSelectedId !== null) {
-      const localPl = localPlaylists.find(p => p.id === localSelectedId)
-      if (!localPl) { setLocalSelectedId(null); return <div /> }
-      const libById = new Map(libraryTracks.map(t => [t.id, t]))
-      const localTracks = localPl.trackIds.map(id => libById.get(id)).filter((t): t is LibraryTrack => !!t)
-      const localQTracks: Track[] = localTracks.map(libTrackToTrack)
-      const heroSrc = localPl.coverImage ?? localTracks.map(t => libraryArt[t.id]).find(a => !!a) ?? null
-      // Only actually dark (and so worth white text) with a backdrop AND a
-      // dark skin - Settings > Appearance can turn the backdrop off
-      // entirely, and a light skin's backdrop lightens instead (see
-      // HeroBackdrop), both of which want the normal dark-on-light text.
-      const heroLight = !!heroSrc && isDarkSkin && playlistHeroEnabled
-      return (
-        <div className={DETAIL_PAGE}>
-          <div className="relative overflow-hidden px-6 pb-6 shrink-0">
-            {playlistHeroEnabled && <HeroBackdrop src={heroSrc} isDarkSkin={isDarkSkin} />}
-            <div className="relative z-10 pt-5">
-              <button onClick={() => setLocalSelectedId(null)} className={`flex items-center gap-1.5 text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}>
-                <ArrowLeft size={15} /> Playlists
-              </button>
-            </div>
-            <div className="relative z-10 flex gap-6 items-end pt-6">
-              <div className="shrink-0 rounded-2xl shadow-2xl overflow-hidden bg-[var(--fill)] flex items-center justify-center" style={{ width: 180, height: 180 }}>
-                {localPl.coverImage
-                  ? <img src={localPl.coverImage} alt="" className="w-full h-full object-cover" />
-                  : <LocalPlaylistMosaic trackIds={localPl.trackIds} className="w-full h-full" />
-                }
-              </div>
-              <div className="pb-2">
-                <p className={`text-[11px] font-semibold uppercase tracking-wider mb-1 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>Local Playlist</p>
-                <h1 className={`text-3xl font-black mb-1 ${heroLight ? 'text-white' : 'text-text-primary'}`}>{localPl.name}</h1>
-                <p className={`text-sm ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>{localTracks.length} songs</p>
-              </div>
-            </div>
-            <div className="relative z-10 flex items-center gap-3 mt-5">
-              {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
-              {localQTracks.length > 1 && (
-                <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
-              )}
-            </div>
-          </div>
-          <div className="shrink-0 px-6 pb-2 grid items-center gap-3 text-text-muted text-xs uppercase tracking-widest" style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}>
-            <span className="text-center">#</span><span /><span>Title</span><div className="flex justify-center"><Clock size={12} /></div>
-          </div>
-          <div className={`${LIST_SCROLLER} px-2`} style={LIST_SCROLLER_STYLE}>
-            {localTracks.map((lt, i) => {
-              const qt = libTrackToTrack(lt)
-              return (
-                <div key={lt.id} className="group grid items-center gap-3 px-4 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
-                  style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}
-                  onDoubleClick={() => playTrack(qt, localQTracks, null, 'playlist')}
-                >
-                  <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{i + 1}</span>
-                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks, null, 'playlist')}><Play size={14} fill="currentColor" /></button>
-                  <div className="w-10 h-10 rounded-md overflow-hidden shrink-0">
-                    <AlbumArtThumb track={lt} size={40} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-text-primary text-sm font-medium truncate" title={lt.title}>{lt.title}</p>
-                    <p className="text-text-muted text-xs truncate">{lt.artist || 'Unknown Artist'}{lt.album ? ` · ${lt.album}` : ''}</p>
-                  </div>
-                  <span className="text-text-muted text-xs tabular-nums text-center">
-                    {formatDuration(lt.duration, '--:--')}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )
-    }
+  // A shared playlist opens signed out too: it is public, and the link is often someone's first visit.
+  if (!account && !(isSharedView && selectedId != null)) {
     return (
       <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player">
-        <div className="px-5 pt-5 pb-8">
-          <h1 className="text-text-primary text-3xl font-black tracking-tight">Your Library</h1>
-          <p className="text-text-muted text-sm mt-1 mb-7">Local playlists</p>
+        <div className="px-6 pt-6 pb-8">
+          <PageHeader
+            view="playlists"
+            title="Playlists"
+            subtitle={localPlaylists.length ? 'On this device' : undefined}
+          />
           {localPlaylists.length === 0 ? (
-            <p className="text-text-muted text-sm">No local playlists yet. Add music to your library first.</p>
+            <div className="flex flex-col items-center text-center pt-[8vh] pb-6">
+              {/* Three sleeves fanned out, the way a playlist's cover is built from its songs'. */}
+              <div className="relative h-28 w-44 mb-7" aria-hidden>
+                {[['-rotate-12 -translate-x-11', 'opacity-60'], ['rotate-12 translate-x-11', 'opacity-60'], ['-translate-y-1.5', '']].map(([at, dim], i) => (
+                  <span key={i} className={`absolute left-1/2 top-1 -ml-12 ${at} ${dim}`}>
+                    <span className="glass-pane w-24 h-24 rounded-2xl flex items-center justify-center shadow-[0_10px_30px_rgba(0,0,0,0.3)]">
+                      {i === 0 ? <Heart size={26} className="text-text-muted" /> : i === 1 ? <Music2 size={26} className="text-text-muted" /> : <ListMusic size={34} className="text-accent" />}
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <h2 className="text-text-primary text-2xl font-bold tracking-tight">Make your first playlist</h2>
+              <p className="text-text-muted text-sm leading-relaxed max-w-sm mt-2 text-balance">
+                Log in to build playlists from any song and find them on every device.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
+                <button onClick={() => setShowUserAuth(true)} className="flex items-center gap-2 h-10 px-6 rounded-full bg-accent text-black text-sm font-semibold hover:brightness-105 transition-[filter]">
+                  <LogIn size={15} /> Log in or sign up
+                </button>
+              </div>
+            </div>
           ) : (
             <>
               {/* Folders sit right in the same grid as the playlists they
@@ -2252,12 +2340,14 @@ export default function PlaylistsView(): JSX.Element {
               </div>
             </>
           )}
-          <div className="flex flex-col items-center text-center gap-3 py-6 px-4 mt-4 rounded-2xl glass-pane">
-            <p className="text-text-muted text-sm max-w-xs">Log in to create synced playlists and access your full library.</p>
-            <button onClick={() => setShowUserAuth(true)} className="h-10 px-5 rounded-full bg-accent text-black text-sm font-semibold hover:brightness-105 transition-[filter]">
-              Log in
-            </button>
-          </div>
+          {localPlaylists.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 py-3.5 px-5 mt-4 rounded-2xl glass-pane relative">
+              <p className="flex-1 min-w-[14rem] text-text-secondary text-sm">Log in to build playlists from any song and keep them on every device.</p>
+              <button onClick={() => setShowUserAuth(true)} className="h-9 px-5 rounded-full bg-accent text-black text-sm font-semibold hover:brightness-105 transition-[filter]">
+                Log in
+              </button>
+            </div>
+          )}
         </div>
         {plSelectMode && (
           <div className="sticky bottom-0 sticky-dock shrink-0 z-30 px-4 pb-3 pt-1 pointer-events-none" onClick={e => e.stopPropagation()}>
@@ -2436,16 +2526,20 @@ export default function PlaylistsView(): JSX.Element {
       return (
         <div
           key={track.id}
-          draggable={!isSharedView && canDrag && !selectMode}
-          onDragStart={() => !isSharedView && canDrag && !selectMode && setDragIdx(originalIdx)}
-          onDragOver={e => { if (!canDrag || selectMode) return; e.preventDefault(); setDropIdx(displayIdx) }}
+          draggable data-track-drag
+          onDragStart={(e) => {
+            const moves = !isSharedView && canDrag && !selectMode
+            startTrackDrag(e, track, moves ? 'copyMove' : 'copy')
+            if (moves) setDragIdx(originalIdx)
+          }}
+          onDragOver={e => { if (!canDrag || selectMode || dragIdx === null) return; e.preventDefault(); setDropIdx(displayIdx) }}
           onDragEnd={() => { setDragIdx(null); setDropIdx(null) }}
           onDrop={() => canDrag && !selectMode && handleDrop(displayIdx)}
           onClick={e => { if (trackRowLongPress.consumeFired()) return; if (e.ctrlKey || e.metaKey || selectMode) toggleTrackSelect(track) }}
           {...trackRowLongPress.bind(() => toggleTrackSelect(track))}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); setTrackMenu({ track, songId, x: e.clientX, y: e.clientY }) }}
           className={`group grid items-center gap-3 px-4 py-2 rounded-lg transition-colors cursor-default select-none ${
-            isDragging ? 'opacity-40 bg-[var(--fill)]' : isDropTarget ? 'border-t-2 border-accent bg-[var(--fill)]' : isSelected ? 'bg-accent/15' : 'hover:bg-[var(--fill)]'
+            isDragging ? 'opacity-40 bg-[var(--fill)]' : isDropTarget ? `${(dragIdx ?? 0) < displayIdx ? 'drop-below' : 'drop-above'} bg-[var(--fill)]` : isSelected ? 'bg-accent/15' : 'hover:bg-[var(--fill)]'
           }`}
           style={{ gridTemplateColumns: gridCols, height: TRACK_ROW_H, ...style }}
         >
@@ -2470,7 +2564,7 @@ export default function PlaylistsView(): JSX.Element {
             </span>
           )}
           <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{displayIdx + 1}</span>
-          <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={e => { e.stopPropagation(); if (selectMode) toggleTrackSelect(track); else playTrack(track, queue, null, 'playlist', { songPool }) }}>
+          <button aria-label={selectMode ? 'Select' : 'Play'} className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={e => { e.stopPropagation(); if (selectMode) toggleTrackSelect(track); else playTrack(track, queue, null, 'playlist', { songPool }) }}>
             <Play size={14} fill="currentColor" />
           </button>
           <AlbumArtThumbnail track={track} size={40} className="rounded-md" shimmer={false} eager />
@@ -2587,12 +2681,12 @@ export default function PlaylistsView(): JSX.Element {
               {renaming ? (
                 <div className="flex items-center gap-2 mb-3">
                   <input value={renameValue} onChange={e => setRenameValue(e.target.value)} onKeyDown={e => e.key === 'Enter' && renameSelected()} autoFocus className={`border rounded-lg px-3 py-2 text-2xl font-black focus:outline-none focus:border-accent/50 w-full ${heroLight ? 'bg-black/30 border-white/20 text-white' : 'glass-field border-transparent text-text-primary'}`} />
-                  <button onClick={renameSelected} className="p-2 rounded-lg bg-accent/15 text-accent shrink-0"><Check size={16} /></button>
-                  <button onClick={() => setRenaming(false)} className={`p-2 rounded-lg shrink-0 ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={16} /></button>
+                  <button title="Save name" onClick={renameSelected} className="p-2 rounded-lg bg-accent/15 text-accent shrink-0"><Check size={16} /></button>
+                  <button title="Cancel" onClick={() => setRenaming(false)} className={`p-2 rounded-lg shrink-0 ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={16} /></button>
                 </div>
               ) : (
                 <h1 className={`text-3xl md:text-4xl font-black truncate mb-2 ${heroLight ? 'text-white' : 'text-text-primary'}`}>
-                  {detail?.name ?? summary?.name ?? <span className="bg-white/10 rounded animate-pulse text-transparent select-none">Loading…</span>}
+                  {detail?.name ?? summary?.name ?? (isSharedView && !loadingDetail ? 'Playlist unavailable' : <span className="bg-white/10 rounded animate-pulse text-transparent select-none">Loading…</span>)}
                 </h1>
               )}
               <div className={`flex items-center gap-1.5 text-sm mb-2 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>
@@ -2607,7 +2701,7 @@ export default function PlaylistsView(): JSX.Element {
                     {collabPeople[0].display_name} and {collabPeople.length - 1} {collabPeople.length === 2 ? 'other' : 'others'}
                   </button>
                 ) : (
-                  <span className={`font-medium ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}>{collabPeople[0]?.display_name ?? account.discord_username}</span>
+                  <span className={`font-medium ${heroLight ? 'text-white/85' : 'text-text-secondary'}`}>{collabPeople[0]?.display_name || accountDisplayName(account)}</span>
                 )}
                 {!loadingDetail && (
                   <>
@@ -2632,8 +2726,8 @@ export default function PlaylistsView(): JSX.Element {
                     className={`flex-1 border rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-accent/50 resize-none ${heroLight ? 'bg-black/30 border-white/20 text-white placeholder:text-white/40' : 'glass-field border-transparent text-text-primary placeholder:text-text-muted'}`}
                   />
                   <div className="flex flex-col gap-1 shrink-0">
-                    <button onClick={saveDescription} title="Save description" className="p-1.5 rounded-lg bg-accent/15 text-accent"><Check size={14} /></button>
-                    <button onClick={() => setEditingDesc(false)} className={`p-1.5 rounded-lg ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={14} /></button>
+                    <button title="Save description" onClick={saveDescription} className="p-1.5 rounded-lg bg-accent/15 text-accent"><Check size={14} /></button>
+                    <button title="Cancel" onClick={() => setEditingDesc(false)} className={`p-1.5 rounded-lg ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={14} /></button>
                   </div>
                 </div>
               ) : !canEditDetails ? (
@@ -2677,7 +2771,7 @@ export default function PlaylistsView(): JSX.Element {
                         coverUrl: coverData?.cover_image_url ?? coverData?.cover_image ?? null,
                       })
                     }}
-                    title={isFollowingCurrent ? 'Unfollow — stop showing this in your Playlists' : 'Follow — always shows the owner\'s current tracks, kept on this device only'}
+                    title={isFollowingCurrent ? 'Unfollow: stop showing this in your Playlists' : 'Follow: always shows the owner\'s current tracks, kept on this device only'}
                     className={heroPill(isFollowingCurrent)}
                   >
                     {isFollowingCurrent ? <Check size={14} /> : <Rss size={14} />}
@@ -2795,8 +2889,10 @@ export default function PlaylistsView(): JSX.Element {
         ) : tracks.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 gap-2 text-center px-8">
             <Music2 className="text-text-muted opacity-20" size={40} />
-            <p className="text-text-muted text-sm">This playlist is empty.</p>
-            <p className="text-text-muted text-xs">Add tracks from the Discography or Liked Songs.</p>
+            <p className="text-text-muted text-sm">{isSharedView && !detail ? "This playlist couldn't be opened." : 'This playlist is empty.'}</p>
+            {isSharedView
+              ? !detail && <p className="text-text-muted text-xs">It may be private or deleted.</p>
+              : <p className="text-text-muted text-xs">Add tracks from the Discography or Liked Songs.</p>}
           </div>
         ) : (
           <>
@@ -2861,7 +2957,7 @@ export default function PlaylistsView(): JSX.Element {
                   options={[
                     { value: 'list', icon: <Rows3 size={15} />, title: 'List view' },
                     { value: 'grid', icon: <LayoutGrid size={15} />, title: 'Grid view' },
-                    ...(versionsEnabled ? [{ value: 'compact' as const, icon: <Layers size={15} />, title: 'Compact view — one row per song, with its versions under an arrow' }] : []),
+                    ...(versionsEnabled ? [{ value: 'compact' as const, icon: <Layers size={15} />, title: 'Compact view: one row per song, with its versions under an arrow' }] : []),
                   ]}
                 />
                 {compactView && (
@@ -2972,9 +3068,13 @@ export default function PlaylistsView(): JSX.Element {
                     return (
                       <div
                         key={track.id}
-                        draggable={!isSharedView && dragEnabled && !selectMode}
-                        onDragStart={() => !isSharedView && dragEnabled && !selectMode && setDragIdx(idx)}
-                        onDragOver={e => { if (!dragEnabled || selectMode) return; e.preventDefault(); setDropIdx(idx) }}
+                        draggable data-track-drag
+                        onDragStart={(e) => {
+                          const moves = !isSharedView && dragEnabled && !selectMode
+                          startTrackDrag(e, track, moves ? 'copyMove' : 'copy')
+                          if (moves) setDragIdx(idx)
+                        }}
+                        onDragOver={e => { if (!dragEnabled || selectMode || dragIdx === null) return; e.preventDefault(); setDropIdx(idx) }}
                         onDragEnd={() => { setDragIdx(null); setDropIdx(null) }}
                         onDrop={() => dragEnabled && !selectMode && handleDrop(idx)}
                         className={`rounded-2xl transition-opacity ${isDragging ? 'opacity-40' : ''} ${isDropTarget ? 'ring-2 ring-accent' : ''} ${!isSharedView && dragEnabled && !selectMode ? 'cursor-grab active:cursor-grabbing' : ''}`}
@@ -3019,6 +3119,7 @@ export default function PlaylistsView(): JSX.Element {
             </div>
               </>
             )}
+            {selectMode && <SelectionBarRoom />}
             </div>
           </>
         )}
@@ -3121,165 +3222,20 @@ export default function PlaylistsView(): JSX.Element {
     )
   }
 
-  // ── Local playlist detail ─────────────────────────────────────────────────
-
-  if (localSelectedId !== null) {
-    const localPl = localPlaylists.find(p => p.id === localSelectedId)
-    if (!localPl) { setLocalSelectedId(null); return <div /> }
-    const libById = new Map(libraryTracks.map(t => [t.id, t]))
-    const localTracks = localPl.trackIds.map(id => libById.get(id)).filter((t): t is LibraryTrack => !!t)
-    const localQTracks: Track[] = localTracks.map(libTrackToTrack)
-    const localDurLabel = totalDurationLabel(localQTracks)
-    const heroSrc = localPl.coverImage ?? localTracks.map(t => libraryArt[t.id]).find(a => !!a) ?? null
-    // See heroLight in the guest-local-playlist branch above - only actually
-    // dark with a backdrop AND a dark skin AND the setting on.
-    const heroLight = !!heroSrc && isDarkSkin && playlistHeroEnabled
-
-    return (
-      <div className={DETAIL_PAGE} onClick={() => setShowHeroMenu(false)}>
-        {/* Hero */}
-        <div className="relative overflow-hidden px-6 pb-6 shrink-0">
-          {playlistHeroEnabled && <HeroBackdrop src={heroSrc} isDarkSkin={isDarkSkin} />}
-          <div className="relative z-10 pt-5">
-            <button onClick={() => setLocalSelectedId(null)} className={`flex items-center gap-1.5 text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}>
-              <ArrowLeft size={15} /> Playlists
-            </button>
-          </div>
-          <div className="relative z-10 flex gap-6 items-end pt-6">
-            <div
-              className="shrink-0 rounded-xl shadow-2xl overflow-hidden relative"
-              style={{ width: 180, height: 180 }}
-            >
-              {localPl.coverImage
-                ? <img src={localPl.coverImage} alt="" className="w-full h-full object-cover" />
-                : <LocalPlaylistMosaic trackIds={localPl.trackIds} className="w-full h-full" />
-              }
-            </div>
-            <div className="min-w-0 flex-1 pb-1">
-              <p className={`text-xs uppercase tracking-widest font-semibold mb-2 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>Local Playlist</p>
-              {localRenaming ? (
-                <div className="flex items-center gap-2 mb-3">
-                  <input value={localRenameVal} onChange={e => setLocalRenameVal(e.target.value)}
-                    onKeyDown={e => { if (e.key === 'Enter') { renameLocalPlaylist(localPl.id, localRenameVal.trim() || localPl.name); setLocalRenaming(false) } }}
-                    autoFocus className={`border rounded-lg px-3 py-2 text-2xl font-black focus:outline-none focus:border-accent/50 w-full ${heroLight ? 'bg-black/30 border-white/20 text-white' : 'glass-field border-transparent text-text-primary'}`} />
-                  <button onClick={() => { renameLocalPlaylist(localPl.id, localRenameVal.trim() || localPl.name); setLocalRenaming(false) }} className="p-2 rounded-lg bg-accent/15 text-accent shrink-0"><Check size={16} /></button>
-                  <button onClick={() => setLocalRenaming(false)} className={`p-2 rounded-lg shrink-0 ${heroLight ? 'text-white/60 hover:text-white' : 'text-text-muted hover:text-text-primary'}`}><X size={16} /></button>
-                </div>
-              ) : (
-                <h1 className={`text-3xl md:text-4xl font-black truncate mb-2 ${heroLight ? 'text-white' : 'text-text-primary'}`}>{localPl.name}</h1>
-              )}
-              <div className={`flex items-center gap-1.5 text-sm mb-4 ${heroLight ? 'text-white/60' : 'text-text-muted'}`}>
-                <HardDrive size={12} className="shrink-0" />
-                <span>Local</span>
-                <span>·</span>
-                <span>{localTracks.length} {localTracks.length === 1 ? 'track' : 'tracks'}</span>
-                {localDurLabel && <><span>·</span><span className="flex items-center gap-1"><Clock size={12} />{localDurLabel}</span></>}
-              </div>
-              <div className="flex items-center gap-2 flex-wrap">
-                {localQTracks.length > 0 && <HeroPlayButton onClick={() => playCollection(localQTracks, null, 'playlist')} />}
-                {localQTracks.length > 1 && (
-                  <HeroShuffleButton onClick={() => { void shufflePlay(localQTracks, { source: 'playlist' }) }} />
-                )}
-                {!localRenaming && (
-                  <button onClick={() => { setLocalRenameVal(localPl.name); setLocalRenaming(true) }} className={`p-2.5 rounded-full text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white hover:bg-white/10' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'}`} title="Rename">
-                    <Pencil size={15} />
-                  </button>
-                )}
-                {localPl.coverImage && (
-                  <button onClick={() => updateLocalPlaylist(localPl.id, { coverImage: null })} className={`p-2.5 rounded-full text-sm transition-colors ${heroLight ? 'text-white/60 hover:text-white hover:bg-white/10' : 'text-text-muted hover:text-text-primary hover:bg-surface-overlay'}`} title="Remove custom cover">
-                    <ImageOff size={15} />
-                  </button>
-                )}
-                <button onClick={() => { deleteLocalPlaylist(localPl.id); setLocalSelectedId(null) }} className={`p-2.5 rounded-full text-sm transition-colors hover:text-red-400 hover:bg-red-500/10 ${heroLight ? 'text-white/60' : 'text-text-muted'}`} title="Delete playlist">
-                  <Trash2 size={15} />
-                </button>
-                {showHeroMenu && (() => {
-                  const r = heroBtnRef.current?.getBoundingClientRect()
-                  return (
-                    <ContextMenu
-                      x={r?.left ?? 0}
-                      y={(r?.bottom ?? 0) + 6}
-                      anchor={r ? { top: r.top, bottom: r.bottom } : undefined}
-                      ignoreRef={heroBtnRef}
-                      zIndex={61}
-                      className="w-[210px]"
-                      onClose={() => setShowHeroMenu(false)}
-                      items={[
-                        !localRenaming && { icon: Pencil, label: 'Rename', onSelect: () => { setLocalRenameVal(localPl.name); setLocalRenaming(true) } },
-                        !!localPl.coverImage && { icon: ImageOff, label: 'Remove custom cover', onSelect: () => updateLocalPlaylist(localPl.id, { coverImage: null }) },
-                        'divider',
-                        { icon: Trash2, label: 'Delete playlist', danger: true, onSelect: () => { deleteLocalPlaylist(localPl.id); setLocalSelectedId(null) } },
-                      ]}
-                    />
-                  )
-                })()}
-              </div>
-            </div>
-          </div>
-        </div>
-
-
-        {/* Track list */}
-        {localTracks.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-40 gap-2 text-center px-8">
-            <Music2 className="text-text-muted opacity-20" size={40} />
-            <p className="text-text-muted text-sm">This playlist is empty.</p>
-            <p className="text-text-muted text-xs">Add tracks from the Library tab.</p>
-          </div>
-        ) : (
-          <>
-          <div className="shrink-0 px-6 pb-2 grid items-center gap-3 text-text-muted text-xs uppercase tracking-widest" style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}>
-            <span>#</span>
-            <span />
-            <span>Title</span>
-            <div className="flex justify-center"><Clock size={12} /></div>
-          </div>
-          <div className={`${LIST_SCROLLER} px-2`} style={LIST_SCROLLER_STYLE}>
-            {localTracks.map((lt, i) => {
-              const qt = libTrackToTrack(lt)
-              return (
-                <div key={lt.id} className="group grid items-center gap-3 px-4 py-2 rounded-lg hover:bg-[var(--fill)] transition-colors cursor-default select-none"
-                  style={{ gridTemplateColumns: '1.75rem 2.5rem 1fr 3.5rem' }}
-                  onDoubleClick={() => playTrack(qt, localQTracks, null, 'playlist')}
-                >
-                  <span className="text-center text-xs text-text-muted tabular-nums group-hover:hidden">{i + 1}</span>
-                  <button className="hidden group-hover:flex items-center justify-center text-text-primary" onClick={() => playTrack(qt, localQTracks, null, 'playlist')}>
-                    <Play size={14} fill="currentColor" />
-                  </button>
-                  <div className="w-10 h-10 rounded-md overflow-hidden shrink-0">
-                    <AlbumArtThumb track={lt} size={40} />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-text-primary text-sm font-medium truncate" title={lt.title}>{lt.title}</p>
-                    <p className="text-text-muted text-xs truncate">{lt.artist || 'Unknown Artist'}{lt.album ? ` · ${lt.album}` : ''}</p>
-                  </div>
-                  <span className="text-text-muted text-xs tabular-nums text-center">
-                    {formatDuration(lt.duration, '--:--')}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          </>
-        )}
-      </div>
-    )
-  }
-
   // ── Playlist library ───────────────────────────────────────────────────────
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] pb-player" onClick={() => { setCardMenu(null); setFolderMenu(null) }}>
       {collabDialogs}
       <div className="px-6 pt-6 pb-10">
-        <div className="flex items-center justify-between mb-7">
-          <div>
-            <h1 className="text-text-primary text-3xl font-black tracking-tight">Your Library</h1>
-            <p className="text-text-muted text-sm mt-1">Playlists and saved songs</p>
-          </div>
-          {!creating && !creatingFolder && (
-            <div className="flex items-center gap-2">
-              <button ref={newBtnRef} onClick={() => setLibraryActionMenu(v => v === 'new' ? null : 'new')} aria-haspopup="menu" aria-expanded={libraryActionMenu === 'new'} className="flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-accent text-black text-sm font-semibold shadow-sm hover:shadow-md hover:brightness-105 active:scale-[0.97] transition-all">
+        <PageHeader
+          view="playlists"
+          title="Playlists"
+          subtitle="Your playlists, folders and liked songs."
+          className="mb-6"
+          actions={!creating && !creatingFolder ? (
+            <>
+              <button ref={newBtnRef} onClick={() => setLibraryActionMenu(v => v === 'new' ? null : 'new')} aria-haspopup="menu" aria-expanded={libraryActionMenu === 'new'} className="flex items-center gap-1.5 h-10 px-4 rounded-full bg-accent text-black text-sm font-semibold shadow-sm hover:shadow-md hover:brightness-105 transition-[filter,box-shadow]">
                 <Plus size={16} strokeWidth={2.5} /> New
               </button>
               {libraryActionMenu === 'new' && (
@@ -3298,17 +3254,11 @@ export default function PlaylistsView(): JSX.Element {
                   ]}
                 />
               )}
-            </div>
-          )}
-        </div>
+            </>
+          ) : undefined}
+        />
 
-        {creating && (
-          <div className="flex items-center gap-2 mb-6 max-w-md">
-            <input value={newName} onChange={e => setNewName(e.target.value)} onKeyDown={e => e.key === 'Enter' && createPlaylist()} placeholder="Playlist name" autoFocus className={CREATE_FIELD} />
-            <button onClick={createPlaylist} className={CREATE_BTN}>Create</button>
-            <button onClick={() => { setCreating(false); setNewName('') }} title="Cancel" className={CREATE_CANCEL}><X size={16} /></button>
-          </div>
-        )}
+        {createRow}
 
         {creatingFolder && (
           <div className="flex items-center gap-2 mb-6 max-w-md">
@@ -3331,7 +3281,8 @@ export default function PlaylistsView(): JSX.Element {
 
         {/* ── Playlists section - folders sit right in the same grid as the
             playlists they group, rather than a separate section above it. ── */}
-        <h2 className={SECTION_TITLE}>Playlists</h2>
+        {/* Named only when another section follows; the page's title says it otherwise. */}
+        {(followedPlaylists.length > 0 || ungroupedLocal.length > 0) && <h2 className={SECTION_TITLE}>Yours</h2>}
         <div ref={setMainGridEl} className="grid pl-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }} {...gridBackgroundDropProps}>
           {layoutGridEntries([
             {
@@ -3378,7 +3329,7 @@ export default function PlaylistsView(): JSX.Element {
                   <div className="aspect-square rounded-2xl bg-gradient-to-br from-amber-400/50 to-amber-400/10 flex items-center justify-center mb-2.5 shadow-md group-hover:shadow-xl group-hover:-translate-y-1 transition-all duration-200">
                     <Trophy size={44} className="text-amber-300" fill="currentColor" />
                   </div>
-                  <p className="text-text-primary text-sm font-semibold truncate">Your Grails</p>
+                  <p className="text-text-primary text-sm font-semibold truncate">Your grails</p>
                   <p className="text-text-muted text-xs mt-0.5">{grailCount} {grailCount === 1 ? 'song' : 'songs'}</p>
                 </button>
               ),
@@ -3388,7 +3339,7 @@ export default function PlaylistsView(): JSX.Element {
           ], mainGridCols)}
 
           {playlists.length === 0 && (
-            <p className="text-text-muted text-sm col-span-full py-2">No synced playlists yet - choose Playlist from the "New" menu to create one.</p>
+            <p className="text-text-muted text-sm col-span-full py-2">No synced playlists yet. Choose Playlist from the "New" menu to create one.</p>
           )}
         </div>
 
@@ -3409,7 +3360,7 @@ export default function PlaylistsView(): JSX.Element {
             mirroring Apple Music's split between iCloud and local library. ── */}
         {ungroupedLocal.length > 0 && (
           <>
-            <h2 className={`${SECTION_TITLE} mt-10`}>On This Device</h2>
+            <h2 className={`${SECTION_TITLE} mt-10`}>On this device</h2>
             <div ref={setDeviceGridEl} className="grid pl-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))' }} {...gridBackgroundDropProps}>
               {layoutGridEntries(ungroupedLocal.map(lp => localEntry(lp)), deviceGridCols)}
             </div>

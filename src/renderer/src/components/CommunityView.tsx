@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { AlertCircle, ChevronDown, ChevronLeft, Loader2, Music2, Pencil, Play, Users } from 'lucide-react'
+import { SkeletonRows } from './Skeletons'
+import { AlertCircle, ChevronDown, Music2, Pencil, Play } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import {
   fieldLabel, getPublicProposals, type PublicProposal, type SuggestionSort,
@@ -13,6 +14,7 @@ import { listEras, loadEraFullNames } from '../lib/eras'
 import { useCachedFeed, type FeedCache } from '../hooks/useCachedFeed'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { showAppToast } from '../lib/appToast'
+import { PageHeader } from './PageHeader'
 import { GlassSegmented } from './GlassSegmented'
 import { glassPillButton } from './glassControls'
 import { FallbackImg } from './ProgressiveCover'
@@ -25,6 +27,7 @@ import { MotionDisclosure } from './MotionDisclosure'
 import { relativeTime } from './adminShared'
 import { UserName } from './queueMenus'
 import { LoadMoreSentinel } from './LoadMoreSentinel'
+import { useKept } from '../hooks/useKept'
 
 // Contribute (/contribute; /community still opens it): fixing the archive together. Edits waiting for
 // review with members' votes, recent changes, songs with facts missing, and
@@ -135,7 +138,7 @@ function Suggestions(): JSX.Element {
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="flex-1 text-sm text-text-muted">
-          {loading ? 'Loading…' : `${count.toLocaleString()} ${count === 1 ? 'edit' : 'edits'} waiting for review. Open one to see the change, and vote for the ones you know are right.`}
+          {loading || error ? 'Edits waiting for review.' : `${count.toLocaleString()} ${count === 1 ? 'edit' : 'edits'} waiting for review.`} Open one to see the change, and vote for the ones you know are right.
         </p>
         <GlassSegmented<SuggestionSort>
           ariaLabel="Sort"
@@ -145,7 +148,7 @@ function Suggestions(): JSX.Element {
         />
       </div>
       {loading ? (
-        <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
+        <SkeletonRows height={58} />
       ) : error ? (
         <ErrorLine message={error} onRetry={reload} />
       ) : rows.length === 0 ? (
@@ -211,8 +214,8 @@ function MissingBoard(): JSX.Element {
   const { account, openSongEditor, setShowUserAuth } = useStorePick('account', 'openSongEditor', 'setShowUserAuth')
   const [eras, setEras] = useState(() => listEras())
   useEffect(() => { loadEraFullNames().then(() => setEras(listEras()), () => setEras(listEras())) }, [])
-  const [era, setEra] = useState('')
-  const [field, setField] = useState('')
+  const [era, setEra] = useKept('missing.era', '')
+  const [field, setField] = useKept('missing.field', '')
   const { rows, count, hasMore, loading, more, refreshing, error, reload, loadMore } = useCachedFeed(
     missingCache,
     `${era}|${field}`,
@@ -244,13 +247,13 @@ function MissingBoard(): JSX.Element {
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
         <p className="min-w-[12rem] flex-1 text-sm text-text-muted">
-          {loading ? 'Loading…' : `${count.toLocaleString()} ${count === 1 ? 'song is' : 'songs are'} missing something. Songs you can play come first.`}
+          {loading || error ? 'Songs missing something.' : `${count.toLocaleString()} ${count === 1 ? 'song is' : 'songs are'} missing something.`} Songs you can play come first.
         </p>
         <ThemedSelect value={era} onChange={setEra} options={eraOptions} className={`${glassPillButton(!!era)} min-w-[8rem] justify-between`} title="Era" />
         <ThemedSelect value={field} onChange={setField} options={fieldOptions} className={`${glassPillButton(!!field)} min-w-[8rem] justify-between`} title="Missing fact" />
       </div>
       {loading ? (
-        <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
+        <SkeletonRows height={58} />
       ) : error ? (
         <ErrorLine message={error} onRetry={reload} />
       ) : rows.length === 0 ? (
@@ -305,7 +308,7 @@ function ContributorsBoard({ accountId }: { accountId: number }): JSX.Element {
       {error ? (
         <ErrorLine message={error} onRetry={reload} />
       ) : loading ? (
-        <div className="flex justify-center py-14"><Loader2 size={20} className="animate-spin text-text-muted" /></div>
+        <SkeletonRows height={58} />
       ) : rows.length === 0 ? (
         <p className="py-14 text-center text-sm text-text-muted">
           {range === 'week' ? 'No approved edits this week yet. Yours could be the first.' : 'Nobody on the board yet.'}
@@ -340,30 +343,20 @@ function ContributorsBoard({ accountId }: { accountId: number }): JSX.Element {
 export default function CommunityView(): JSX.Element {
   // Trusted accounts already approve edits; the invite is for everyone else.
   const trusted = useStore((s) => isTrusted(s.account))
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
+  const { goBack } = useStorePick('goBack')
   const mobile = useIsMobile()
   const [tab, setTabState] = useState<CommunityTab>(lastTab)
   const setTab = (t: CommunityTab): void => { lastTab = t; setTabState(t) }
-  const backView = previousView && previousView !== 'community' ? previousView : 'home'
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div className="w-full max-w-3xl mx-auto px-4 md:px-6 pt-6 pb-12">
-        <div className="flex items-center gap-3 mb-1">
-          <button
-            onClick={() => setActiveView(backView)}
-            title="Back"
-            aria-label="Back"
-            className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0"
-          >
-            <ChevronLeft size={18} />
-          </button>
-          <Users size={20} className="text-accent shrink-0" />
-          <h1 className="text-text-primary text-xl font-bold">Contribute</h1>
-        </div>
-        <p className="text-text-muted text-sm mb-4">
-          The archive is fixed by the people who use it. Anyone signed in can suggest an edit; trusted members review them.
-        </p>
+        <PageHeader
+          view="community"
+          title="Contribute"
+          subtitle="The archive is fixed by the people who use it. Anyone signed in can suggest an edit; trusted members review them."
+          onBack={() => goBack()}
+        />
         {!trusted && <TrustedInvite className="mb-4" />}
         {/* Phones get short labels: four full ones truncate at 375 px. */}
         <GlassSegmented<CommunityTab>

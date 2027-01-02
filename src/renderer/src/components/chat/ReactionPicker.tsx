@@ -59,6 +59,7 @@ export default function ReactionPicker({ x, y, onPick, onClose, forMessage = fal
             <div className="grid grid-cols-8 gap-0.5">
               {g.names.map((name) => (
                 <button
+                  aria-label={name}
                   key={`${g.label}-${name}`}
                   onClick={() => pick(name)}
                   onMouseEnter={() => setHover(name)}

@@ -9,8 +9,11 @@ import { useSongChart } from '../hooks/useSongChart'
 import { useContentMotion } from '../hooks/useContentMotion'
 import { showAppToast } from '../lib/appToast'
 import type { JWApiPlaysStats } from '../lib/juicewrldApi'
+import { startTrackDrag } from '../lib/trackDrag'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
 import ThemedSelect from './ThemedSelect'
+import { GlassSegmented } from './GlassSegmented'
+import { glassPillButton, glassToolButton } from './glassControls'
 
 // "Most played songs" on the Statistics page: a chart for a time range (or by
 // likes), filterable by era, with rank movement against the previous window
@@ -66,6 +69,8 @@ function ChartRow({ song, full, metrics, barMetric, max, movement, onPlay, onCon
     <div
       onClick={playable ? () => onPlay(song) : undefined}
       onContextMenu={(e) => onContextMenu(song.id, full, e)}
+      draggable={playable && !!full} data-track-drag
+      onDragStart={(e) => { if (full) startTrackDrag(e, statsSongToTrack(full)) }}
       className={`group grid grid-cols-[2.75rem_minmax(0,1fr)_auto] lg:grid-cols-[2.75rem_minmax(0,1fr)_9rem_auto] items-center gap-3 px-3 py-2 rounded-lg transition-colors ${playable ? 'cursor-pointer hover:bg-[var(--fill)]' : 'opacity-55'}`}
       title={playable ? undefined : 'No audio for this song'}
     >
@@ -171,19 +176,13 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
     <section className="glass-card relative rounded-xl">
       <div className="flex items-center gap-3 flex-wrap px-4 pt-3 pb-2 border-b border-[var(--border)]">
         <h2 className="sr-only">Most played songs</h2>
-        <div role="tablist" className="flex items-center flex-wrap gap-1 flex-1 min-w-0">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={activeTab === t.key}
-              onClick={() => { setRange(t.range); setSort(t.sort); setExpanded(false) }}
-              className={`relative px-2.5 py-2 text-sm whitespace-nowrap transition-colors ${activeTab === t.key ? 'text-text-primary font-medium' : 'text-text-muted hover:text-text-primary'}`}
-            >
-              {t.label}
-              {activeTab === t.key && <span className="absolute left-2.5 right-2.5 -bottom-[9px] h-0.5 rounded-full bg-accent" />}
-            </button>
-          ))}
+        <div className="flex-1 min-w-0">
+          <GlassSegmented
+            ariaLabel="Chart"
+            value={activeTab}
+            onChange={(key) => { const next = TABS.find((x) => x.key === key); if (next) { setRange(next.range); setSort(next.sort); setExpanded(false) } }}
+            options={tabs.map((x) => ({ value: x.key, label: x.label }))}
+          />
         </div>
         {totals && sort === 'plays' && (
           <p
@@ -201,24 +200,24 @@ export default function SongChartCard({ playStats, onOpenEra, onContextMenu }: {
             onChange={(v) => { setEra(v); setExpanded(false) }}
             options={eraOptions}
             title="Filter by era"
-            className="w-40 px-3 py-1.5 rounded-lg bg-[var(--fill)] text-sm text-text-primary"
+            className={`${glassPillButton(!!era)} w-36 justify-between`}
           />
           <button
             onClick={() => tracks.length && playTrack(tracks[0], tracks)}
             disabled={tracks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-accent text-white text-sm font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
+            className="flex items-center gap-1.5 px-3.5 h-9 rounded-full bg-accent text-black text-sm font-semibold hover:brightness-105 disabled:opacity-50 transition-[filter]"
           ><Play size={13} fill="currentColor" /> Play</button>
           <button
             onClick={() => void shufflePlay(tracks)}
             disabled={tracks.length === 0}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--fill)] text-text-primary text-sm font-medium hover:bg-[var(--fill-strong)] disabled:opacity-50 transition-colors"
+            className={`${glassPillButton(false)} disabled:opacity-50`}
           ><Shuffle size={13} /> Shuffle</button>
           <button
             onClick={() => { tracks.forEach((t) => addToQueue(t)); showAppToast(`Added ${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'} to the queue`) }}
             disabled={tracks.length === 0}
             aria-label="Add all to queue"
             title="Add all to queue"
-            className="p-2 rounded-lg bg-[var(--fill)] text-text-primary hover:bg-[var(--fill-strong)] disabled:opacity-50 transition-colors"
+            className={`${glassToolButton(false)} disabled:opacity-50`}
           ><ListEnd size={15} /></button>
         </div>
       </div>

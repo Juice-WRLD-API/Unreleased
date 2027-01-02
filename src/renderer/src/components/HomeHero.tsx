@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, ChevronRight, Download, MoreHorizontal, Search, User } from 'lucide-react'
+import { useQuickOpen } from '../store/quickOpenStore'
+import { comboTokens, effectiveBinding } from '../lib/hotkeys'
 import { useStore, useStorePick } from '../store/useStore'
 import { dashboardSwap } from '../lib/dashboardSwap'
 import * as userApi from '../lib/userApi'
@@ -171,6 +173,7 @@ function navMenuIcon(view: ViewType, node: React.ReactNode): React.ElementType {
 /** `on` is the page showing it: on a staff dashboard the staff button reads
  *  as the current tab and takes you back to Home. */
 export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element {
+  const searchKeys = useStore((s) => comboTokens(effectiveBinding('quick-open', s.hotkeyBindings)).join('+'))
   const {
     account, setActiveView, openProfile, openOwnPublicProfile, homeSectionVisibility,
     listeningPlays, songPrefs, navOrder, navVisibility,
@@ -236,9 +239,9 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
         </button>
       )}
       <button
-        onClick={() => setActiveView('api-tracker')}
-        aria-label="Search the catalog"
-        title="Search the catalog"
+        onClick={() => useQuickOpen.getState().show()}
+        aria-label="Search songs, pages and settings"
+        title={`Search songs, pages and settings${searchKeys ? ` (${searchKeys})` : ''}`}
         className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-text-muted hover:text-text-primary hover:bg-[var(--surface-overlay)] transition-colors"
       >
         <Search size={17} />
@@ -278,10 +281,10 @@ export default function HomeHero({ on }: { on: 'home' | 'staff' }): JSX.Element 
               <div className="w-px h-6 bg-[var(--border)] shrink-0" />
               <button
                 onClick={() => setActiveView('statistics')}
-                title="Catalog statistics"
+                title="Statistics"
                 className="rounded-lg -mx-1 px-1 hover:bg-[var(--surface-overlay)] transition-colors"
               >
-                <Stat value={siteStats.total_songs.toLocaleString()} label="in the catalog" />
+                <Stat value={siteStats.total_songs.toLocaleString()} label="in the catalogue" />
               </button>
             </>
           )}

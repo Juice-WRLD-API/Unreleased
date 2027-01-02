@@ -2,7 +2,7 @@ import { useStore } from '../../store/useStore'
 import { wrldEdgeLook } from '../../store/vizStore'
 import type { DesktopPatch } from '../../store/desktopSlice'
 import { LOOKS, PLACES, lookOf } from '../../desktop/light/looks'
-import { FACES, LYRIC_LOOKS, lyricLookOf, lyricFontFor } from '../../desktop/lyrics/looks'
+import { FACES, LENSES, WORD_EFFECTS, LYRIC_WORDS, lyricLookNamed, lyricLookOf, lyricFontFor } from '../../desktop/lyrics/looks'
 import { desktopApi, desktopWindowsSupported } from '../../desktop/api'
 import * as actions from '../../desktop/actions'
 import { fail, parseBool, type TermCommand } from './types'
@@ -11,7 +11,7 @@ import { fail, parseBool, type TermCommand } from './types'
 // the lyric styles - each subcommand sets what the tab's control does.
 
 const st = (): ReturnType<typeof useStore.getState> => useStore.getState()
-const SUBCOMMANDS = ['status', 'light', 'look', 'place', 'motion', 'tune', 'colors', 'widgets', 'player', 'playlist', 'clock', 'clear', 'lyrics', 'font', 'displays']
+const SUBCOMMANDS = ['status', 'light', 'look', 'place', 'motion', 'tune', 'colors', 'widgets', 'player', 'playlist', 'clock', 'clear', 'lyrics', 'lens', 'effects', 'font', 'displays']
 const MOTIONS = ['flow', 'music', 'still'] as const
 const TUNING = ['sensitivity', 'reaction', 'smoothness', 'thickness', 'glow', 'particles', 'tail'] as const
 const WIDGET_KEYS: Record<string, Record<string, 'number' | 'boolean' | 'string' | string[]>> = {
@@ -53,7 +53,7 @@ function status(): string {
     `player    ${onOff(d.player.isOn)} · size ${percent(d.player.size)} · tilt ${percent(d.player.tilt)} · ${d.player.sideCards} cards each side${d.player.mini ? ' · mini' : ''}${d.player.locked ? ' · locked' : ''}`,
     `playlist  ${onOff(d.playlist.isOn)} · ${d.playlist.source} · ${d.playlist.rows} rows · ${d.playlist.side}${d.playlist.locked ? ' · locked' : ''}`,
     `clock     ${onOff(d.clock.isOn)} · size ${percent(d.clock.size)}${d.clock.showDate ? ' · date' : ''}${d.clock.locked ? ' · locked' : ''}`,
-    `lyrics    ${lyric}${d.lyrics.look !== 'classic' ? ` · ${lyricFontFor(d.lyrics.fonts, d.lyrics.look)}` : ''}`,
+    `lyrics    ${lyric}${d.lyrics.look !== 'classic' ? ` · ${lyricFontFor(d.lyrics.fonts, d.lyrics.look)}` : ''}${d.lyrics.look === 'fisheye' ? ` · lens ${d.lyrics.lens} · word effects ${d.lyrics.effects}` : ''}`,
   ]
   if (d.hiddenDisplays.length) lines.push(`displays  off: ${d.hiddenDisplays.join(', ')}`)
   if (!desktopWindowsSupported()) {
@@ -96,7 +96,7 @@ function widget(which: 'player' | 'playlist' | 'clock', words: string[]): string
 export const DESKTOP_COMMANDS: TermCommand[] = [
   {
     name: 'desktop', aliases: ['ijwa'], group: 'App',
-    usage: 'desktop [status] · desktop light [on|off|<look>|next] · desktop look <look> · desktop place <all|bottom|top|corners> · desktop motion <flow|music|still> · desktop tune <setting> <0-100%> · desktop colors <artwork|own|one|two> · desktop widgets [on|off] · desktop player|playlist|clock [on|off|<setting> <value>|reset] · desktop clear [on|off] · desktop lyrics [<style>|next] · desktop font <face> · desktop displays [<name> on|off]',
+    usage: 'desktop [status] · desktop light [on|off|<look>|next] · desktop look <look> · desktop place <all|bottom|top|corners> · desktop motion <flow|music|still> · desktop tune <setting> <0-100%> · desktop colors <artwork|own|one|two> · desktop widgets [on|off] · desktop player|playlist|clock [on|off|<setting> <value>|reset] · desktop clear [on|off] · desktop lyrics [<style>|next] · desktop lens <auto|off|full> · desktop effects <all|subtle|off> · desktop font <face> · desktop displays [<name> on|off]',
     description: 'Settings > Desktop: the light round the screens, the desktop widgets, the desk cleared, and the lyric styles for WRLD and the desktop player',
     complete: (before, partial) => {
       const p = partial.toLowerCase()
@@ -108,7 +108,9 @@ export const DESKTOP_COMMANDS: TermCommand[] = [
         if (sub === 'motion') return MOTIONS.filter((s) => s.startsWith(p))
         if (sub === 'tune') return TUNING.filter((s) => s.startsWith(p))
         if (sub === 'colors') return ['artwork', 'own', 'one', 'two'].filter((s) => s.startsWith(p))
-        if (sub === 'lyrics') return ['classic', 'next', ...LYRIC_LOOKS.map((l) => l.id)].filter((s) => s.startsWith(p))
+        if (sub === 'lyrics') return ['classic', 'next', ...LYRIC_WORDS].filter((s) => s.startsWith(p))
+        if (sub === 'lens') return LENSES.map(([id]) => id).filter((s) => s.startsWith(p))
+        if (sub === 'effects') return WORD_EFFECTS.map(([id]) => id).filter((s) => s.startsWith(p))
         if (sub === 'font') return FACES.map((f) => f.key).filter((s) => s.toLowerCase().startsWith(p))
         if (sub === 'player' || sub === 'playlist' || sub === 'clock') return ['on', 'off', 'reset', ...Object.keys(WIDGET_KEYS[sub])].filter((s) => s.startsWith(p))
         if (sub === 'widgets' || sub === 'clear') return ['on', 'off'].filter((s) => s.startsWith(p))
@@ -175,9 +177,19 @@ export const DESKTOP_COMMANDS: TermCommand[] = [
           const word = rest[0]?.toLowerCase()
           if (!word) { ctx.print(`Lyric style: ${d.lyrics.look === 'classic' ? 'Classic' : lyricLookOf(d.lyrics.look).title}`, 'plain'); return }
           if (word === 'next' || word === 'previous') { say(actions.stepLyricStyle(word === 'next' ? 1 : -1)); return }
-          const look = word === 'classic' ? 'classic' : (LYRIC_LOOKS.find((l) => l.id === word)?.id ?? fail(`styles: classic, ${LYRIC_LOOKS.map((l) => l.id).join(', ')}`))
+          const look = word === 'classic' ? 'classic' : (lyricLookNamed(word)?.id ?? fail(`styles: classic, ${LYRIC_WORDS.join(', ')}`))
           s.setDesktop({ lyrics: { look } })
           say(`Lyric style: ${look === 'classic' ? 'Classic' : lyricLookOf(look).title}`)
+          return
+        }
+        // Both are JWA Lyrics' own.
+        case 'lens': case 'effects': {
+          const isLens = sub === 'lens', name = isLens ? 'Lens' : 'Word effects', choices: readonly (readonly [string, string])[] = isLens ? LENSES : WORD_EFFECTS
+          const word = rest[0]?.toLowerCase()
+          if (!word) { ctx.print(`${name}: ${isLens ? d.lyrics.lens : d.lyrics.effects}`, 'plain'); return }
+          const pick = choices.find(([id]) => id === word) ?? fail(`desktop ${sub}: ${choices.map(([id]) => id).join(', ')}`)
+          s.setDesktop({ lyrics: { [sub]: pick[0] } })
+          say(`${name}: ${pick[1]}${d.lyrics.look === 'fisheye' ? '' : ' (for JWA Lyrics: desktop lyrics jwa)'}`)
           return
         }
         case 'font': {

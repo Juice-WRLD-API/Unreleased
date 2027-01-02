@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { SkeletonCards } from './Skeletons'
+import { lastThenFresh } from '../lib/apiClient'
 import { ChartPie, RefreshCw, Table2 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { errorMessage } from '../lib/format'
@@ -14,11 +16,12 @@ import { DiscoveryPage, EmptyNote, plural } from './discoveryShared'
 
 const CATEGORIES = ['released', 'unreleased', 'unsurfaced', 'recording_session'] as const
 type Category = typeof CATEGORIES[number]
+// The hues CATEGORY_COLORS gives each category everywhere else.
 const CAT_COLOR: Record<Category, string> = {
-  released: 'bg-emerald-500',
-  unreleased: 'bg-accent',
-  unsurfaced: 'bg-amber-500',
-  recording_session: 'bg-sky-500',
+  released: 'bg-emerald-400',
+  unreleased: 'bg-blue-400',
+  unsurfaced: 'bg-amber-400',
+  recording_session: 'bg-purple-400',
 }
 
 function Tile({ label, value, sub }: { label: string; value: string; sub?: string }): JSX.Element {
@@ -128,8 +131,9 @@ function Columns({ cols, height = 'h-32' }: {
       </div>
       <div className="flex gap-1 mt-1">
         {cols.map((c, i) => (
-          <span key={c.label} className="flex-1 min-w-0 text-center text-[10px] text-text-muted tabular-nums truncate">
-            {cols.length > 14 && i % 2 ? '' : c.label}
+          // Too many to read side by side in a narrow window: every other one.
+          <span key={c.label} title={c.label} className={`flex-1 min-w-0 text-center text-[10px] text-text-muted tabular-nums truncate ${cols.length > 14 && i % 2 ? 'invisible lg:visible' : ''}`}>
+            {c.label}
           </span>
         ))}
       </div>
@@ -154,8 +158,7 @@ export default function CatalogueStatsView(): JSX.Element {
   useEffect(() => {
     const ctrl = new AbortController()
     setLoading(true)
-    getCatalogueStats(ctrl.signal)
-      .then((s) => { setStats(s); setError('') })
+    lastThenFresh(getCatalogueStats, ctrl.signal, (s) => { setStats(s); setError('') })
       .catch((e) => { if (!ctrl.signal.aborted) setError(errorMessage(e, "Couldn't load the catalogue stats")) })
       .finally(() => { if (!ctrl.signal.aborted) setLoading(false) })
     return () => ctrl.abort()
@@ -185,12 +188,12 @@ export default function CatalogueStatsView(): JSX.Element {
           <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)}>Try again</button>
         </div>
       ) : !s ? (
-        <p className="text-text-muted text-sm text-center py-16">Loading…</p>
+        <SkeletonCards count={8} min="22rem" height={250} className="gap-4" />
       ) : s.total_songs === 0 ? (
         <EmptyNote icon={<ChartPie size={32} />}>No songs to count.</EmptyNote>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
             <Tile label="Songs" value={s.total_songs.toLocaleString()} />
             {CATEGORIES.map((c) => (
               <Tile key={c} label={CATEGORY_LABELS[c] ?? c} value={(s.categories[c] ?? 0).toLocaleString()} sub={`${Math.round(((s.categories[c] ?? 0) / s.total_songs) * 100)}%`} />
@@ -221,12 +224,12 @@ export default function CatalogueStatsView(): JSX.Element {
 
             <ChartCard
               title="Recorded per year"
-              legend={<Legend items={[{ label: 'Songs', color: 'bg-accent' }, { label: 'Sessions', color: 'bg-sky-500' }]} />}
+              legend={<Legend items={[{ label: 'Songs', color: 'bg-accent' }, { label: 'Sessions', color: 'bg-purple-400' }]} />}
               table={{ head: ['Year', 'Songs', 'Sessions'], rows: s.recorded_per_year.map((y) => [String(y.year), y.count, y.sessions]) }}
             >
               <Columns cols={s.recorded_per_year.map((y) => ({
                 label: `'${String(y.year).slice(2)}`,
-                parts: [{ value: y.sessions, color: 'bg-sky-500', name: 'sessions' }, { value: y.count - y.sessions, color: 'bg-accent', name: 'other songs' }],
+                parts: [{ value: y.sessions, color: 'bg-purple-400', name: 'sessions' }, { value: y.count - y.sessions, color: 'bg-accent', name: 'other songs' }],
               }))} />
             </ChartCard>
 

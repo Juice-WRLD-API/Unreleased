@@ -10,6 +10,7 @@ import { relativeTime } from './adminShared'
 import { ADMIN_AREA, ADMIN_BTN, ADMIN_FIELD, ADMIN_ICON_BTN, CardChip, PageSection, Pane, PaneField, QueueSearchField } from './adminQueue'
 import ThemedCheckbox from './ThemedCheckbox'
 import { EmptyPane, Loading, failToast as fail, supportError, useDebounced } from './supportBotShared'
+import { askFirst } from '../lib/askFirst'
 
 // Help articles and drafts, gaps and indexed files for the Support bot admin tab (SupportBotAdminTab.tsx).
 
@@ -52,7 +53,7 @@ export function SupportArticles(): JSX.Element {
   }
 
   const remove = async (a: SupportArticle): Promise<void> => {
-    if (!window.confirm(`Delete "${a.title}"? Switching it off keeps it; deleting can't be undone.`)) return
+    if (!(await askFirst({ title: `Delete “${a.title}”?`, text: 'Switching it off keeps it; deleting can’t be undone.', action: 'Delete', danger: true }))) return
     try {
       await deleteSupportArticle(a.id)
       setRows((list) => (list ?? []).filter((x) => x.id !== a.id))
@@ -182,7 +183,7 @@ export function SupportGaps(): JSX.Element {
     }
   }
   const clear = async (): Promise<void> => {
-    if (!window.confirm('Mark every question logged so far as dealt with? Do it once articles cover them.')) return
+    if (!(await askFirst({ title: 'Mark every question so far as dealt with?', text: 'Do it once articles cover them.', action: 'Mark them' }))) return
     try {
       const { cleared } = await clearSupportGaps()
       setData((d) => (d ? { ...d, count: 0, questions: [], topics: null } : d))
@@ -252,7 +253,7 @@ export function SupportFiles(): JSX.Element {
   }, [])
 
   const remove = async (f: SupportIndexedFile): Promise<void> => {
-    if (!window.confirm(`Take ${f.path} out of help search? It comes back the next time support_index runs over it.`)) return
+    if (!(await askFirst({ title: `Take ${f.path} out of help search?`, text: 'It comes back the next time support_index runs over it.', action: 'Take out', danger: true }))) return
     try {
       await removeSupportFile(f.source)
       setRows((list) => (list ?? []).filter((x) => x.source !== f.source))

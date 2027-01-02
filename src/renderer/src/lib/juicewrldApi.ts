@@ -1,10 +1,11 @@
 import { Track } from '../types'
-import { apiRequest, untilAborted } from './apiClient'
+import { apiRequest, isRateLimited, untilAborted } from './apiClient'
 import { cacheGet } from './apiCache'
 import { songLookups } from './requestLimiter'
 import { peekSongPref } from './songPrefs'
 import { peekRotatedCover } from './coverRotation'
 import { peekEraCover } from './eraCovers'
+import { orKept } from './keptLists'
 import { createTtlCache } from './ttlCache'
 import { peekSessionEditOverride } from './sessionEditOverrides'
 import { isCoverGone } from './goneCoverKeys'
@@ -297,7 +298,8 @@ export async function searchFiles(term: string, extra: Record<string, string> = 
     try {
       lists.push(parseBrowseEntries(await apiFetch<JWApiBrowseResponse>('/files/browse/', { ...extra, search: variants[i] })))
     } catch (err) {
-      if (i === 0) throw err
+      // Nothing found because the rest was refused isn't "no such file".
+      if (i === 0 || (isRateLimited(err) && !lists.some((l) => l.length))) throw err
     }
   }
   const seen = new Set<string>()
@@ -332,7 +334,6 @@ export async function apiFetch<T>(
     // this degrades to exactly the old behaviour.
     cache: 'no-cache',
     cacheKey,
-    parseError: async (res) => `JW API error ${res.status}`,
   })
 }
 
@@ -346,7 +347,12 @@ export async function apiFetch<T>(
 // really has no lyrics - so every bulk omit list must include `lyrics`.
 export const OMIT_BULK = 'lyrics,synced_lyrics,groupbuy_info'
 
-export const loadAllSongs = createTtlCache(5 * 60_000, () => apiFetch<JWApiSong[]>('/songs/', { all: 'true', omit: OMIT_BULK }))
+// No cacheKey: far too big for apiCache, which would only turn it into text to
+// find that out. lib/keptLists keeps it instead.
+const bulkSongs = (omit: string): Promise<JWApiSong[]> =>
+  apiRequest<JWApiSong[]>(apiUrl('/songs/', { all: 'true', omit }), { cache: 'no-cache' })
+
+export const loadAllSongs = createTtlCache<JWApiSong[]>(5 * 60_000, (held) => orKept('songs', () => bulkSongs(OMIT_BULK), held))
 
 // The Tracker's song list: the whole (server-searched) catalogue in one
 // request rather than paging - trimmed with ?omit= it's ~1.2 MB, against
@@ -369,14 +375,12 @@ export function fetchTrackerCatalog(search: string, omit: string, signal: AbortS
     signal,
     cache: 'no-cache',
     cacheKey: trackerCatalogKey(search),
-    parseError: async (res) => `JW API error ${res.status}`,
   })
 }
 
 // Lyric search reads plain `lyrics` across the whole catalogue, so it gets its
 // own bulk copy that keeps them - only synced_lyrics (never searched) dropped.
-const ALL_WITH_LYRICS = { all: 'true', omit: 'synced_lyrics' }
-const loadAllSongsWithLyrics = createTtlCache(5 * 60_000, () => apiFetch<JWApiSong[]>('/songs/', ALL_WITH_LYRICS))
+const loadAllSongsWithLyrics = createTtlCache<JWApiSong[]>(5 * 60_000, (held) => orKept('songs-lyrics', () => bulkSongs('synced_lyrics'), held))
 
 // The whole catalogue *with* plain lyrics, cancellable. Always goes through the
 // shared copy: the Discography search box searches lyrics on every settled
@@ -716,7 +720,6 @@ export async function getCompFileTags(paths: string[], channel?: string): Promis
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ paths: paths.slice(i, i + FILE_TAGS_MAX_PATHS), channel }),
-      parseError: async (r) => `JW API error ${r.status}`,
     })
     for (const [path, tags] of Object.entries(res.tags ?? {})) out.set(path, tags)
   }
@@ -959,8 +962,12 @@ export async function resolveTitleToSong(title: string): Promise<JWApiSong | nul
     const results = (data.results ?? []).filter((s) => !['unsurfaced', 'recording_session'].includes(s.category))
     const namesOf = (s: JWApiSong): string[] => [s.name, ...(s.track_titles ?? [])]
     const wantedLoose = normalizeSongTitleLoose(raw)
+    // A song called that comes before one that only lists it as another title:
+    // "lucid dreams (forget me)" has "Lucid Dreams" among its own.
     return (
+      results.find((s) => normalizeSongTitle(s.name) === wanted) ??
       results.find((s) => namesOf(s).some((n) => normalizeSongTitle(n) === wanted)) ??
+      results.find((s) => normalizeSongTitleLoose(s.name) === wantedLoose) ??
       results.find((s) => namesOf(s).some((n) => normalizeSongTitleLoose(n) === wantedLoose)) ??
       null
     )

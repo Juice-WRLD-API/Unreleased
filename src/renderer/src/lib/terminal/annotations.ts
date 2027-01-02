@@ -292,7 +292,7 @@ export const ANNOTATION_COMMANDS: TermCommand[] = [
       if (sub === 'rm' || sub === 'delete') {
         const { bool } = parseArgs(after)
         const a = await getAnnotation(id, ctx.signal)
-        if (!confirmAction(ctx, `Delete note #${id} on ${a.song?.name ?? 'this song'}?`, bool.has('y'))) return
+        if (!(await confirmAction(ctx, `Delete note #${id} on ${a.song?.name ?? 'this song'}?`, bool.has('y')))) return
         await deleteAnnotation(id)
         refresh(a.song_id)
         ctx.print(`deleted #${id}`, 'ok')

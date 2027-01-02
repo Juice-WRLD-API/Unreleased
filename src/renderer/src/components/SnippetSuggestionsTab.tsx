@@ -5,13 +5,13 @@ import {
   type SnippetSuggestion, type SnippetSuggestionStatus,
 } from '../lib/snippetsApi'
 import { openSnippet, publishSnippetChange } from '../lib/snippetViewer'
-import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
-import { FallbackImg } from './ProgressiveCover'
+import { useReviewQueue } from '../hooks/useReviewQueue'
+import VideoPoster from './VideoPoster'
 import {
   CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage, RefreshButton,
   ReviewBar, ReviewedLine, useQueueOpen,
@@ -58,11 +58,11 @@ function title(p: SnippetSuggestion): string {
 
 export default function SnippetSuggestionsTab(): JSX.Element {
   const [status, setStatus] = useState<SnippetSuggestionStatus>('pending')
-  const [items, setItems] = useState<SnippetSuggestion[]>([])
+  const [loaded, setItems] = useState<SnippetSuggestion[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('snippet-fixes', loaded, status === 'pending')
   const [openId, setOpenId] = useQueueOpen(items, (p) => p.id)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -85,18 +85,12 @@ export default function SnippetSuggestionsTab(): JSX.Element {
   }, [load])
 
   const review = async (p: SnippetSuggestion, action: 'approve' | 'reject'): Promise<void> => {
-    setBusy(p.id)
-    try {
+    await sendReview(p.id, async () => {
       const done = await reviewSnippetSuggestion(p.id, action, notes[p.id] ?? '')
       if (action === 'approve') publishSnippetChange(done.snippet)
-      setItems((list) => list.filter((x) => x.id !== p.id))
+      setItems((list) => list.filter((x) => x.id !== p.id || x.status !== 'pending'))
       refreshSubmitterStats(p.user_id)
-      showAppToast(action === 'approve' ? 'Snippet fixed' : 'Suggestion rejected', { tone: 'info' })
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    }, { failed: `Couldn't ${action} the fix for “${title(p)}”`, reopen: () => setOpenId(p.id) })
   }
 
   return (
@@ -114,7 +108,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
     >
       {error && <QueueError message={error} />}
       {items.length === 0 ? (
-        <QueueEmpty loading={loading} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested snippet fixes show up here.' : undefined} />
+        <QueueEmpty loading={loading} failed={!!error} title={status === 'pending' ? 'Nothing waiting' : 'Nothing here'} hint={status === 'pending' ? 'Suggested snippet fixes show up here.' : undefined} />
       ) : (
         <QueueList loading={loading}>
           {items.map((p) => (
@@ -131,7 +125,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
                 <CardThumb>
                   <span className="relative w-full h-full flex items-center justify-center">
                     <Clapperboard size={18} />
-                    <FallbackImg sources={[snippetPosterUrl(p.snippet)]} lazy className="absolute inset-0 w-full h-full object-cover" />
+                    <VideoPoster src={snippetPosterUrl(p.snippet)} className="absolute inset-0 w-full h-full" />
                   </span>
                 </CardThumb>
               )}
@@ -157,7 +151,7 @@ export default function SnippetSuggestionsTab(): JSX.Element {
                 <ReviewBar
                   note={notes[p.id] ?? ''}
                   onNote={(v) => setNotes((n) => ({ ...n, [p.id]: v }))}
-                  busy={busy === p.id}
+                  busy={isSending(p.id)}
                   onApprove={() => { void review(p, 'approve') }}
                   onReject={() => { void review(p, 'reject') }}
                 />

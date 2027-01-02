@@ -6,11 +6,11 @@ import * as userApi from '../lib/userApi'
 import { addPlaylistInBackground } from '../lib/optimisticPlaylist'
 import type { LocalPlaylist } from '../types'
 import { showAppToast } from '../lib/appToast'
+import { deleteDevicePlaylists, sureToDeleteMany } from '../lib/deletePlaylists'
 import { useStore } from '../store/useStore'
 
 export function usePlaylistBulkDeletePlaylists(
   refreshPlaylists: () => Promise<void>,
-  deleteLocalPlaylist: (id: string) => void,
   selectedId: number | null,
   setSelectedId: (id: number | null) => void,
   localSelectedId: string | null,
@@ -21,9 +21,11 @@ export function usePlaylistBulkDeletePlaylists(
 
   const run = useCallback(async (keys: string[]) => {
     if (!keys.length) return
-    setBusy(true)
     const apiIds = keys.filter(k => k.startsWith('api:')).map(k => Number(k.slice(4)))
     const localIds = keys.filter(k => k.startsWith('local:')).map(k => k.slice(6))
+    const shared = useStore.getState().playlists.filter(p => apiIds.includes(p.id) && !userApi.ownsPlaylist(p)).length
+    if (!(await sureToDeleteMany(apiIds.length + localIds.length, apiIds.length, shared))) return
+    setBusy(true)
     try {
       // Someone else's collaborative playlist in the selection is left, not deleted.
       const myId = useStore.getState().account?.id
@@ -31,14 +33,14 @@ export function usePlaylistBulkDeletePlaylists(
       const failed = results.filter(ok => !ok).length
       if (failed > 0) showAppToast(failed === 1 && apiIds.length === 1 ? "Couldn't delete the playlist" : `Couldn't delete ${failed} of ${apiIds.length} playlists`)
     } finally {
-      localIds.forEach(id => deleteLocalPlaylist(id))
+      deleteDevicePlaylists(localIds)
       if (selectedId != null && apiIds.includes(selectedId)) setSelectedId(null)
       if (localSelectedId != null && localIds.includes(localSelectedId)) setLocalSelectedId(null)
       await refreshPlaylists()
       setBusy(false)
       exitPlaylistSelectMode()
     }
-  }, [refreshPlaylists, deleteLocalPlaylist, selectedId, setSelectedId, localSelectedId, setLocalSelectedId, exitPlaylistSelectMode])
+  }, [refreshPlaylists, selectedId, setSelectedId, localSelectedId, setLocalSelectedId, exitPlaylistSelectMode])
 
   return { busy, run }
 }

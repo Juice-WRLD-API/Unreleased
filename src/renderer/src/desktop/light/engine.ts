@@ -29,7 +29,8 @@ export interface LightStyle {
 export interface AlbumColors { primary: HSB; secondary: HSB }
 
 /** What the meter hears: loudness, and the bass's jump over its own recent level. */
-export interface Meter { decibels: number; punch: number }
+/** `voice`: how loud the singing is, in dB: the middle of the mix where a voice stands out of the beat. */
+export interface Meter { decibels: number; punch: number; voice: number }
 
 export const DEFAULT_LIGHT: LightStyle = {
   twoColors: true,

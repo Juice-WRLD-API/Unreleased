@@ -62,7 +62,7 @@ export default function ThemedSelect({
     const width = Math.max(r.width, 160)
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8))
     setPos({
-      position: 'fixed', left, minWidth: width, maxWidth: Math.max(width, 320), maxHeight: maxH,
+      position: 'fixed', left, width: 'max-content', minWidth: width, maxWidth: Math.max(width, 320), maxHeight: maxH,
       ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }),
     })
   }
@@ -100,6 +100,16 @@ export default function ThemedSelect({
       window.removeEventListener('blur', onResize)
     }
   }, [open])
+
+  // How wide the names make it is only known now: too wide for what's left of
+  // the window, it lines up with the button's other side.
+  useLayoutEffect(() => {
+    const list = listRef.current
+    const button = triggerRef.current?.getBoundingClientRect()
+    if (!open || !list || !button || !pos) return
+    const room = window.innerWidth - 8 - list.offsetWidth
+    if (Number(pos.left) > room) setPos({ ...pos, left: Math.max(8, Math.min(room, button.right - list.offsetWidth)) })
+  }, [open, pos])
 
   // Keep the highlighted row in view (on open this brings the current value up).
   useLayoutEffect(() => {
@@ -230,7 +240,7 @@ export default function ThemedSelect({
                     : 'text-text-secondary cursor-pointer'
                 } ${i === hi && !o.disabled ? 'bg-surface-overlay' : ''}`}
               >
-                <span className="flex-1 min-w-0 truncate">{o.label}</span>
+                <span title={o.label.length > 36 ? o.label : undefined} className="flex-1 min-w-0 truncate">{o.label}</span>
                 {active && <Check size={13} className="shrink-0" />}
               </div>
             )

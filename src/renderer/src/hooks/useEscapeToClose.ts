@@ -34,6 +34,13 @@ export function hasEscapeLayer(): boolean {
   return handlers.length > 0
 }
 
+/** Closes the innermost layer, as Escape would. False when none is open. */
+export function closeTopLayer(): boolean {
+  const close = handlers[handlers.length - 1]
+  close?.()
+  return !!close
+}
+
 export function useEscapeToClose(onClose: () => void, active = true): void {
   // The callback goes through a ref so the effect depends only on `active`.
   // Depending on `onClose` would re-run it whenever a caller passes a fresh

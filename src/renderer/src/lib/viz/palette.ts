@@ -89,6 +89,15 @@ export function shadesOf(c: RGB): RGB[] {
   return [c, hslToRgb(h + 10, s, l + 0.12), hslToRgb(h - 10, s * 0.9, l - 0.12), hslToRgb(h, s * 0.8, l + 0.2)];
 }
 
+/** A palette's first three colours as hex, each light and vivid enough to glow round words over the scene. */
+export function glowColors(pal: RGB[]): string[] {
+  return pal.slice(0, 3).map((c) => {
+    const [h, s, l] = rgbToHsl(c);
+    const { r, g, b } = hslToRgb(h, s, clamp(l, 0.58, 0.78));
+    return `#${[r, g, b].map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
+  });
+}
+
 /** Artwork is sampled at this square size. Shared with the era-palette bake script. */
 export const PALETTE_SAMPLE = 48;
 

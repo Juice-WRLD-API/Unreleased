@@ -5,6 +5,7 @@
 import { routeUrl } from './apiServers'
 import { apiRequest, authedRequest, authHeaders } from './apiClient'
 import { getToken } from './userApi'
+import { dayText } from './dateText'
 
 export type SocialPlatform = 'youtube' | 'instagram' | 'x' | 'tiktok' | 'soundcloud' | 'spotify' | 'apple_music' | 'facebook' | 'website'
 export type SocialGroup = 'artist' | 'foundation'
@@ -76,7 +77,7 @@ const accountUrl = (id: number): string => routeUrl(`/socials/accounts/${id}/`)
  *  inactive accounts and each account's last refresh error. */
 export async function getSocials(platform?: SocialPlatform, signal?: AbortSignal): Promise<SocialsPage> {
   const url = platform ? `${SOCIALS_URL}?platform=${encodeURIComponent(platform)}` : SOCIALS_URL
-  return apiRequest<SocialsPage>(url, { signal, headers: authHeaders(getToken()), cacheKey: signal ? undefined : url })
+  return apiRequest<SocialsPage>(url, { signal, headers: authHeaders(getToken()), cacheKey: url })
 }
 
 export interface SocialAccountPatch {
@@ -121,16 +122,22 @@ export function socialAgoText(iso: string | null, now = Date.now()): string {
   if (s < 3600) return unit(Math.floor(s / 60), 'minute')
   if (s < 86400) return unit(Math.floor(s / 3600), 'hour')
   if (s < 86400 * 60) return unit(Math.floor(s / 86400), 'day')
-  return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+  return dayText(iso)
+}
+
+/** "subscribers, as YouTube shows them, updated 2 hours ago", to go beside
+ *  the count. '' when no count is known. */
+export function followersNote(a: SocialAccount, now = Date.now()): string {
+  if (a.followers == null) return ''
+  const word = a.followers === 1 ? FOLLOWER_WORD[a.platform].replace(/s$/, '') : FOLLOWER_WORD[a.platform]
+  const where = a.followers_source === 'manual' ? 'entered by an administrator' : `as ${PLATFORM_LABELS[a.platform]} shows them`
+  const ago = socialAgoText(a.followers_at, now)
+  return `${word}, ${where}${ago ? `, updated ${ago}` : ''}`
 }
 
 /** "About 14.1M subscribers, as YouTube shows them, updated 2 hours ago", or
  *  '' when no count is known. */
 export function followersSentence(a: SocialAccount, now = Date.now()): string {
   if (a.followers == null) return ''
-  const count = formatFollowerCount(a.followers, a.followers_approx)
-  const word = a.followers === 1 ? FOLLOWER_WORD[a.platform].replace(/s$/, '') : FOLLOWER_WORD[a.platform]
-  const where = a.followers_source === 'manual' ? 'entered by an administrator' : `as ${PLATFORM_LABELS[a.platform]} shows them`
-  const ago = socialAgoText(a.followers_at, now)
-  return `${a.followers_approx ? 'About ' : ''}${count} ${word}, ${where}${ago ? `, updated ${ago}` : ''}`
+  return `${a.followers_approx ? 'About ' : ''}${formatFollowerCount(a.followers, a.followers_approx)} ${followersNote(a, now)}`
 }

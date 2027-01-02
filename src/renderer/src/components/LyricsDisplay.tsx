@@ -215,7 +215,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
         onContextMenu={handleContextMenu}
         // no-scrollbar, not a <style> rule: an unscoped ::-webkit-scrollbar
         // rule hid every scrollbar in the app while synced lyrics were up.
-        className={`h-full overflow-y-auto no-scrollbar ${compact ? 'py-10 px-5 space-y-3' : 'py-16 px-8 space-y-4'}`}
+        className={`lyrics-fade h-full overflow-y-auto no-scrollbar ${compact ? 'py-10 px-5 space-y-3' : 'py-16 px-8 space-y-4'}`}
         style={{ WebkitTapHighlightColor: 'transparent' } as React.CSSProperties}
       >
         {syncedLines.map((line, i) => {
@@ -288,7 +288,7 @@ export default memo(function LyricsDisplay({ getTime, onSeek, compact, override 
   }
 
   return (
-    <div className={`h-full overflow-y-auto ${compact ? 'py-6 px-5' : 'py-8 px-8'}`}>
+    <div className={`lyrics-fade h-full overflow-y-auto ${compact ? 'py-6 px-5' : 'py-8 px-8'}`}>
       <pre
         className="whitespace-pre-wrap"
         onContextMenu={handleContextMenu}

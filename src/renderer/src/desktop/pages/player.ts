@@ -61,6 +61,8 @@ function applyMetrics(): void {
   const root = document.documentElement.style
   for (const [name, value] of Object.entries(metricsStyle(m))) root.setProperty(name, value)
   const px = (v: number): string => `${v}px`
+  root.setProperty('--player-width', px(Math.round(900 * m.s)))
+  root.setProperty('--player-height', px(Math.round(m.barTop + 64 * m.s + m.edge)))
   root.setProperty('--carousel-height', px(m.carouselHeight))
   root.setProperty('--bar-width', px(m.barWidth))
   root.setProperty('--tools-top', px(m.toolsTop))
@@ -452,7 +454,8 @@ class Search {
     render()
   }
 
-  close(): void {
+  /** `keepMenu` when a press elsewhere closes it: the menu open by then is the one that press opened. */
+  close(keepMenu = false): void {
     this.isOpen = false
     this.query = ''
     this.input.value = ''
@@ -462,7 +465,7 @@ class Search {
     this.bar.classList.remove('open', 'busy')
     $('#tools').classList.remove('searching')
     page.keys(false)
-    closeMenu()
+    if (!keepMenu) closeMenu()
     render()
   }
 
@@ -579,15 +582,16 @@ function showMenu(kind: MenuKind, html: string, at: { x: number; y: number } | H
   menu.classList.toggle('listing', kind !== 'result')
   menu.innerHTML = html
   menu.classList.remove('hidden')
-  const r = menu.getBoundingClientRect()
+  // Kept to the player: the clear room round it may hang off the screen.
+  const r = menu.getBoundingClientRect(), all = $('#player').getBoundingClientRect()
   if (at instanceof HTMLElement) {
     // Above the button, its right edge on the button's; below it if there's no room.
     const b = at.getBoundingClientRect()
-    menu.style.left = `${Math.min(Math.max(b.right - r.width, 8), window.innerWidth - r.width - 8)}px`
-    menu.style.top = `${b.top - r.height - 8 >= 8 ? b.top - r.height - 8 : b.bottom + 8}px`
+    menu.style.left = `${Math.min(Math.max(b.right - r.width, all.left + 8), all.right - r.width - 8)}px`
+    menu.style.top = `${b.top - r.height - 8 >= all.top + 8 ? b.top - r.height - 8 : b.bottom + 8}px`
   } else {
-    menu.style.left = `${Math.min(at.x, window.innerWidth - r.width - 8)}px`
-    menu.style.top = `${Math.min(at.y, window.innerHeight - r.height - 8)}px`
+    menu.style.left = `${Math.min(at.x, all.right - r.width - 8)}px`
+    menu.style.top = `${Math.min(at.y, all.bottom - r.height - 8)}px`
   }
 }
 
@@ -725,7 +729,10 @@ function drawLyrics(open: boolean): void {
   // The app's Reduce effects, where the lyric styles look for it.
   document.documentElement.classList.toggle('reduce-effects', !!live.state.lightEffects)
   stage.show(song, { clock: live.state.clock ?? null, isSeen: !live.unseen, colors: live.state.colors ?? null, face: lyricFontFor(live.settings?.lyrics.fonts, stage.look), scale: m.s, tune: live.state.lyricTune, meter: () => live.meter,
+    lens: live.settings?.lyrics.lens, effects: live.settings?.lyrics.effects,
     cue: (cue) => page.command('lyric-cue', cue),
+    glow: live.state.sceneGlow,
+    room: 'frame',
     seek: live.state.fm ? undefined : seekToLine })
 }
 function seekToLine(seconds: number): void { page.command('seek-to', seconds) }
@@ -979,6 +986,23 @@ $('[data-tool="settings"]').innerHTML = icons.gear
 $('[data-tool="mini"]').innerHTML = icons.mini
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && search.isOpen) search.close() })
 window.addEventListener('blur', () => { if (search.isOpen && !search.query) search.close() })
+// A click anywhere else closes it. Told by where the press began, so selecting text past the bar's end doesn't, and
+// not when it was a drag. Closed once the click has done its own work, as closing redraws the buttons.
+const inSearch = (el: Element | null): boolean => !!el?.closest('#searchbar, #search-grid, #menu')
+let pressedOutside = false
+window.addEventListener('pointerdown', (event) => { pressedOutside = event.button === 0 && !inSearch(event.target as Element) }, true)
+window.addEventListener('click', () => {
+  const outside = pressedOutside
+  pressedOutside = false
+  if (outside && search.isOpen && !justDragged()) window.setTimeout(() => { if (search.isOpen) search.close(true) })
+}, true)
+page.on('desktop:press-outside', (at) => { if (search.isOpen && !(at && inSearch(document.elementFromPoint(at.x, at.y)))) search.close() })
+page.on('desktop:open-search', () => {
+  // Made small, the player has no search: it grows back first.
+  if (live.settings?.player.mini) page.command('set', { player: { mini: false } })
+  search.open()
+  search.input.select()
+})
 
 // What takes clicks: everything drawn, but none of the clear containers round it - and the lyrics' words.
 seeThrough((x, y) => {

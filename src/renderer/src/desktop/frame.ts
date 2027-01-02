@@ -18,6 +18,8 @@ export type FromFrame =
   | { type: 'menu'; x: number; y: number; part?: 'lyrics'; time?: number }
   /** A card right-clicked at this point: the app's menu for its song, the one at `place` in the queue (`id` to be sure). */
   | { type: 'song-menu'; x: number; y: number; place: number; id: string }
+  /** Pressed anywhere in the frame, which the tab can't hear for itself: the player's search closes on it. */
+  | { type: 'press' }
   /** A key pressed in the frame that the page doesn't use itself: the app's hotkeys still work after a click on it. */
   | { type: 'key'; key: string; code: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }
 

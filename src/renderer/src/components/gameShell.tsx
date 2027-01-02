@@ -5,9 +5,11 @@
 // swaps children: each game owns a full-page layout with its own corner
 // controls, and nesting those under a shared chrome bar meant two rows of
 // chrome doing the same job.
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { ChevronLeft } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { rememberTabView } from '../lib/navItems'
+import ScrollRow from './ScrollRow'
 import type { ViewType } from '../types'
 import { useIsMobile } from '../hooks/useIsMobile'
 
@@ -32,6 +34,13 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
   const isMobile = useIsMobile()
   // Whichever game is on screen is the one the Games tab reopens on.
   useEffect(() => { rememberTabView(current) }, [current])
+  const here = useRef<HTMLButtonElement>(null)
+  // Not scrollIntoView: that would scroll the page's own boxes sideways too.
+  useLayoutEffect(() => {
+    const tab = here.current
+    const row = tab?.closest<HTMLElement>('.scroll-row')
+    if (tab && row) row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - tab.offsetWidth) / 2
+  }, [])
   // Phones: eight games are too many for the iOS segmented control (it is
   // for two to four), so they get a row of chips that scrolls sideways.
   if (isMobile) {
@@ -54,14 +63,15 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
       </div>
     )
   }
-  // No offset for the floating nav pill: it always auto-hides on desktop
-  // (see App.tsx), so it never covers this row.
   return (
-    <div className="flex mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar" data-native-wheel>
+    // The row scrolls sideways where the games don't fit, between the page's
+    // corner buttons, and centers once they do.
+    <ScrollRow className="flex mb-5 mx-[7.75rem]">
       <div className="glass-seg glass-specular shrink-0 mx-auto">
         {GAMES.map((g) => (
           <button
             key={g.id}
+            ref={current === g.id ? here : undefined}
             onClick={() => setActiveView(g.id)}
             className={`px-3.5 py-1.5 rounded-full whitespace-nowrap text-[10px] font-bold uppercase tracking-[0.18em] transition-colors ${
               current === g.id
@@ -73,7 +83,31 @@ export function GameSwitcher({ current }: { current: GameId }): JSX.Element {
           </button>
         ))}
       </div>
-    </div>
+    </ScrollRow>
+  )
+}
+
+/** A game page's corners: back on the left, its own buttons on the right. The
+ *  hero owns the middle, so they sit out of its way. */
+export function GameCorners({ current, children }: { current: GameId; children?: ReactNode }): JSX.Element {
+  const { setActiveView, goBack } = useStorePick('setActiveView', 'goBack')
+  // From another game, back goes to the page all of them hang off.
+  return (
+    <>
+      <div className="absolute top-4 left-4 z-20">
+        <button
+          onClick={() => goBack(current === 'games' ? 'home' : 'games', GAMES.map((g) => g.id).filter((id) => id !== 'games'))}
+          title="Back"
+          aria-label="Back"
+          className="p-2.5 rounded-xl text-text-muted hover:text-text-primary hover:bg-[var(--fill)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <ChevronLeft size={22} />
+        </button>
+      </div>
+      {children && (
+        <div className="absolute top-4 right-4 z-20 flex items-center gap-1.5">{children}</div>
+      )}
+    </>
   )
 }
 

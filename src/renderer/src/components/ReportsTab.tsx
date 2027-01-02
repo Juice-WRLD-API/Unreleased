@@ -9,7 +9,8 @@ import {
   ReverseButton, ReviewBar, ReviewedLine, useQueueOpen,
 } from './adminQueue'
 import { SongRef } from './queueMenus'
-import { useReportsTabState, REPORT_FILTERS } from '../hooks/useReportsTabState'
+import { useReportsTabState, REPORT_FILTERS, REPORTS_QUEUE } from '../hooks/useReportsTabState'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 
 // User-submitted song issue reports (wrong/missing info or lyrics). The app's
 // own submit path folds the issue checkboxes into the message text, so the
@@ -17,11 +18,13 @@ import { useReportsTabState, REPORT_FILTERS } from '../hooks/useReportsTabState'
 // the server records who reviewed and when. Used both as an AdminPage tab
 // and standalone in EditorProfileView for editor-only accounts.
 
-export default function ReportsTab({ reports, status, setStatus, onChanged, compact = false, loading = false, onRefresh }: {
+export default function ReportsTab({ reports: loaded, status, setStatus, onChanged, onReviewed, compact = false, loading = false, onRefresh }: {
   reports: SongReportRow[]
   status: SongReportStatus | ''
   setStatus: (s: SongReportStatus | '') => void
   onChanged: () => void
+  /** A report was resolved: lets the full page update that row without loading the list again. */
+  onReviewed?: (id: number, next: Pick<SongReportRow, 'status' | 'review_notes'>) => void
   /** Single-pane list↔detail (same shape as ReportsTab.mobile) instead of the
    *  fixed-320px-sidebar master-detail split below. The split assumes a full
    *  page's worth of width; squeezed into a bento tile it left the detail
@@ -31,6 +34,7 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
   loading?: boolean
   onRefresh?: () => void
 }): JSX.Element {
+  const { rows: reports, isSending, review: sendReview } = useReviewQueue(REPORTS_QUEUE, loaded, status === 'pending')
   // The full page opens cards itself (useQueueOpen); only the compact tile
   // uses the hook's selection.
   const { actionId, notes, setNotes, setSelected, songLabel, songOf, doReview, r, rSong } = useReportsTabState(reports, onChanged, false)
@@ -39,12 +43,18 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
     // eslint-disable-next-line react-hooks/exhaustive-deps -- songLabel reads the catalogue map, which only fills in names
     [reports, query])
   const [openId, setOpen] = useQueueOpen(visible, x => x.id)
+  const resolve = (x: SongReportRow): Promise<void> => sendReview(x.id, async () => {
+    const review_notes = notes[x.id] ?? x.review_notes ?? ''
+    await reportsApi.reviewSongReport(x.id, { status: 'resolved', review_notes })
+    if (onReviewed) onReviewed(x.id, { status: 'resolved', review_notes })
+    else onChanged()
+  }, { failed: `Couldn't resolve the report on “${songLabel(x)}”`, reopen: () => setOpen(x.id) })
 
   if (compact) {
     if (r) return (
       <div className="flex flex-col h-full overflow-hidden">
         <div className="shrink-0 flex items-center gap-1.5 pb-2">
-          <button onClick={() => setSelected(null)}
+          <button aria-label="Back" onClick={() => setSelected(null)}
             className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors">
             <ChevronLeft size={16} />
           </button>
@@ -178,8 +188,8 @@ export default function ReportsTab({ reports, status, setStatus, onChanged, comp
                   note={notes[item.id] || ''}
                   onNote={v => setNotes(n => ({ ...n, [item.id]: v }))}
                   notePlaceholder="Note recorded with the resolution (optional)"
-                  busy={actionId === item.id}
-                  onApprove={() => doReview(item, 'resolved')}
+                  busy={isSending(item.id)}
+                  onApprove={() => void resolve(item)}
                   approveLabel="Resolve"
                   extra={reportsApi.reportSongId(item) != null && (
                     <SongRef id={reportsApi.reportSongId(item)!} name="Song page" className="h-8 px-3 rounded-full text-xs font-semibold bg-[var(--fill)] text-text-secondary hover:bg-[var(--fill-strong)]" />

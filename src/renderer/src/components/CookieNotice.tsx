@@ -41,8 +41,8 @@ export default function CookieNotice(): JSX.Element | null {
 
   return (
     <>
-      <PopLayer className="fixed inset-x-0 bottom-0 z-[9500] flex justify-center px-3 pb-3 pointer-events-none animate-menu-pop">
-        <div className="pointer-events-auto w-full max-w-[560px] rounded-2xl border border-[var(--border)] bg-surface shadow-2xl px-4 py-3.5 flex items-start gap-3">
+      <PopLayer className="fixed inset-x-0 above-dock z-[9500] flex justify-center px-3 pointer-events-none animate-menu-pop">
+        <div className="pointer-events-auto relative w-full max-w-[560px] rounded-2xl glass-thick glass-specular shadow-2xl px-4 py-3.5 flex items-start gap-3">
           <div className="shrink-0 mt-0.5 text-accent">
             <Cookie size={18} />
           </div>

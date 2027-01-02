@@ -142,7 +142,10 @@ export default function LastfmScrobbler(): JSX.Element | null {
       c.listened += 1
       if (radioFmActive) return
       const t = useStore.getState().currentTime
-      if (lastTimeRef.current - t > RESTART_JUMP_S && t < RESTART_LANDING_S) {
+      // A crossfade into the same song lands as far in as the fade is long.
+      const { crossfadeEnabled, crossfadeDuration } = useStore.getState()
+      const landing = crossfadeEnabled ? Math.max(RESTART_LANDING_S, crossfadeDuration + 2) : RESTART_LANDING_S
+      if (lastTimeRef.current - t > RESTART_JUMP_S && t < landing) {
         const info = c.info
         finalize()
         candidateRef.current = { key: c.key, info, startedAt: Math.floor(Date.now() / 1000), listened: 0 }

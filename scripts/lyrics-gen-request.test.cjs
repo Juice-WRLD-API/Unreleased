@@ -24,7 +24,10 @@ function load(relative, dependencies, globals = {}) {
 
 test('existing-server lyrics jobs work with a multipart-only endpoint without uploading audio', async () => {
   const requests = []
-  const apiClient = load('apiClient.ts', { './apiCache': {} }, {
+  const apiClient = load('apiClient.ts', {
+    './apiCache': {},
+    './serviceStatus': { ipBlockOf: async () => null, noteApiResult() {}, noteIpBlocked() {} },
+  }, {
     fetch: async (url, init) => {
       const request = new Request(url, init)
       if (!request.headers.get('content-type')?.startsWith('multipart/form-data; boundary=')) {

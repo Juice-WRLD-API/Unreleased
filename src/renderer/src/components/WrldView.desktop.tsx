@@ -1,6 +1,7 @@
 import { useWrldCollapseOut, useWrldExpandIn } from '../lib/wrldExpand'
 import { setTermFullscreen } from '../lib/terminal/fullscreenStore'
 import { SwapIcon } from './PlayerMotion'
+import { outputChoices, outputInUse } from '../lib/audioOutputs'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Music, Radio, Search, X, ChevronDown, ChevronLeft, Play, Pause, SkipBack, SkipForward as SkipFwd, Shuffle, Repeat, Repeat1, Volume2, VolumeX, MoreHorizontal, Info, Heart, ListMusic, GripVertical, Trash2, Download, History, SlidersHorizontal, RefreshCw, TextQuote, Loader2, Settings2 } from 'lucide-react'
@@ -56,6 +57,7 @@ import {
 
 // Pulls in html-to-image for the export - only worth downloading once opened.
 import { SHARE_LYRICS_EVENT } from '../lib/desktopBridge'
+import { clearQueueWithUndo } from '../lib/queueTools'
 const ShareLyricsModal = lazyOverlay(() => import('./ShareLyricsModal'))
 
 // What the desktop side panel is showing. The exit times are kept in sync with
@@ -179,33 +181,16 @@ export default function WrldView(): JSX.Element {
       .catch(() => setShowCoverPicker(false))
   }
 
-  // Remember the volume before muting so unmuting restores it, instead of
-  // jumping to a hardcoded level (mirrors the Player bar's toggleMute).
-  const prevVolumeRef = useRef(volume || 0.8)
-  useEffect(() => { if (volume > 0) prevVolumeRef.current = volume }, [volume])
-  const toggleMute = (): void => setVolume(volume === 0 ? (prevVolumeRef.current || 0.8) : 0)
+  const toggleMute = useStore((s) => s.toggleMute)
 
   // Audio output device picker - mirrors the Player bar's (the bottom bar is
   // hidden on this page, so WRLD needs its own copy of this control instead
   // of inheriting it for free).
-  const [outputDevices, setOutputDevices] = useState<MediaDeviceInfo[]>([])
+  const audioOutputs = useStore((s) => s.audioOutputs)
+  const outputs = outputChoices(audioOutputs, audioOutput)
   const [showOutputPicker, setShowOutputPicker] = useState(false)
   const outputBtnRef = useRef<HTMLButtonElement>(null)
   const [outputRect, setOutputRect] = useState<{ left: number; top: number; bottom: number } | null>(null)
-
-  useEffect(() => {
-    // Absent in some iOS Safari contexts - see Player.tsx's equivalent effect.
-    if (!navigator.mediaDevices) return
-    const enumerate = async (): Promise<void> => {
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices()
-        setOutputDevices(devices.filter((d) => d.kind === 'audiooutput'))
-      } catch { /* ignore */ }
-    }
-    enumerate()
-    navigator.mediaDevices.addEventListener('devicechange', enumerate)
-    return () => navigator.mediaDevices.removeEventListener('devicechange', enumerate)
-  }, [])
 
   const openOutputPicker = (): void => {
     if (!outputBtnRef.current) return
@@ -430,6 +415,9 @@ export default function WrldView(): JSX.Element {
   const shownView = panelView ?? (panelPresence.exiting ? lastPanelView.current : null)
   const queuePresence = usePresence(shownView === 'queue', VIEW_EXIT_MS)
   const lyricsPresence = usePresence(shownView === 'lyrics', VIEW_EXIT_MS)
+  // The fisheye throws things out past the lyrics' half (headlights, smoke, the flash off a gun): only the page's own
+  // edge cuts them off. The left half stands over them (z-[1]).
+  const lyricsSpill = useStore(s => s.desktop.lyrics.look === 'fisheye') && lyricsPresence.mounted
   const radioPresence = usePresence(shownView === 'radio', VIEW_EXIT_MS)
   // Whether a view arriving now is replacing another in an already-open panel
   // (it crossfades in) or arriving with the panel itself (the panel's slide is
@@ -473,9 +461,10 @@ export default function WrldView(): JSX.Element {
   // of the fixed black/white pair the art treatment picks between. The two
   // faintest steps stay alpha-based - there's no theme var that dim, and
   // fading the primary color keeps them right on any skin.
+  // Light skins dim the cover behind less, so the quieter text is stronger there.
   const txtPri   = useThemeBackground ? 'var(--text-primary)'   : textIsDark ? 'rgba(0,0,0,0.85)' : 'rgba(255,255,255,1)'
-  const txtSec   = useThemeBackground ? 'var(--text-secondary)' : textIsDark ? 'rgba(0,0,0,0.5)'  : 'rgba(255,255,255,0.5)'
-  const txtTer   = useThemeBackground ? 'var(--text-muted)'     : textIsDark ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.3)'
+  const txtSec   = useThemeBackground ? 'var(--text-secondary)' : textIsDark ? 'rgba(0,0,0,0.5)'  : `rgba(255,255,255,${isDarkSkin ? 0.5 : 0.75})`
+  const txtTer   = useThemeBackground ? 'var(--text-muted)'     : textIsDark ? 'rgba(0,0,0,0.35)' : `rgba(255,255,255,${isDarkSkin ? 0.3 : 0.55})`
   const txtFaint = textIsDark ? 'rgba(0,0,0,0.22)'  : 'rgba(255,255,255,0.2)'
   // Unplayed part of the progress/volume troughs. It used to be a hardcoded
   // white wash, which is invisible on a light surface - now it follows the
@@ -494,9 +483,9 @@ export default function WrldView(): JSX.Element {
   type NotchCategory = 'albums' | 'mixtapes' | 'unreleased' | 'playlists'
   const [notchCategory, setNotchCategory] = useState<NotchCategory>('albums')
   const [notchDropdownOpen, setNotchDropdownOpen] = useState(false)
-  const NOTCH_LABELS: Record<NotchCategory, string> = { albums: 'Released Albums', mixtapes: 'Mixtapes & Singles', unreleased: 'Unreleased', playlists: 'Playlists' }
+  const NOTCH_LABELS: Record<NotchCategory, string> = { albums: 'Released albums', mixtapes: 'Mixtapes & Singles', unreleased: 'Unreleased', playlists: 'Playlists' }
   const NOTCH_OPTIONS: { value: NotchCategory; label: string }[] = [
-    { value: 'albums', label: 'Released Albums' },
+    { value: 'albums', label: 'Released albums' },
     { value: 'mixtapes', label: 'Mixtapes & Singles' },
     { value: 'unreleased', label: 'Unreleased' },
     { value: 'playlists', label: 'Playlists' },
@@ -693,7 +682,7 @@ export default function WrldView(): JSX.Element {
   const seeThrough = false
 
   const inner = (
-    <div ref={pageRef} className="relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
+    <div ref={pageRef} className="on-dark relative flex flex-col md:flex-row flex-1 h-full w-full overflow-hidden"
       // A docked side sidebar floats over WRLD (App.tsx sideOverlay).
       style={{ '--wrld-left': fullscreen ? '0px' : 'var(--nav-side-l, 0px)', '--wrld-right': fullscreen ? '0px' : 'var(--nav-side-r, 0px)' } as React.CSSProperties}>
 
@@ -786,7 +775,7 @@ export default function WrldView(): JSX.Element {
                 {!radioFmActive && (
                   <button
                     onClick={() => setShowQueue(!showQueue)}
-                    title="Playing Next"
+                    title="Playing next"
                     className="p-1.5 rounded-full transition-colors hover:bg-white/10"
                     style={{ color: showQueue ? 'var(--accent)' : (textIsDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.55)') }}
                   >
@@ -864,6 +853,7 @@ export default function WrldView(): JSX.Element {
                       <SkipBack size={24} fill="currentColor" />
                     </button>
                     <button
+                      aria-label={isPlaying ? 'Pause' : 'Play'}
                       onClick={() => setIsPlaying(!isPlaying)}
                       disabled={noTrack}
                       className="w-12 h-12 rounded-full flex items-center justify-center shadow-xl transition-opacity hover:opacity-80 active:scale-95"
@@ -907,6 +897,7 @@ export default function WrldView(): JSX.Element {
                 </button>
                 <DevicesPlainButton size={16} color={txtTer} />
                 <button
+                  data-volume-wheel
                   onClick={toggleMute}
                   title={volume === 0 ? 'Unmute' : 'Mute'}
                   className="shrink-0 transition-opacity hover:opacity-70"
@@ -914,7 +905,8 @@ export default function WrldView(): JSX.Element {
                 >
                   {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
                 </button>
-                <div className="relative flex-1 h-1 rounded-full cursor-pointer group/vol"
+                <div data-volume-wheel
+                  className="relative flex-1 h-1 rounded-full cursor-pointer group/vol after:absolute after:inset-x-0 after:-inset-y-2"
                   style={{ background: trackBg }}
                   onMouseDown={e => {
                     const track = e.currentTarget
@@ -964,7 +956,7 @@ export default function WrldView(): JSX.Element {
           </div>
 
           {/* Desktop layout */}
-          <div className="hidden md:flex relative z-10 flex-1 h-full overflow-hidden" style={{ marginLeft: 'var(--wrld-left)', marginRight: 'var(--wrld-right)', ...hideForViz }}>
+          <div className={`hidden md:flex relative z-10 flex-1 h-full ${lyricsSpill ? '' : 'overflow-hidden'}`} style={{ marginLeft: 'var(--wrld-left)', marginRight: 'var(--wrld-right)', ...hideForViz }}>
 
             {/* Left column - Apple Music style. A true 50/50 split with the
                 lyrics column, not a narrow fixed-width sidebar next to a huge
@@ -1026,7 +1018,7 @@ export default function WrldView(): JSX.Element {
                   {!radioFmActive && (
                     <button
                       onClick={() => setShowQueue(!showQueue)}
-                      title="Playing Next"
+                      title="Playing next"
                       aria-pressed={showQueue}
                       className="p-1.5 rounded-full transition-colors hover:bg-white/10"
                       style={{ color: showQueue ? 'var(--accent)' : (textIsDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.55)') }}
@@ -1077,6 +1069,7 @@ export default function WrldView(): JSX.Element {
 
                   {/* Play / Pause */}
                   <button
+                    aria-label={isPlaying ? 'Pause' : 'Play'}
                     onClick={() => setIsPlaying(!isPlaying)}
                     disabled={noTrack}
                     className="w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-opacity hover:opacity-80 active:scale-95"
@@ -1126,15 +1119,17 @@ export default function WrldView(): JSX.Element {
                   <DevicesPlainButton size={14} color={txtTer} />
                   <button
                     ref={outputBtnRef}
+                    data-volume-wheel
                     onClick={() => { setShowOutputPicker(false); toggleMute() }}
-                    onContextMenu={outputDevices.length > 1 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
-                    title={outputDevices.length > 1 ? `${volume === 0 ? 'Unmute' : 'Mute'} · right-click for audio output` : volume === 0 ? 'Unmute' : 'Mute'}
+                    onContextMenu={outputs.length > 2 ? (e) => { e.preventDefault(); openOutputPicker() } : undefined}
+                    title={outputs.length > 2 ? `${volume === 0 ? 'Unmute' : 'Mute'} · right-click for audio output` : volume === 0 ? 'Unmute' : 'Mute'}
                     className="shrink-0 transition-opacity hover:opacity-70"
                     style={{ color: txtTer }}
                   >
                     {volume === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}
                   </button>
-                  <div className="relative flex-1 h-1 rounded-full cursor-pointer group/vol"
+                  <div data-volume-wheel
+                  className="relative flex-1 h-1 rounded-full cursor-pointer group/vol after:absolute after:inset-x-0 after:-inset-y-2"
                     style={{ background: trackBg }}
                     onMouseDown={e => {
                       const track = e.currentTarget
@@ -1210,16 +1205,15 @@ export default function WrldView(): JSX.Element {
             y={outputRect.bottom + 2}
             anchor={outputRect}
             ignoreRef={outputBtnRef}
-            title="Audio Output"
+            title="Audio output"
             onClose={() => setShowOutputPicker(false)}
             className="min-w-[220px]"
             checkColumn="auto"
             items={[
-              { label: 'System default', checked: audioOutput === '', onSelect: () => setAudioOutput('') },
-              ...outputDevices.map((d) => ({
-                label: d.label || `Output ${d.deviceId.slice(0, 8)}`,
-                checked: audioOutput === d.deviceId,
-                onSelect: () => setAudioOutput(d.deviceId),
+              ...outputs.map((o) => ({
+                label: o.label,
+                checked: outputInUse(audioOutput) === o.value,
+                onSelect: () => setAudioOutput(o.value),
               })),
             ]}
           />
@@ -1237,7 +1231,7 @@ export default function WrldView(): JSX.Element {
                 inside keeps its covers - see below. */}
             {(panelPresence.mounted || queueEverOpened) && (
             <div
-              className={`absolute inset-y-0 right-0 overflow-hidden ${panelPresence.exiting ? 'animate-wrld-panel-out' : 'animate-wrld-panel-in'}`}
+              className={`absolute inset-y-0 right-0 ${lyricsSpill ? '' : 'overflow-hidden'} ${panelPresence.exiting ? 'animate-wrld-panel-out' : 'animate-wrld-panel-in'}`}
               style={{ left: 'max(50%, 320px)', ...(panelPresence.mounted ? null : { display: 'none' }) }}
               data-viz="panel"
             >
@@ -1431,7 +1425,7 @@ export default function WrldView(): JSX.Element {
                 <h2 className="text-text-primary text-sm font-semibold">Change cover</h2>
                 <div className="flex items-center gap-1">
                   {canLock && <LockToggle locked={locked} onClick={toggleLock} />}
-                  <button onClick={() => setShowCoverPicker(false)} className="text-text-muted hover:text-text-primary transition-colors">
+                  <button aria-label="Close" onClick={() => setShowCoverPicker(false)} className="text-text-muted hover:text-text-primary transition-colors">
                     <X size={18} />
                   </button>
                 </div>
@@ -1633,7 +1627,7 @@ const WrldQueuePanel = memo(function WrldQueuePanel({ onClose, variant }: {
   // 'panel' fills the desktop right column in place of the lyrics view.
   variant: 'inline' | 'sheet' | 'panel'
 }): JSX.Element {
-  const { queue, queueIndex, currentTrack, isPlaying, shuffle, radioMode, playHistory, playFromHistory, jumpToTrack, removeFromQueue, clearQueue, reorderQueue, reshuffleQueue, lightSkin } = useStore(useShallow(s => ({
+  const { queue, queueIndex, currentTrack, isPlaying, shuffle, radioMode, playHistory, playFromHistory, jumpToTrack, removeFromQueue, reorderQueue, reshuffleQueue, lightSkin } = useStore(useShallow(s => ({
     queue: s.queue,
     queueIndex: s.queueIndex,
     currentTrack: s.currentTrack,
@@ -1645,7 +1639,6 @@ const WrldQueuePanel = memo(function WrldQueuePanel({ onClose, variant }: {
     playHistory: s.playHistory,
     playFromHistory: s.playFromHistory,
     removeFromQueue: s.removeFromQueue,
-    clearQueue: s.clearQueue,
     reorderQueue: s.reorderQueue,
     reshuffleQueue: s.reshuffleQueue,
     // Every label in here is hardcoded white, which only works over something
@@ -1708,11 +1701,11 @@ const WrldQueuePanel = memo(function WrldQueuePanel({ onClose, variant }: {
       <div className="relative z-10 flex items-center justify-between px-4 pt-4 pb-3 shrink-0 border-b border-white/10">
         <div className="flex items-center gap-2">
           <ListMusic size={14} className="text-white/60" />
-          <h2 className="text-white/90 font-semibold text-xs uppercase tracking-widest">Playing Next</h2>
+          <h2 className="text-white/90 font-semibold text-xs uppercase tracking-widest">Playing next</h2>
         </div>
         <div className="flex items-center gap-3">
           {upcoming.length > 0 && (
-            <button onClick={clearQueue} className="text-white/60 hover:text-red-400 transition-colors text-xs flex items-center gap-1">
+            <button onClick={clearQueueWithUndo} className="text-white/60 hover:text-red-400 transition-colors text-xs flex items-center gap-1">
               <Trash2 size={12} /> Clear
             </button>
           )}
@@ -1734,7 +1727,7 @@ const WrldQueuePanel = memo(function WrldQueuePanel({ onClose, variant }: {
               className="flex-1 min-w-0 bg-transparent text-xs text-white/90 placeholder:text-white/40 outline-none"
             />
             {search && (
-              <button onClick={() => setSearch('')} className="text-white/50 hover:text-white/90 transition-colors shrink-0">
+              <button aria-label="Clear search" onClick={() => setSearch('')} className="text-white/50 hover:text-white/90 transition-colors shrink-0">
                 <X size={12} />
               </button>
             )}
@@ -1742,13 +1735,7 @@ const WrldQueuePanel = memo(function WrldQueuePanel({ onClose, variant }: {
         </div>
       )}
 
-      <div className="relative z-10 flex-1 overflow-y-auto wrld-queue-scroll" style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.2) transparent' }}>
-        <style>{`
-          .wrld-queue-scroll::-webkit-scrollbar { width: 6px; }
-          .wrld-queue-scroll::-webkit-scrollbar-track { background: transparent; }
-          .wrld-queue-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 3px; }
-          .wrld-queue-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.35); }
-        `}</style>
+      <div className="relative z-10 flex-1 overflow-y-auto" style={{ scrollbarWidth: 'thin', scrollbarColor: 'rgba(255,255,255,0.2) transparent' }}>
         {/* ── History ── (collapsible, above now playing - same behavior as
             the app-wide QueuePanel's history section, restyled for this
             panel's glass theme). During radio the queue holds *only* played
@@ -1893,7 +1880,7 @@ function WrldQueueRow({ track, isActive, isPlaying, showDrag, onPlay, onRemove }
           </span>
         )}
         {onRemove && (
-          <button onClick={(e) => { e.stopPropagation(); onRemove() }} className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-red-400 transition-all ml-1 p-0.5">
+          <button aria-label="Remove from queue" onClick={(e) => { e.stopPropagation(); onRemove() }} className="opacity-0 group-hover:opacity-100 text-white/40 hover:text-red-400 transition-all ml-1 p-0.5">
             <X size={11} />
           </button>
         )}

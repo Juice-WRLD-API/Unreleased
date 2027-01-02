@@ -1,10 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { BarChart3, ChevronDown, ChevronLeft, Disc3, Info, ListEnd, Music2, Play, Shuffle, SlidersHorizontal } from 'lucide-react'
+import { ChevronDown, Disc3, Info, ListEnd, Music2, Play, Shuffle, SlidersHorizontal } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { listEras, eraLabel } from '../lib/eras'
 import { buildImageUrl, CATEGORY_LABELS } from '../lib/juicewrldApi'
 import { chartRangePhrase, type ChartAlbum, type ChartProducer, type ChartRange } from '../lib/songChartsApi'
 import { statsSongToTrack, type StatsSong } from '../lib/statsCatalog'
+import { songRowProps } from '../lib/trackDrag'
 import { CategoryBadge, eraSwatch } from '../lib/statisticsShared'
 import { openTrackerSearch } from '../lib/trackerNav'
 import { showAppToast } from '../lib/appToast'
@@ -12,6 +13,7 @@ import { useCanEdit } from '../hooks/useChannelRoles'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { CHART_LISTS, CHART_RANGE_OPTIONS, listHasRange, useChartsPage, type ChartList, type ChartRowData } from '../hooks/useChartsPage'
 import { useContentMotion } from '../hooks/useContentMotion'
+import { PageHeader } from './PageHeader'
 import { GlassSegmented } from './GlassSegmented'
 import { glassPillButton } from './glassControls'
 import { AlbumArtThumbnail } from './AlbumArtThumbnail'
@@ -19,6 +21,8 @@ import { FallbackImg } from './ProgressiveCover'
 import { Movement } from './SongChartCard'
 import SongContextMenu, { type SongContextMenuState } from './SongContextMenu'
 import ThemedSelect from './ThemedSelect'
+import { dayText } from '../lib/dateText'
+import { useKept } from '../hooks/useKept'
 
 // Charts (/charts): the Top 100 for a range, by plays, likes, ratings or
 // counts from outside the app, with the top albums and producers under the
@@ -41,7 +45,7 @@ const moveOf = (rank: number, previous: number | null, range: ChartRange): numbe
   range === 'all' ? null : previous == null ? 'new' : previous - rank
 
 const shortDate = (iso: string): string =>
-  new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+  dayText(iso)
 
 function SongRow({ row, full, onPlay, onContextMenu }: {
   row: ChartRowData
@@ -52,6 +56,7 @@ function SongRow({ row, full, onPlay, onContextMenu }: {
   const playable = full ? !!full.path : row.has_audio
   return (
     <div
+      {...songRowProps(full?.path ? statsSongToTrack(full) : null)}
       onClick={playable ? () => onPlay(row.id) : () => useStore.getState().setInfoSongId(row.id)}
       onContextMenu={(e) => onContextMenu(row, full, e)}
       className={`group grid grid-cols-[2.5rem_minmax(0,1fr)_auto] lg:grid-cols-[2.5rem_minmax(0,1fr)_8rem_auto] items-center gap-3 px-2.5 py-2 rounded-xl cursor-pointer transition-colors hover:bg-[var(--fill)] ${playable ? '' : 'opacity-60'}`}
@@ -185,13 +190,12 @@ function HowItCounts({ list }: { list: ChartList }): JSX.Element {
 }
 
 export default function ChartsView(): JSX.Element {
-  const { setActiveView, previousView, playTrack, shufflePlay, addToQueue } =
-    useStorePick('setActiveView', 'previousView', 'playTrack', 'shufflePlay', 'addToQueue')
+  const { setActiveView, goBack, playTrack, shufflePlay, addToQueue } =
+    useStorePick('setActiveView', 'goBack', 'playTrack', 'shufflePlay', 'addToQueue')
   const mobile = useIsMobile()
-  const backView = previousView && previousView !== 'charts' ? previousView : 'home'
   const page = useChartsPage()
   const { list, setList, range, setRange, era, setEra, category, setCategory, rows, songs, tracks, loading, error, songChart, external, albums, producers } = page
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useKept('charts.expanded', false)
   const [ctxMenu, setCtxMenu] = useState<SongContextMenuState | null>(null)
   const canEdit = useCanEdit()
 
@@ -225,15 +229,13 @@ export default function ChartsView(): JSX.Element {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto pb-player">
       <div className="w-full max-w-5xl mx-auto px-4 md:px-6 pt-6 pb-12">
-        <div className="flex items-center gap-3 mb-1">
-          <button onClick={() => setActiveView(backView)} title="Back" aria-label="Back" className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0">
-            <ChevronLeft size={18} />
-          </button>
-          <BarChart3 size={20} className="text-accent shrink-0" />
-          <h1 className="text-text-primary text-xl font-bold">Charts</h1>
-          <button onClick={() => setActiveView('stats')} className={`ml-auto ${glassPillButton(false)}`} title="Your own listening, with your listening DNA">Your Wrapped</button>
-        </div>
-        <p className="text-text-muted text-sm mb-4">The Top 100 across everyone who listens here, and how the songs do outside the app.</p>
+        <PageHeader
+          view="charts"
+          title="Charts"
+          subtitle="The Top 100 across everyone who listens here, and how the songs do outside the app."
+          onBack={() => goBack()}
+          actions={<button onClick={() => setActiveView('stats')} className={glassPillButton(false)} title="Your own listening, with your listening DNA">Your Wrapped</button>}
+        />
 
         <div className="flex flex-wrap items-center gap-2 mb-3">
           {mobile ? (

@@ -3,7 +3,9 @@
 // caller has to reimplement any of it.
 import { cacheGet, cacheSet } from './apiCache'
 // Feeds the outage monitor (Status page, the "down" and "blocked" banners).
-import { isIpBlocked, noteApiResult, noteIpBlocked } from './serviceStatus'
+import { ipBlockOf, isGatewayError, noteApiResult, noteIpBlocked } from './serviceStatus'
+
+const hostOf = (url: string): string => { try { return new URL(url).host } catch { return 'the server' } }
 
 export async function defaultParseError(res: Response): Promise<string> {
   try {
@@ -16,7 +18,7 @@ export async function defaultParseError(res: Response): Promise<string> {
       return Array.isArray(val) ? String(val[0]) : String(val)
     }
   } catch {}
-  return `Request failed (${res.status})`
+  return isGatewayError(res.status) ? `${hostOf(res.url)} isn’t answering right now` : `Request failed (${res.status})`
 }
 
 // A refused request keeps its status and, when the server says how long to
@@ -74,9 +76,9 @@ export interface ApiRequestOptions<T = unknown> extends RequestInit {
   // Opts a GET into the offline fallback cache — pass only for idempotent
   // reads whose staleness is acceptable (playlists, favorites, profile,
   // song/browse data). On a network-level failure (offline, DNS, etc.) the
-  // last successful response for this key is returned instead of throwing.
-  // HTTP-level errors (4xx/5xx) are real responses and always throw — they
-  // never fall back to cache.
+  // last successful response for this key is returned instead of throwing, and
+  // so it is when only the proxy in front of the server answers (502, 530…).
+  // The server's own errors (4xx, 500, 503) always throw.
   cacheKey?: string
   parseError?: (res: Response) => Promise<string>
   // Reshapes a successful response before it's cached and returned, e.g. to
@@ -130,8 +132,45 @@ export async function authedRequest<T>(
   })
 }
 
+// ─── The last answer first ──────────────────────────────────────────────────
+// The server can take seconds over a page. Requests made with one of these
+// signals are answered from the copies kept on this device (cacheKey) and
+// nothing else, so the same loading code can run on them first.
+const keptOnly = new WeakSet<AbortSignal>()
+
+/**
+ * Shows what `load` gives from the copies kept of its last answers, if there
+ * are any, then what the server says now. `load` has to pass its signal on to
+ * every request, and those need a `cacheKey`. Rejects when the real one fails;
+ * `show` is never called after `signal` is aborted.
+ *
+ * Leaving the page doesn't stop the real one: it can take the server seconds,
+ * so it is seen through and kept, and coming back joins it. `cancel` stops it,
+ * for a search that asks again at every few letters.
+ */
+export async function lastThenFresh<T>(
+  load: (signal?: AbortSignal) => Promise<T>,
+  signal: AbortSignal,
+  show: (data: T) => void,
+  cancel = false,
+): Promise<void> {
+  let fresh = false
+  const kept = new AbortController().signal
+  keptOnly.add(kept)
+  load(kept).then((data) => { if (!fresh && !signal.aborted) show(data) }, () => { /* nothing kept */ })
+  const data = await load(cancel ? signal : undefined)
+  fresh = true
+  if (!signal.aborted) show(data)
+}
+
 export async function apiRequest<T>(url: string, options: ApiRequestOptions<T> = {}): Promise<T> {
   const { cacheKey, parseError = defaultParseError, transform, ...init } = options
+
+  if (init.signal && keptOnly.has(init.signal)) {
+    const kept = cacheKey ? cacheGet<T>(cacheKey) : undefined
+    if (kept === undefined) throw new Error('No copy kept')
+    return kept
+  }
 
   const method = (init.method ?? 'GET').toUpperCase()
   // A request with its own abort signal never joins (or leads) a shared
@@ -171,15 +210,20 @@ async function sendRequest<T>(
     // A cancel is not an outage - never answer it with a stale cached copy.
     if (init.signal?.aborted) throw err
     noteApiResult(url, null)
-    if (cacheKey) {
-      const cached = cacheGet<T>(cacheKey)
-      if (cached !== undefined) return cached
-    }
+    const cached = cacheKey ? cacheGet<T>(cacheKey) : undefined
+    if (cached !== undefined) return cached
+    // "Failed to fetch" says nothing to the person reading it.
+    if (err instanceof TypeError) throw new TypeError(navigator.onLine === false ? 'You’re offline' : `Couldn’t reach ${hostOf(url)}`)
     throw err
   }
 
   noteApiResult(url, res.status)
-  if (await isIpBlocked(res)) noteIpBlocked(url)
+  const block = await ipBlockOf(res)
+  if (block) noteIpBlocked(url, block)
+  if (cacheKey && isGatewayError(res.status)) {
+    const cached = cacheGet<T>(cacheKey)
+    if (cached !== undefined) return cached
+  }
   if (!res.ok) throw await errorFor(res, parseError)
   if (res.status === 204) return undefined as T
 

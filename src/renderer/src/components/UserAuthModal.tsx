@@ -438,7 +438,7 @@ function FinishStep({ onClose }: { onClose: () => void }): JSX.Element {
   return (
     <form onSubmit={save} className="space-y-2.5">
       <div className="flex items-start gap-2 px-3 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-text-secondary">
-        <Check size={14} className="text-emerald-500 shrink-0 mt-px" />
+        <Check size={14} className="text-emerald-400 shrink-0 mt-px" />
         <span>
           Signed in as <span className="text-text-primary font-medium">{accountDisplayName(account, 'you')}</span>.
           Add a username and password to sign in without Discord too. You can do this later in Settings → Account.

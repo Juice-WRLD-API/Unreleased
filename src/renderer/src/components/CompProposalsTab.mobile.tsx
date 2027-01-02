@@ -81,8 +81,8 @@ export default function CompProposalsTab({ embedded = false, onChanged }: { embe
   const {
     status, setStatus, proposals, selected, setSelected, loading, actionId,
     reviewNotes, setReviewNotes, error, setError, loadError,
-    doReview, doReverse, downloadStaging, bulkApproving, doReviewAll,
-  } = useCompProposalsQueue(activeChannel, onChanged, false)
+    doReview, doReverse, downloadStaging, isSending, doReviewAll,
+  } = useCompProposalsQueue(activeChannel, onChanged)
   const [propagationId, setPropagationId] = useState<number | null>(null)
 
   // The proposed file only exists in staging while the proposal is pending
@@ -102,11 +102,25 @@ export default function CompProposalsTab({ embedded = false, onChanged }: { embe
     : []
   const approvableFromContributor = pendingFromContributor.filter(x => !compApproveBlockedReason(x, account))
 
+  // The next one waiting opens at once; from a mixed list it's back to the list.
+  const openNext = (reviewed: number[]): void => {
+    const at = proposals.findIndex(x => x.id === selected?.id)
+    const left = status === 'pending' ? [...proposals.slice(at + 1), ...proposals.slice(0, at + 1).reverse()] : []
+    setError(null)
+    setSelected(left.find(x => !reviewed.includes(x.id)) ?? null)
+  }
+
+  const reviewOpen = (x: CompFileProposal, action: 'approve' | 'reject'): void => {
+    void doReview(x, action, () => setSelected(x))
+    openNext([x.id])
+  }
+
   const doReviewAllForContributor = (action: 'approve' | 'reject'): void => {
     const ids = (action === 'approve' ? approvableFromContributor : pendingFromContributor).map(x => x.id)
     if (ids.length === 0) return
     if (!confirm(`${action === 'approve' ? 'Approve' : 'Deny'} all ${ids.length} pending comp proposal${ids.length !== 1 ? 's' : ''} from ${p!.contributor_username}?`)) return
     void doReviewAll(ids, action)
+    openNext(ids)
   }
 
   useBackToClose(() => setSelected(null), p != null)
@@ -231,17 +245,17 @@ export default function CompProposalsTab({ embedded = false, onChanged }: { embe
       </div>
 
       <div className="shrink-0 p-3 border-t border-[var(--separator)] flex flex-col gap-2">
-        {actionId !== null || bulkApproving ? (
+        {actionId !== null || isSending(p.id) ? (
           <div className="flex justify-center py-2.5"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
         ) : p.status === 'pending' ? (
           <>
             <div className="flex items-center gap-2">
-              <button onClick={() => doReview(p.id, 'reject')}
+              <button onClick={() => reviewOpen(p, 'reject')}
                 className="flex-1 h-11 rounded-full bg-red-500/10 active:bg-red-500/20 text-red-500 text-headline flex items-center justify-center gap-1.5">
                 <XCircle size={15} /> Reject
               </button>
               {!approveBlockedReason && (
-                <button onClick={() => doReview(p.id, 'approve')}
+                <button onClick={() => reviewOpen(p, 'approve')}
                   className="flex-1 h-11 rounded-full bg-emerald-500/15 active:bg-emerald-500/25 text-emerald-500 text-headline flex items-center justify-center gap-1.5">
                   <CheckCircle size={15} /> Approve
                 </button>
@@ -298,7 +312,7 @@ export default function CompProposalsTab({ embedded = false, onChanged }: { embe
         {loading && <div className="flex justify-center py-8"><Loader2 className="animate-spin text-text-muted" size={18} /></div>}
         {!loading && proposals.length === 0 && <Empty label="No comp proposals" />}
         {proposals.map(item => (
-          <button key={item.id} onClick={() => { setSelected(item); setReviewNotes(''); setError(null) }}
+          <button key={item.id} onClick={() => { setSelected(item); setError(null) }}
             className="w-full text-left px-3 py-3 border-b border-[var(--separator)] transition-colors active:bg-[var(--fill)]">
             <div className="flex items-center gap-1.5 mb-1">
               <StatusChip status={item.status} />

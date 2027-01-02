@@ -159,7 +159,7 @@ const newFootageCommand: TermCommand = {
       }
     } else if (sub === 'withdraw') {
       const id = idArg(rest[0], 'newfootage withdraw <id>')
-      if (!confirmAction(ctx, `Withdraw footage #${id}? The video is deleted.`, bool.has('y'))) return
+      if (!(await confirmAction(ctx, `Withdraw footage #${id}? The video is deleted.`, bool.has('y')))) return
       await withdrawFootage(id)
       ctx.print(`footage #${id} withdrawn`, 'ok')
     } else if (sub === 'counts') {
@@ -172,7 +172,7 @@ const newFootageCommand: TermCommand = {
       ctx.print(`footage #${id} ${s.status}: ${s.title}${s.comp_path ? ` · filed at ${s.comp_channel ?? '?'}:${s.comp_path}` : ''}`, 'ok')
     } else if (sub === 'reverse') {
       const id = idArg(rest[0], 'newfootage reverse <id>')
-      if (!confirmAction(ctx, `Take back footage #${id}? It is taken out of Files.`, bool.has('y'))) return
+      if (!(await confirmAction(ctx, `Take back footage #${id}? It is taken out of Files.`, bool.has('y')))) return
       const s = await adminReverseFootage(id)
       ctx.print(`footage #${id} reversed: ${s.title}`, 'ok')
     } else fail(`usage: ${USAGE}`)

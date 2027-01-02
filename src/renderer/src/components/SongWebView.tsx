@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronLeft, Info, Maximize2, Minus, Monitor, Play, Plus, RefreshCw, Search, X } from 'lucide-react'
+import { Info, Maximize2, Minus, Monitor, Play, Plus, RefreshCw, Search, X } from 'lucide-react'
 import { useStore, useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
 import { errorMessage } from '../lib/format'
 import { getSongGraph, type EdgeKind, type SongGraph } from '../lib/discoveryApi'
 import { songWebLayout } from '../lib/songWeb'
+import { PageHeader } from './PageHeader'
 import ThemedSelect from './ThemedSelect'
 import { GLASS_SEARCH, GLASS_SEARCH_WRAP, glassPillButton } from './glassControls'
 import { compact, DiscoveryPage, EmptyNote, playSongIds, plural } from './discoveryShared'
+import { useKept } from '../hooks/useKept'
 
-// The song web (`song-web`, /web): every song as a dot, coloured by era,
+// The song web (`song-web`, /web): every song as a dot, colored by era,
 // linked to songs that share a producer, an album, a key or a close tempo
 // (/web/graph/, docs/36-discovery.md). The layout comes from a worker and is
 // cached by the graph's hash (lib/songWeb.ts). The camera lives in refs and
@@ -31,9 +33,14 @@ const MAX_SCALE = 14
 const CELL = 24
 const CARD_WIDTH = 300
 
-function eraColor(era: number, count: number): string {
-  if (era < 0) return 'hsl(220 8% 58%)'
-  return `hsl(${Math.round((era * 360) / Math.max(1, count) + 12) % 360} 62% 58%)`
+// Hues go round by the golden angle from the biggest era down, so the eras that
+// fill the map look nothing alike (by their order the six biggest were all green
+// to cyan).
+function eraColors(sizes: number[]): string[] {
+  const out = sizes.map(() => 'hsl(220 8% 58%)')
+  sizes.map((size, e) => ({ size, e })).sort((a, b) => b.size - a.size || a.e - b.e)
+    .forEach(({ e }, rank) => { out[e] = `hsl(${Math.round(140 + rank * 137.508) % 360} 66% 62%)` })
+  return out
 }
 
 function nodeRadius(plays: number): number {
@@ -67,15 +74,20 @@ function PhoneNote(): JSX.Element {
 }
 
 function SongWeb(): JSX.Element {
-  const { setActiveView, previousView } = useStorePick('setActiveView', 'previousView')
+  const { goBack } = useStorePick('goBack')
   const [graph, setGraph] = useState<SongGraph | null>(null)
   const [pos, setPos] = useState<Float32Array | null>(null)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState('')
   const [turn, setTurn] = useState(0)
   const [kinds, setKinds] = useState<Set<EdgeKind> | null>(null)
+  // The era and the picked song are places in the graph's lists. What's kept
+  // for coming back are the era's name and the song's id: the web may have been
+  // rebuilt since.
   const [era, setEra] = useState('')
   const [focus, setFocus] = useState<number | null>(null)
+  const [left, setLeft] = useKept<{ era: string; song: number | null }>('songweb.left', { era: '', song: null })
+  const backTo = useRef<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [q, setQ] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -104,6 +116,11 @@ function SongWeb(): JSX.Element {
       const g = await getSongGraph(ctrl.signal)
       if (ctrl.signal.aborted) return
       setGraph(g)
+      const eraAt = g.eras.indexOf(left.era)
+      const songAt = left.song == null ? -1 : g.nodes.findIndex((n) => n[0] === left.song)
+      setEra(eraAt < 0 ? '' : String(eraAt))
+      setFocus(songAt < 0 ? null : songAt)
+      backTo.current = songAt < 0 ? null : songAt
       setKinds((k) => k ?? new Set(g.kinds.filter((kind) => (g.edge_counts[kind] ?? 0) > 0)))
       const p = await songWebLayout(g, setProgress, ctrl.signal)
       if (!ctrl.signal.aborted) { fittedRef.current = false; autoFitRef.current = true; setPos(p) }
@@ -147,8 +164,15 @@ function SongWeb(): JSX.Element {
       for (const i of list) { sx += pos[i * 2]; top = Math.min(top, pos[i * 2 + 1]) }
       return { x: sx / list.length, y: top }
     })
-    return { n, eraCount, radius, eraOf, byEra, adj, byKind, grid, bounds: { minX, minY, maxX, maxY }, labels }
+    // The biggest eras' names go first, so where two would meet the smaller
+    // one waits until there is room (zooming in makes it).
+    const labelOrder = byEra.map((_l, e) => e).filter((e) => e < eraCount && labels[e]).sort((a, b) => byEra[b].length - byEra[a].length)
+    // One color for the songs that belong to no era.
+    const colors = [...eraColors(byEra.slice(0, eraCount).map((l) => l.length)), 'hsl(220 8% 58%)']
+    return { n, eraCount, radius, eraOf, byEra, adj, byKind, grid, bounds: { minX, minY, maxX, maxY }, labels, labelOrder, colors }
   }, [graph, pos])
+
+  const colorOf = (e: number): string => model?.colors[e < 0 ? model.eraCount : e] ?? 'transparent'
 
   const eraIdx = era === '' ? null : Number(era)
   const lit = useMemo(() => {
@@ -178,26 +202,32 @@ function SongWeb(): JSX.Element {
     const pad = 24
     const on = (x: number, y: number): boolean => x > -pad && x < w + pad && y > -pad && y < h + pad
 
-    // Links.
+    // Links: each era's own in its color, the ones between eras behind them
+    // and fainter (there are three times as many).
     ctx.lineCap = 'round'
-    ctx.strokeStyle = ink
     ctx.lineWidth = Math.min(1, 0.35 + v.s * 0.25)
-    ctx.globalAlpha = focus == null ? Math.min(0.16, 0.05 + v.s * 0.03) : 0.03
-    ctx.beginPath()
+    const between = new Path2D()
+    const within = model.byEra.map(() => new Path2D())
     graph.kinds.forEach((kind, k) => {
       if (!kinds.has(kind)) return
       const list = model.byKind[k]
       for (let e = 0; e < list.length; e += 2) {
         const a = list[e], b = list[e + 1]
-        if (eraIdx != null && model.eraOf[a] !== eraIdx && model.eraOf[b] !== eraIdx) continue
+        const ea = model.eraOf[a], eb = model.eraOf[b]
+        if (eraIdx != null && ea !== eraIdx && eb !== eraIdx) continue
         const ax = pos[a * 2] * v.s + v.x, ay = pos[a * 2 + 1] * v.s + v.y
         const bx = pos[b * 2] * v.s + v.x, by = pos[b * 2 + 1] * v.s + v.y
         if (!on(ax, ay) && !on(bx, by)) continue
-        ctx.moveTo(ax, ay)
-        ctx.lineTo(bx, by)
+        const path = ea === eb && ea >= 0 ? within[ea] : between
+        path.moveTo(ax, ay)
+        path.lineTo(bx, by)
       }
     })
-    ctx.stroke()
+    ctx.strokeStyle = ink
+    ctx.globalAlpha = focus == null ? Math.min(0.06, 0.006 + v.s * 0.014) : 0.012
+    ctx.stroke(between)
+    ctx.globalAlpha = focus == null ? Math.min(0.42, 0.16 + v.s * 0.08) : 0.06
+    within.forEach((path, e) => { ctx.strokeStyle = model.colors[e]; ctx.stroke(path) })
     if (focus != null) {
       const fx = pos[focus * 2] * v.s + v.x, fy = pos[focus * 2 + 1] * v.s + v.y
       ctx.lineWidth = 1.6
@@ -231,7 +261,7 @@ function SongWeb(): JSX.Element {
         path.moveTo(x + r, y)
         path.arc(x, y, r, 0, Math.PI * 2)
       }
-      ctx.fillStyle = eraColor(e === model.eraCount ? -1 : e, model.eraCount)
+      ctx.fillStyle = model.colors[e]
       ctx.globalAlpha = 0.16
       ctx.fill(dim)
       ctx.globalAlpha = 0.92
@@ -252,18 +282,27 @@ function SongWeb(): JSX.Element {
     // Era names above their clusters (hidden while a song is focused).
     ctx.fillStyle = ink
     if (focus == null) {
-      ctx.font = `600 12px ${font}`
       ctx.textAlign = 'center'
-      model.labels.forEach((l, e) => {
-        if (!l || e === model.eraCount) return
-        const x = l.x * v.s + v.x, y = l.y * v.s + v.y - 10
-        if (!on(x, y)) return
-        ctx.globalAlpha = eraIdx != null && eraIdx !== e ? 0.25 : 0.75
+      const taken: [number, number, number, number][] = []
+      for (const e of model.labelOrder) {
+        const l = model.labels[e]
+        if (!l) continue
+        const px = Math.round(11 + Math.min(5, Math.sqrt(model.byEra[e].length) / 5))
+        const x = l.x * v.s + v.x, y = Math.max(l.y * v.s + v.y - 10, px + 6)
+        if (!on(x, y)) continue
+        ctx.font = `600 ${px}px ${font}`
+        const half = ctx.measureText(graph.eras[e]).width / 2 + 5
+        const box: [number, number, number, number] = [x - half, y - px, x + half, y + 5]
+        if (eraIdx !== e && taken.some((o) => box[0] < o[2] && box[2] > o[0] && box[1] < o[3] && box[3] > o[1])) continue
+        taken.push(box)
+        ctx.globalAlpha = eraIdx != null && eraIdx !== e ? 0.25 : 0.88
         ctx.fillText(graph.eras[e], x, y)
-      })
+      }
     }
     // Song names: the focused song and its links, or everything on screen
-    // once zoomed in far enough.
+    // once zoomed in far enough. A name goes right of its dot, or left where
+    // another one is in the way; with no room on either side it waits for a
+    // closer look (or the pointer). The most played go first.
     ctx.font = `500 11px ${font}`
     ctx.textAlign = 'left'
     ctx.globalAlpha = 0.85
@@ -275,10 +314,19 @@ function SongWeb(): JSX.Element {
         if (x > 0 && x < w && y > 0 && y < h && (eraIdx == null || model.eraOf[i] === eraIdx)) named.push(i)
       }
     }
+    const first = (i: number): number => (i === hover ? 2 : i === focus ? 1 : 0)
+    named.sort((a, b) => first(b) - first(a) || graph.nodes[b][3] - graph.nodes[a][3])
+    const names: [number, number, number][] = [] // left, right, baseline
     for (const i of named) {
       const x = pos[i * 2] * v.s + v.x, y = pos[i * 2 + 1] * v.s + v.y
       if (!on(x, y)) continue
-      ctx.fillText(graph.nodes[i][1], x + screenR(i) + 4, y + 4)
+      const wide = ctx.measureText(graph.nodes[i][1]).width
+      const off = screenR(i) + 4
+      const at = [x + off, x - off - wide].find((l) => names.every(([a, b, line]) => l > b + 6 || l + wide < a - 6 || Math.abs(y - line) > 12))
+      if (at === undefined && !first(i)) continue
+      const left = at ?? x + off
+      names.push([left, left + wide, y])
+      ctx.fillText(graph.nodes[i][1], left, y + 4)
     }
     ctx.globalAlpha = 1
   }
@@ -320,10 +368,10 @@ function SongWeb(): JSX.Element {
     if (!model || !w || !h) return false
     autoFitRef.current = true
     const b = model.bounds
-    const bw = b.maxX - b.minX + 80, bh = b.maxY - b.minY + 80
-    const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min(w / bw, h / bh)))
+    const top = 34, edge = 18
+    const s = Math.max(MIN_SCALE, Math.min(MAX_SCALE, Math.min((w - edge * 2) / (b.maxX - b.minX), (h - top - edge) / (b.maxY - b.minY))))
     const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2
-    moveTo({ s, x: w / 2 - cx * s, y: h / 2 - cy * s }, animate)
+    moveTo({ s, x: w / 2 - cx * s, y: (h + top - edge) / 2 - cy * s }, animate)
     return true
   }, [model, moveTo])
   fitRef.current = fit
@@ -372,6 +420,15 @@ function SongWeb(): JSX.Element {
     if (!model || fittedRef.current) return
     if (fit(false)) fittedRef.current = true
   })
+  // Back to the song that was picked.
+  useEffect(() => {
+    if (backTo.current == null || !model || !fittedRef.current) return
+    centreOn(backTo.current)
+    backTo.current = null
+  })
+  useEffect(() => {
+    if (graph) setLeft({ era: era === '' ? '' : graph.eras[Number(era)] ?? '', song: focus == null ? null : graph.nodes[focus]?.[0] ?? null })
+  }, [graph, era, focus, setLeft])
 
   const hit = useCallback((px: number, py: number): number | null => {
     if (!model || !pos) return null
@@ -515,7 +572,7 @@ function SongWeb(): JSX.Element {
     })
   }
 
-  const back = (): void => setActiveView(previousView && previousView !== 'song-web' ? previousView : 'home')
+  const back = (): void => goBack()
 
   // Hover card sits beside the dot.
   let tip: { left: number; top: number; i: number } | null = null
@@ -538,25 +595,18 @@ function SongWeb(): JSX.Element {
 
   return (
     <div className="flex-1 min-h-0 flex flex-col px-4 md:px-6 pt-6 pb-4">
-      <div className="flex items-center gap-3 mb-1 min-w-0">
-        <button
-          onClick={back}
-          title="Back"
-          aria-label="Back"
-          className="p-1 -ml-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-        >
-          <ChevronLeft size={18} />
-        </button>
-        <h1 className="text-text-primary text-xl font-bold truncate min-w-0">Song web</h1>
-        <div className="ml-auto flex items-center gap-2 shrink-0">
+      <PageHeader
+        view="song-web"
+        title="Song web"
+        className="mb-3"
+        subtitle={graph ? `${plural(graph.nodes.length, 'song')}, colored by era and linked to songs they share something with.` : 'Every song, colored by era and linked to songs they share something with.'}
+        onBack={back}
+        actions={(
           <button onClick={() => setTurn((t) => t + 1)} className={glassPillButton(false)} title="Reload" aria-label="Reload">
             <RefreshCw size={14} />
           </button>
-        </div>
-      </div>
-      <p className="text-text-muted text-sm mb-3 md:ml-8">
-        {graph ? `${plural(graph.nodes.length, 'song')}, coloured by era and linked to songs they share something with.` : 'Every song, coloured by era and linked to songs they share something with.'}
-      </p>
+        )}
+      />
 
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className={`${GLASS_SEARCH_WRAP} w-64`}>
@@ -581,14 +631,14 @@ function SongWeb(): JSX.Element {
             </button>
           )}
           {searchOpen && matches.length > 0 && graph && (
-            <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-xl bg-surface-raised border border-[var(--border)] shadow-xl py-1 overflow-hidden">
+            <div className="absolute left-0 right-0 top-full mt-1 z-30 menu-glass overflow-hidden">
               {matches.map((i) => (
                 <button
                   key={i}
                   onMouseDown={(e) => { e.preventDefault(); pick(i) }}
                   className="w-full text-left px-3 py-1.5 text-sm text-text-primary hover:bg-[var(--fill)] flex items-center gap-2"
                 >
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: eraColor(graph.nodes[i][2], graph.eras.length) }} />
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: colorOf(graph.nodes[i][2]) }} />
                   <span className="truncate flex-1">{graph.nodes[i][1]}</span>
                   <span className="text-[11px] text-text-muted truncate max-w-[40%]">{graph.eras[graph.nodes[i][2]] ?? ''}</span>
                 </button>
@@ -680,12 +730,12 @@ function SongWeb(): JSX.Element {
 
         {focused && focus != null && graph && (
           <div
-            className="absolute right-3 top-3 bottom-3 rounded-2xl bg-surface-raised border border-[var(--border)] shadow-xl flex flex-col overflow-hidden"
+            className="absolute right-3 top-3 bottom-3 menu-glass is-panel flex flex-col overflow-hidden"
             style={{ width: CARD_WIDTH }}
           >
             <div className="p-4 border-b border-[var(--border)]">
               <div className="flex items-start gap-2">
-                <span className="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0" style={{ background: eraColor(focused[2], graph.eras.length) }} />
+                <span className="mt-1.5 w-2.5 h-2.5 rounded-full shrink-0" style={{ background: colorOf(focused[2]) }} />
                 <div className="min-w-0 flex-1">
                   <p className="text-text-primary font-semibold leading-snug break-words">{focused[1]}</p>
                   <p className="text-xs text-text-muted mt-0.5">
@@ -727,7 +777,7 @@ function SongWeb(): JSX.Element {
                       onDoubleClick={() => void playSongIds([graph.nodes[o][0]])}
                       className="w-full text-left px-2 py-1 rounded-lg text-sm text-text-primary hover:bg-[var(--fill)] flex items-center gap-2"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: eraColor(graph.nodes[o][2], graph.eras.length) }} />
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: colorOf(graph.nodes[o][2]) }} />
                       <span className="truncate flex-1">{graph.nodes[o][1]}</span>
                       <span className="text-[11px] text-text-muted shrink-0">{graph.eras[graph.nodes[o][2]] ?? ''}</span>
                     </button>

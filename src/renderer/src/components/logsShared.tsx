@@ -14,6 +14,7 @@ import { useStore } from '../store/useStore'
 import { MotionDisclosure } from './MotionDisclosure'
 import ThemedSelect from './ThemedSelect'
 import { GlassSegmented } from './GlassSegmented'
+import { dateText } from '../lib/dateText'
 
 // ── Marks ────────────────────────────────────────────────────────────────────
 
@@ -71,7 +72,7 @@ export function formatDuration(ms: number): string {
 // ── Time ─────────────────────────────────────────────────────────────────────
 
 export function clockTime(d: Date): string {
-  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+  return dateText(d, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 }
 
 export function dayLabel(d: Date): string {

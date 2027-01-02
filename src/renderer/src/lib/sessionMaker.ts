@@ -7,8 +7,11 @@
 //
 // Pro Tools writes each take's original timeline position into its WAV's
 // BWF `bext` chunk (TimeReference, in samples since session start), so every
-// take can be dropped exactly where it was recorded against the beat - the
-// .ptx project file itself is a closed format and isn't read.
+// take can be dropped exactly where it was recorded against the beat. The
+// engineer's own arrangement comes from the .ptx (lib/studio/ptx.ts).
+//
+// What a project sounds like is worked out in lib/studio/dsp, one mixer that
+// exists twice: TypeScript here, C++ in native/vsthost for the Windows app.
 
 import { reportSaveError, saveFile } from './fileSave'
 import { apiFetch, buildStreamUrl, parseBrowseEntries, type JWApiBrowseResponse, type JWApiFileEntry } from './juicewrldApi'
@@ -18,6 +21,21 @@ import { openRemoteZip, readEntry, readEntryHeads, type LocalZip, type RemoteZip
 import { toFileUrl } from './fileTypes'
 import { vstApi, type PluginRef } from './vstPlugins'
 import { hasNativeSession, NativeSessionTransport, renderNativeSession, type NativeAsset } from './nativeSession'
+import { mixSpec, mixTail, type MixExtras, type SmBus, type SmSend } from './studio/mixSpec'
+import type { SmAutomation } from './studio/automation'
+import type { SmEffect } from './studio/effects'
+import type { ClipSpec } from './studio/dsp/clips'
+import { fadeShape } from './studio/dsp/clips'
+import { mixOffline } from './studio/dsp/offline'
+import { LiveMix, loadMixer } from './studio/live'
+import { MeterHub } from './studio/meters'
+
+import { uid } from './studio/id'
+import { dropVersionsOf, versionImports } from './studio/versions'
+import { isDeviceSession, openDeviceSession } from './studio/deviceSession'
+export type { SmBus, SmSend } from './studio/mixSpec'
+export type { SmAutomation, AutoPoint } from './studio/automation'
+export type { SmEffect } from './studio/effects'
 
 export const SESSIONS_ROOT = 'Studio Sessions'
 
@@ -69,6 +87,8 @@ export interface Take {
   /** Original timeline position in seconds (already relative to the session origin), or null if the file carries none. */
   position: number | null
   rawTimeRef: number | null
+  /** When it was recorded, from the file itself: 2018-05-05T22:14:03. */
+  recordedAt?: string
   /** A file the user brought in (SmProject.imports), not part of the zip. `entries` is empty. */
   imported?: boolean
   /** Audio on the API (SmProject.remotes): its URL. `entries` is empty. */
@@ -82,7 +102,7 @@ export interface ScannedSession {
   bpm: number | null
 }
 
-interface WavInfo { sampleRate: number; channels: number; bitsPerSample: number; dataBytes: number | null; timeRef: number | null }
+interface WavInfo { sampleRate: number; channels: number; bitsPerSample: number; dataBytes: number | null; timeRef: number | null; recordedAt?: string }
 
 function parseWavHeader(b: Uint8Array, entrySize: number): WavInfo | null {
   if (b.length < 12) return null
@@ -91,7 +111,7 @@ function parseWavHeader(b: Uint8Array, entrySize: number): WavInfo | null {
   if ((riff !== 'RIFF' && riff !== 'RF64') || String.fromCharCode(b[8], b[9], b[10], b[11]) !== 'WAVE') return null
   let p = 12
   let sampleRate = 0, channels = 0, bitsPerSample = 0
-  let dataBytes: number | null = null, timeRef: number | null = null, ds64Data: number | null = null
+  let dataBytes: number | null = null, timeRef: number | null = null, ds64Data: number | null = null, recordedAt: string | undefined
   while (p + 8 <= b.length) {
     const id = String.fromCharCode(b[p], b[p + 1], b[p + 2], b[p + 3])
     const size = v.getUint32(p + 4, true)
@@ -103,14 +123,17 @@ function parseWavHeader(b: Uint8Array, entrySize: number): WavInfo | null {
       bitsPerSample = v.getUint16(body + 14, true)
     } else if (id === 'bext' && body + 346 <= b.length) {
       timeRef = Number(v.getBigUint64(body + 338, true))
+      // OriginationDate and time, 2018-05-05 and 22:14:03; some programs write other separators.
+      const m = /^(\d{4}).(\d\d).(\d\d)(\d\d).(\d\d).(\d\d)$/.exec(String.fromCharCode(...b.subarray(body + 320, body + 338)))
+      if (m && Number(m[1]) >= 1990 && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[3]) >= 1 && Number(m[3]) <= 31) recordedAt = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`
     } else if (id === 'data') {
-      dataBytes = size === 0xffffffff && ds64Data != null ? ds64Data : Math.min(size, entrySize - body)
+      dataBytes = Math.min(size === 0xffffffff && ds64Data != null ? ds64Data : size, entrySize - body)
       break
     }
     p = body + size + (size & 1)
   }
   if (!sampleRate || !channels) return null
-  return { sampleRate, channels, bitsPerSample, dataBytes, timeRef }
+  return { sampleRate, channels, bitsPerSample, dataBytes, timeRef, recordedAt }
 }
 
 // AIFF parsing for Logic sessions, whose takes are .aif - Chromium's
@@ -124,7 +147,8 @@ function readExtended(v: DataView, o: number): number {
   return (hi * 2 ** 32 + lo) * 2 ** (exp - 16383 - 63)
 }
 
-function parseAiffHeader(b: Uint8Array): AiffInfo | null {
+/** `size` is the whole file's: a recording that was cut off can claim hours it doesn't hold. */
+function parseAiffHeader(b: Uint8Array, size = b.length): AiffInfo | null {
   if (b.length < 12) return null
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength)
   const tag = (o: number): string => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3])
@@ -133,7 +157,7 @@ function parseAiffHeader(b: Uint8Array): AiffInfo | null {
   let p = 12
   let info: AiffInfo | null = null
   while (p + 8 <= b.length) {
-    const id = tag(p), size = v.getUint32(p + 4), body = p + 8
+    const id = tag(p), bytes = v.getUint32(p + 4), body = p + 8
     if (id === 'COMM' && body + 18 <= b.length) {
       const comp = form === 'AIFC' && body + 22 <= b.length ? tag(body + 18) : 'NONE'
       if (comp !== 'NONE' && comp !== 'sowt') return null
@@ -143,9 +167,10 @@ function parseAiffHeader(b: Uint8Array): AiffInfo | null {
       }
     } else if (id === 'SSND' && info) {
       info.dataOffset = body + 8 + v.getUint32(body)
+      info.frames = Math.min(info.frames, Math.max(0, Math.floor((size - info.dataOffset) / (Math.ceil(info.bitsPerSample / 8) * info.channels))))
       break
     }
-    p = body + size + (size & 1)
+    p = body + bytes + (bytes & 1)
   }
   return info && info.sampleRate > 0 && info.channels > 0 ? info : null
 }
@@ -156,7 +181,7 @@ function decodeAiff(raw: ArrayBuffer, ctx: BaseAudioContext): AudioBuffer {
   if (!info || info.dataOffset == null) throw new Error('Unsupported AIFF')
   const { channels, bitsPerSample: bits, littleEndian: le } = info
   const bytes = Math.ceil(bits / 8)
-  const frames = Math.min(info.frames, Math.floor((b.length - info.dataOffset) / (bytes * channels)))
+  const { frames } = info
   const out = ctx.createBuffer(channels, Math.max(1, frames), info.sampleRate)
   const data = Array.from({ length: channels }, (_, c) => out.getChannelData(c))
   const v = new DataView(raw)
@@ -181,6 +206,8 @@ function decodeAiff(raw: ArrayBuffer, ctx: BaseAudioContext): AudioBuffer {
 const AUDIO_RE = /\.(wav|aiff?|mp3|m4a|aac|flac|ogg)$/i
 const STEREO_SPLIT_RE = /\.([LR])\.wav$/i
 const BEAT_RE = /\b(\d{2,3}\s*bpm|bpm|prod|beat|instrumental|inst)\b/i
+/** Whether a file's name says it's the beat. */
+export const namedLikeBeat = (name: string): boolean => BEAT_RE.test(name.replace(/_/g, ' '))
 
 /** BPM from a beat file name: "NM - Claymore 140BPM", "COMPUTER [PROD STYN] - Am - 153". */
 export function parseBpm(name: string): number | null {
@@ -203,7 +230,7 @@ export function scanSession(zipPath: string, onProgress?: (done: number, total: 
 }
 
 async function doScan(zipPath: string, onProgress?: (done: number, total: number) => void, signal?: AbortSignal): Promise<ScannedSession> {
-  const zip = await openRemoteZip(buildStreamUrl(zipPath), signal, (await downloadedZip(zipPath)) ?? undefined)
+  const zip = isDeviceSession(zipPath) ? await openDeviceSession(zipPath, signal) : await openRemoteZip(buildStreamUrl(zipPath), signal, (await downloadedZip(zipPath)) ?? undefined)
   const files = zip.entries.filter((e) =>
     !e.isDir && AUDIO_RE.test(e.name) && !e.name.includes('__MACOSX/') && !/(^|\/)\._/.test(e.name) && e.size > 0)
 
@@ -232,7 +259,7 @@ async function doScan(zipPath: string, onProgress?: (done: number, total: number
     const inBounces = /(^|\/)bounced files\//i.test(id)
     const head = heads.get(first)
     const info: WavInfo | null = head ? parseWavHeader(head, first.size) : null
-    const aiff = !info && head ? parseAiffHeader(head) : null
+    const aiff = !info && head ? parseAiffHeader(head, first.size) : null
     const channels = info ? info.channels * entries.length : aiff ? aiff.channels : 2
     const duration = info?.dataBytes != null && info.bitsPerSample
       ? info.dataBytes / (info.channels * (info.bitsPerSample / 8)) / info.sampleRate
@@ -247,6 +274,7 @@ async function doScan(zipPath: string, onProgress?: (done: number, total: number
       duration,
       position: null,
       rawTimeRef: info?.timeRef ?? null,
+      recordedAt: info?.recordedAt,
     }
   })
 
@@ -299,7 +327,7 @@ export interface LoadedTake { buffer: AudioBuffer; peaks: Float32Array }
 /** Peaks per second of audio stored for waveform drawing. */
 export const PEAKS_PER_SEC = 200
 
-function computePeaks(buffer: AudioBuffer): Float32Array {
+export function computePeaks(buffer: AudioBuffer): Float32Array {
   const step = buffer.sampleRate / PEAKS_PER_SEC
   const n = Math.ceil(buffer.length / step)
   const peaks = new Float32Array(n)
@@ -335,21 +363,26 @@ async function withSlot<T>(fn: () => Promise<T>): Promise<T> {
 
 export const takeKey = (zipPath: string, takeId: string): string => `${zipPath}\u0000${takeId}`
 
-export function loadTake(session: ScannedSession, take: Take): Promise<LoadedTake> {
-  if (take.imported) return loadImportedTake(take)
-  if (take.remote) return loadRemoteTake(take)
-  const key = takeKey(session.zipPath, take.id)
-  const cached = loadCache.get(key)
-  if (cached) return cached
-  const p = withSlot(async () => {
+/** A dropped connection (fetch's TypeError, not an answer from the server) gets two more goes. */
+async function steady<T>(ask: () => Promise<T>): Promise<T> {
+  for (let left = 2; ; left--) {
+    try { return await ask() } catch (e) {
+      if (!left || !(e instanceof TypeError) || !navigator.onLine) throw e
+      await new Promise((r) => setTimeout(r, 3500 - left * 1200))
+    }
+  }
+}
+
+/** Reads and decodes a take from the session, without keeping it. */
+export function readTake(session: ScannedSession, take: Take, onProgress?: (part: number) => void): Promise<AudioBuffer> {
+  return withSlot(async () => {
     const totals = take.entries.map((e) => e.compressedSize)
     const got = take.entries.map(() => 0)
     const all = totals.reduce((a, b) => a + b, 0) || 1
-    loadProgress.set(key, 0); emitProgress()
-    const raw = await Promise.all(take.entries.map((e, i) => readEntry(session.zip, e, undefined, (r) => {
+    const raw = await Promise.all(take.entries.map((e, i) => steady(() => readEntry(session.zip, e, undefined, (r) => {
       got[i] = r
-      loadProgress.set(key, got.reduce((a, b) => a + b, 0) / all); emitProgress()
-    })))
+      onProgress?.(got.reduce((a, b) => a + b, 0) / all)
+    }))))
     const ctx = audioContext()
     const decoded = await Promise.all(raw.map((r, i) => (/\.aiff?$/i.test(take.entries[i].name) ? decodeAiff(r, ctx) : ctx.decodeAudioData(r))))
     let buffer = decoded[0]
@@ -358,6 +391,18 @@ export function loadTake(session: ScannedSession, take: Take): Promise<LoadedTak
       buffer = ctx.createBuffer(decoded.length, len, decoded[0].sampleRate)
       decoded.forEach((d, i) => buffer.copyToChannel(d.getChannelData(0), i))
     }
+    return buffer
+  })
+}
+
+export function loadTake(session: ScannedSession, take: Take): Promise<LoadedTake> {
+  if (take.imported) return loadImportedTake(take)
+  if (take.remote) return loadRemoteTake(take)
+  const key = takeKey(session.zipPath, take.id)
+  const cached = loadCache.get(key)
+  if (cached) return cached
+  loadProgress.set(key, 0); emitProgress()
+  const p = readTake(session, take, (part) => { loadProgress.set(key, part); emitProgress() }).then((buffer) => {
     if (take.duration == null) take.duration = buffer.duration
     return { buffer, peaks: computePeaks(buffer) }
   }).finally(() => { loadProgress.delete(key); emitProgress() })
@@ -461,7 +506,7 @@ export async function makeRemoteTake(t: Omit<RemoteTake, 'id' | 'duration' | 'ch
 export function takeSource(p: SmProject, take: Take): StudioSource | null {
   if (take.imported) return null
   if (take.remote) return p.remotes?.find((r) => r.id === take.id)?.source ?? null
-  if (!p.zipPath || !take.entries.length) return null
+  if (!p.zipPath || isDeviceSession(p.zipPath) || !take.entries.length) return null
   return { path: p.zipPath, entry: take.entries[0].name }
 }
 
@@ -541,24 +586,29 @@ function loadImportedTake(take: Take): Promise<LoadedTake> {
   return p
 }
 
-/** Decodes and stores each file. Ones that aren't audio, or won't decode, come back in `failed`. */
-export async function importAudioFiles(files: File[]): Promise<{ imported: ImportedTake[]; failed: string[] }> {
+/** Decodes and stores each file. Ones that aren't audio, or won't decode, come back in `failed`. A file that is one
+ *  of `known` whose audio is gone from this device takes its place again, and its id comes back in `found`. */
+export async function importAudioFiles(files: File[], known: readonly ImportedTake[] = []): Promise<{ imported: ImportedTake[]; failed: string[]; found: string[] }> {
   const imported: ImportedTake[] = []
-  const failed: string[] = []
+  const failed: string[] = [], found: string[] = []
+  const gone: ImportedTake[] = []
+  for (const t of known) if (files.some((f) => f.name.replace(/\.[^.]+$/, '') === t.name) && !(await importStore<unknown>('readonly', (s) => s.getKey(t.id)).catch(() => t.id))) gone.push(t)
   for (const f of files) {
     if (!isAudioFile(f)) { failed.push(f.name); continue }
     try {
       const lt = await decodeFile(await f.arrayBuffer(), f.name)
-      const id = `import:${uid()}`
+      const lost = gone.find((t) => !found.includes(t.id) && t.name === f.name.replace(/\.[^.]+$/, '') && (t.size === f.size || Math.abs((t.duration ?? 0) - lt.buffer.duration) < 0.05))
+      const id = lost?.id ?? `import:${uid()}`
       await importStore('readwrite', (s) => s.put(f, id))
       importedLoads.set(id, Promise.resolve(lt))
+      if (lost) { found.push(id); continue }
       imported.push({
         id, name: f.name.replace(/\.[^.]+$/, '') || f.name, size: f.size,
         duration: lt.buffer.duration, channels: lt.buffer.numberOfChannels, sampleRate: lt.buffer.sampleRate,
       })
     } catch { failed.push(f.name) }
   }
-  return { imported, failed }
+  return { imported, failed, found }
 }
 
 /** The project's imported files as takes for the bin and timeline. */
@@ -586,7 +636,7 @@ export function removeImport(p: SmProject, id: string): SmProject {
  *  inside an open editor, so this only runs when none is open. */
 export async function sweepImports(): Promise<void> {
   try {
-    const used = new Set(loadProjects().flatMap((p) => (p.imports ?? []).map((t) => t.id)))
+    const used = new Set([...loadProjects().flatMap((p) => (p.imports ?? []).map((t) => t.id)), ...await versionImports()])
     const keys = await importStore<IDBValidKey[]>('readonly', (s) => s.getAllKeys())
     for (const k of keys) if (typeof k === 'string' && !used.has(k)) { importedLoads.delete(k); await importStore('readwrite', (s) => s.delete(k)) }
   } catch { /* storage unavailable - nothing to sweep */ }
@@ -860,6 +910,16 @@ export interface SmClip {
   gain: number
   fadeIn: number
   fadeOut: number
+  /** The fades' shape, -1 (late) to 1 (early). Missing is a straight line; 0.5 is equal power. */
+  fadeInCurve?: number
+  fadeOutCurve?: number
+  /** -1 (left) to 1 (right), ahead of the lane's own. Missing is centre. */
+  pan?: number
+  /** The user's name for it; missing shows the take's. */
+  name?: string
+  color?: string
+  /** Clips sharing one are selected and moved together. */
+  group?: string
   /** Left on the timeline but silent - an alternate take while comping. */
   muted?: boolean
   /** Stretches left silent by swipe comping, in take seconds (offset-relative, so
@@ -873,7 +933,7 @@ export interface SmClip {
   /** Hold the pitch while the speed changes (time-stretch) instead of letting it
    *  follow like tape (sped up / slowed). */
   keepPitch?: boolean
-  /** Pitch shift in semitones, on top of whatever the speed does. Missing is 0. */
+  /** Pitch shift in semitones (cents are the fraction), on top of whatever the speed does. Missing is 0. */
   pitch?: number
 }
 
@@ -925,7 +985,20 @@ export interface SmTrack {
   role?: 'beat'
   /** The take folder this lane is in (SmProject.folders). Its lanes sit together. */
   folder?: string
+  color?: string
+  /** Stereo width: 0 mono, 1 (missing) as it is, 2 wide. */
+  width?: number
+  /** Studio's own effects, after the plug-ins and before the fader. */
+  rack?: SmEffect[]
+  /** Sends to the project's buses. */
+  sends?: SmSend[]
+  /** The bus the lane plays into; the master when missing. */
+  out?: string
+  auto?: SmAutomation[]
 }
+
+/** A named place on the timeline. With `section` it names everything up to the next one. */
+export interface SmMarker { id: string; at: number; name: string; color?: string; section?: boolean }
 
 /** Lanes holding takes of the same parts, shown under one comp lane. */
 export interface TakeFolder { id: string; name: string }
@@ -946,6 +1019,19 @@ export interface SmProject {
   /** The shared reverb's size. Missing is large. */
   reverbSize?: ReverbSize
   tracks: SmTrack[]
+  /** Group and effect buses, in the order the mixer shows them. */
+  buses?: SmBus[]
+  /** Effects on the whole mix, and automation of them and of the master volume. */
+  masterRack?: SmEffect[]
+  masterAuto?: SmAutomation[]
+  markers?: SmMarker[]
+  /** Beats in a bar. Missing is 4. */
+  beatsPerBar?: number
+  /** The song's key: its root (0 is C) and a scale by its place in SCALES. */
+  key?: { root: number; scale: number }
+  notes?: string
+  /** The last auto mix: the sound picked and the buses it added, so another one can take their place. */
+  mixed?: { vibe: string; buses: string[] }
   loop?: { start: number; end: number; on: boolean } | null
   /** The original bounce to A/B against: a take id and where it starts on the timeline. */
   reference?: { takeId: string; offset: number } | null
@@ -971,7 +1057,7 @@ export interface SmProject {
   updatedAt: number
 }
 
-export const uid = (): string => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
+export { uid }
 
 export function newProject(session: ScannedSession, name: string): SmProject {
   const beat = session.takes.find((t) => t.kind === 'beat')
@@ -1283,14 +1369,15 @@ export function loadProjects(): SmProject[] {
   return (ls.get<SmProject[]>(LS_PROJECTS) ?? []).filter((p) => p && p.v === 1).sort((a, b) => b.updatedAt - a.updatedAt)
 }
 
-export function saveProject(p: SmProject): void {
+/** False when the device has no room for it. */
+export function saveProject(p: SmProject): boolean {
   const rest = loadProjects().filter((x) => x.id !== p.id)
-  ls.set(LS_PROJECTS, [p, ...rest])
+  return ls.trySet(LS_PROJECTS, [p, ...rest])
 }
 
 export function deleteProject(id: string): void {
   ls.set(LS_PROJECTS, loadProjects().filter((x) => x.id !== id))
-  void sweepImports()
+  dropVersionsOf(id).catch(() => { /* storage off */ }).finally(() => { void sweepImports() })
 }
 
 /** Saves a copy of the project under a fresh id and an unused "<name> copy" name, and returns it. */
@@ -1313,7 +1400,7 @@ export function parseProjectFile(text: string): SmProject {
 
 // ─── Playback / rendering ────────────────────────────────────────────────────
 
-type BufferFor = (takeId: string) => AudioBuffer | undefined
+export type BufferFor = (takeId: string) => AudioBuffer | undefined
 
 function audibleTracks(p: SmProject): SmTrack[] {
   const anySolo = p.tracks.some((t) => t.solo)
@@ -1336,54 +1423,40 @@ function scheduleClip(ctx: BaseAudioContext, dest: AudioNode, clip: SmClip, audi
   const src = ctx.createBufferSource()
   src.buffer = buffer
   src.playbackRate.value = rate
-  const g = ctx.createGain()
-  const gainAt = (u: number): number => {
+  // Fades and swipe-comp silences (crossfading COMP_XF across each edge) as one level, joined up from the places it bends.
+  const h = COMP_XF / 2, spans = silentSpans(clip), { fadeIn, fadeOut, length } = clip
+  const level = (u: number): number => {
     let k = clip.gain
-    if (clip.fadeIn > 0 && u < clip.fadeIn) k *= u / clip.fadeIn
-    if (clip.fadeOut > 0 && u > clip.length - clip.fadeOut) k *= Math.max(0, (clip.length - u) / clip.fadeOut)
-    return k
+    if (fadeIn > 0 && u < fadeIn) k *= fadeShape(clamp01(u / fadeIn), clip.fadeInCurve ?? 0)
+    if (fadeOut > 0 && u > length - fadeOut) k *= fadeShape(clamp01((length - u) / fadeOut), clip.fadeOutCurve ?? 0)
+    let open = 1
+    for (const [a, b] of spans) open = Math.min(open, Math.max(a <= 0 ? 0 : clamp01((a + h - u) / COMP_XF), b >= length ? 0 : clamp01((u - (b - h)) / COMP_XF)))
+    return k * open
   }
-  g.gain.setValueAtTime(gainAt(u0), base + u0)
-  if (clip.fadeIn > 0 && u0 < clip.fadeIn) g.gain.linearRampToValueAtTime(clip.gain, base + Math.min(clip.fadeIn, uEnd))
-  if (clip.fadeOut > 0 && uEnd > clip.length - clip.fadeOut) {
-    const a = clip.length - clip.fadeOut
-    if (u0 < a) g.gain.setValueAtTime(clip.gain, base + a)
-    g.gain.linearRampToValueAtTime(gainAt(uEnd), base + uEnd)
+  const bends: number[] = []
+  const fade = (from0: number, size: number, curve: number | undefined): void => {
+    if (size <= 0) return
+    const n = curve ? 24 : 1
+    for (let i = 0; i <= n; i++) bends.push(from0 + size * i / n)
   }
+  fade(0, fadeIn, clip.fadeInCurve)
+  fade(length - fadeOut, fadeOut, clip.fadeOutCurve)
+  for (const [a, b] of spans) { if (a > 0) bends.push(a - h, a + h); if (b < length) bends.push(b - h, b + h) }
   // Cut short by a loop end: a 5 ms ramp so the wrap doesn't click.
-  if (uEnd < clip.length && uEnd - u0 > 0.01) {
-    g.gain.setValueAtTime(gainAt(uEnd - 0.005), base + uEnd - 0.005)
-    g.gain.linearRampToValueAtTime(0, base + uEnd)
-  }
-  // Swipe-comp silences: their own gain stage, crossfading COMP_XF across each edge.
-  const spans = silentSpans(clip)
-  if (spans.length) {
-    const h = COMP_XF / 2
-    const level = (u: number): number => {
-      let k = 1
-      for (const [a, b] of spans) {
-        const down = a <= 0 ? 0 : clamp01((a + h - u) / COMP_XF)
-        const up = b >= clip.length ? 0 : clamp01((u - (b - h)) / COMP_XF)
-        k = Math.min(k, Math.max(down, up))
-      }
-      return k
-    }
-    const sg = ctx.createGain()
-    sg.gain.setValueAtTime(level(u0), base + u0)
-    for (const [a, b] of spans) {
-      const ramps: [number, number, number][] = []
-      if (a > 0) ramps.push([a - h, a + h, 0])
-      if (b < clip.length) ramps.push([b - h, b + h, 1])
-      for (const [t1, t2, v] of ramps) {
-        if (t2 <= u0 || t1 >= uEnd) continue
-        if (t1 > u0) sg.gain.setValueAtTime(1 - v, base + t1)
-        sg.gain.linearRampToValueAtTime(v, base + t2)
-      }
-    }
-    src.connect(sg).connect(g).connect(dest)
-  } else {
-    src.connect(g).connect(dest)
-  }
+  const cut = uEnd < length && uEnd - u0 > 0.01 ? uEnd - 0.005 : uEnd
+  const g = ctx.createGain()
+  g.gain.setValueAtTime(level(u0), base + u0)
+  for (const u of [...bends, cut].filter((x) => x > u0 && x <= cut).sort((x, y) => x - y)) g.gain.linearRampToValueAtTime(level(u), base + u)
+  if (cut < uEnd) g.gain.linearRampToValueAtTime(0, base + uEnd)
+  src.connect(g)
+  if (clip.pan) {
+    const pan = ctx.createStereoPanner()
+    pan.pan.value = clip.pan
+    // A mono take pans as two equal sides, or it would drop 3 dB in the middle.
+    pan.channelCount = 2
+    pan.channelCountMode = 'explicit'
+    g.connect(pan).connect(dest)
+  } else g.connect(dest)
   // Offset and duration are in the buffer's own seconds: a stretched buffer runs `stretch` take seconds to each of its own,
   // and a plug-in run's buffer only holds the part of it from `origin` on.
   src.start(Math.max(at, base + u0), Math.max(0, (clip.offset + u0 * speed) / stretch - origin), ((uEnd - u0) * speed) / stretch)
@@ -1391,21 +1464,16 @@ function scheduleClip(ctx: BaseAudioContext, dest: AudioNode, clip: SmClip, audi
 }
 
 // ─── Effects ─────────────────────────────────────────────────────────────────
-// Each lane runs through its own chain (low cut → compressor → presence → air →
-// lo-fi), then its pan, then feeds three shared send effects through its own
-// send gains. The returns join the lanes at `out`, ahead of the mix limiter -
-// so the A/B reference switch mutes them with the rest of the arrangement.
-//
-// Chromium's compressor delays what passes through it by a fixed look-ahead.
-// Every lane always has one (left transparent when its knob is off), and the
-// reference goes through as many transparent ones as the mix has stages, so
-// nothing drifts out of time.
+// Each lane goes through its plug-ins and effects, its fader, its one-knob chain
+// (low cut → compressor → presence → air → drive → doubler → lo-fi) and its pan,
+// then to its bus or the master and to its sends. lib/studio/dsp/mixer.ts does the
+// work; lib/studio/mixSpec.ts tells it what the project asks for.
 
-/** How long the effects ring on after the last clip ends: the reverb's longest
- *  tail, or the echo's repeats dying away (~40 dB over 5½ repeats at its feedback). */
-const fxTail = (p: SmProject): number => Math.max(3.5, 5.5 * echoSeconds(p))
+export const fxActive = (p: SmProject): boolean => p.tracks.some((t) => FX_KEYS.some((k) => (t.fx?.[k] ?? 0) > 0 || t.auto?.some((a) => a.to === `shared:${k}`)))
 
-export const fxActive = (p: SmProject): boolean => p.tracks.some((t) => FX_KEYS.some((k) => (t.fx?.[k] ?? 0) > 0))
+/** How long the effects ring on after the last clip ends: the shared reverb's longest tail, the
+ *  echo's repeats dying away (~40 dB over 5½ repeats at its feedback), or the racks' own. */
+const fxTail = (p: SmProject): number => Math.max(mixTail(p), fxActive(p) ? Math.max(3.5, 5.5 * echoSeconds(p)) : 0)
 
 /** The echo's repeat in seconds: its note at the project tempo, or 375 ms with no tempo. */
 export function echoSeconds(p: Pick<SmProject, 'bpm' | 'echoNote'>): number {
@@ -1413,305 +1481,20 @@ export function echoSeconds(p: Pick<SmProject, 'bpm' | 'echoNote'>): number {
   return Math.min(1.9, (60 / p.bpm) * ECHO_NOTES[p.echoNote ?? DEFAULT_ECHO_NOTE])
 }
 
-/** A noise burst with a decaying envelope - a convolution reverb without shipping an IR file. */
-function impulseResponse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
-  const rate = ctx.sampleRate
-  const length = Math.max(1, Math.floor(rate * seconds))
-  const buf = ctx.createBuffer(2, length, rate)
-  for (let ch = 0; ch < 2; ch++) {
-    const data = buf.getChannelData(ch)
-    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 2.5)
-  }
-  return buf
-}
-
-interface FxBuses { inputs: Record<FxKey, GainNode>; set: (p: SmProject) => void; dispose: () => void }
-
-function buildFxBuses(ctx: BaseAudioContext, out: AudioNode, p: SmProject): FxBuses {
-  const nodes: AudioNode[] = []
-  const lfos: OscillatorNode[] = []
-  const make = <T extends AudioNode>(n: T): T => { nodes.push(n); return n }
-
-  // Reverb: a short pre-delay keeps consonants clear of the wash. A size change swaps the convolver.
-  const reverbIn = make(ctx.createGain())
-  const pre = make(ctx.createDelay(0.1))
-  const reverbOut = make(ctx.createGain())
-  reverbOut.gain.value = 0.9
-  reverbIn.connect(pre)
-  reverbOut.connect(out)
-  let convolver: ConvolverNode | null = null
-  let size: ReverbSize | null = null
-  const setReverb = (s: ReverbSize): void => {
-    if (s === size) return
-    size = s
-    const next = ctx.createConvolver()
-    next.buffer = impulseResponse(ctx, REVERB_SIZES[s].seconds)
-    pre.delayTime.value = REVERB_SIZES[s].preDelay
-    pre.connect(next).connect(reverbOut)
-    if (convolver) { pre.disconnect(convolver); convolver.disconnect() }
-    convolver = next
-  }
-
-  // Echo: feedback delay, repeats rolled off so they sit behind the original.
-  const echoIn = make(ctx.createGain())
-  const delay = make(ctx.createDelay(2))
-  const feedback = make(ctx.createGain())
-  feedback.gain.value = 0.42
-  const tone = make(ctx.createBiquadFilter())
-  tone.type = 'lowpass'
-  tone.frequency.value = 4200
-  echoIn.connect(delay).connect(tone)
-  tone.connect(feedback).connect(delay)
-  tone.connect(out)
-  let echo = echoSeconds(p)
-  delay.delayTime.value = echo
-
-  // Chorus: two short delays swept by slow LFOs, panned apart.
-  const chorusIn = make(ctx.createGain())
-  for (const v of [{ base: 0.022, rate: 0.6, pan: -0.7 }, { base: 0.031, rate: 0.9, pan: 0.7 }]) {
-    const d = make(ctx.createDelay(0.1))
-    d.delayTime.value = v.base
-    const lfo = ctx.createOscillator()
-    lfo.frequency.value = v.rate
-    const depth = make(ctx.createGain())
-    depth.gain.value = 0.004
-    lfo.connect(depth).connect(d.delayTime)
-    lfo.start()
-    lfos.push(lfo)
-    const pn = make(ctx.createStereoPanner())
-    pn.pan.value = v.pan
-    chorusIn.connect(d).connect(pn).connect(out)
-  }
-
-  const set = (q: SmProject): void => {
-    setReverb(q.reverbSize ?? DEFAULT_REVERB_SIZE)
-    const e = echoSeconds(q)
-    // Glides to a new time rather than jumping, which would click.
-    if (e !== echo) { echo = e; delay.delayTime.setTargetAtTime(e, ctx.currentTime, 0.03) }
-  }
-  set(p)
-
-  return {
-    inputs: { reverb: reverbIn, echo: echoIn, chorus: chorusIn },
-    set,
-    dispose: () => {
-      for (const l of lfos) { try { l.stop() } catch {} l.disconnect() }
-      for (const n of nodes) n.disconnect()
-      convolver?.disconnect()
-    },
-  }
-}
-
-/** How hard a send drives its effect: a full-scale send is a strong, still musical amount. */
-const FX_DRIVE: Record<FxKey, number> = { reverb: 0.9, echo: 0.7, chorus: 0.7 }
-
-const dbToGain = (db: number): number => 10 ** (db / 20)
-
-/** The make-up gain a DynamicsCompressorNode adds by itself, dB (the Web Audio spec's
- *  (1 / full-range gain)^0.6, with the knee left out). */
-const autoMakeupDb = (threshold: number, ratio: number): number => 0.6 * -threshold * (1 - 1 / ratio)
-
-/** Where a lane's compressor holds the level: a vocal at this level comes out as loud as it went in. */
-const COMP_ANCHOR_DB = -14
-
 const lowCutHz = (v: number): number => 40 * (300 / 40) ** v
-const compCurve = (v: number): { threshold: number; ratio: number } => ({ threshold: -10 - 20 * v, ratio: 1 + 5 * v })
-/** Presence (a bell at 3.5 kHz) and air (a shelf from 10 kHz) at full. */
-const EQ_MAX_DB = 8
 
-/** What a chain knob is set to, in its own units. */
+/** What a chain knob is set to, in its own units (lib/studio/dsp/legacy.ts turns them into sound). */
 export function chainReadout(k: ChainKey, v: number): string {
   if (v <= 0) return 'off'
   switch (k) {
     case 'lowCut': return `${Math.round(lowCutHz(v))} Hz`
-    case 'comp': return `${compCurve(v).ratio.toFixed(1)}:1`
-    case 'presence': case 'air': return `+${(EQ_MAX_DB * v).toFixed(1)} dB`
-    case 'drive': return `${Math.round(v * 100)}%`
-    case 'doubler': return `${Math.round(v * 100)}%`
-    case 'lofi': return `${Math.round(v * 100)}%`
+    case 'comp': return `${(1 + 5 * v).toFixed(1)}:1`
+    case 'presence': case 'air': return `+${(8 * v).toFixed(1)} dB`
+    default: return `${Math.round(v * 100)}%`
   }
 }
 
 export const chainActive = (c: TrackChain | undefined): boolean => !!c && CHAIN_KEYS.some((k) => (c[k] ?? 0) > 0)
-
-/** A soft-clipping curve for the lo-fi drive; quieter overall the harder it's pushed, as the band-pass thins it out. */
-function driveCurve(v: number): Float32Array<ArrayBuffer> {
-  const k = 1 + 3 * v
-  const n = 1024
-  const curve = new Float32Array(n)
-  const norm = Math.tanh(k) * Math.sqrt(k)
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * 2 - 1
-    curve[i] = Math.tanh(k * x) / norm
-  }
-  return curve
-}
-
-/** Drive's transfer curve at input `x` (-1..1), loudness-matched by 1/sqrt(k). The native
- *  mixer has the same shapes (native/vsthost/session_dsp.h driveShape): keep them in step. */
-export function driveShape(mode: DriveMode, k: number, x: number): number {
-  let y: number
-  if (mode === 'tube') y = x >= 0 ? Math.tanh(k * x) / Math.tanh(k) : Math.tanh(0.7 * k * x) / Math.tanh(0.7 * k)
-  else if (mode === 'tape') y = Math.atan(k * x) / Math.atan(k)
-  else if (mode === 'hard') y = Math.max(-1, Math.min(1, k * x))
-  else y = Math.tanh(k * x) / Math.tanh(k)
-  return y / Math.sqrt(k)
-}
-
-const driveK = (v: number): number => 1 + 6 * v
-
-function driveModeCurve(mode: DriveMode, v: number): Float32Array<ArrayBuffer> {
-  const k = driveK(v)
-  const n = 2048
-  const curve = new Float32Array(n)
-  for (let i = 0; i < n; i++) curve[i] = driveShape(mode, k, (i / (n - 1)) * 2 - 1)
-  return curve
-}
-
-/** The doubler's copies: delay (s), LFO rate (Hz) and pan. A slow sweep of the delay
- *  detunes each copy by a few cents. Mirrored in session_dsp.h (doubler2 / doubler4). */
-const DOUBLER_VOICES: Record<DoublerVoices, { base: number; rate: number; pan: number }[]> = {
-  2: [{ base: 0.012, rate: 0.13, pan: -0.9 }, { base: 0.019, rate: 0.17, pan: 0.9 }],
-  4: [{ base: 0.011, rate: 0.11, pan: -1 }, { base: 0.017, rate: 0.19, pan: -0.45 }, { base: 0.023, rate: 0.15, pan: 0.45 }, { base: 0.029, rate: 0.23, pan: 1 }],
-}
-const DOUBLER_DEPTH = 0.0025
-const doublerLevel = (voices: DoublerVoices): number => (voices === 4 ? 0.45 : 0.6)
-
-interface LaneChain { input: AudioNode; output: AudioNode; set: (c: TrackChain | undefined) => void; dispose: () => void }
-
-/** A lane's own processing. Every stage idles transparently at 0, so it can be adjusted live. */
-function buildChain(ctx: BaseAudioContext): LaneChain {
-  const lowCut = ctx.createBiquadFilter()
-  lowCut.type = 'highpass'
-  const comp = ctx.createDynamicsCompressor()
-  comp.knee.value = 6
-  comp.attack.value = 0.004
-  comp.release.value = 0.18
-  const compTrim = ctx.createGain()
-  const presence = ctx.createBiquadFilter()
-  presence.type = 'peaking'
-  presence.frequency.value = 3500
-  presence.Q.value = 0.9
-  const air = ctx.createBiquadFilter()
-  air.type = 'highshelf'
-  air.frequency.value = 10000
-  const lofiHp = ctx.createBiquadFilter()
-  lofiHp.type = 'highpass'
-  const lofiLp = ctx.createBiquadFilter()
-  lofiLp.type = 'lowpass'
-  const shaper = ctx.createWaveShaper()
-  shaper.oversample = '2x'
-  // Drive, after the EQ: a waveshaper whose curve is the chosen mode's.
-  const drive = ctx.createWaveShaper()
-  drive.oversample = '4x'
-  // Doubler: the dry lane plus 2 or 4 detuned, delayed copies of its mono sum, panned wide.
-  const dblSum = ctx.createGain()
-  const dblMono = ctx.createGain()
-  dblMono.channelCount = 1
-  dblMono.channelCountMode = 'explicit'
-  dblMono.channelInterpretation = 'speakers'
-  const nodes: AudioNode[] = [lowCut, comp, compTrim, presence, air, drive, dblSum, dblMono, lofiHp, lofiLp, shaper]
-  lowCut.connect(comp).connect(compTrim).connect(presence).connect(air).connect(drive)
-  drive.connect(dblSum)
-  drive.connect(dblMono)
-  dblSum.connect(lofiHp).connect(lofiLp).connect(shaper)
-  let voiceNodes: AudioNode[] = []
-  let voiceLfos: OscillatorNode[] = []
-  let voiceGains: GainNode[] = []
-  let voiceCount = 0
-  const dropVoices = (): void => {
-    for (const l of voiceLfos) { try { l.stop() } catch {} l.disconnect() }
-    for (const n of voiceNodes) n.disconnect()
-    voiceNodes = []; voiceLfos = []; voiceGains = []; voiceCount = 0
-  }
-  const buildVoices = (count: DoublerVoices): void => {
-    dropVoices()
-    for (const v of DOUBLER_VOICES[count]) {
-      const d = ctx.createDelay(0.1)
-      d.delayTime.value = v.base
-      const lfo = ctx.createOscillator()
-      lfo.frequency.value = v.rate
-      const depth = ctx.createGain()
-      depth.gain.value = DOUBLER_DEPTH
-      lfo.connect(depth).connect(d.delayTime)
-      lfo.start()
-      const pn = ctx.createStereoPanner()
-      pn.pan.value = v.pan
-      const g = ctx.createGain()
-      dblMono.connect(d).connect(pn).connect(g).connect(dblSum)
-      voiceNodes.push(d, depth, pn, g)
-      voiceLfos.push(lfo)
-      voiceGains.push(g)
-    }
-    voiceCount = count
-  }
-  let lofi = -1
-  let driveKey = ''
-  const set = (c: TrackChain | undefined): void => {
-    const v = (k: ChainKey): number => clamp01(c?.[k] ?? 0)
-    lowCut.frequency.value = v('lowCut') > 0 ? lowCutHz(v('lowCut')) : 10
-    if (v('comp') > 0) {
-      const { threshold, ratio } = compCurve(v('comp'))
-      comp.knee.value = 6
-      comp.threshold.value = threshold
-      comp.ratio.value = ratio
-      // Take the compressor's own make-up back off, then level it so a vocal at COMP_ANCHOR_DB comes out unchanged.
-      const out = COMP_ANCHOR_DB <= threshold ? COMP_ANCHOR_DB : threshold + (COMP_ANCHOR_DB - threshold) / ratio
-      compTrim.gain.value = dbToGain(COMP_ANCHOR_DB - out - autoMakeupDb(threshold, ratio))
-    } else {
-      // Ratio 1 with no knee is a straight line: the compressor passes audio untouched (just delayed).
-      comp.knee.value = 0
-      comp.threshold.value = 0
-      comp.ratio.value = 1
-      compTrim.gain.value = 1
-    }
-    presence.gain.value = EQ_MAX_DB * v('presence')
-    air.gain.value = EQ_MAX_DB * v('air')
-    const dv = v('drive')
-    const mode: DriveMode = c?.driveMode ?? 'soft'
-    const dk = dv > 0 ? `${mode}:${dv}` : ''
-    if (dk !== driveKey) { driveKey = dk; drive.curve = dv > 0 ? driveModeCurve(mode, dv) : null }
-    const dbl = v('doubler')
-    const count: DoublerVoices = c?.doublerVoices === 4 ? 4 : 2
-    if (dbl > 0 && voiceCount !== count) buildVoices(count)
-    else if (dbl <= 0 && voiceCount) dropVoices()
-    for (const g of voiceGains) g.gain.value = dbl * doublerLevel(count)
-    const l = v('lofi')
-    lofiHp.frequency.value = 20 * 25 ** l
-    lofiLp.frequency.value = 20000 / 7 ** l
-    if (l !== lofi) { lofi = l; shaper.curve = l > 0 ? driveCurve(l) : null }
-  }
-  return { input: lowCut, output: shaper, set, dispose: () => { dropVoices(); for (const n of nodes) n.disconnect() } }
-}
-
-/** A compressor that leaves the audio alone - only its look-ahead delay, to keep a path in time with one that compresses. */
-function latencyStage(ctx: BaseAudioContext): DynamicsCompressorNode {
-  const c = ctx.createDynamicsCompressor()
-  c.knee.value = 0
-  c.threshold.value = 0
-  c.ratio.value = 1
-  return c
-}
-
-const LIMIT_DB = -1.5
-const LIMIT_RATIO = 20
-
-/** Catches overs on the mix: a fast, hard compressor just under full scale, its own make-up taken back off. */
-function buildLimiter(ctx: BaseAudioContext): { input: AudioNode; output: AudioNode; dispose: () => void } {
-  const l = ctx.createDynamicsCompressor()
-  l.threshold.value = LIMIT_DB
-  l.knee.value = 0
-  l.ratio.value = LIMIT_RATIO
-  l.attack.value = 0.001
-  l.release.value = 0.12
-  const trim = ctx.createGain()
-  trim.gain.value = dbToGain(-autoMakeupDb(LIMIT_DB, LIMIT_RATIO))
-  l.connect(trim)
-  return { input: l, output: trim, dispose: () => { l.disconnect(); trim.disconnect() } }
-}
-
-/** Compressor stages the mix passes through: a lane's chain and the limiter. */
-const MIX_LATENCY_STAGES = 2
 
 // ─── Reverse ─────────────────────────────────────────────────────────────────
 
@@ -2062,13 +1845,13 @@ export function pluginRows(lanes: readonly SmTrack[]): PluginRow[] {
 }
 
 /** A lane's effects, as copied - its own chain, its sends and its plug-ins with their settings. */
-export interface FxCopy { chain?: TrackChain; fx?: TrackFx; plugins?: SmPlugin[] }
+export interface FxCopy { chain?: TrackChain; fx?: TrackFx; plugins?: SmPlugin[]; rack?: SmEffect[] }
 
 export const hasEffects = (t: SmTrack): boolean =>
-  chainActive(t.chain) || FX_KEYS.some((k) => (t.fx?.[k] ?? 0) > 0) || !!t.plugins?.length
+  chainActive(t.chain) || FX_KEYS.some((k) => (t.fx?.[k] ?? 0) > 0) || !!t.plugins?.length || !!t.rack?.length
 
 export function copyEffects(t: SmTrack): FxCopy {
-  return structuredClone({ chain: t.chain, fx: t.fx, plugins: t.plugins })
+  return structuredClone({ chain: t.chain, fx: t.fx, plugins: t.plugins, rack: t.rack })
 }
 
 /** Puts copied effects on each of the lanes, in place of theirs. The pasted plug-ins get
@@ -2080,12 +1863,16 @@ export function pasteEffects(p: SmProject, ids: readonly string[], fx: FxCopy): 
     ...p,
     tracks: p.tracks.map((t) => {
       if (!set.has(t.id)) return t
-      const { chain: _c, fx: _f, plugins: _p, ...rest } = t
+      const { chain: _c, fx: _f, plugins: _p, rack: _r, auto, ...rest } = t
+      // Automation of the effects that go would have nothing to move.
+      const kept = auto?.filter((a) => !/^(fx|mix):/.test(a.to))
       return {
         ...rest,
         ...(fx.chain ? { chain: { ...fx.chain } } : {}),
         ...(fx.fx ? { fx: { ...fx.fx } } : {}),
         ...(plugins?.length ? { plugins: plugins.map((pl) => ({ ...pl })) } : {}),
+        ...(fx.rack?.length ? { rack: fx.rack.map((f) => ({ ...f, id: uid(), ...(f.p ? { p: { ...f.p } } : {}) })) } : {}),
+        ...(kept?.length ? { auto: kept } : {}),
       }
     }),
   }
@@ -2233,15 +2020,26 @@ function referenceClip(r: Reference): SmClip {
   return { id: 'ref', takeId: 'ref', start: Math.max(0, r.offset), offset: into, length: r.buffer.duration - into, gain: 1, fadeIn: 0, fadeOut: 0 }
 }
 
-function nativeMix(p: SmProject): object {
+const specOf = (p: SmProject, extras?: MixExtras): ReturnType<typeof mixSpec> => {
   const reverb = REVERB_SIZES[p.reverbSize ?? DEFAULT_REVERB_SIZE]
-  return { bpm: p.bpm ?? 120, masterGain: p.masterGain, echoSeconds: echoSeconds(p),
-    reverbSeconds: reverb.seconds, preDelay: reverb.preDelay,
-    tracks: p.tracks.map(({ clips: _clips, ...t }) => t) }
+  return mixSpec(p, { echo: echoSeconds(p), reverb: reverb.seconds, preDelay: reverb.preDelay }, extras)
 }
 
+/** The mix for the Windows host: the same as the web's, with each lane's plug-ins. */
+function nativeMix(p: SmProject, extras?: MixExtras): { tracks: object[] } {
+  const { lanes, ...rest } = specOf(p, extras)
+  return { ...rest, tracks: lanes.map((l, i) => ({ ...l, plugins: p.tracks[i].plugins ?? [] })) }
+}
+
+/** A clip as the host and the offline mixer read it, without its audio. */
+const clipSpec = (c: SmClip, a: ClipAudio): Omit<ClipSpec, 'ch' | 'sr'> => ({
+  start: c.start, offset: c.offset / a.stretch - (a.origin ?? 0), rate: a.rate, length: c.length, gain: c.gain, fadeIn: c.fadeIn, fadeOut: c.fadeOut,
+  ...(c.pan ? { pan: c.pan } : {}), ...(c.fadeInCurve ? { fadeInCurve: c.fadeInCurve } : {}), ...(c.fadeOutCurve ? { fadeOutCurve: c.fadeOutCurve } : {}),
+  silence: silentSpans(c),
+})
+
 const nativeAssetIds = new WeakMap<AudioBuffer, string>()
-function nativeSnapshot(p: SmProject, bufferFor: BufferFor, reference: Reference | null, loop: LoopRange | null): { project: object; assets: NativeAsset[] } {
+function nativeSnapshot(p: SmProject, bufferFor: BufferFor, reference: Reference | null, loop: LoopRange | null, extras?: MixExtras): { project: object; assets: NativeAsset[] } {
   const assets = new Map<string, NativeAsset>()
   const asset = (buffer: AudioBuffer): string => {
     let id = nativeAssetIds.get(buffer)
@@ -2252,9 +2050,10 @@ function nativeSnapshot(p: SmProject, bufferFor: BufferFor, reference: Reference
   const clips = (t: SmTrack): object[] => t.clips.flatMap((c) => {
     if (c.muted) return []
     const a = clipAudio(c, bufferFor)
-    return a ? [{ ...c, asset: asset(a.buffer), offset: c.offset / a.stretch, rate: a.rate, silence: silentSpans(c) }] : []
+    return a ? [{ ...clipSpec(c, a), asset: asset(a.buffer) }] : []
   })
-  const project = { ...nativeMix(p), tracks: p.tracks.map((t) => ({ ...t, clips: clips(t) })),
+  const mix = nativeMix(p, extras)
+  const project = { ...mix, tracks: mix.tracks.map((t, i) => ({ ...t, clips: clips(p.tracks[i]) })),
     reference: reference ? { ...referenceClip(reference), asset: asset(reference.buffer), rate: 1 } : null,
     loop, end: projectEnd(p) }
   return { project, assets: [...assets.values()] }
@@ -2262,25 +2061,22 @@ function nativeSnapshot(p: SmProject, bufferFor: BufferFor, reference: Reference
 
 export class SessionEngine {
   readonly nativePlayback = hasNativeSession()
+  /** Levels, loudness and what the effects' meters read, while it plays. */
+  readonly meters = new MeterHub()
   onError: ((message: string) => void) | null = null
   private native: NativeSessionTransport | null = null
+  private live: LiveMix | null = null
   private sources = new Set<AudioBufferSourceNode>()
-  private trackGains = new Map<string, GainNode>()
-  private trackPans = new Map<string, StereoPannerNode>()
-  private trackSends = new Map<string, Record<FxKey, GainNode>>()
-  private chains = new Map<string, LaneChain>()
-  private fx: FxBuses | null = null
-  private master: GainNode | null = null
-  private mixBus: GainNode | null = null
-  private refBus: GainNode | null = null
-  /** The limiter and the reference's latency stages, torn down with the rest. */
-  private busNodes: { dispose: () => void }[] = []
   private startedAt = 0
   private startedFrom = 0
   private loop: LoopRange | null = null
   private nextLoopAt = 0
   private pump: ReturnType<typeof setInterval> | null = null
   private ab: AB = 'mix'
+  private extras: MixExtras = {}
+  /** What's playing, to start again when a change needs it. */
+  private last: { p: SmProject; bufferFor: BufferFor; opts: { loop?: LoopRange | null; reference?: Reference | null } } | null = null
+  private turn = 0
   private preview: AudioBufferSourceNode | null = null
   private previewBuf: AudioBuffer | null = null
   private previewOut: GainNode | null = null
@@ -2292,24 +2088,34 @@ export class SessionEngine {
   previewLooping = false
   playing = false
 
+  constructor() {
+    // Fetched ahead, so the first Play doesn't wait for it.
+    if (!this.nativePlayback) void loadMixer(audioContext()).catch(() => {})
+  }
+
   position(): number {
     if (!this.playing) return this.startedFrom
-    const t = this.native ? this.native.position() : this.startedFrom + Math.max(0, audioContext().currentTime - this.startedAt)
+    const t = this.native ? this.native.position() : this.startedFrom + (this.startedAt ? Math.max(0, audioContext().currentTime - this.startedAt) : 0)
     const l = this.loop
     if (l && t >= l.end) return l.start + ((t - l.end) % (l.end - l.start))
     return t
   }
 
   play(p: SmProject, from: number, bufferFor: BufferFor, opts: { loop?: LoopRange | null; reference?: Reference | null } = {}): void {
+    this.last = { p, bufferFor, opts }
+    this.meters.restart()
+    const loop = opts.loop && opts.loop.end - opts.loop.start > 0.05 && from < opts.loop.end ? opts.loop : null
     if (this.nativePlayback) {
-      if (!this.native) this.native = new NativeSessionTransport((message) => {
-        this.startedFrom = this.native?.position() ?? this.startedFrom
-        this.playing = false
-        this.native?.dispose(); this.native = null
-        this.onError?.(message)
-      })
-      const loop = opts.loop && opts.loop.end - opts.loop.start > .05 && from < opts.loop.end ? opts.loop : null
-      const { project, assets } = nativeSnapshot(p, bufferFor, opts.reference ?? null, loop)
+      if (!this.native) {
+        this.native = new NativeSessionTransport((message) => {
+          this.startedFrom = this.native?.position() ?? this.startedFrom
+          this.playing = false
+          this.native?.dispose(); this.native = null
+          this.onError?.(message)
+        })
+        this.native.onMeters = (m, scope) => this.meters.push(m, scope)
+      }
+      const { project, assets } = nativeSnapshot(p, bufferFor, opts.reference ?? null, loop, this.extras)
       this.loop = loop; this.startedFrom = from; this.playing = true
       this.native.play(project, assets, from, this.ab)
       return
@@ -2317,54 +2123,33 @@ export class SessionEngine {
     this.stopSources()
     const ctx = audioContext()
     if (ctx.state === 'suspended') void ctx.resume()
-    this.master = ctx.createGain()
-    this.master.connect(ctx.destination)
-    // Lanes and effect returns → limiter → A/B switch; the reference → latency stages → A/B switch.
-    const mixBus = (this.mixBus = ctx.createGain())
-    mixBus.connect(this.master)
-    const limiter = buildLimiter(ctx)
-    limiter.output.connect(mixBus)
-    const refBus = (this.refBus = ctx.createGain())
-    refBus.connect(this.master)
-    const refIn = ctx.createGain()
-    const stages = Array.from({ length: MIX_LATENCY_STAGES }, () => latencyStage(ctx))
-    stages.reduce<AudioNode>((n, st) => n.connect(st), refIn).connect(refBus)
-    this.busNodes = [limiter, ...[refIn, ...stages].map((n) => ({ dispose: () => n.disconnect() }))]
-    const fx = (this.fx = buildFxBuses(ctx, limiter.input, p))
-    for (const t of p.tracks) {
-      const tg = ctx.createGain()
-      const chain = buildChain(ctx)
-      const pan = ctx.createStereoPanner()
-      tg.connect(chain.input)
-      chain.output.connect(pan).connect(limiter.input)
-      const sends = {} as Record<FxKey, GainNode>
-      for (const k of FX_KEYS) {
-        const send = (sends[k] = ctx.createGain())
-        send.gain.value = 0
-        pan.connect(send).connect(fx.inputs[k])
-      }
-      this.chains.set(t.id, chain)
-      this.trackGains.set(t.id, tg)
-      this.trackPans.set(t.id, pan)
-      this.trackSends.set(t.id, sends)
-    }
-    const ref = opts.reference ?? null
+    this.loop = loop; this.startedFrom = from; this.startedAt = 0; this.playing = true
+    const turn = ++this.turn
+    void loadMixer(ctx).then(() => { if (turn === this.turn && this.playing) this.startLive(ctx, from) }, (e: Error) => {
+      if (turn !== this.turn) return
+      this.playing = false
+      this.onError?.(e.message)
+    })
+  }
+
+  private startLive(ctx: AudioContext, from: number): void {
+    const { p, bufferFor, opts } = this.last!
+    const live = (this.live = new LiveMix(ctx, specOf(p, this.extras), this.meters))
+    const ref = opts.reference ?? null, l = this.loop
     const segment = (segFrom: number, until: number, at: number): void => {
       for (const t of p.tracks) {
-        const tg = this.trackGains.get(t.id)
-        if (!tg) continue
+        const into = live.input(t.id)
+        if (!into) continue
         const lane = laneFx(t, p.bpm)
         for (const c of t.clips) {
           const a = clipAudio(c, bufferFor, lane)
-          if (a) this.track(scheduleClip(ctx, tg, c, a, segFrom, at, until))
+          if (a) this.track(scheduleClip(ctx, into, c, a, segFrom, at, until))
         }
       }
-      if (ref) this.track(scheduleClip(ctx, refIn, referenceClip(ref), { buffer: ref.buffer, rate: 1, stretch: 1 }, segFrom, at, until))
+      if (ref) this.track(scheduleClip(ctx, live.reference, referenceClip(ref), { buffer: ref.buffer, rate: 1, stretch: 1 }, segFrom, at, until))
     }
-
     const at = ctx.currentTime + 0.06
-    const l = opts.loop && opts.loop.end - opts.loop.start > 0.05 && from < opts.loop.end ? opts.loop : null
-    this.loop = l
+    live.start(at, from, l, this.ab === 'ref' ? 1 : 0)
     if (l) {
       segment(from, l.end, at)
       // Keep ~1.5 s of loop passes scheduled ahead, so the wrap is sample-tight.
@@ -2380,10 +2165,7 @@ export class SessionEngine {
     } else {
       segment(from, Infinity, at)
     }
-    this.startedAt = at
-    this.startedFrom = from
-    this.playing = true
-    this.applyMix(p)
+    this.startedAt = at + live.lead
   }
 
   private track(s: AudioBufferSourceNode | null): void {
@@ -2392,40 +2174,30 @@ export class SessionEngine {
     s.onended = () => { this.sources.delete(s); s.disconnect() }
   }
 
-  /** Volume/mute/solo and effect changes without restarting playback. */
+  /** Mixer, effect and automation changes without restarting playback. */
   applyMix(p: SmProject): void {
-    if (this.native) { this.native.mix(nativeMix(p)); return }
-    if (this.master) this.master.gain.value = p.masterGain
-    this.fx?.set(p)
-    const audible = new Set(audibleTracks(p).map((t) => t.id))
-    for (const t of p.tracks) {
-      const g = this.trackGains.get(t.id)
-      if (g) g.gain.value = audible.has(t.id) ? t.gain : 0
-      this.chains.get(t.id)?.set(t.chain)
-      const pan = this.trackPans.get(t.id)
-      if (pan) pan.pan.value = t.pan ?? 0
-      const sends = this.trackSends.get(t.id)
-      if (sends) for (const k of FX_KEYS) sends[k].gain.value = clamp01(t.fx?.[k] ?? 0) * FX_DRIVE[k]
-    }
-    this.setAB(this.ab, true)
+    if (this.last) this.last.p = p
+    if (this.native) { this.native.mix(nativeMix(p, this.extras)); return }
+    // A new lane, or an effect that needs more look-ahead than there's room for, starts over from here.
+    if (this.live && !this.live.update(specOf(p, this.extras)) && this.last) this.play(p, this.position(), this.last.bufferFor, this.last.opts)
+  }
+
+  /** The metronome, and which effect the editor wants to see the sound of. */
+  setExtras(extras: MixExtras): void {
+    this.extras = extras
+    if (this.playing && this.last) this.applyMix(this.last.p)
   }
 
   /** Flips between the arrangement and the reference bounce, in sync. */
-  setAB(ab: AB, instant = false): void {
+  setAB(ab: AB): void {
     this.ab = ab
-    if (this.native) { this.native.setAB(ab); return }
-    const now = audioContext().currentTime
-    for (const [bus, on] of [[this.mixBus, ab === 'mix'], [this.refBus, ab === 'ref']] as const) {
-      if (!bus) continue
-      bus.gain.cancelScheduledValues(now)
-      // A short crossfade: an instant gain jump clicks.
-      if (instant) bus.gain.setValueAtTime(on ? 1 : 0, now)
-      else bus.gain.setTargetAtTime(on ? 1 : 0, now, 0.01)
-    }
+    if (this.native) this.native.setAB(ab)
+    else this.live?.compare(ab === 'ref' ? 1 : 0)
   }
 
   pause(): void {
     this.startedFrom = this.position()
+    this.turn++
     if (this.native) { this.native.pause(); this.playing = false; return }
     this.stopSources()
     this.playing = false
@@ -2439,20 +2211,8 @@ export class SessionEngine {
     if (this.pump) { clearInterval(this.pump); this.pump = null }
     for (const s of this.sources) { s.onended = null; try { s.stop() } catch {} s.disconnect() }
     this.sources.clear()
-    for (const g of this.trackGains.values()) g.disconnect()
-    this.trackGains.clear()
-    for (const pan of this.trackPans.values()) pan.disconnect()
-    this.trackPans.clear()
-    for (const sends of this.trackSends.values()) for (const s of Object.values(sends)) s.disconnect()
-    this.trackSends.clear()
-    for (const c of this.chains.values()) c.dispose()
-    this.chains.clear()
-    for (const n of this.busNodes) n.dispose()
-    this.busNodes = []
-    this.fx?.dispose()
-    this.fx = null
-    for (const n of [this.mixBus, this.refBus, this.master]) n?.disconnect()
-    this.mixBus = this.refBus = this.master = null
+    this.live?.dispose()
+    this.live = null
     this.loop = null
   }
 
@@ -2561,76 +2321,47 @@ export class SessionEngine {
   }
 }
 
-export async function renderProject(p: SmProject, bufferFor: BufferFor, sampleRate = 48000): Promise<AudioBuffer> {
-  const end = projectEnd(p)
-  if (end <= 0) throw new Error('Nothing to export - the timeline is empty')
-  // Let the reverb/echo tails ring out past the last clip.
-  await prepareAll(p, bufferFor, !hasNativeSession())
-  if (hasNativeSession()) {
-    const { project, assets } = nativeSnapshot(p, bufferFor, null, null)
-    return renderNativeSession(project, assets, end + (fxActive(p) ? fxTail(p) : .25), sampleRate)
-  }
-  const lag = MIX_LATENCY_STAGES * (await compressorLatency(sampleRate))
-  const ctx = new OfflineAudioContext(2, Math.ceil((end + (fxActive(p) ? fxTail(p) : 0.25)) * sampleRate) + lag, sampleRate)
-  const master = ctx.createGain()
-  master.gain.value = p.masterGain
-  master.connect(ctx.destination)
-  const limiter = buildLimiter(ctx)
-  limiter.output.connect(master)
-  const fx = buildFxBuses(ctx, limiter.input, p)
-  const audible = new Set(audibleTracks(p).map((t) => t.id))
-  for (const t of p.tracks) {
-    if (!audible.has(t.id)) continue
-    const tg = ctx.createGain()
-    tg.gain.value = t.gain
-    const chain = buildChain(ctx)
-    chain.set(t.chain)
-    const pan = ctx.createStereoPanner()
-    for (const k of FX_KEYS) {
-      const amount = clamp01(t.fx?.[k] ?? 0)
-      if (amount <= 0) continue
-      const send = ctx.createGain()
-      send.gain.value = amount * FX_DRIVE[k]
-      pan.connect(send).connect(fx.inputs[k])
-    }
-    pan.pan.value = t.pan ?? 0
-    tg.connect(chain.input)
-    chain.output.connect(pan).connect(limiter.input)
-    const lane = laneFx(t, p.bpm)
-    for (const c of t.clips) {
-      const a = clipAudio(c, bufferFor, lane)
-      if (a) scheduleClip(ctx, tg, c, a, 0, 0)
-    }
-  }
-  const rendered = await ctx.startRendering()
-  if (!lag) return rendered
-  // Drop the compressors' look-ahead, so the file starts at timeline 0.
-  const out = new AudioBuffer({ numberOfChannels: rendered.numberOfChannels, length: rendered.length - lag, sampleRate })
-  for (let ch = 0; ch < rendered.numberOfChannels; ch++) out.copyToChannel(rendered.getChannelData(ch).subarray(lag), ch)
-  return out
+export interface RenderOptions {
+  sampleRate?: number
+  /** Timeline seconds; the whole song by default. */
+  from?: number
+  to?: number
+  /** Let the effects ring out past the end. On by default for a whole song. */
+  tail?: boolean
+  onProgress?: (done: number) => void
+  signal?: AbortSignal
+  /** False leaves out the limiter that catches overs, so stems still add up to the mix. */
+  safety?: false
 }
 
-const compressorLatencies = new Map<number, Promise<number>>()
-
-/** How many frames a compressor holds audio back by (its look-ahead), measured once per sample rate. */
-function compressorLatency(sampleRate: number): Promise<number> {
-  let p = compressorLatencies.get(sampleRate)
-  if (!p) {
-    p = (async () => {
-      const ctx = new OfflineAudioContext(1, Math.ceil(sampleRate * 0.1), sampleRate)
-      const click = ctx.createBuffer(1, 1, sampleRate)
-      click.getChannelData(0)[0] = 0.5
-      const src = ctx.createBufferSource()
-      src.buffer = click
-      src.connect(latencyStage(ctx)).connect(ctx.destination)
-      src.start(0)
-      const data = (await ctx.startRendering()).getChannelData(0)
-      const at = data.findIndex((x) => Math.abs(x) > 1e-3)
-      return at < 0 ? 0 : at
-    })()
-    compressorLatencies.set(sampleRate, p)
+/** Mixes the project down, faster than it plays. */
+export async function renderProject(p: SmProject, bufferFor: BufferFor, options: number | RenderOptions = {}): Promise<AudioBuffer> {
+  const o = typeof options === 'number' ? { sampleRate: options } : options
+  const sampleRate = o.sampleRate ?? 48000, end = o.to ?? projectEnd(p), from = Math.max(0, o.from ?? 0)
+  if (end <= from) throw new Error('Nothing to export - the timeline is empty')
+  // Let the reverb/echo tails ring out past the last clip.
+  const duration = end - from + (o.tail ?? o.to == null ? fxTail(p) : 0)
+  await prepareAll(p, bufferFor, !hasNativeSession())
+  if (o.signal?.aborted) throw new DOMException('Stopped', 'AbortError')
+  if (hasNativeSession()) {
+    const { project, assets } = nativeSnapshot(p, bufferFor, null, null, { safety: o.safety })
+    return renderNativeSession({ ...project, from }, assets, duration, sampleRate)
   }
-  return p
+  const audible = new Set(audibleTracks(p).map((t) => t.id))
+  const clips: Record<string, ClipSpec[]> = {}
+  for (const t of p.tracks) {
+    if (!audible.has(t.id)) continue
+    const lane = laneFx(t, p.bpm)
+    clips[t.id] = t.clips.flatMap((c): ClipSpec[] => {
+      const a = c.muted ? undefined : clipAudio(c, bufferFor, lane)
+      return a ? [{ ...clipSpec(c, a), sr: a.buffer.sampleRate, ch: Array.from({ length: Math.min(2, a.buffer.numberOfChannels) }, (_, i) => a.buffer.getChannelData(i)) }] : []
+    })
+  }
+  const mix = await mixOffline({ spec: specOf(p, { safety: o.safety }), clips, from, duration, sampleRate }, o.onProgress, o.signal)
+  const out = new AudioBuffer({ numberOfChannels: 2, length: mix.L.length, sampleRate })
+  out.copyToChannel(mix.L as Float32Array<ArrayBuffer>, 0)
+  out.copyToChannel(mix.R as Float32Array<ArrayBuffer>, 1)
+  return out
 }
 
 // ─── Reference alignment ─────────────────────────────────────────────────────
@@ -2752,7 +2483,9 @@ export interface Alignment {
 /** Finds where `reference` lines up with the arrangement. Every track is heard
  *  (mute and solo are listening state); muted clips stay out, as they're comp choices. */
 export async function alignReference(p: SmProject, bufferFor: BufferFor, reference: AudioBuffer): Promise<Alignment | null> {
-  const all = { ...p, masterGain: 1, tracks: p.tracks.map((t) => ({ ...t, muted: false, solo: false })) }
+  // Just the takes: effects would only blur the match, and buses may be muted.
+  const bare = ({ rack: _r, sends: _s, out: _o, auto: _a, plugins: _p, chain: _c, fx: _f, ...t }: SmTrack): SmTrack => ({ ...t, muted: false, solo: false })
+  const all: SmProject = { ...p, masterGain: 1, tracks: p.tracks.map(bare), buses: [], masterRack: [], masterAuto: [] }
   if (!all.tracks.some((t) => t.clips.some((c) => !c.muted && bufferFor(c.takeId)))) return null
   const stereo = await renderProject(all, bufferFor, ALIGN_SR)
   const mix = new Float32Array(stereo.length)

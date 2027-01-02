@@ -2,17 +2,21 @@
 // best score, longest live streaks, and whether you've played), plus 1v1.
 // Server numbers: GET /games/ (docs/34-games.md); your own come from this device.
 import { useEffect, useMemo, useState } from 'react'
-import { Check, Crown, Flame, Gamepad2, Swords, Users } from 'lucide-react'
+import { Check, Crown, Flame, Swords, Users } from 'lucide-react'
 import { useStorePick } from '../store/useStore'
 import { useIsMobile } from '../hooks/useIsMobile'
-import { GameBackdrop, GameSwitcher } from './gameShell'
+import { GameBackdrop, GameCorners, GameSwitcher } from './gameShell'
 import { BackButton } from './mobile/NavBar'
 import VersusPicker from './VersusPicker'
 import { fetchGamesSummary, type GameSummaryEntry, type GamesSummary } from '../lib/gamesApi'
+import { gameIcon } from '../lib/gameIcons'
 import { GAME_DEFS, GAME_ORDER, loadDailyProgress, loadGameStats, runOver } from '../lib/catalogueGames'
 import { loadStats as loadHeardleStats, todayKey } from '../lib/heardle'
 import { loadStats as loadWordleStats } from '../lib/wordle'
 import type { ViewType } from '../types'
+
+/** Some names are only invisible characters; the line would read "·  1d". */
+const shownName = (name: string): string => (/[\p{L}\p{N}\p{P}\p{S}]/u.test(name) ? name : 'Someone')
 
 interface Card {
   view: ViewType
@@ -66,6 +70,7 @@ export default function GamesHomeView(): JSX.Element {
   return (
     <div className="relative flex-1 min-w-0 w-full h-full overflow-y-auto pb-player">
       <GameBackdrop />
+      {!isMobile && <GameCorners current="games" />}
       <div className={`relative mx-auto w-full max-w-4xl px-4 ${isMobile ? 'pt-4' : 'pt-6'} pb-10`}>
         {isMobile && <div className="-ml-2 mb-2"><BackButton label="Home" onClick={() => setActiveView('home')} /></div>}
         <GameSwitcher current="games" />
@@ -77,15 +82,16 @@ export default function GamesHomeView(): JSX.Element {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {cards.map((c) => {
             const unavailable = c.summary && !c.summary.available
+            const Icon = gameIcon(c.view)
             return (
               <button
                 key={c.view}
                 onClick={() => setActiveView(c.view)}
-                className="group relative text-left rounded-2xl glass-card p-4 transition-transform duration-200 hover:-translate-y-0.5"
+                className="group relative flex flex-col text-left rounded-2xl glass-card p-4 transition-transform duration-200 hover:-translate-y-0.5"
               >
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2.5 w-full min-w-0">
                   <span className="w-9 h-9 rounded-xl bg-accent/15 flex items-center justify-center shrink-0">
-                    <Gamepad2 size={17} className="text-accent" />
+                    <Icon size={17} className="text-accent" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-text-primary truncate">{c.label}</span>
@@ -100,7 +106,7 @@ export default function GamesHomeView(): JSX.Element {
                 <p className="mt-2 text-xs text-text-secondary leading-relaxed">{unavailable ? 'Coming once there is enough data for it.' : c.blurb}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
                   {c.streak !== undefined && (
-                    <span className="flex items-center gap-1"><Flame size={11} className={c.streak ? 'text-accent' : ''} /> {c.streak} day streak</span>
+                    <span className="flex items-center gap-1"><Flame size={11} className={c.streak ? 'text-accent' : ''} /> {c.streak ? `${c.streak} day streak` : 'No streak yet'}</span>
                   )}
                   {c.summary && (
                     <>
@@ -110,10 +116,10 @@ export default function GamesHomeView(): JSX.Element {
                   )}
                 </div>
                 {c.summary && c.summary.top_streaks.length > 0 && (
-                  <div className="mt-2 flex items-center gap-1.5 text-[11px] text-text-muted min-w-0">
+                  <div className="mt-2 flex items-center gap-1.5 text-[11px] text-text-muted min-w-0 w-full">
                     <Crown size={11} className="text-accent shrink-0" />
                     <span className="truncate">
-                      {c.summary.top_streaks.map((t) => `${t.display_name} ${t.streak}d`).join(' · ')}
+                      {c.summary.top_streaks.map((t) => `${shownName(t.display_name)} ${t.streak}d`).join(' · ')}
                     </span>
                   </div>
                 )}

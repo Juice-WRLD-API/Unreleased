@@ -125,7 +125,7 @@ export default function DiagnosticsModal(): JSX.Element {
           </div>
           <div className="flex items-center gap-1">
             {canLock && <LockToggle locked={locked} onClick={toggleLock} />}
-            <button onClick={() => setShowDiagnostics(false)} className="text-text-muted hover:text-text-primary transition-colors">
+            <button aria-label="Close" onClick={() => setShowDiagnostics(false)} className="text-text-muted hover:text-text-primary transition-colors">
               <X size={20} />
             </button>
           </div>

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { X, ImageIcon, RotateCcw, Star, Music2, Play, Sparkles } from 'lucide-react'
+import { ChevronDown, ImageIcon, Music2, Play, RotateCcw, Sparkles, Star, X } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
 import { resolvePrefCoverUrl, smallCoverUrl } from '../lib/juicewrldApi'
 import { getOwnVersionMeta, SongVersionMeta } from '../lib/versionsApi'
 import CoverEditor from './CoverEditor'
+import { MotionDisclosure } from './MotionDisclosure'
 import { useVersionPrefToggles } from '../hooks/useVersionPrefToggles'
 import { prefLabel } from '../lib/versionPrefs'
 import type { SongVersionEntry } from '../lib/songVersions'
@@ -24,6 +25,8 @@ function GroupLabel({ children }: { children: string }): JSX.Element {
     </p>
   )
 }
+
+const OPEN_KEY = 'unreleased:personalizeOpen'
 
 export default function SongPrefsSection({
   songId, apiTitle, apiImageUrl, ownImageRaw, ownHasFile, versions, altTitles = [],
@@ -115,15 +118,36 @@ export default function SongPrefsSection({
   const hasOverrides = nameOverridden || coverOverridden || !!pref?.default_version
   const playcount = pref?.playcount ?? 0
 
+  // Folded by default, so the song's own facts come first; the header says what
+  // is set. Stays the way it was left, for every song.
+  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) === '1')
+  const toggleOpen = (): void => {
+    localStorage.setItem(OPEN_KEY, open ? '0' : '1')
+    setOpen(!open)
+  }
+  const set = [nameOverridden && 'name', coverOverridden && 'cover', pref?.default_version && 'version'].filter(Boolean).join(', ')
+  const summary = [
+    set ? `Your own ${set}` : 'Your own name, cover and version',
+    playcount > 0 ? `played ${playcount.toLocaleString()} ${playcount === 1 ? 'time' : 'times'}` : '',
+  ].filter(Boolean).join(' · ')
+
   return (
-    <div className="glass-card relative rounded-2xl p-4 mt-2 mb-4">
+    <div className="glass-card relative rounded-2xl px-4 mt-2 mb-4">
       <div className="flex items-center gap-2">
-        <Sparkles size={13} className="text-accent" />
-        <span className="text-xs font-semibold text-text-primary">Personalize</span>
-        {hasOverrides && (
+        <button
+          onClick={toggleOpen}
+          aria-expanded={open}
+          className="group flex-1 min-w-0 flex items-center gap-2 py-3.5 text-left focus-visible:outline-none"
+        >
+          <Sparkles size={13} className="shrink-0 text-accent" />
+          <span className="shrink-0 text-xs font-semibold text-text-primary">Personalize</span>
+          <span className="min-w-0 truncate text-[11px] text-text-muted">{summary}</span>
+          <ChevronDown size={14} className={`ml-auto shrink-0 text-text-muted group-hover:text-text-primary transition-[transform,color] duration-300 ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {open && hasOverrides && (
           <button
             onClick={() => clearSongPref(songId)}
-            className="ml-auto flex items-center gap-1 text-[10px] text-text-muted hover:text-red-400 transition-colors"
+            className="shrink-0 flex items-center gap-1 text-[10px] text-text-muted hover:text-red-400 transition-colors"
             title="Remove all personalizations for this song"
           >
             <RotateCcw size={11} /> Reset all
@@ -131,6 +155,7 @@ export default function SongPrefsSection({
         )}
       </div>
 
+      <MotionDisclosure open={open} className="pb-4 [&>p:first-child]:pt-0">
       {/* ── Name ── */}
       <GroupLabel>Custom name</GroupLabel>
       <div className="flex items-center gap-1.5">
@@ -272,6 +297,7 @@ export default function SongPrefsSection({
           Saved on this device. Log in to sync your personalizations across devices.
         </p>
       )}
+      </MotionDisclosure>
     </div>
   )
 }

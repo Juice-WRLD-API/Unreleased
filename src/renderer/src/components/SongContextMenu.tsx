@@ -4,7 +4,7 @@ import { reportSaveError } from '../lib/fileSave'
 import { useEffect, useState } from 'react'
 import type { ComponentProps } from 'react'
 import {
-  Info, ListPlus, ListEnd, Plus, Folder, Pencil, Download, PackageOpen, Check, Loader2, CheckSquare2, Heart, Trash2, ListMusic, Flag, FileAudio2, Share2, X, Link2, Layers, MicVocal, HardDrive, Sparkles, Ellipsis, ImagePlus, Trophy, Star, AudioWaveform, ArrowUpRight,
+  Info, ListPlus, ListEnd, Plus, Folder, Pencil, Download, PackageOpen, Check, Loader2, CheckSquare2, Heart, Trash2, ListMusic, Flag, FileAudio2, Share2, X, Link2, Layers, MicVocal, HardDrive, Sparkles, Ellipsis, ImagePlus, Trophy, Star, AudioWaveform, ArrowUpRight, Blend, Play,
 } from 'lucide-react'
 import { useStore } from '../store/useStore'
 import { useShallow } from 'zustand/react/shallow'
@@ -28,6 +28,7 @@ import { showAppToast } from '../lib/appToast'
 import { isGrailable, useGrail } from './GrailButton'
 import { RatePanel } from './StarRating'
 import { openSongPage, SONG_INFO_ENABLED } from '../lib/songPage'
+import { openMix } from '../lib/openMix'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const ShareSongModal = lazyOverlay(() => import('./chat/ShareSongModal'))
@@ -426,7 +427,7 @@ export default function SongContextMenu({
             autoFocus
             className="flex-1 min-w-0 bg-surface-overlay border border-[var(--border)] rounded px-2 py-1 text-xs text-text-primary focus:outline-none"
           />
-          <button onClick={createAndAdd} disabled={busyId === -1} className="p-1.5 rounded bg-accent/15 text-accent">
+          <button title="Create and add" onClick={createAndAdd} disabled={busyId === -1} className="p-1.5 rounded bg-accent/15 text-accent">
             {busyId === -1 ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
           </button>
         </div>
@@ -468,12 +469,13 @@ export default function SongContextMenu({
           : { label: c.name, icon: PackageOpen, onSelect: () => downloadZipEntry(c) }),
       } : null}
       items={[
-        onPlay && canQueue && { icon: ListEnd, label: 'Play', onSelect: onPlay },
+        onPlay && canQueue && { icon: Play, label: 'Play', onSelect: onPlay },
         onPlayNext && canQueue && { icon: ListEnd, label: 'Play next', onSelect: onPlayNext },
         hasValidSong && SONG_INFO_ENABLED && { icon: Info, label: 'Song info', onSelect: onInfo },
         hasValidSong && { icon: ArrowUpRight, label: 'Song page', onSelect: () => { if (songId != null) openSongPage(songId) } },
         onSelect && { icon: CheckSquare2, label: 'Select', onSelect },
         onAddToQueue && canQueue && { icon: ListPlus, label: 'Add to queue', onSelect: onAddToQueue },
+        hasValidSong && canQueue && { icon: Blend, label: 'Start a mix', onSelect: () => openMix(track) },
         canAddToPlaylist && {
           icon: Plus,
           label: 'Add to playlist',
@@ -488,7 +490,7 @@ export default function SongContextMenu({
         onShowInFiles && !!track.path && { icon: Folder, label: 'Show in Files', onSelect: onShowInFiles },
         canEdit && hasValidSong && { icon: Pencil, label: 'Edit', onSelect: () => useStore.getState().openSongEditor(songId as number) },
         onEditLocalTags && { icon: Pencil, label: 'Edit tags', onSelect: onEditLocalTags },
-        !canEdit && !account && hasValidSong && { icon: Pencil, label: 'Sign in to suggest an edit', onSelect: () => setShowUserAuth(true) },
+        !canEdit && !account && hasValidSong && { icon: Pencil, label: 'Suggest an edit', onSelect: () => setShowUserAuth(true) },
         onToggleLike && { icon: liked ? HeartFilled : Heart, label: liked ? 'Unlike' : 'Like', active: liked, onSelect: onToggleLike },
         hasValidSong && isGrailable(track.genre) && {
           icon: grail.grailed ? TrophyFilled : Trophy,

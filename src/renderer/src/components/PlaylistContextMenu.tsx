@@ -11,6 +11,7 @@ import * as userApi from '../lib/userApi'
 import { setPlaylistPublic, addPlaylistInBackground, PRIVATE_PLAYLIST_REASON } from '../lib/optimisticPlaylist'
 import type { PlaylistSummary } from '../lib/userApi'
 import { resolveTrackFile } from '../lib/sessionEditsApi'
+import { lookupInBulk } from '../lib/bulkLookups'
 import { shareOrigin } from '../lib/platform'
 import { openZipTarget, saveItems } from '../lib/clientZip'
 import { Track } from '../types'
@@ -21,6 +22,8 @@ import { PlaylistCollaboratorsModal } from './PlaylistCollaborators'
 import { showAppToast } from '../lib/appToast'
 import { isServerFileTrack, playlistItemsToTracks, playlistSongIds } from '../lib/playlistItems'
 import { downloadBlob, playlistJsonPayload, playlistM3uContent } from '../lib/playlistExport'
+import { askFirst } from '../lib/askFirst'
+import { sureToDelete, sureToLeave } from '../lib/deletePlaylists'
 
 // Staff-only (it pulls in the chat store) - fetched when opened.
 const SharePlaylistModal = lazyOverlay(() => import('./chat/SharePlaylistModal'))
@@ -99,7 +102,7 @@ export default function PlaylistContextMenu({ state, onClose }: {
       if (!tracks.length) { setZipState('error'); setTimeout(() => setZipState('idle'), 2500); return }
       // A session not yet looked up has no file of its own until it is.
       const items = (await Promise.all(tracks.map(t =>
-        resolveTrackFile(t).then(f => ({ name: f.path.split('/').pop() || t.title, url: f.url, songId: userApi.trackIdToSongId(t.id) }), () => null))))
+        lookupInBulk(() => resolveTrackFile(t)).then(f => ({ name: f.path.split('/').pop() || t.title, url: f.url, songId: userApi.trackIdToSongId(t.id) }), () => null))))
         .filter(<T,>(f: T | null): f is T => f != null)
       const { saved, cancelled } = await saveItems(target, items)
       if (cancelled) { setZipState('idle'); return }
@@ -118,14 +121,14 @@ export default function PlaylistContextMenu({ state, onClose }: {
     // A session not yet looked up only has its marker, which no player can
     // open - same as PlaylistsView's export.
     const resolved = await Promise.all(playlistItemsToTracks(d.items).filter(isServerFileTrack).map(t =>
-      resolveTrackFile(t).then((f): Track => ({ ...t, path: f.path, streamUrl: f.url }), () => null)))
+      lookupInBulk(() => resolveTrackFile(t)).then((f): Track => ({ ...t, path: f.path, streamUrl: f.url }), () => null)))
     downloadBlob(playlistM3uContent(resolved.filter((t): t is Track => t != null)), 'audio/x-mpegurl', `${playlist.name}.m3u`)
   }
 
   const copyShare = async (): Promise<void> => {
     if (!playlist.is_public && playlist.can_be_public === false) { showAppToast(PRIVATE_PLAYLIST_REASON); return }
     if (!playlist.is_public) {
-      if (!window.confirm('This playlist is private. Copying a share link will make it public so anyone with the link can open it. Continue?')) return
+      if (!(await askFirst({ title: 'Make this playlist public?', text: 'It’s private now. Copying a share link makes it public, so anyone with the link can open it.', action: 'Make public' }))) return
     }
     try {
       if (!playlist.is_public) {
@@ -142,7 +145,7 @@ export default function PlaylistContextMenu({ state, onClose }: {
   const shareToChat = async (): Promise<void> => {
     if (!playlist.is_public && playlist.can_be_public === false) { showAppToast(PRIVATE_PLAYLIST_REASON); return }
     if (!playlist.is_public) {
-      if (!window.confirm('This playlist is private. Sharing it to chat will make it public so recipients can open it. Continue?')) return
+      if (!(await askFirst({ title: 'Make this playlist public?', text: 'It’s private now. Sharing it to chat makes it public, so the people you send it to can open it.', action: 'Make public' }))) return
       try {
         await userApi.updatePlaylist(playlist.id, { is_public: true })
         setPlaylist(p => ({ ...p, is_public: true }))
@@ -172,12 +175,13 @@ export default function PlaylistContextMenu({ state, onClose }: {
   }
 
   const del = async (): Promise<void> => {
+    if (!(await sureToDelete(playlist.name, playlist.track_count))) return
     await userApi.deletePlaylist(playlist.id)
     await refreshPlaylists()
   }
 
   const leave = async (): Promise<void> => {
-    if (!account) return
+    if (!account || !(await sureToLeave(playlist.name))) return
     await userApi.leavePlaylist(playlist.id, account.id)
     await refreshPlaylists()
   }

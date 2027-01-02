@@ -286,14 +286,14 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
         </Section>
       )}
 
-      <TextSection icon={MapPin} label="Recording Location" value={song.recording_locations} />
-      <TextSection icon={Calendar} label="Record Date(s)" value={song.record_dates} />
-      <TextSection icon={CalendarClock} label="Preview Date" value={displayDate(song.preview_date)} />
-      <TextSection icon={CalendarDays} label="Release Date" value={displayDate(song.release_date)} />
-      <TextSection icon={CalendarDays} label="Other Date(s)" value={song.dates} />
+      <TextSection icon={MapPin} label="Recording location" value={song.recording_locations} />
+      <TextSection icon={Calendar} label="Recorded" value={song.record_dates} />
+      <TextSection icon={CalendarClock} label="Preview date" value={displayDate(song.preview_date)} />
+      <TextSection icon={CalendarDays} label="Release date" value={displayDate(song.release_date)} />
+      <TextSection icon={CalendarDays} label="Other dates" value={song.dates} />
 
       {(song.leak_type || song.date_leaked) && (
-        <Section icon={Droplets} label="Leak Info">
+        <Section icon={Droplets} label="Leak info">
           <div className="space-y-0.5">
             <SubVal label="Type" value={song.leak_type} />
             <SubVal label="Date leaked" value={displayDate(song.date_leaked)} />
@@ -303,7 +303,7 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
 
       <TextSection icon={Gauge} label="Bitrate" value={song.bitrate} />
       {hasBpmKey(song) && (
-        <Section icon={Activity} label="Tempo & Key">
+        <Section icon={Activity} label="Tempo & key">
           <BpmKeyDetails song={song} />
         </Section>
       )}
@@ -318,7 +318,7 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
       )}
 
       {versionsEnabled && (
-        <Section icon={GitBranch} label="Other Versions">
+        <Section icon={GitBranch} label="Other versions">
           {loadingVersions ? (
             <p className="text-text-muted text-xs py-0.5">Loading…</p>
           ) : versions.length === 0 ? (
@@ -346,7 +346,7 @@ export function SongFacts({ song, onLeave, onOpenVersion }: {
       <MusicVideoSection song={song} onLeave={onLeave} />
 
       <SongLinksCard key={`links-${song.id}`} songId={song.id} className="px-3 py-3 -mx-3" />
-      <TextSection icon={Info} label="Additional Info" value={song.additional_information} />
+      <TextSection icon={Info} label="Additional info" value={song.additional_information} />
       <TextSection icon={StickyNote} label="Notes" value={notesText(song.notes)} />
     </>
   )

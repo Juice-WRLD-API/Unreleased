@@ -312,7 +312,7 @@ function SecurityPage({ openMainView }: { openMainView: (view: ViewType) => void
             : account.is_administrator ? 'Required for admin tools' : 'Not turned on for this account'}
         >
           {account.otp_enabled ? (
-            <span className="shrink-0 text-[11px] font-semibold text-emerald-500">On</span>
+            <span className="shrink-0 text-[11px] font-semibold text-emerald-400">On</span>
           ) : account.is_administrator ? (
             <button onClick={() => openMainView('admin')} className="shrink-0 text-[11px] font-semibold text-accent hover:underline">Set up</button>
           ) : (
@@ -377,7 +377,7 @@ function DeveloperPage(): JSX.Element {
               setCopied(true)
               window.setTimeout(() => setCopied(false), 2000)
             }}
-            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${copied ? 'text-emerald-500' : 'text-text-secondary hover:text-text-primary bg-[var(--fill)]'}`}
+            className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${copied ? 'text-emerald-400' : 'text-text-secondary hover:text-text-primary bg-[var(--fill)]'}`}
           >
             {copied ? <><Check size={11} /> Copied</> : <><Copy size={11} /> Copy</>}
           </button>
