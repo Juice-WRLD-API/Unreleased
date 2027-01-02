@@ -123,6 +123,7 @@ test('native ZIP exports wait for the device save and reject failed writes', asy
       return new Promise(resolve => { finishSave = resolve })
     } },
     'client-zip': { downloadZip: () => ({ blob: async () => new Blob(['zip']) }) },
+    './apiClient': { retryAfterMs: () => undefined },
     './cdn': { default: {} },
     './downloadEmbed': { embedForDownload: async () => null },
     './runLog': { runLog() {} },
@@ -157,6 +158,7 @@ test('native media controls follow 999 FM even when the queue is empty', () => {
     setIsPlaying: () => assert.fail('FM transport must not start the queue'),
   }
   const { default: NativeMediaSession } = load('components/NativeMediaSession.tsx', {
+    '../lib/carLibrary': { startCarLibrarySync: () => () => {} },
     react: { useEffect: (effect) => effect() },
     '../store/useStore': {
       useStorePick: () => state,
@@ -166,6 +168,7 @@ test('native media controls follow 999 FM even when the queue is empty', () => {
     '../lib/mediaControl': {
       setNativeResumeOnBluetooth() {},
       startMediaSession() {},
+      takeNativePlayback: async () => null,
       updateMediaMetadata: ({ title, duration }) => reports.push(['metadata', title, duration]),
       updateMediaPlaybackState: ({ playing, position, speed }) => reports.push(['state', playing, position, speed]),
       onMediaControlEvent: (event, handler) => { handlers[event] = handler; return () => {} },
