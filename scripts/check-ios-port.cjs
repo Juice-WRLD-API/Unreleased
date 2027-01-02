@@ -130,6 +130,7 @@ test('native ZIP exports wait for the device save and reject failed writes', asy
       return new Promise(resolve => { finishSave = resolve })
     } },
     'client-zip': { downloadZip: () => ({ blob: async () => new Blob(['zip']) }) },
+    './apiClient': { retryAfterMs: () => undefined },
     './cdn': { default: {} },
     './downloadEmbed': { embedForDownload: async () => null },
     './runLog': { runLog() {} },

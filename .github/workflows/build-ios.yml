@@ -37,7 +37,9 @@ jobs:
     # desktop release never builds an iPhone app. Manual runs are always
     # allowed - they publish nothing, so there is nothing to guard.
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'ios-v')
-    runs-on: macos-latest
+    # Intel: no Apple silicon Mac (macos-latest) was free within GitHub's 15
+    # minutes for 3.2.10 and 3.2.11, and both went out with no .ipa.
+    runs-on: macos-15-intel
     permissions:
       contents: write
 
