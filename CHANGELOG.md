@@ -6,6 +6,12 @@ All notable changes to this project are documented here.
 
 ---
 
+## [2.8.2] — 2027-01-02
+
+Changes since 2.8.1:
+
+- **Improve** Reviewing is faster: approve or reject a cover, song edit, remix, comp file or any other submission and the next one opens at once, instead of after the site has answered. It's sent in the background, and if it's refused the card comes back with the reason
+
 ## [2.8.1] — 2027-01-02
 
 Changes since 2.8.0:

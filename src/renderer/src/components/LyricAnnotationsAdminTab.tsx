@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { MessageSquareQuote } from 'lucide-react'
 import { getPendingAnnotations, reviewAnnotation, type LyricAnnotation } from '../lib/annotationsApi'
 import { loadSongAnnotations } from '../hooks/useSongAnnotations'
-import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import {
@@ -14,6 +13,7 @@ import { NoteColorPreview } from './LyricAnnotations'
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 
 // Lyric annotations waiting for review (docs/32-lyric-annotations.md). Anyone
 // signed in writes them; trusted accounts' own go live without landing here.
@@ -21,13 +21,13 @@ import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 const PAGE_SIZE = 30
 
 export default function LyricAnnotationsAdminTab(): JSX.Element {
-  const [items, setItems] = useState<LyricAnnotation[]>([])
+  const [loaded, setItems] = useState<LyricAnnotation[]>([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('annotations', loaded, true)
   const [openId, setOpenId] = useQueueOpen(items, (a) => a.id)
   const rootRef = useRef<HTMLDivElement>(null)
   useQueueKeys(items.map((a) => a.id), openId, setOpenId, rootRef)
@@ -60,19 +60,13 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
   }, [])
 
   const review = async (a: LyricAnnotation, action: 'approve' | 'reject'): Promise<void> => {
-    setBusy(a.id)
-    try {
+    await sendReview(a.id, async () => {
       await reviewAnnotation(a.id, action, notes[a.id] ?? '')
       void loadSongAnnotations(a.song_id, true)
       setItems((list) => list.filter((x) => x.id !== a.id))
       setCount((c) => Math.max(0, c - 1))
       refreshSubmitterStats(a.author?.id)
-      showAppToast(action === 'approve' ? 'Annotation approved' : 'Annotation rejected', { tone: 'info' })
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    }, { failed: `Couldn't ${action} the note on “${a.anchor_text.split('\n')[0]}”`, reopen: () => setOpenId(a.id) })
   }
 
   return (
@@ -128,7 +122,7 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
                     note={notes[a.id] ?? ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [a.id]: v }))}
                     notePlaceholder="Note to the author (optional, shown if rejected)"
-                    busy={busy === a.id}
+                    busy={isSending(a.id)}
                     onApprove={() => { void review(a, 'approve') }}
                     onReject={() => { void review(a, 'reject') }}
                     extra={
@@ -138,7 +132,7 @@ export default function LyricAnnotationsAdminTab(): JSX.Element {
                 </QueueCard>
               ))}
             </QueueList>
-            <LoadMore left={count - items.length} step={PAGE_SIZE} loading={loading} onClick={() => { void load(true) }} />
+            <LoadMore left={count - loaded.length} step={PAGE_SIZE} loading={loading} onClick={() => { void load(true) }} />
           </>
         )}
       </QueuePage>

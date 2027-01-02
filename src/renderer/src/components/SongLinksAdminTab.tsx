@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AudioLines, ExternalLink, Youtube } from 'lucide-react'
 import { getSongLinkQueue, reviewSongLink, PLATFORM_LABELS, compactCount, type SongLink } from '../lib/songExtrasApi'
-import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import {
@@ -11,6 +10,7 @@ import {
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 
 // YouTube and SoundCloud links people added to songs, waiting for review
 // (docs/33-song-page-extras.md). Trusted accounts' own links go live at once.
@@ -18,13 +18,13 @@ import { refreshSubmitterStats } from '../lib/submitterStatsApi'
 const PAGE_SIZE = 50
 
 export default function SongLinksAdminTab(): JSX.Element {
-  const [items, setItems] = useState<SongLink[]>([])
+  const [loaded, setItems] = useState<SongLink[]>([])
   const [count, setCount] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('song-links', loaded, true)
   const [openId, setOpenId] = useQueueOpen(items, (l) => l.id)
   const rootRef = useRef<HTMLDivElement>(null)
   useQueueKeys(items.map((l) => l.id), openId, setOpenId, rootRef)
@@ -57,18 +57,12 @@ export default function SongLinksAdminTab(): JSX.Element {
   }, [])
 
   const review = async (link: SongLink, action: 'approve' | 'reject'): Promise<void> => {
-    setBusy(link.id)
-    try {
+    await sendReview(link.id, async () => {
       await reviewSongLink(link.id, action, notes[link.id] ?? '')
       setItems((list) => list.filter((x) => x.id !== link.id))
       setCount((c) => Math.max(0, c - 1))
       refreshSubmitterStats(link.submitted_by?.id)
-      showAppToast(action === 'approve' ? 'Link approved' : 'Link rejected', { tone: 'info' })
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    }, { failed: `Couldn't ${action} the link #${link.id}`, reopen: () => setOpenId(link.id) })
   }
 
   return (
@@ -116,7 +110,7 @@ export default function SongLinksAdminTab(): JSX.Element {
                     note={notes[l.id] ?? ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [l.id]: v }))}
                     notePlaceholder="Note to the person who added it (optional, shown if rejected)"
-                    busy={busy === l.id}
+                    busy={isSending(l.id)}
                     onApprove={() => { void review(l, 'approve') }}
                     onReject={() => { void review(l, 'reject') }}
                     extra={
@@ -126,7 +120,7 @@ export default function SongLinksAdminTab(): JSX.Element {
                 </QueueCard>
               ))}
             </QueueList>
-            <LoadMore left={count - items.length} step={PAGE_SIZE} loading={loading} onClick={() => { void load(true) }} />
+            <LoadMore left={count - loaded.length} step={PAGE_SIZE} loading={loading} onClick={() => { void load(true) }} />
           </>
         )}
       </QueuePage>

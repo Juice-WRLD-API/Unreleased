@@ -6,6 +6,8 @@
 // One card is open at a time (useQueueOpen). It opens on the first card,
 // moves to the next one when the open card is reviewed out of the list, and
 // stays shut once the reviewer closes it. j / k step through the cards.
+// Reviews go through useReviewQueue, so that happens on the click and not when
+// the server answers.
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { AlertCircle, CheckCircle, ChevronDown, Inbox, Loader2, RefreshCw, RotateCcw, Search, X as XIcon, XCircle } from 'lucide-react'
 import { GlassSegmented, SegCount } from './GlassSegmented'
@@ -102,7 +104,7 @@ export function QueuePage({ title, description, actions, toolbar, wide = false, 
 }): JSX.Element {
   return (
     <QueueMenusProvider userMenuItems={userMenuItems}>
-    <div ref={scrollRef} className="h-full overflow-y-auto">
+    <div ref={scrollRef} data-queue-page className="h-full overflow-y-auto">
       <div className={`mx-auto w-full ${wide ? 'max-w-4xl' : 'max-w-3xl'} px-5 md:px-8 pt-6 pb-12`}>
         <header className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
@@ -277,7 +279,7 @@ export function QueueCard({ id, open, onToggle, status, showStatus, leading, eye
   const menus = useQueueMenus()
   const onMenu = onContextMenu ?? (menus && songId ? (e: ReactMouseEvent) => menus.openSong(songId, e) : undefined)
   return (
-    <article data-flip-key={id} data-queue-card={id}
+    <article data-flip-key={id} data-queue-card={id} data-open={open || undefined}
       className={`glass-pane rounded-2xl transition-opacity duration-300 ${muted && !open ? 'opacity-70 hover:opacity-100' : ''}`}>
       <button type="button" onClick={onToggle} aria-expanded={open}
         onContextMenu={onMenu ? e => { e.preventDefault(); onMenu(e) } : undefined}

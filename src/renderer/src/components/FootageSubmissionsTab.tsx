@@ -16,6 +16,7 @@ import {
 import { UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import { askFirst } from '../lib/askFirst'
 
 const PAGE = 50
@@ -44,7 +45,7 @@ export function FootageVideo({ submission }: { submission: Pick<FootageSubmissio
 // the server turns it away on submit. `onCountsChanged` refreshes the badge.
 export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsChanged: () => void }): JSX.Element {
   const [status, setStatus] = useState<FootageStatus | ''>('pending')
-  const [rows, setRows] = useState<FootageSubmission[]>([])
+  const [loaded, setRows] = useState<FootageSubmission[]>([])
   const [count, setCount] = useState(0)
   const [loading, setLoading] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -54,6 +55,12 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
   const [titles, setTitles] = useState<Record<number, string>>({})
   const [actionId, setActionId] = useState<number | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
+  const { rows, isSending, review: sendReview } = useReviewQueue('footage-submissions', loaded, status === 'pending')
+  // Without the ones just decided, which the server may still count.
+  const left = count - (loaded.length - rows.length)
+  // The filter showing now: an answer can come after the reviewer switched.
+  const statusRef = useRef(status)
+  statusRef.current = status
   const loadSeq = useRef(0)
 
   const load = useCallback(async () => {
@@ -83,8 +90,10 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
     try {
       const page = await adminListFootage({ status: status || undefined, limit: PAGE, offset: rows.length })
       if (seq !== loadSeq.current) return
-      const have = new Set(rows.map((r) => r.id))
-      setRows([...rows, ...page.results.filter((r) => !have.has(r.id))])
+      setRows((prev) => {
+        const have = new Set(prev.map((r) => r.id))
+        return [...prev, ...page.results.filter((r) => !have.has(r.id))]
+      })
       setCount(page.count)
     } catch (e) {
       showAppToast(errorMessage(e, 'Could not load more'))
@@ -101,23 +110,19 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
   useQueueKeys(useMemo(() => visible.map((r) => r.id), [visible]), openId, setOpen, pageRef)
 
   const applyUpdate = (updated: FootageSubmission): void => {
-    const leaves = status !== '' && updated.status !== status
+    const now = statusRef.current
+    const leaves = now !== '' && updated.status !== now
     setRows((prev) => leaves ? prev.filter((r) => r.id !== updated.id) : prev.map((r) => (r.id === updated.id ? updated : r)))
-    if (leaves) setCount((c) => Math.max(0, c - 1))
+    if (leaves && now === status) setCount((c) => Math.max(0, c - 1))
     onCountsChanged()
   }
 
   const review = async (s: FootageSubmission, action: 'approve' | 'reject'): Promise<void> => {
-    setActionId(s.id)
-    try {
-      const title = titles[s.id]?.trim()
+    const title = titles[s.id]?.trim()
+    await sendReview(s.id, async () => {
       applyUpdate(await adminReviewFootage(s.id, action, notes[s.id], action === 'approve' && title && title !== s.title ? title : undefined))
       refreshSubmitterStats(s.submitter_id)
-    } catch (e) {
-      showAppToast(errorMessage(e, `Couldn't ${action} the footage`))
-    } finally {
-      setActionId(null)
-    }
+    }, { failed: `Couldn't ${action} “${s.title}”`, reopen: () => setOpen(s.id) })
   }
 
   const reverse = async (s: FootageSubmission): Promise<void> => {
@@ -140,7 +145,7 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
       description="Videos of Juice people sent in. Approving files them in Files under Footage (freestyles under Footage/Freestyles)."
       actions={<RefreshButton onClick={() => void load()} loading={loading} />}
       toolbar={<>
-        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? count : undefined }))} value={status} onChange={setStatus} />
+        <QueueFilter options={FILTERS.map((f) => ({ ...f, count: f.id === status ? left : undefined }))} value={status} onChange={setStatus} />
         <QueueSearchField value={query} onChange={setQuery} placeholder="Search title, song, source, submitter, #id"
           matches={visible.length} total={rows.length} />
       </>}
@@ -217,7 +222,7 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
                   <ReviewBar
                     note={notes[s.id] || ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [s.id]: v }))}
-                    busy={actionId === s.id}
+                    busy={isSending(s.id)}
                     onReject={() => void review(s, 'reject')}
                     onApprove={() => void review(s, 'approve')}
                     approveTitle={`Adds it to Files at ${folderFor(s.kind)}/${fileTitle.trim() || s.title}.${s.extension}. Rejecting deletes the video.`}
@@ -234,7 +239,7 @@ export default function FootageSubmissionsTab({ onCountsChanged }: { onCountsCha
         })}
       </QueueList>
 
-      <LoadMore left={count - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
+      <LoadMore left={left - rows.length} step={PAGE} loading={loadingMore} onClick={() => void loadMore()} />
     </QueuePage>
   )
 }

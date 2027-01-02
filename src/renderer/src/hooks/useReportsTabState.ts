@@ -6,12 +6,16 @@ import type { SongReportRow, SongReportStatus } from '../lib/reportsApi'
 import { loadAllSongs } from '../lib/juicewrldApi'
 import type { JWApiSong } from '../lib/juicewrldApi'
 import { showAppToast } from '../lib/appToast'
+import { forgetReview } from '../lib/reviewSends'
 
 export const REPORT_FILTERS: { id: SongReportStatus | ''; label: string }[] = [
   { id: 'pending',  label: 'Pending'  },
   { id: 'resolved', label: 'Resolved' },
   { id: '',         label: 'All'      },
 ]
+
+/** The queue's name in lib/reviewSends. */
+export const REPORTS_QUEUE = 'reports'
 
 // autoSelect: the master-detail split (desktop full page) always shows a
 // detail pane, so it opens on the first report. The single-pane list<->detail
@@ -61,6 +65,7 @@ export function useReportsTabState(reports: SongReportRow[], onChanged: () => vo
     setActionId(r.id)
     try {
       await reportsApi.reviewSongReport(r.id, { status: newStatus, review_notes: notes[r.id] ?? r.review_notes ?? '' })
+      if (newStatus === 'pending') forgetReview(REPORTS_QUEUE, [r.id])
       onChanged()
     } catch { showAppToast("Couldn't update the report") } finally { setActionId(null) }
   }

@@ -49,9 +49,11 @@ for (const action of ['approve', 'reject']) {
     const calls = []
     const toasts = []
     let refreshed = 0
+    let back
     const react = {
       useCallback: fn => fn,
       useEffect: () => {},
+      useRef: current => ({ current }),
       useState: value => { const slot = { value }; states.push(slot); return [value, next => { slot.value = typeof next === 'function' ? next(slot.value) : next }] },
     }
     const api = { adminReviewCompProposalsBatch: async (...args) => {
@@ -63,8 +65,10 @@ for (const action of ['approve', 'reject']) {
       if (name === '../lib/userApi') return api
       if (name === '../lib/appToast') return { showAppToast: text => toasts.push(text) }
       if (name === '../lib/format') return { errorMessage: e => e.message }
+      if (name === '../lib/reviewSends') return { reviewSendsOf: () => ({ sending: new Set() }) }
+      if (name === './useReviewQueue') return { useReviewQueue: (_queue, rows) => ({ rows, isSending: () => false, review: async (_ids, send) => { back = await send() } }) }
       throw new Error(name)
-    } }).useCompProposalsQueue('legacy', () => { refreshed++ }, true)
+    } }).useCompProposalsQueue('legacy', () => { refreshed++ })
     states[1].value = [{ id: 7, status: 'pending' }, { id: 8, status: 'pending' }]
     await hook.doReviewAll([7, 8], action)
     assert.equal(calls.length, 1)
@@ -73,7 +77,7 @@ for (const action of ['approve', 'reject']) {
     assert.deepEqual(states[1].value.map(p => p.id), [8])
     assert.match(toasts[0], /1 proposals weren't reviewed.*conflict/)
     assert.equal(refreshed, 1)
-    assert.equal(states.at(-1).value, false)
+    assert.equal(back.join(','), '8')
   })
 }
 for (const kind of ['song', 'comp']) {

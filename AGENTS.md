@@ -1,6 +1,6 @@
 # Agent guide: Juice WRLD API and Unreleased
 
-**Version 1.279** · updated 2027-01-02. Bump the version and date whenever you
+**Version 1.280** · updated 2027-01-02. Bump the version and date whenever you
 change this file (minor for fixes and additions, major for rewrites).
 
 **Keep this file current.** If you find something in the docs or this file that
@@ -673,7 +673,10 @@ cards from `components/adminQueue.tsx`: `QueuePage`, `QueueCard` (the
 header is a button, so no buttons in its eyebrow/title/meta), `ReviewBar`,
 `useQueueOpen` (one card open; the next one opens when the open card is
 reviewed out of the list) and `useQueueKeys` (j / k). `QueueEmpty` takes `loading` and
-`failed`, or a queue that didn't load says there is nothing to review. Build a new queue
+`failed`, or a queue that didn't load says there is nothing to review. Reviews go
+through `useReviewQueue` (`lib/reviewSends.ts`): the card leaves on the click and the next one opens, the queue's requests
+go out one at a time in the background, and a refused one comes back with a notice. So don't wait for the answer or load
+the list again after a review, and read the filter from a ref when the answer comes, as it may have been switched. Build a new queue
 from those, not a list-plus-detail split. `QueuePage` also holds the song
 and user menus (`queueMenus.tsx`): pass `songId` to `QueueCard` (and to a
 `CardChip` that names a song), and write people with `UserName` and songs in

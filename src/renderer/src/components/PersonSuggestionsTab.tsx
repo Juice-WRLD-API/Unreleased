@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import {
-  getPersonSuggestions, isMergeResult, reviewPersonSuggestion, ROLE_LABELS,
+  getPersonSuggestions, reviewPersonSuggestion, ROLE_LABELS,
   type PersonSuggestion, type PersonSuggestionStatus,
 } from '../lib/discoveryApi'
 import { openPerson } from '../lib/peopleNav'
-import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import { PersonAvatar } from './discoveryShared'
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import {
   CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage, RefreshButton,
   ReviewBar, ReviewedLine, useQueueOpen,
@@ -64,11 +64,11 @@ function Credits({ label, list }: { label: string; list: NonNullable<Data['add_c
 
 export default function PersonSuggestionsTab(): JSX.Element {
   const [status, setStatus] = useState<PersonSuggestionStatus>('pending')
-  const [items, setItems] = useState<PersonSuggestion[]>([])
+  const [loaded, setItems] = useState<PersonSuggestion[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('person-fixes', loaded, status === 'pending')
   const [openId, setOpenId] = useQueueOpen(items, (p) => p.id)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -91,17 +91,11 @@ export default function PersonSuggestionsTab(): JSX.Element {
   }, [load])
 
   const review = async (p: PersonSuggestion, action: 'approve' | 'reject'): Promise<void> => {
-    setBusy(p.id)
-    try {
-      const done = await reviewPersonSuggestion(p.id, action, notes[p.id] ?? '')
-      setItems((list) => list.filter((x) => x.id !== p.id))
+    await sendReview(p.id, async () => {
+      await reviewPersonSuggestion(p.id, action, notes[p.id] ?? '')
+      setItems((list) => list.filter((x) => x.id !== p.id || x.status !== 'pending'))
       refreshSubmitterStats(p.user_id)
-      showAppToast(action === 'reject' ? 'Suggestion rejected' : isMergeResult(done) ? 'People merged' : 'Person updated')
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    }, { failed: `Couldn't ${action} the fix for ${p.person.name}`, reopen: () => setOpenId(p.id) })
   }
 
   return (
@@ -166,7 +160,7 @@ export default function PersonSuggestionsTab(): JSX.Element {
                   <ReviewBar
                     note={notes[p.id] ?? ''}
                     onNote={(v) => setNotes((n) => ({ ...n, [p.id]: v }))}
-                    busy={busy === p.id}
+                    busy={isSending(p.id)}
                     onApprove={() => { void review(p, 'approve') }}
                     onReject={() => { void review(p, 'reject') }}
                   />
