@@ -5,12 +5,12 @@ import {
   type CoverSuggestion, type CoverSuggestionStatus,
 } from '../lib/coverGalleryApi'
 import { openCover, publishCoverChange } from '../lib/coverViewer'
-import { showAppToast } from '../lib/appToast'
 import { errorMessage } from '../lib/format'
 import { relativeTime } from './adminShared'
 import { SongRef, UserName } from './queueMenus'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import { FallbackImg } from './ProgressiveCover'
 import {
   CardLabel, CardThumb, NoteQuote, QueueCard, QueueEmpty, QueueError, QueueFilter, QueueList, QueuePage, RefreshButton,
@@ -30,11 +30,11 @@ function songText(f: Fix): ReactNode {
 
 export default function CoverSuggestionsTab(): JSX.Element {
   const [status, setStatus] = useState<CoverSuggestionStatus>('pending')
-  const [items, setItems] = useState<CoverSuggestion[]>([])
+  const [loaded, setItems] = useState<CoverSuggestion[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notes, setNotes] = useState<Record<number, string>>({})
-  const [busy, setBusy] = useState<number | null>(null)
+  const { rows: items, isSending, review: sendReview } = useReviewQueue('cover-fixes', loaded, status === 'pending')
   const [openId, setOpenId] = useQueueOpen(items, (p) => p.id)
 
   const load = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -57,18 +57,12 @@ export default function CoverSuggestionsTab(): JSX.Element {
   }, [load])
 
   const review = async (p: CoverSuggestion, action: 'approve' | 'reject'): Promise<void> => {
-    setBusy(p.id)
-    try {
+    await sendReview(p.id, async () => {
       const done = await reviewCoverSuggestion(p.id, action, notes[p.id] ?? '')
       if (action === 'approve') publishCoverChange(done.cover)
-      setItems((list) => list.filter((x) => x.id !== p.id))
+      setItems((list) => list.filter((x) => x.id !== p.id || x.status !== 'pending'))
       refreshSubmitterStats(p.user_id)
-      showAppToast(action === 'approve' ? 'Cover fixed' : 'Suggestion rejected', { tone: 'info' })
-    } catch (e) {
-      showAppToast(errorMessage(e, "Couldn't review it"), { tone: 'error' })
-    } finally {
-      setBusy(null)
-    }
+    }, { failed: `Couldn't ${action} the fix for “${coverFileName(p.cover)}”`, reopen: () => setOpenId(p.id) })
   }
 
   return (
@@ -134,7 +128,7 @@ export default function CoverSuggestionsTab(): JSX.Element {
                 <ReviewBar
                   note={notes[p.id] ?? ''}
                   onNote={(v) => setNotes((n) => ({ ...n, [p.id]: v }))}
-                  busy={busy === p.id}
+                  busy={isSending(p.id)}
                   onApprove={() => { void review(p, 'approve') }}
                   onReject={() => { void review(p, 'reject') }}
                 />

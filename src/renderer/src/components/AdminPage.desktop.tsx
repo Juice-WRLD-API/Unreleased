@@ -68,6 +68,7 @@ import { TEXTAREA_FIELDS, ALL_SONG_FIELDS, PROPOSAL_FILTERS, PROPOSAL_SORTS, PRO
 import RoleBadges from './RoleBadges'
 import { SubmitterBadge, SubmitterPanel } from './SubmitterStats'
 import { refreshSubmitterStats } from '../lib/submitterStatsApi'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 import { showAppToast } from '../lib/appToast'
 import ThemedSelect from './ThemedSelect'
 import ThemedCheckbox from './ThemedCheckbox'
@@ -142,6 +143,12 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
     managerNavIds: ['proposals', 'cover-art', 'community-edits', 'footage-submissions', 'group-buys', 'song-links', 'annotations', 'person-fixes', 'snippet-fixes', 'cover-fixes', 'footage-proposals', 'comp-proposals', 'comp-replace'],
     canReviewCoverArt,
   })
+
+  // The filters showing now: a review's answer can come after they were switched.
+  const propStatusRef = useRef(propStatus)
+  propStatusRef.current = propStatus
+  const reportStatusRef = useRef(reportStatus)
+  reportStatusRef.current = reportStatus
 
   // No more overview grid - every section already has its own deep link
   // (see ADMIN_TAB_PATHS) and its own entry point on the profile page's
@@ -240,8 +247,9 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
               setStatus={setPropStatus}
               onChanged={() => refresh()}
               onReviewed={(updated) => setProposals(prev => {
+                const now = propStatusRef.current
                 const next = prev.map(p => p.id === updated.id ? updated : p)
-                return propStatus && updated.status !== propStatus ? next.filter(p => p.id !== updated.id) : next
+                return now && updated.status !== now ? next.filter(p => p.id !== updated.id) : next
               })}
               channel={activeChannel}
               loading={loading}
@@ -291,7 +299,11 @@ export default function AdminPage({ embedded = false, initialTab, onExit }: {
         )}
         {visited.has('reports') && (
           <div className={tab === 'reports' ? 'h-full' : 'hidden'}>
-            <ReportsTab reports={reports} status={reportStatus} setStatus={setReportStatus} onChanged={() => refresh()} loading={loading} onRefresh={() => refresh()} />
+            <ReportsTab reports={reports} status={reportStatus} setStatus={setReportStatus} onChanged={() => refresh()}
+              onReviewed={(id, next) => setReports(prev => {
+                const now = reportStatusRef.current
+                return now && next.status !== now ? prev.filter(r => r.id !== id) : prev.map(r => r.id === id ? { ...r, ...next } : r)
+              })} loading={loading} onRefresh={() => refresh()} />
           </div>
         )}
         {visited.has('feedback') && (
@@ -591,7 +603,7 @@ const ProposalCard = memo(function ProposalCard({ item, track, open, showStatus,
   )
 })
 
-function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, channel, loading, onRefresh }: {
+function ProposalsTab({ proposals: loaded, status, setStatus, onChanged, onReviewed, channel, loading, onRefresh }: {
   proposals: SongEditProposal[]
   status: ProposalStatus | ''
   setStatus: (s: ProposalStatus | '') => void
@@ -604,9 +616,9 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
   const [actionId,    setActionId]    = useState<number | null>(null)
   const [notes,       setNotes]       = useState<Record<number, string>>({})
   const [revising,    setRevising]    = useState(false)
-  const [acceptingAllUser, setAcceptingAllUser] = useState<number | null>(null)
   const [shown, setShownCards] = useState(FEED_PAGE)
   const pageRef = useRef<HTMLDivElement>(null)
+  const { rows: proposals, isSending, review: sendReview } = useReviewQueue('song-edits', loaded, status === 'pending')
 
   // The open card is `selected` for the data hook (history, play state), so
   // the hook's sorted list drives it; the hook takes the selection back as
@@ -669,21 +681,18 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
 
   // A refetch replaces the rows wholesale, so a half-written revision no
   // longer lines up with what's on screen. Typing in the search box must not
-  // trip this - that's why it keys off the raw list, not the filtered one.
-  useEffect(() => { setRevising(false) }, [proposals, queueOpen])
+  // trip this, nor an earlier review's answer coming in, so it keys off the
+  // open proposal itself.
+  useEffect(() => { setRevising(false) }, [selected, queueOpen])
 
-  const doReview = async (id: number, action: 'approve' | 'reject') => {
-    setActionId(id)
-    try {
-      const updated = await userApi.adminReviewProposal(id, { action, review_notes: notes[id] || '', channel })
-      dropCache(id); setArchive(null)
-      refreshSubmitterStats(updated.editor_id)
-      // The endpoint hands back the updated row, so apply it in place instead
-      // of refetching the whole queue. Refresh is still there.
-      onReviewed(updated)
-    }
-    catch (e) { showAppToast(errorMessage(e, `Couldn't ${action} the proposal`)) } finally { setActionId(null) }
-  }
+  const doReview = (p: SongEditProposal, action: 'approve' | 'reject') => sendReview(p.id, async () => {
+    const updated = await userApi.adminReviewProposal(p.id, { action, review_notes: notes[p.id] || '', channel })
+    dropCache(p.id); setArchive(null)
+    refreshSubmitterStats(updated.editor_id)
+    // The endpoint hands back the updated row, so apply it in place instead
+    // of refetching the whole queue. Refresh is still there.
+    onReviewed(updated)
+  }, { failed: `Couldn't ${action} “${p.title || `Proposal #${p.id}`}”`, reopen: () => setQueueOpen(p.id) })
 
   const doReverse = async (id: number) => {
     if (!(await askFirst({ title: 'Reverse this approval?', text: 'The song goes back to how it was before the edit.', action: 'Reverse', danger: true }))) return
@@ -713,9 +722,10 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
     const pending = proposals.filter(x => x.editor_id === editorId && x.status === 'pending')
     if (pending.length === 0) return
     if (!(await askFirst({ title: `${action === 'approve' ? 'Approve' : 'Deny'} ${pending.length === 1 ? 'the pending proposal' : `all ${pending.length} pending proposals`} from ${pending[0].editor_username} (#${editorId})?`, action: action === 'approve' ? 'Approve' : 'Deny' }))) return
-    setAcceptingAllUser(editorId)
-    try {
+    await sendReview(pending.map(p => p.id), async () => {
       const result = await userApi.adminReviewProposalsBatch(pending.map(p => p.id), action, channel)
+        // Some may have gone through before it failed.
+        .catch((e: unknown) => { onChanged(); throw e })
       for (const row of result.results) {
         const original = pending.find(p => p.id === row.id)
         if (!row.proposal || !original) continue
@@ -725,16 +735,11 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
       refreshSubmitterStats(editorId)
       const failed = result.results.filter(row => row.result === 'failed' || row.result === 'not_run')
       if (failed.length) showAppToast(`${failed.length} proposals weren't reviewed. ${failed[0].detail ?? 'Try again.'}`)
-      onChanged()
-    } catch (e) {
-      showAppToast(errorMessage(e, `Couldn't ${action} the proposals`))
-      onChanged()
-    } finally {
-      setAcceptingAllUser(null)
-    }
+      // A row the answer left out (someone else got to it first) needs a fresh list.
+      if (result.results.some(row => !row.proposal)) onChanged()
+      return failed.map(row => row.id)
+    }, { failed: `Couldn't ${action} ${pending[0].editor_username}'s proposals` })
   }
-
-  const busy = acceptingAllUser !== null || actionId !== null
 
   const body = (p: SongEditProposal): JSX.Element => revising ? (
     <RevisePanel
@@ -762,7 +767,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
             </CardChip>
           )}
           {p.status === 'pending' && (
-            <CardChip onClick={() => setRevising(true)} disabled={busy}><Pencil size={12} /> Revise</CardChip>
+            <CardChip onClick={() => setRevising(true)} disabled={isSending(p.id)}><Pencil size={12} /> Revise</CardChip>
           )}
         </div>
       )}
@@ -820,14 +825,14 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
         <ReviewBar
           note={notes[p.id] || ''}
           onNote={v => setNotes(n => ({ ...n, [p.id]: v }))}
-          busy={busy}
-          onReject={() => doReview(p.id, 'reject')}
-          onApprove={() => doReview(p.id, 'approve')}
+          busy={isSending(p.id)}
+          onReject={() => void doReview(p, 'reject')}
+          onApprove={() => void doReview(p, 'approve')}
         />
       ) : (
         <div className="flex items-center gap-3">
           <div className="flex-1"><ReviewedLine reviewer={p.reviewer_username} /></div>
-          {p.status === 'approved' && <ReverseButton onClick={() => doReverse(p.id)} busy={busy} />}
+          {p.status === 'approved' && <ReverseButton onClick={() => doReverse(p.id)} busy={actionId !== null} />}
         </div>
       )}
     </>
@@ -872,7 +877,7 @@ function ProposalsTab({ proposals, status, setStatus, onChanged, onReviewed, cha
               {pendingN > 1 && (
                 <>
                   <BulkButton tone="approve" onClick={() => doReviewAllForUser(item.editor_id, 'approve')}>
-                    {acceptingAllUser === item.editor_id ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle size={12} />} Accept all ({pendingN})
+                    <CheckCircle size={12} /> Accept all ({pendingN})
                   </BulkButton>
                   <BulkButton tone="reject" onClick={() => doReviewAllForUser(item.editor_id, 'reject')}>
                     <XCircle size={12} /> Deny all ({pendingN})
@@ -909,19 +914,20 @@ const APP_FILTERS: { id: AppFilter; label: string }[] = [
   { id: '', label: 'All' },
 ]
 
-function ApplicationsTab({ applications, onReviewed, loading, onRefresh }: {
+function ApplicationsTab({ applications: loaded, onReviewed, loading, onRefresh }: {
   applications: EditorApplication[]
   onReviewed: (updated: EditorApplication) => void
   loading: boolean
   onRefresh: () => void
 }): JSX.Element {
-  const [actionId, setActionId] = useState<number | null>(null)
   const [notes,    setNotes]    = useState<Record<number, string>>({})
   // Artist applications: the folder to give, when not the one they asked for.
   const [folders,  setFolders]  = useState<Record<number, string>>({})
   const [filter,   setFilter]   = useState<AppFilter>('pending')
   const [query,    setQuery]    = useState('')
   const pageRef = useRef<HTMLDivElement>(null)
+
+  const { rows: applications, isSending, review: sendReview } = useReviewQueue('applications', loaded, filter === 'pending')
 
   // Every application comes down in one list, so the filter and search are
   // both client-side.
@@ -933,16 +939,12 @@ function ApplicationsTab({ applications, onReviewed, loading, onRefresh }: {
   useQueueKeys(useMemo(() => visible.map(a => a.id), [visible]), openId, setOpen, pageRef)
   const pendingCount = applications.filter(a => a.status === 'pending').length
 
-  const doReview = async (id: number, action: 'approve' | 'reject') => {
-    setActionId(id)
-    try {
-      const artist_folder = action === 'approve' ? folders[id]?.trim() || undefined : undefined
-      const updated = await userApi.adminReviewApplication(id, { action, review_notes: notes[id] || '', artist_folder })
-      // Applied in place, same as ProposalsTab's doReview - no full refetch.
-      onReviewed(updated)
-    }
-    catch (e) { showAppToast(errorMessage(e, `Couldn't ${action} the application`)) } finally { setActionId(null) }
-  }
+  const doReview = (a: EditorApplication, action: 'approve' | 'reject') => sendReview(a.id, async () => {
+    const artist_folder = action === 'approve' ? folders[a.id]?.trim() || undefined : undefined
+    const updated = await userApi.adminReviewApplication(a.id, { action, review_notes: notes[a.id] || '', artist_folder })
+    // Applied in place, same as ProposalsTab's doReview - no full refetch.
+    onReviewed(updated)
+  }, { failed: `Couldn't ${action} ${displayName(a)}'s application`, reopen: () => setOpen(a.id) })
 
   return (
     <QueuePage
@@ -1016,9 +1018,9 @@ function ApplicationsTab({ applications, onReviewed, loading, onRefresh }: {
                   note={notes[a.id] || ''}
                   onNote={v => setNotes(n => ({ ...n, [a.id]: v }))}
                   notePlaceholder="Note for the applicant (optional)"
-                  busy={actionId === a.id}
-                  onReject={() => doReview(a.id, 'reject')}
-                  onApprove={() => doReview(a.id, 'approve')}
+                  busy={isSending(a.id)}
+                  onReject={() => void doReview(a, 'reject')}
+                  onApprove={() => void doReview(a, 'approve')}
                 />
               ) : (
                 <ReviewedLine reviewer={a.reviewer_username} when={a.reviewed_at ? shortDate(a.reviewed_at) : null} />

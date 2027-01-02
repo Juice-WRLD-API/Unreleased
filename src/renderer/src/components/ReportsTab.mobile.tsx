@@ -4,7 +4,8 @@ import type { SongReportRow, SongReportStatus } from '../lib/reportsApi'
 import { buildImageUrl, CATEGORY_LABELS } from '../lib/juicewrldApi'
 import { StatusChip, Empty, shortDate, relativeTime, AppSection, STATUS_STYLE } from './adminShared'
 import { useBackToClose } from '../hooks/useBackToClose'
-import { useReportsTabState, REPORT_FILTERS } from '../hooks/useReportsTabState'
+import { useReportsTabState, REPORT_FILTERS, REPORTS_QUEUE } from '../hooks/useReportsTabState'
+import { useReviewQueue } from '../hooks/useReviewQueue'
 
 // User-submitted song issue reports (wrong/missing info or lyrics). The app's
 // own submit path folds the issue checkboxes into the message text, so the
@@ -12,13 +13,23 @@ import { useReportsTabState, REPORT_FILTERS } from '../hooks/useReportsTabState'
 // the server records who reviewed and when. Used both as an AdminPage tab
 // and standalone in EditorProfileView for editor-only accounts.
 
-export default function ReportsTab({ reports, status, setStatus, onChanged }: {
+export default function ReportsTab({ reports: loaded, status, setStatus, onChanged, onReviewed }: {
   reports: SongReportRow[]
   status: SongReportStatus | ''
   setStatus: (s: SongReportStatus | '') => void
   onChanged: () => void
+  /** A report was resolved: lets the admin page update that row without loading the list again. */
+  onReviewed?: (id: number, next: Pick<SongReportRow, 'status' | 'review_notes'>) => void
 }): JSX.Element {
+  const { rows: reports, isSending, review: sendReview } = useReviewQueue(REPORTS_QUEUE, loaded, status === 'pending')
   const { actionId, notes, setNotes, setSelected, songLabel, songOf, doReview, r, rSong } = useReportsTabState(reports, onChanged, false)
+
+  const resolve = (x: SongReportRow): Promise<void> => sendReview(x.id, async () => {
+    const review_notes = notes[x.id] ?? x.review_notes ?? ''
+    await reportsApi.reviewSongReport(x.id, { status: 'resolved', review_notes })
+    if (onReviewed) onReviewed(x.id, { status: 'resolved', review_notes })
+    else onChanged()
+  }, { failed: `Couldn't resolve the report on “${songLabel(x)}”`, reopen: () => setSelected(x) })
 
   useBackToClose(() => setSelected(null), r != null)
 
@@ -71,10 +82,10 @@ export default function ReportsTab({ reports, status, setStatus, onChanged }: {
       </div>
 
       <div className="shrink-0 p-3 border-t border-[var(--separator)]">
-        {actionId === r.id ? (
+        {actionId === r.id || isSending(r.id) ? (
           <div className="flex justify-center py-2.5"><Loader2 size={16} className="animate-spin text-text-muted" /></div>
         ) : r.status === 'pending' ? (
-          <button onClick={() => doReview(r, 'resolved')}
+          <button onClick={() => void resolve(r)}
             className="w-full h-11 rounded-full bg-emerald-500/15 active:bg-emerald-500/25 text-emerald-500 text-headline transition-colors flex items-center justify-center gap-1.5">
             <CheckCircle size={15} /> Resolve
           </button>

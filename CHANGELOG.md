@@ -10,6 +10,7 @@ Releases before 1.20.9 were built from the same code as the desktop app. Their n
 
 ## [Unreleased]
 
+- **Improve** Reviewing is faster: approve or reject a cover, song edit, remix, comp file or any other submission and the next one opens at once (on phones, you're back at the list), instead of after the site has answered. It's sent in the background, and if it's refused it comes back with the reason
 - **Fix** **App gradients** off now turns the gradients off on the WRLD skin too, which is the one most people have. The blurred cover and the visualizer behind the pages go with it
 - **Fix** Files you link to session songs no longer come undone: they stay when you switch comps, they're kept with your account so your phone and computer share them, and a link follows its file when it's moved in Files
 - **Fix** A session with nothing in the comp you're on plays from the main one, instead of saying none was found

@@ -102,8 +102,8 @@ export default function CompProposalsTab({ onChanged }: { embedded?: boolean; on
   const {
     status, setStatus, proposals, selected, setSelected, loading, actionId,
     reviewNotes, setReviewNotes, error, setError, loadError,
-    doReview, doReverse, downloadStaging, bulkApproving, doReviewAll, reload,
-  } = useCompProposalsQueue(activeChannel, onChanged, true)
+    doReview, doReverse, downloadStaging, isSending, doReviewAll, reload,
+  } = useCompProposalsQueue(activeChannel, onChanged)
   const [query, setQuery] = useState('')
   const [propagationId, setPropagationId] = useState<number | null>(null)
   const pageRef = useRef<HTMLDivElement>(null)
@@ -133,13 +133,12 @@ export default function CompProposalsTab({ onChanged }: { embedded?: boolean; on
   ), [proposals, haystacks, deferredQuery])
 
   // The open card is the queue hook's `selected` (the staged-file preview and
-  // the review note follow it). Opening another card resets the note, so the
-  // text typed for one proposal never rides along into the next Approve.
+  // the review note follow it).
   const [openId, setOpen] = useQueueOpen(visible, p => p.id)
   useQueueKeys(useMemo(() => visible.map(p => p.id), [visible]), openId, setOpen, pageRef)
   useEffect(() => {
     const next = visible.find(p => p.id === openId) ?? null
-    if (next?.id !== selected?.id) { setReviewNotes(''); setError(null) }
+    if (next?.id !== selected?.id) setError(null)
     setSelected(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- follows the open card only
   }, [openId, visible])
@@ -305,10 +304,10 @@ export default function CompProposalsTab({ onChanged }: { embedded?: boolean; on
                   multiline
                   note={reviewNotes}
                   onNote={setReviewNotes}
-                  busy={actionId !== null || bulkApproving}
+                  busy={isSending(p.id)}
                   blocked={approveBlockedReason}
-                  onReject={() => doReview(p.id, 'reject')}
-                  onApprove={approveBlockedReason ? undefined : () => doReview(p.id, 'approve')}
+                  onReject={() => void doReview(p, 'reject', () => setOpen(p.id))}
+                  onApprove={approveBlockedReason ? undefined : () => void doReview(p, 'approve', () => setOpen(p.id))}
                   extra={<>
                     {approvableFromContributor.length > 1 && (
                       <BulkButton tone="approve" onClick={() => reviewAllForContributor('approve')}>
